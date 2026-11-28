@@ -3,8 +3,8 @@ import { withGuidepup } from '@guidepup/playwright';
 import path from 'node:path';
 
 /**
- * Screen-reader suite: a real NVDA, driven by Guidepup, over the component gallery served by the
- * real server in its E2E mode (the same server the e2e/ suite uses, on its own port).
+ * Screen-reader suite: a real NVDA, driven by Guidepup, over the gallery and real matches served
+ * by the server in its E2E mode (the same server the e2e/ suite uses, on its own port).
  *
  * Everything that makes this suite different from e2e/ follows from one fact: there is ONE screen
  * reader on the machine and it reads whatever window has focus. So `withGuidepup` forces a single
@@ -12,8 +12,7 @@ import path from 'node:path';
  * one), and the suite runs only where NVDA runs: a Windows desktop session. GitHub's
  * `windows-latest` runners are one; see .github/workflows/screen-reader.yml.
  *
- * It is not sharded and not on every PR: the point is to hear what the widgets SAY, nightly and on
- * demand, and to catch a browser or NVDA update changing that before a player does.
+ * It is not sharded: the workflow runs it for relevant PRs, nightly and on demand.
  */
 export const SR_PORT = Number(process.env.SR_PORT ?? 5699);
 export const SR_BASE_URL = `http://localhost:${SR_PORT}`;

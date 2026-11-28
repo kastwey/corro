@@ -103,7 +103,8 @@ On a property board, Shift+F10, the Menu key, a secondary click or a stationary 
 open the square's context menu. VoiceOver's long-press gesture can reach the same menu
 where Safari delivers it to the page. With a coarse primary pointer, squares are regular buttons with a shared description that explains the double-tap-and-hold gesture. The separate **More game actions** button still exposes its expanded state because opening its menu is the primary action. On browsers that expose `aria-actions`, the square
 also references the actual menu items so the rotor can activate them without opening the
-menu. The toolbar and the separate **More game actions** button still work without rotor
+menu. WebKit exposes this API behind its experimental **aria-actions** feature flag. The toolbar
+and the separate **More game actions** button still work without rotor
 support. **Shake to take the default action** is an optional toggle in that menu. A shake rolls if a roll is available (including a doubles re-roll); otherwise it ends the turn if allowed. The same purchase-forfeit confirmation applies as with the toolbar. In a secure context, a browser's existing motion grant can enable the gesture without a new prompt. Corro saves an explicit choice on that site, including turning the gesture off. The keyboard and buttons remain available.
 
 With a coarse primary pointer, each property-square button's accessible name ends with its position around the board, such as “Top-left corner” or “Upper section of the left edge.” The four corners and three sections per edge use the same coordinates as the drawn board. This does not change the swipe order, the visible board, the desktop labels or the live narration.
