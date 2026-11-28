@@ -40,6 +40,11 @@ test('a card that moves you after landing resolves cleanly and the turn complete
 	const reveal = ana.locator('.card-reveal-overlay');
 	await expect(reveal).toBeVisible();
 	await expect(reveal.locator('svg[data-card-art="package"]')).toBeVisible();
+	await expect(reveal.locator('.card-reveal__deck-label')).toBeVisible();
+	for (const theme of ['light', 'dark']) {
+		await ana.locator('html').evaluate((html, theme) => { html.dataset.theme = theme; }, theme);
+		await flushAxeAudit(ana);
+	}
 
 	// End turn is available (the turn resolved), and the card really moved her: she left the deck
 	// square (7) and is back on start (0) alongside Berto, who never left it — so this exercises
@@ -51,7 +56,6 @@ test('a card that moves you after landing resolves cleanly and the turn complete
 	await expect(square(ana, 0)).not.toBeFocused();
 
 	// The visual card covers the toolbar at this viewport. Dismiss it, then pass play to Berto.
-	await flushAxeAudit(ana);
 	await ana.keyboard.press('Escape');
 	await expect(reveal).toBeHidden();
 	await actionButton(ana, 'endTurn').tap();
@@ -96,9 +100,15 @@ test('holding and release pass player badges pass Axe in both themes', async ({ 
 
 	await roll(ana, 3, 4);
 	await expect(ana.locator('.player-tag--holding')).toBeVisible();
+	const anaReveal = ana.locator('.card-reveal-overlay');
+	const bertoReveal = berto.locator('.card-reveal-overlay');
+	await expect(anaReveal).toBeVisible();
+	await expect(bertoReveal).toBeVisible();
 	await ana.keyboard.press('Escape');
-	await actionButton(ana, 'endTurn').click();
 	await berto.keyboard.press('Escape');
+	await expect(anaReveal).toBeHidden();
+	await expect(bertoReveal).toBeHidden();
+	await actionButton(ana, 'endTurn').click();
 	await roll(berto, 3, 4);
 	for (const page of [ana, berto]) {
 		await expect(page.locator('.player-tag--holding')).toBeVisible();

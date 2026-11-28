@@ -122,8 +122,8 @@
 	gap: 0.4rem;
 	padding: 0.3rem 0.9rem;
 	border-radius: 999px;
-	background: var(--deck-accent);
-	color: #fff;
+	background: var(--deck-accent-soft);
+	color: var(--deck-ink);
 	font-weight: 700;
 	font-size: 0.85rem;
 	letter-spacing: 0.04em;
