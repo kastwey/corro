@@ -25,19 +25,18 @@ contradict. One authoritative voice keeps every player hearing the same, correct
 
 ## How a line reaches the ear
 
-- The client writes the translated text into an **ARIA live region** — a hidden element a
-  screen reader reads aloud when its content changes — and may also render a visual toast.
+- The shared game announcer prefers **`ariaNotify()`** when the browser exposes it. It checks the feature directly rather than inferring it from the browser version. If the method is missing, a known permissions policy blocks it, the active modal cannot be the notification source, or a call throws, the same text goes to the existing **ARIA live region** instead. ChromeOS also uses the live region: [MDN documents](https://developer.mozilla.org/en-US/docs/Web/API/Document/ariaNotify#browser_compatibility) that the method is exposed there without spoken output. Each announcement uses only one channel. JavaScript cannot confirm whether the screen reader spoke a native notification. Chat and lobby regions are unchanged.
 - Announcements are **coalesced into a batch** per server action and released together, so
   a multi-step outcome reads as one sequence, not a stutter.
 - **Announcements commit before state repaints.** The server sends each action's event
   batch before its authoritative snapshot. When that state changes the local hand, the
-  client writes the complete sentence to the live region and delays only the hand's DOM
+  client delivers the complete sentence and delays only the hand's DOM
   reconciliation for a short lead. Focus remains on the real card; when the list eventually
   changes, JAWS/NVDA append its new position after the already-started game sentence.
 - The batch is **paced against animation**: if a piece is still sliding across the board,
   the announcements wait at a "gate" until it settles, so "Ana moves to Mayfair" doesn't
   arrive before the token gets there.
-- Your **own** actions flush **assertively** (the live region interrupts), because a
+- Your **own** actions flush at **high priority** (`ariaNotify` high or an assertive live region), because a
   screen reader has usually just read the card you focused; a polite line would queue
   behind it and arrive too late to feel responsive.
 
@@ -85,6 +84,32 @@ inside a line in the listener's language, it rides as an i18n key and is resolve
 - **Keep the landmark tree flat** (no nested regions), and don't drive
   accessibility-critical work off `requestAnimationFrame` (it pauses in a background tab —
   the game must not stall because the player alt-tabbed).
+
+### Lobby game picker
+
+On desktop, the editable combobox follows the [W3C list autocomplete pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/#listbox_popup_keyboard_interaction): Down Arrow shows the games, the field keeps DOM focus, and `aria-activedescendant` follows the active suggestion. Typing filters without changing the confirmed game. Enter confirms; Escape or leaving with Tab closes the list and restores the confirmed name. The result count is announced after a pause in typing, never after leaving the picker.
+
+When NVDA enters focus mode automatically, it can use Escape to return to browse mode instead of sending the key to the page. Tab or Shift+Tab still cancels when you leave the field. To cancel without moving focus, press NVDA+F2, then Escape to pass that key through to the page.
+
+On a touch device, the search field is followed directly by a list of buttons for the matching games. Swipe to the buttons with a touch screen reader or reach them with Tab. Activating one fills the field with the game's name and closes the list. Tap the field again or edit the search to show suggestions again.
+
+Use `prefersTouchInteraction()` from [the browser capabilities helper](../frontend/src/browserCapabilities.ts) to choose touch-first guidance. It checks the primary pointer, not the screen width or browser name. Touch hints point to available controls without requiring keyboard shortcuts; the keyboard shortcuts themselves remain available and documented.
+
+### Property board: menus and touch
+
+The match page has real headings for **Available actions**, **Board** (or **Your hand**), **Players** and **Connection**. Use heading navigation, including VoiceOver's Headings rotor, to skip between them. The added headings are visually hidden and do not change focus or Tab order. When no action controls are shown, their heading is hidden too.
+
+On a property board, Shift+F10, the Menu key, a secondary click or a stationary touch
+open the square's context menu. VoiceOver's long-press gesture can reach the same menu
+where Safari delivers it to the page. With a coarse primary pointer, squares are regular buttons with a shared description that explains the double-tap-and-hold gesture. The separate **More game actions** button still exposes its expanded state because opening its menu is the primary action. On browsers that expose `aria-actions`, the square
+also references the actual menu items so the rotor can activate them without opening the
+menu. WebKit exposes this API behind its experimental **aria-actions** feature flag. The toolbar
+and the separate **More game actions** button still work without rotor
+support. **Shake to take the default action** is an optional toggle in that menu. A shake rolls if a roll is available (including a doubles re-roll); otherwise it ends the turn if allowed. The same purchase-forfeit confirmation applies as with the toolbar. In a secure context, a browser's existing motion grant can enable the gesture without a new prompt. Corro saves an explicit choice on that site, including turning the gesture off. The keyboard and buttons remain available.
+
+With a coarse primary pointer, each property-square button's accessible name ends with its position around the board, such as “Top-left corner” or “Upper section of the left edge.” The four corners and three sections per edge use the same coordinates as the drawn board. This does not change the swipe order, the visible board, the desktop labels or the live narration.
+
+After your token lands, the exploration cursor follows it silently. Keyboard and screen-reader focus does not jump to the square and interrupt the roll's narration. Choose **More game actions → Move focus to my square** when you want to move focus to your token's square and use its actions.
 
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 
@@ -219,12 +244,10 @@ same server (never published: `CorroServer.csproj` drops it). Three things use i
   NVDA and reads its speech over the NVDA Remote protocol) and asserts the facts a player relies
   on being *spoken*: menu, sub menu, unavailable plus the reason, selected, the search count once
   the typing stops, a reading dialog walked in browse mode. Facts, with loose patterns — never the
-  sentence, which is NVDA's. It runs on a Windows runner for every pull request that reaches the
-  gallery's import graph, page, stylesheets or locales (a set derived from the sources on each
-  run, never kept by hand) and nightly whatever changed; its spoken-phrase logs are attached to
-  every report. [screen-reader/README.md](../screen-reader/README.md) has the how and the rules.
+  sentence, which is NVDA's. The suite runs on Windows on relevant pull requests and nightly, and
+  drives a real match when the gallery cannot exercise the behavior. See [the screen-reader suite](../screen-reader/README.md)
+  for running it and reading its spoken-phrase reports.
 - A person reviewing a widget change opens `/gallery.html?story=<id>` and tries it, in both
   themes, with their own screen reader.
 
-A new reusable widget is not finished until it has a story, its E2E states, and — since this is an
-accessibility-first client, nearly always — a scenario that says what it must be heard to say.
+See [AGENTS.md](../AGENTS.md#non-negotiable-rules) for the required E2E and real NVDA coverage.

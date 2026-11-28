@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAvailableActions, type ActionContext, type ActionDescriptor } from '../src/actions/availableActions.js';
+import { computeAvailableActions, shakeTurnAction, type ActionContext, type ActionDescriptor } from '../src/actions/availableActions.js';
 
 // computeAvailableActions is pure (no DOM, no game side effects), so it is exhaustively
 // testable from plain context snapshots. These tests pin the contextual visibility rules
@@ -42,6 +42,20 @@ test('my turn before rolling: rollDice is offered', () => {
 
 test('my turn after rolling: endTurn is offered instead of rollDice', () => {
 	assert.deepEqual(ids(ctx({ hasRolled: true })), ['endTurn']);
+});
+
+test('shake prefers an available roll including doubles, otherwise ends a legal turn', () => {
+	assert.equal(shakeTurnAction(ctx()), 'rollDice');
+	assert.equal(shakeTurnAction(ctx({ hasRolled: true, mustRollAgain: true, pendingPurchaseForMe: true })), 'rollDice');
+	assert.equal(shakeTurnAction(ctx({ hasRolled: true, pendingPurchaseForMe: true })), 'endTurn');
+});
+
+test('shake does not advance during another turn, a blocking decision, debt, or movement', () => {
+	for (const flags of [{ isMyTurn: false }, { hasDebt: true }, { activeAuctionForMe: true },
+		{ incomingTrade: true }, { myPendingTrade: true }, { movementSettling: true }]) {
+		assert.equal(shakeTurnAction(ctx(flags)), undefined);
+		assert.equal(shakeTurnAction(ctx({ hasRolled: true, ...flags })), undefined);
+	}
 });
 
 test('in holding before rolling: pay the release cost offered, release pass only when held', () => {

@@ -4,21 +4,17 @@ import { setupDom } from './helpers/dom.js';
 import { ComboBox, filterItems, normalizeForSearch, sortItems } from '../src/comboBox.js';
 
 /**
- * The game picker: an editable combobox whose list you can also just walk.
- *
- * The properties worth pinning are the ones a reader would notice going wrong — the list is never
- * a tab stop, the arrows make it a loop hanging off the field, a keystroke from inside the list
- * lands in the field where it belongs, and the count is shown at once but SPOKEN late so a
- * four-letter search is one announcement rather than four.
+ * Desktop uses virtual focus; touch uses native result buttons. Neither commits a
+ * game while the reader is still exploring suggestions.
  */
 
 setupDom();
 
 const GAMES = [
-	{ id: 'tundra', label: 'Tundra' },
-	{ id: 'exodo', label: 'Éxodo estelar' },
+	{ id: 'uno', label: 'Uno' },
+	{ id: 'espana', label: 'España moderna' },
 	{ id: 'mine', label: 'La mina' },
-	{ id: 'susurros', label: 'Susurros' },
+	{ id: 'sushi', label: 'Sushi Go' },
 ];
 
 interface Harness {
@@ -36,7 +32,8 @@ interface Harness {
 	selected: string[];
 }
 
-function harness(items = GAMES): Harness {
+function harness(items = GAMES, touch = false): Harness {
+	window.matchMedia = query => ({ matches: touch && query === '(pointer: coarse)' }) as MediaQueryList;
 	document.body.innerHTML = `
 		<input id="board-selector" role="combobox" aria-expanded="false" aria-controls="board-listbox">
 		<ul id="board-listbox" role="listbox"></ul>
@@ -62,7 +59,7 @@ function harness(items = GAMES): Harness {
 	});
 	combo.setItems(items);
 
-	const options = () => Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'));
+	const options = () => Array.from(listbox.querySelectorAll<HTMLElement>('[data-item-id]'));
 	const press = (key: string, from?: HTMLElement) => {
 		(from ?? (document.activeElement as HTMLElement) ?? input).dispatchEvent(
 			new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -80,27 +77,41 @@ function harness(items = GAMES): Harness {
 }
 
 test('the catalogue is alphabetical in the reader language, not in code-point order', () => {
-	// "Éxodo" sorts under E in Spanish; a naive sort would file it after every ASCII letter.
+	// "España" sorts under E in Spanish; a naive sort would file it after every ASCII letter.
 	assert.deepEqual(
 		sortItems(GAMES, 'es').map(item => item.label),
-		['Éxodo estelar', 'La mina', 'Susurros', 'Tundra']);
+		['España moderna', 'La mina', 'Sushi Go', 'Uno']);
 });
 
 test('searching ignores case and accents', () => {
-	assert.equal(normalizeForSearch('  Éxodo  '), 'exodo');
-	assert.deepEqual(filterItems(GAMES, 'exodo').map(item => item.id), ['exodo']);
-	assert.deepEqual(filterItems(GAMES, 'ÉXODO').map(item => item.id), ['exodo']);
-	assert.deepEqual(filterItems(GAMES, 'sur').map(item => item.id), ['susurros']);
+	assert.equal(normalizeForSearch('  España  '), 'espana');
+	assert.deepEqual(filterItems(GAMES, 'espana').map(item => item.id), ['espana']);
+	assert.deepEqual(filterItems(GAMES, 'ESPAÑA').map(item => item.id), ['espana']);
+	assert.deepEqual(filterItems(GAMES, 'go').map(item => item.id), ['sushi']);
 	assert.deepEqual(filterItems(GAMES, '').length, GAMES.length, 'no query means everything');
 });
 
-test('the list is on screen in full, and is never a tab stop', () => {
+test('desktop exploration exposes the active suggestion without changing the confirmed game', () => {
+	const h = harness();
+	h.combo.setValue('sushi', { notify: false });
+	h.input.focus();
+	h.press('ArrowDown');
+	assert.equal(document.activeElement, h.input);
+	assert.equal(h.input.getAttribute('aria-activedescendant'), h.options()[0].id);
+	assert.equal(h.options()[0].getAttribute('aria-selected'), 'true');
+	assert.equal(h.options()[2].getAttribute('aria-selected'), 'false');
+	assert.equal(h.combo.value, 'sushi');
+	assert.deepEqual(h.selected, []);
+});
+
+test('the full catalogue is available on demand but starts collapsed', () => {
 	const h = harness();
 
-	assert.deepEqual(h.labels(), ['Éxodo estelar', 'La mina', 'Susurros', 'Tundra']);
-	// The way in is the arrow key, which is the bargain the combobox role advertises.
+	assert.deepEqual(h.labels(), ['España moderna', 'La mina', 'Sushi Go', 'Uno']);
 	assert.deepEqual(h.options().map(option => option.tabIndex), [-1, -1, -1, -1]);
-	assert.equal(h.input.getAttribute('aria-expanded'), 'true');
+	assert.equal(h.input.getAttribute('aria-expanded'), 'false');
+	assert.equal(h.listbox.hidden, true);
+	assert.equal(h.visual.hidden, true);
 	assert.equal(h.listbox.getAttribute('role'), 'listbox');
 });
 
@@ -109,98 +120,78 @@ test('Down enters the list at the top; Up jumps straight to its end', () => {
 	h.input.focus();
 
 	h.press('ArrowDown');
-	assert.equal(document.activeElement, h.options()[0]);
+	assert.equal(h.input.getAttribute('aria-activedescendant'), h.options()[0].id);
+	assert.equal(h.input.getAttribute('aria-expanded'), 'true');
 
-	h.input.focus();
+	h.press('Escape');
 	h.press('ArrowUp');
-	assert.equal(document.activeElement, h.options()[3], 'Up from the field is a shortcut to the end');
-});
-
-// The APG's listbox pattern: a listbox receiving focus lands on the SELECTED option when there is
-// one. Coming back to the top of a catalogue you have already chosen from is a small loss of place
-// every single time you go back in.
-test('Down goes back to the game already chosen, not to the top of the list', () => {
-	const h = harness();
-	h.combo.setValue('susurros');            // third alphabetically
-	h.input.focus();
-
-	h.press('ArrowDown');
-
-	assert.equal(document.activeElement, h.options()[2]);
-	assert.equal(h.options()[2].textContent, 'Susurros');
-
-	// Up keeps its own job — the end of the list — which is also what the APG's combobox says.
-	h.input.focus();
-	h.press('ArrowUp');
-	assert.equal(document.activeElement, h.options()[3]);
+	assert.equal(h.input.getAttribute('aria-activedescendant'), h.options()[3].id);
+	assert.equal(document.activeElement, h.input);
 });
 
 test('a chosen game filtered out of view does not drag Down away from the top', () => {
 	const h = harness();
-	h.combo.setValue('tundra');
-	h.type('s');                          // "Tundra" is not among these
+	h.combo.setValue('uno');
+	h.type('s');                          // "Uno" is not among these
 
 	h.input.focus();
 	h.press('ArrowDown');
 
-	assert.equal(document.activeElement, h.options()[0], 'the top is the only sensible start');
-	assert.deepEqual(h.labels(), ['Éxodo estelar', 'Susurros']);
+	assert.equal(h.input.getAttribute('aria-activedescendant'), h.options()[0].id);
+	assert.deepEqual(h.labels(), ['España moderna', 'Sushi Go']);
 });
 
-test('the list is a loop hanging off the field, not a wall at either end', () => {
+test('arrows past either end clear virtual focus without closing the popup', () => {
 	const h = harness();
 	h.input.focus();
 
 	h.press('ArrowDown');
 	h.press('ArrowUp');
-	assert.equal(document.activeElement, h.input, 'up past the first item comes back to the field');
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+	assert.equal(h.input.getAttribute('aria-expanded'), 'true');
 
 	h.press('ArrowUp');           // to the last
 	h.press('ArrowDown');
-	assert.equal(document.activeElement, h.input, 'down past the last item comes back too');
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+	assert.equal(document.activeElement, h.input);
 });
 
-test('Home and End reach the ends of the list from anywhere in it', () => {
+test('the caret keys clear virtual focus but are not intercepted', () => {
 	const h = harness();
 	h.input.focus();
-	h.press('ArrowDown');
-
-	h.press('End');
-	assert.equal(document.activeElement, h.options()[3]);
-	h.press('Home');
-	assert.equal(document.activeElement, h.options()[0]);
+	for (const key of ['Home', 'End', 'ArrowLeft', 'ArrowRight']) {
+		h.press('ArrowDown');
+		const caretKey = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+		h.input.dispatchEvent(caretKey);
+		assert.equal(caretKey.defaultPrevented, false);
+		assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+		assert.equal(h.options().some(option => option.getAttribute('aria-selected') === 'true'), false);
+	}
 });
 
 test('typing filters, and the field keeps the whole catalogue when emptied', () => {
 	const h = harness();
 
 	h.type('s');
-	assert.deepEqual(h.labels(), ['Éxodo estelar', 'Susurros']);
+	assert.deepEqual(h.labels(), ['España moderna', 'Sushi Go']);
 	h.type('sus');
-	assert.deepEqual(h.labels(), ['Susurros']);
+	assert.deepEqual(h.labels(), ['Sushi Go']);
 	h.type('');
 	assert.equal(h.labels().length, 4);
 });
 
-// The rule that makes the list a place you can stay: correcting a search you can SEE is wrong
-// must not require knowing you have to travel back to the field first.
-test('a keystroke from inside the list lands in the field, and the filter follows', () => {
+test('native input clears the active suggestion and replaces its results', () => {
 	const h = harness();
 	h.input.focus();
 	h.press('ArrowDown');
-	assert.equal(document.activeElement, h.options()[0]);
-
-	h.press('s');
-	assert.equal(document.activeElement, h.input, 'typing belongs to the field');
-	assert.equal(h.input.value, 's');
-	assert.deepEqual(h.labels(), ['Éxodo estelar', 'Susurros']);
-
-	// …and so does erasing.
-	h.press('ArrowDown');
-	assert.equal(document.activeElement, h.options()[0]);
-	h.press('Backspace');
+	h.type('s');
 	assert.equal(document.activeElement, h.input);
-	assert.equal(h.input.value, '');
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+	assert.equal(h.input.value, 's');
+	assert.deepEqual(h.labels(), ['España moderna', 'Sushi Go']);
+	h.press('ArrowDown');
+	h.type('');
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
 	assert.equal(h.labels().length, 4);
 });
 
@@ -210,15 +201,15 @@ test('choosing an item names it in the field and reports it once', () => {
 	h.press('ArrowDown');
 	h.press('Enter');
 
-	assert.equal(h.combo.value, 'exodo');
-	assert.equal(h.input.value, 'Éxodo estelar');
+	assert.equal(h.combo.value, 'espana');
+	assert.equal(h.input.value, 'España moderna');
 	assert.equal(document.activeElement, h.input, 'the reader is put back where they can carry on');
-	assert.deepEqual(h.selected, ['exodo']);
-	// The whole list comes back: a field showing "Éxodo estelar" that is ALSO filtering by it
-	// would leave one item on screen and read as "there is only one".
-	assert.equal(h.labels().length, 4);
-	assert.equal(h.options()[0].getAttribute('aria-selected'), 'true');
-	assert.equal(h.options()[1].getAttribute('aria-selected'), 'false');
+	assert.deepEqual(h.selected, ['espana']);
+	assert.equal(h.listbox.hidden, true);
+	assert.equal(h.input.selectionStart, h.input.value.length);
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+	h.press('ArrowDown');
+	assert.equal(h.labels().length, 4, 'the confirmed label is not a search filter');
 });
 
 test('with one candidate left, Enter in the field takes it — and never submits the form', () => {
@@ -228,7 +219,7 @@ test('with one candidate left, Enter in the field takes it — and never submits
 	h.input.dispatchEvent(enter);
 
 	assert.equal(enter.defaultPrevented, true, 'Enter must not reach the create form');
-	assert.equal(h.combo.value, 'susurros');
+	assert.equal(h.combo.value, 'sushi');
 });
 
 test('an empty result set is not an expanded popup, whatever is on screen', () => {
@@ -263,46 +254,60 @@ test('the visible count is hidden from assistive tech, so it is never said twice
 	assert.equal(h.live.getAttribute('aria-live'), 'polite');
 });
 
-test('Escape restores the chosen game and the full list rather than emptying the field', () => {
+test('Escape restores the chosen game, closes the list and cancels a pending count', () => {
 	const h = harness();
-	h.combo.setValue('tundra');
+	h.combo.setValue('uno');
 	h.type('sus');
-	assert.deepEqual(h.labels(), ['Susurros']);
+	assert.deepEqual(h.labels(), ['Sushi Go']);
 
 	h.input.focus();
 	h.press('Escape');
-	assert.equal(h.input.value, 'Tundra');
-	assert.equal(h.labels().length, 4);
-	assert.equal(h.combo.value, 'tundra', 'looking around is not choosing');
+	assert.equal(h.input.value, 'Uno');
+	assert.equal(h.listbox.hidden, true);
+	h.settle();
+	assert.equal(h.live.textContent, '');
+	assert.equal(h.combo.value, 'uno', 'looking around is not choosing');
+});
+
+test('leaving an unconfirmed query restores the confirmed name and cancels its count', () => {
+	const h = harness();
+	h.combo.setValue('uno', { notify: false });
+	h.input.focus();
+	h.type('sus');
+	h.press('ArrowDown');
+	const next = document.createElement('button');
+	document.body.appendChild(next);
+	next.focus();
+	h.settle();
+	assert.equal(document.activeElement, next);
+	assert.equal(h.listbox.hidden, true);
+	assert.equal(h.input.value, 'Uno');
+	assert.equal(h.live.textContent, '');
+	assert.deepEqual(h.selected, []);
 });
 
 test('a catalogue that loses the chosen game says so instead of silently picking another', () => {
 	const h = harness();
-	h.combo.setValue('tundra');
+	h.combo.setValue('uno');
 	h.selected.length = 0;
 
 	h.combo.setItems([{ id: 'mine', label: 'La mina' }]);
 
 	assert.equal(h.combo.value, null);
+	assert.equal(h.input.value, '');
 	assert.deepEqual(h.selected, ['<none>']);
 });
 
-// Typing continues the SEARCH, never the committed name: appending to "Susurros" would look for
-// something nobody asked for and find nothing.
-test('typing from the list after a choice starts a fresh search, not a longer name', () => {
+test('a catalogue refresh removes virtual focus rather than pointing at a different option', () => {
 	const h = harness();
-	h.combo.setValue('susurros');
-	assert.equal(h.input.value, 'Susurros');
-
 	h.input.focus();
 	h.press('ArrowDown');
-	h.press('e');
-
-	assert.equal(h.input.value, 'e', 'the game name was replaced, not extended');
-	assert.deepEqual(h.labels(), ['Éxodo estelar'], 'only one game has an e in it');
+	h.combo.setItems([{ id: 'mine', label: 'La mina' }]);
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+	assert.equal(h.options()[0].getAttribute('aria-selected'), 'false');
 });
 
-test('Escape from inside the list comes back to the field without choosing', () => {
+test('Escape clears the active descendant without choosing it', () => {
 	const h = harness();
 	h.input.focus();
 	h.press('ArrowDown');
@@ -310,4 +315,45 @@ test('Escape from inside the list comes back to the field without choosing', () 
 
 	assert.equal(document.activeElement, h.input);
 	assert.equal(h.combo.value, null);
+	assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
+});
+
+test('touch results are native buttons and selection closes the list without a stale result announcement', () => {
+	const h = harness(GAMES, true);
+	h.combo.setValue('uno', { notify: false });
+	assert.equal(h.input.getAttribute('role'), null);
+	assert.equal(h.input.hasAttribute('aria-expanded'), false);
+	assert.equal(h.input.hasAttribute('aria-controls'), false);
+	assert.equal(h.listbox.getAttribute('role'), 'list');
+	assert.equal(h.listbox.hidden, false);
+
+	h.type('s');
+	assert.deepEqual(h.labels(), ['España moderna', 'Sushi Go']);
+	const [first, second] = h.options() as HTMLButtonElement[];
+	assert.equal(first.tagName, 'BUTTON');
+	assert.equal(first.type, 'button');
+	assert.equal(first.tabIndex, 0);
+	second.focus();
+	second.click();
+	h.settle();
+	assert.equal(h.live.textContent, '');
+	assert.deepEqual(h.selected, ['sushi']);
+	assert.equal(h.input.value, 'Sushi Go');
+	assert.equal(h.listbox.hidden, true);
+	assert.equal(document.activeElement, h.input);
+
+	h.combo.setItems(GAMES);
+	assert.equal(h.listbox.hidden, true, 'refreshing the catalogue does not reopen a choice');
+	h.input.click();
+	assert.equal(h.listbox.hidden, false);
+	assert.deepEqual(h.options().filter(button => button.getAttribute('aria-current') === 'true').map(button => button.textContent), ['Sushi Go']);
+	h.type('sus');
+	h.press('Escape');
+	assert.equal(h.listbox.hidden, true);
+	assert.equal(h.input.value, 'Sushi Go');
+	h.type('mine');
+	assert.equal(h.listbox.hidden, true, 'no matching buttons are exposed');
+	h.type('mina');
+	assert.equal(h.listbox.hidden, false, 'typing reopens matching suggestions');
+	assert.deepEqual(h.labels(), ['La mina']);
 });

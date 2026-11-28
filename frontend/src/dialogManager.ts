@@ -28,6 +28,8 @@ export interface DialogOptions {
 	titleI18nVars?: Record<string, any>;
 	content?: string;        // HTML content or text
 	contentElement?: HTMLElement; // Or a DOM element
+	/** Set false when content is an interactive form, not a short explanatory message. */
+	describeContent?: boolean;
 	buttons: DialogButton[]; // Dialog buttons
 	onClose?: () => void;    // Callback when closing (Escape or close())
 	className?: string;      // Additional CSS class for the dialog
@@ -260,7 +262,8 @@ class DialogManagerClass {
 			// dialog (title + content + every option), not just the focused button.
 			if (options.plainButtons) buttonsEl.removeAttribute('role');
 			else buttonsEl.setAttribute('role', 'application');
-			dialog.setAttribute('aria-describedby', `${dialog.id}-content`);
+			if (options.describeContent === false) dialog.removeAttribute('aria-describedby');
+			else dialog.setAttribute('aria-describedby', `${dialog.id}-content`);
 			titleEl.removeAttribute('tabindex');
 			contentEl.removeAttribute('tabindex');
 		}
@@ -289,6 +292,11 @@ class DialogManagerClass {
 
 		// Show the dialog. data-modal lets the keyboard layer (and CSS) treat a non-modal
 		// dialog as one more panel instead of a focus trap.
+		// Let native dialog focus select the field during the opening gesture. A later
+		// script focus may update the DOM but miss VoiceOver or the iOS keyboard.
+		if (!options.documentMode && options.initialFocus && contentEl.contains(options.initialFocus)) {
+			options.initialFocus.setAttribute('autofocus', '');
+		}
 		dialog.dataset.modal = isModal ? 'true' : 'false';
 		if (isModal) {
 			this.currentOnClose = options.onClose ?? null;
@@ -327,6 +335,7 @@ class DialogManagerClass {
 			if (!target) return;
 			setTimeout(() => {
 				const active = document.activeElement;
+				if (!dialog.open || !dialog.contains(target) || active === target) return;
 				const takenSinceOpening = active !== focusAtOpen && active !== dialog
 					&& !!active && dialog.contains(active);
 				if (!takenSinceOpening) target.focus();

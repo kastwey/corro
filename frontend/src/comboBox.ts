@@ -1,26 +1,8 @@
-// comboBox.ts — an editable combobox with a list you can also just walk.
-//
-// The ARIA "combobox with list autocomplete" pattern, in the variation where DOM focus MOVES into
-// the listbox rather than staying in the textbox with aria-activedescendant. Both are valid; this
-// one is chosen because it makes the list a real place. You can ignore the typing entirely and
-// arrow through everything, which is how somebody who does not know the catalogue finds a game,
-// and it is what makes rule (d) below possible at all.
-//
-// The behaviour, in the order somebody meets it:
-//
-//   * The list is always on screen, under the field, and is never a tab stop. You get into it with
-//     Down (to the first item) or Up (to the last) — so the list reads as a loop hanging off the
-//     field, and Up is a shortcut to the end rather than a dead key.
-//   * Typing filters. Selecting an item puts its name in the field.
-//   * From an item, any key that would TYPE something — a letter, Backspace, Delete — sends you
-//     back to the field and performs that edit there. Nobody should have to know they must first
-//     travel back to the box to correct a search they can see is wrong.
-//   * The result count is shown instantly on screen and spoken LATE. Announcing on every keystroke
-//     turns a four-letter search into four interruptions; the count is only interesting once the
-//     typing stops, so the spoken copy waits for a pause (see ANNOUNCE_DELAY_MS).
-//
-// The two copies of that count are separate elements on purpose: one visible and aria-hidden, one
-// visually hidden and live. One element cannot be both instant and patient.
+// Desktop: a manual-selection ARIA combobox. The textbox keeps DOM focus; arrows move
+// the active descendant without committing a game. Touch: a textbox and native buttons
+// reachable by swipe or Tab. Both show the count immediately and speak it after a pause.
+
+import { prefersTouchInteraction } from './browserCapabilities.js';
 
 export interface ComboBoxItem {
 	readonly id: string;
@@ -82,20 +64,40 @@ export class ComboBox {
 	 */
 	private query = '';
 	private selectedId: string | null = null;
+	private activeIndex = -1;
 	private announceHandle: number | null = null;
 	private readonly optionIdPrefix: string;
+	private readonly touchOptions: boolean;
+	private open: boolean;
 
 	constructor(private readonly options: ComboBoxOptions) {
 		this.optionIdPrefix = `${options.listbox.id || 'combo'}-option`;
-		options.input.addEventListener('input', () => this.onInput());
-		// Coming into the field selects what is in it, so the first keystroke REPLACES a committed
-		// game name instead of extending it. Same reason as editFromList: typing means searching.
-		options.input.addEventListener('focus', () => {
-			if (this.query === '') options.input.select();
+		const { input, listbox } = options;
+		this.touchOptions = prefersTouchInteraction(input.ownerDocument);
+		this.open = this.touchOptions;
+		if (this.touchOptions) {
+			// These are ordinary sequential controls, not options in an ARIA combobox popup.
+			for (const attribute of ['role', 'aria-autocomplete', 'aria-expanded', 'aria-controls']) input.removeAttribute(attribute);
+			listbox.setAttribute('role', 'list'); // Safari can drop native list semantics with list-style: none.
+			listbox.removeAttribute('tabindex');
+			listbox.classList.add('combo-listbox--touch');
+			listbox.addEventListener('keydown', event => this.onTouchOptionKeyDown(event));
+			listbox.addEventListener('focusout', event => this.onFocusOut(event));
+		} else {
+			// Prevent browser auto-tabbing into the scroll container on the desktop path.
+			listbox.tabIndex = -1;
+			// Pointer selection must not blur the textbox and dismiss the popup before click.
+			listbox.addEventListener('mousedown', event => { if (event.button === 0) event.preventDefault(); });
+		}
+		input.addEventListener('input', () => this.onInput());
+		input.addEventListener('focus', () => { if (this.query === '') input.select(); });
+		input.addEventListener('focusout', event => this.onFocusOut(event));
+		input.addEventListener('click', () => {
+			if (!this.open && this.query === '') input.select();
+			this.reopen();
 		});
-		options.input.addEventListener('keydown', event => this.onInputKeyDown(event));
-		options.listbox.addEventListener('keydown', event => this.onOptionKeyDown(event));
-		options.listbox.addEventListener('click', event => this.onOptionClick(event));
+		input.addEventListener('keydown', event => this.onInputKeyDown(event));
+		listbox.addEventListener('click', event => this.onOptionClick(event));
 	}
 
 	/**
@@ -109,6 +111,8 @@ export class ComboBox {
 			this.selectedId = null;
 			this.options.onSelect?.(null);
 		}
+		if (this.query === '') this.options.input.value = this.confirmedLabel();
+		this.clearAnnouncement();
 		this.render({ announce: false });
 	}
 
@@ -125,9 +129,8 @@ export class ComboBox {
 	setValue(id: string | null, options: { notify?: boolean } = {}): void {
 		const item = this.items.find(candidate => candidate.id === id) ?? null;
 		this.selectedId = item?.id ?? null;
-		this.options.input.value = item?.label ?? '';
-		this.query = '';
-		this.render({ announce: false });
+		if (!this.touchOptions) this.open = false;
+		this.restoreConfirmedValue();
 		if (options.notify !== false) this.options.onSelect?.(item);
 	}
 
@@ -138,47 +141,89 @@ export class ComboBox {
 
 	private onInput(): void {
 		this.query = this.options.input.value;
+		this.open = true;
+		this.clearAnnouncement();
 		this.render({ announce: true });
 	}
 
+	private reopen(): void {
+		if (this.open) return;
+		this.open = true;
+		this.render({ announce: false });
+	}
+
+	private confirmedLabel(): string {
+		return this.items.find(item => item.id === this.selectedId)?.label ?? '';
+	}
+
+	private restoreConfirmedValue(): void {
+		this.options.input.value = this.confirmedLabel();
+		this.query = '';
+		this.clearAnnouncement();
+		this.render({ announce: false });
+	}
+
+	private cancelSearch(): void {
+		this.open = false;
+		this.restoreConfirmedValue();
+	}
+
+	private onFocusOut(event: FocusEvent): void {
+		const next = event.relatedTarget;
+		if (this.touchOptions) {
+			// Tab from the field into the buttons is still inside this search. A touch
+			// activation can also arrive as a click without a focusable related target.
+			if (next instanceof Node && !this.options.listbox.contains(next) && next !== this.options.input) {
+				this.clearAnnouncement();
+			}
+		} else if (this.open) {
+			this.cancelSearch();
+		}
+	}
+
 	private onInputKeyDown(event: KeyboardEvent): void {
-		if (event.altKey || event.ctrlKey || event.metaKey) return;
+		if (event.isComposing) return;
+		if (this.activeIndex >= 0 && (event.key === 'Home' || event.key === 'End'
+			|| event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+			this.setActiveIndex(-1); // Native caret movement/selection continues in the field.
+		}
+		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 		switch (event.key) {
 			case 'ArrowDown':
-				// Into the list where you already are. The APG's listbox pattern is explicit that a
-				// listbox receiving focus lands on the SELECTED option when there is one, and it is
-				// the answer to "what happens if I go back in?" that nobody has to be told: coming
-				// back to the top of a catalogue you have already chosen from is a small loss of
-				// place every single time. With nothing chosen — or with it filtered out of view —
-				// the top is the only sensible start.
+			case 'ArrowUp': {
 				event.preventDefault();
-				this.focusOption(Math.max(0, this.selectedIndex()));
+				this.reopen();
+				const down = event.key === 'ArrowDown';
+				if (this.touchOptions) {
+					const selected = this.visible.findIndex(item => item.id === this.selectedId);
+					this.focusTouchOption(down ? Math.max(0, selected) : this.visible.length - 1);
+				} else {
+					const index = this.activeIndex < 0 ? (down ? 0 : this.visible.length - 1)
+						: this.activeIndex + (down ? 1 : -1);
+					this.setActiveIndex(index);
+				}
 				break;
-			case 'ArrowUp':
-				// Up keeps its own job: the APG's combobox pattern sends it to the last element of
-				// the popup, which is also the shortcut to the end of a long list.
-				event.preventDefault();
-				this.focusOption(this.visible.length - 1);
-				break;
+			}
 			case 'Enter':
-				// This field lives inside the create form, so Enter must never reach it and submit
-				// a half-filled game. With one candidate left, Enter is the obvious "that one".
+				// Do not submit the enclosing form from its search field. An exact single
+				// search result can still be confirmed directly, without an extra arrow press.
 				event.preventDefault();
-				if (this.visible.length === 1) this.choose(this.visible[0]);
+				if (this.activeIndex >= 0) this.choose(this.visible[this.activeIndex]);
+				else if (this.open && this.visible.length === 1 && (this.touchOptions || this.query !== '')) this.choose(this.visible[0]);
 				break;
 			case 'Escape':
-				// Back to the chosen game and the whole list, rather than an empty field the
-				// reader now has to reconstruct.
+				if (!this.open) break;
 				event.preventDefault();
-				this.setValue(this.selectedId, { notify: false });
+				this.cancelSearch();
+				this.options.input.select();
 				break;
 		}
 	}
 
-	private onOptionKeyDown(event: KeyboardEvent): void {
-		if (event.ctrlKey || event.metaKey || event.altKey) return;
+	private onTouchOptionKeyDown(event: KeyboardEvent): void {
+		if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
 		const options = this.optionElements();
-		const index = options.indexOf(document.activeElement as HTMLElement);
+		const index = options.indexOf(this.options.input.ownerDocument.activeElement as HTMLElement);
 		if (index < 0) return;
 
 		switch (event.key) {
@@ -187,29 +232,31 @@ export class ComboBox {
 				// Past the end is back to the field: the list hangs off it, so it is where you
 				// come back to rather than a wall.
 				if (index === options.length - 1) this.options.input.focus();
-				else this.focusOption(index + 1);
+				else this.focusTouchOption(index + 1);
 				return;
 			case 'ArrowUp':
 				event.preventDefault();
 				if (index === 0) this.options.input.focus();
-				else this.focusOption(index - 1);
+				else this.focusTouchOption(index - 1);
 				return;
 			case 'Home':
 				event.preventDefault();
-				this.focusOption(0);
+				this.focusTouchOption(0);
 				return;
 			case 'End':
 				event.preventDefault();
-				this.focusOption(options.length - 1);
+				this.focusTouchOption(options.length - 1);
 				return;
 			case 'Enter':
 			case ' ':
-				event.preventDefault();
-				this.choose(this.visible[index]);
+			case 'Tab':
+				// Use native activation and sequential navigation on the result buttons.
 				return;
 			case 'Escape':
 				event.preventDefault();
 				this.options.input.focus();
+				this.cancelSearch();
+				this.options.input.select();
 				return;
 			case 'Backspace':
 			case 'Delete':
@@ -217,9 +264,6 @@ export class ComboBox {
 				// travel back to the field first.
 				event.preventDefault();
 				this.editFromList(current => current.slice(0, -1));
-				return;
-			case 'Tab':
-				// Native: the options are never tab stops, so this leaves the whole control.
 				return;
 		}
 
@@ -230,7 +274,7 @@ export class ComboBox {
 	}
 
 	private onOptionClick(event: MouseEvent): void {
-		const option = (event.target as HTMLElement | null)?.closest<HTMLElement>('[role="option"]');
+		const option = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-item-id]');
 		if (!option) return;
 		const item = this.visible.find(candidate => candidate.id === option.dataset.itemId);
 		if (item) this.choose(item);
@@ -247,57 +291,88 @@ export class ComboBox {
 	private editFromList(edit: (current: string) => string): void {
 		const input = this.options.input;
 		input.value = edit(this.query);
-		this.query = input.value;
 		input.focus();
 		input.setSelectionRange(input.value.length, input.value.length);
-		this.render({ announce: true });
+		this.onInput();
 	}
 
 	private choose(item: ComboBoxItem | undefined): void {
 		if (!item) return;
+		this.open = false;
 		this.setValue(item.id);
-		this.options.input.focus();
+		const { input } = this.options;
+		input.focus();
+		if (!this.touchOptions) input.setSelectionRange(input.value.length, input.value.length);
 	}
 
-	private focusOption(index: number): void {
+	private focusTouchOption(index: number): void {
 		const options = this.optionElements();
-		if (options.length === 0) return;
-		const clamped = Math.max(0, Math.min(index, options.length - 1));
-		options[clamped]?.focus();
+		options[index]?.focus();
 	}
 
-	/** Where the chosen item sits in what is currently ON OFFER, or -1 when it is not among it. */
-	private selectedIndex(): number {
-		return this.visible.findIndex(item => item.id === this.selectedId);
+	private setActiveIndex(index: number): void {
+		const { input } = this.options;
+		const options = this.optionElements();
+		options[this.activeIndex]?.setAttribute('aria-selected', 'false');
+		const active = options[index];
+		this.activeIndex = active ? index : -1;
+		if (!active) {
+			input.removeAttribute('aria-activedescendant');
+			return;
+		}
+		active.setAttribute('aria-selected', 'true');
+		input.setAttribute('aria-activedescendant', active.id);
+		// The browser only scrolls DOM focus into view, not the active descendant.
+		active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 	}
 
 	private optionElements(): HTMLElement[] {
-		return Array.from(this.options.listbox.querySelectorAll<HTMLElement>('[role="option"]'));
+		return Array.from(this.options.listbox.querySelectorAll<HTMLElement>('[data-item-id]'));
 	}
 
 	private render(options: { announce: boolean }): void {
 		this.visible = filterItems(this.items, this.query);
 
-		this.options.listbox.replaceChildren(...this.visible.map((item, index) => {
-			const option = document.createElement('li');
+		const { input, listbox, visualStatus } = this.options;
+		this.activeIndex = -1;
+		input.removeAttribute('aria-activedescendant');
+		listbox.replaceChildren(...this.visible.map((item, index) => {
+			const row = document.createElement('li');
+			const button = this.touchOptions ? document.createElement('button') : null;
+			const option = button ?? row;
 			option.id = `${this.optionIdPrefix}-${index}`;
-			option.setAttribute('role', 'option');
 			option.className = 'combo-option';
-			// Never a tab stop: the way in is the arrow key, which is the bargain the field's
-			// role and the arrows advertise.
-			option.tabIndex = -1;
 			option.dataset.itemId = item.id;
 			option.textContent = item.label;
-			option.setAttribute('aria-selected', String(item.id === this.selectedId));
-			return option;
+			if (button) {
+				button.type = 'button';
+				if (item.id === this.selectedId) button.setAttribute('aria-current', 'true');
+				row.appendChild(button);
+			} else {
+				option.setAttribute('role', 'option');
+				option.setAttribute('aria-selected', 'false');
+			}
+			return row;
 		}));
 
-		// A popup with nothing in it is not expanded, whatever is on screen.
-		this.options.input.setAttribute('aria-expanded', String(this.visible.length > 0));
+		listbox.hidden = !this.open || this.visible.length === 0;
+		if (!this.touchOptions) input.setAttribute('aria-expanded', String(!listbox.hidden));
 
 		const described = this.options.describeResults(this.visible.length);
-		if (this.options.visualStatus) this.options.visualStatus.textContent = described;
+		if (visualStatus) {
+			visualStatus.hidden = !this.open;
+			visualStatus.textContent = described;
+		}
 		if (options.announce) this.scheduleAnnouncement(described);
+	}
+
+	private clearAnnouncement(): void {
+		if (this.announceHandle !== null) {
+			const cancel = this.options.cancel ?? ((handle: number) => window.clearTimeout(handle));
+			cancel(this.announceHandle);
+			this.announceHandle = null;
+		}
+		if (this.options.liveStatus) this.options.liveStatus.textContent = '';
 	}
 
 	/**
@@ -306,11 +381,9 @@ export class ComboBox {
 	 * the search being carried out.
 	 */
 	private scheduleAnnouncement(text: string): void {
-		const cancel = this.options.cancel ?? ((handle: number) => window.clearTimeout(handle));
 		const schedule = this.options.schedule
 			?? ((callback: () => void, ms: number) => window.setTimeout(callback, ms));
 
-		if (this.announceHandle !== null) cancel(this.announceHandle);
 		this.announceHandle = schedule(() => {
 			this.announceHandle = null;
 			if (this.options.liveStatus) this.options.liveStatus.textContent = text;

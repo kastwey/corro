@@ -21,6 +21,7 @@ import { test, expect } from '../helpers/test';
 import type { Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
+	appI18n,
 	createGame,
 	joinGame,
 	newPlayerPage,
@@ -79,6 +80,7 @@ async function measureHand(page: Page) {
 
 test('journey on a phone: every card carries its own reachable Play/Discard/Help', async ({ browser }) => {
 	const ana = await startJourney(browser, { touch: true, viewport: PHONE });
+	await expect(ana.locator('#game-surface-intro')).toHaveText(appI18n('es').game.surface_intro.hand_touch);
 
 	const cards = ana.locator('.hand-card:not(.hand-card--info)');
 	const count = await cards.count();

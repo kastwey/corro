@@ -9,7 +9,7 @@
 // name the fact loosely, and the log itself is attached to the report so a failure can be read.
 //
 // What the log HOLDS depends on Guidepup's capture mode, and the suite must start NVDA with
-// `capture: true` (see the `test.use` in the spec). The default, "initial", keeps only the first
+// `capture: true` (see the shared fixture in nvdaTest.ts). The default, "initial", keeps only the first
 // phrase NVDA utters after a key — and the gallery's widgets say their most important things
 // second: the answer button a dialog focuses fifty milliseconds after opening, the tab that a
 // strip selects as the arrow lands, the search count a combobox speaks once the typing pauses.

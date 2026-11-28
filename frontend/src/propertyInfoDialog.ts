@@ -145,7 +145,7 @@ export function propertyInfoLines(
 
 export interface PropertyInfoDeps {
 	getData: () => PropertyInfoData;
-	/** Called after the dialog closes (to restore board focus). */
+	/** Called after the dialog closes to restore focus to the opener. */
 	onClose?: () => void;
 	announce?: (text: string) => void;
 }
@@ -238,6 +238,9 @@ class PropertyInfoDialog {
 		dialog.addEventListener('keydown', (ev) => {
 			if (ev.key === 'Escape') {
 				ev.preventDefault();
+				// Once the dialog closes, the global Escape handler no longer sees a modal.
+				// Do not let it override the opener's restored focus with the board container.
+				ev.stopPropagation();
 				this.close();
 			}
 		});

@@ -2,6 +2,7 @@ import { tSync, i18nBinder } from './i18nBinder.js';
 import { pickLocale } from './localizeSquare.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { armHandUpdateAfterAnnouncement } from './handUpdatePacing.js';
+import { getAriaNotify, type AnnouncementPriority } from './browserCapabilities.js';
 
 const SELF_SUFFIX = '_self';
 const VICTIM_SUFFIX = '_victim';
@@ -141,14 +142,14 @@ export interface AnnounceOptions {
 	/** Jump to the front of the queue (urgent messages such as errors). */
 	priority?: boolean;
 	/**
-	 * Speak immediately via the assertive live region, bypassing the polite queue
+	 * Speak immediately at high priority, bypassing the polite queue
 	 * and its inter-message delay. Use for user-initiated info (checking money,
 	 * board navigation) that must be heard right away rather than waiting behind
 	 * queued game-event announcements.
 	 */
 	instant?: boolean;
 	/**
-	 * Deliver this line's batch through the ASSERTIVE region while keeping the polite
+	 * Deliver this line's batch at high priority while keeping the polite
 	 * pipeline's everything else (ordering, coalescing, history, the announcement gate).
 	 * For the player's OWN action feedback: when the played card leaves the hand, the
 	 * screen reader announces the newly-focused row FIRST and a polite line queues behind
@@ -165,7 +166,7 @@ export interface CommitBeforeStateOptions {
 }
 
 /**
- * Coalescing announcer for a single ARIA live region.
+ * Coalescing announcer with native notifications and a live-region fallback.
  *
  * Why coalesce instead of queueing with delays: an ARIA live region is
  * fire-and-forget. Writing to it several times in quick succession makes each
@@ -182,6 +183,7 @@ export interface CommitBeforeStateOptions {
 class AnnouncerQueue {
 	private liveRegion: HTMLElement;
 	private assertiveRegion: HTMLElement;
+	private host: HTMLElement | null = null;
 	private batch: string[] = [];
 	private flushTimer: number | null = null;
 	private clearTimer: number | null = null;
@@ -200,7 +202,7 @@ class AnnouncerQueue {
 	private instantTimer: number | null = null;
 	/** The current polite batch must flush through the ASSERTIVE region (own-action story). */
 	private batchAssertive = false;
-	/** Resolvers waiting for the next polite live-region write before state may repaint. */
+	/** Resolvers waiting for the next polite delivery before state may repaint. */
 	private politeWriteWaiters: (() => void)[] = [];
 	/** Rolling history of spoken game announcements, oldest first. */
 	private history: string[] = [];
@@ -261,6 +263,29 @@ class AnnouncerQueue {
 		return region;
 	}
 
+	private tryNotify(text: string, priority: AnnouncementPriority): boolean {
+		try {
+			const notify = getAriaNotify(document, this.host);
+			if (!notify) return false;
+			notify(text, { priority });
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	private deliver(text: string, priority: AnnouncementPriority): void {
+		if (this.tryNotify(text, priority)) return;
+		if (priority === 'high') {
+			this.assertiveRegion.textContent = text;
+			this.scheduleAssertiveTextClear();
+		} else {
+			this.liveRegion.textContent = text;
+			this.lastLiveWriteAt = performance.now();
+			this.scheduleTextClear();
+		}
+	}
+
 	/**
 	 * Move the live regions into `host` (e.g. an open modal <dialog>) so announcements
 	 * keep being spoken while the dialog is up. A native modal (showModal()) makes the
@@ -269,6 +294,7 @@ class AnnouncerQueue {
 	 * modal's top-layer subtree. Pass null to restore them to <body> when it closes.
 	 */
 	setHost(host: HTMLElement | null): void {
+		this.host = host;
 		const parent = host ?? document.body;
 		parent.appendChild(this.liveRegion);
 		parent.appendChild(this.assertiveRegion);
@@ -308,7 +334,7 @@ class AnnouncerQueue {
 			this.pushHistory(text);
 		}
 
-		// Instant: speak right now through the assertive region, bypassing the
+		// Instant: speak at high priority, bypassing the
 		// coalescing batch entirely.
 		if (options.instant) {
 			this.speakInstant(text);
@@ -326,7 +352,7 @@ class AnnouncerQueue {
 		this.scheduleFlush();
 	}
 
-	/** Speak text immediately via the assertive region (interrupts the reader). */
+	/** Speak text at high priority, bypassing the game-event batch. */
 	private speakInstant(text: string): void {
 		const message = this.withPeriod(text);
 		console.debug(`[SR] +${Math.round(performance.now())}ms ASSERTIVE <- "${message}"`);
@@ -354,8 +380,7 @@ class AnnouncerQueue {
 			this.instantTimer = null;
 			const utterance = this.instantBatch.join(' ');
 			this.instantBatch = [];
-			this.assertiveRegion.textContent = utterance;
-			this.scheduleAssertiveTextClear();
+			this.deliver(utterance, 'high');
 		}, 0);
 	}
 
@@ -396,13 +421,12 @@ class AnnouncerQueue {
 		// Clear then set in the SAME tick: the region ends on the utterance (the empty step is
 		// not observed), so a change from the previous line is announced assertively at once.
 		this.assertiveRegion.textContent = '';
-		this.assertiveRegion.textContent = utterance;
-		this.scheduleAssertiveTextClear();
+		this.deliver(utterance, 'high');
 		console.debug(`[SR] +${Math.round(performance.now())}ms ASSERTIVE(sync) <- "${utterance}"`);
 	}
 
 	/**
-	 * Commit the current server-action batch to its live region, then resolve only after
+	 * Deliver the current server-action batch, then resolve only after
 	 * assistive technology has had a separate event-loop turn to observe it. The turn
 	 * sequencer then applies authoritative state; a changing HandPanel separately consumes
 	 * the longer narration lead armed below.
@@ -462,8 +486,7 @@ class AnnouncerQueue {
 			this.assertiveRegion.textContent = '';
 			window.setTimeout(() => {
 				console.debug(`[SR] +${Math.round(performance.now())}ms ASSERTIVE(batch) <- "${utterance}"`);
-				this.assertiveRegion.textContent = utterance;
-				this.scheduleAssertiveTextClear();
+				this.deliver(utterance, 'high');
 			}, 0);
 			return;
 		}
@@ -484,9 +507,7 @@ class AnnouncerQueue {
 			const text = this.pendingUtterance;
 			this.pendingUtterance = '';
 			console.debug(`[SR] +${Math.round(performance.now())}ms POLITE <- "${text}"`);
-			this.liveRegion.textContent = text;
-			this.lastLiveWriteAt = performance.now();
-			this.scheduleTextClear();
+			this.deliver(text, 'normal');
 			const waiters = this.politeWriteWaiters.splice(0, this.politeWriteWaiters.length);
 			for (const resolve of waiters) resolve();
 		}, this.clearGapMs);
@@ -597,7 +618,7 @@ class AnnouncerQueue {
 	}
 }
 
-// Module singleton: there is exactly one live region for the page.
+// Module singleton: there is exactly one announcement queue for the page.
 let queue: AnnouncerQueue | null = null;
 
 /** Create (or reuse) the page announcer and return its announce function. */

@@ -8,6 +8,7 @@ import { soundEvents } from './soundEvents.js';
 import { RovingToolbarList } from './accessibleList.js';
 import { RovingToolbar, type ToolbarItem } from './rovingToolbar.js';
 import { reconcileChildren } from './domReconcile.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import {
 	createVoiceTransport,
@@ -938,12 +939,12 @@ export class VoicePanel {
 		}
 		mute.onclick = () => void this.hostMute(participant, mute);
 
-		// …and only now, knowing what this row actually offers, does it say so. The Right Arrow is
-		// the only way in — the actions are not in the reading order until focus arrives — so a row
-		// that has some must announce the way, and a row that has none must not promise one.
+		// Describe the controls only when this participant has actions, without requiring a key
+		// on touch devices where the controls can be reached directly.
 		const hasActions = [volumeLabel, selfMute, mute].some(action => !action.hidden);
 		const label = hasActions
-			? `${identity} ${t('game.voice_participant_more_actions')}`
+			? `${identity} ${t(prefersTouchInteraction(row.ownerDocument)
+				? 'game.voice_participant_more_actions_touch' : 'game.voice_participant_more_actions')}`
 			: identity;
 		if (row.getAttribute('aria-label') !== label) row.setAttribute('aria-label', label);
 	}

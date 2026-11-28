@@ -29,9 +29,9 @@ async function openMessages(page: Page): Promise<void> {
 /** A signed-in player with a public name, visible to everyone and open to messages. */
 async function chatter(
 	browser: import('@playwright/test').Browser, subject: string, handle: string,
-	options: { messages?: 'nobody' | 'friends' | 'anyone' } = {},
+	options: { messages?: 'nobody' | 'friends' | 'anyone'; touch?: boolean } = {},
 ): Promise<Page> {
-	const page = await newPlayerPage(browser, 'es-ES');
+	const page = await newPlayerPage(browser, 'es-ES', options.touch ? { touch: true, viewport: { width: 393, height: 727 } } : {});
 	await page.goto(`/api/auth/signin/e2e?returnUrl=%2F&subject=${subject}`);
 	await expect(page.locator('#account-bar .account-status')).toBeVisible();
 
@@ -157,6 +157,18 @@ test('the matching names are counted out loud and walked with the arrows', async
 
 	await options.first().press('Enter');
 	await expect(input).toHaveValue('@lchatmatchone ');
+});
+
+test('touch chat suggests choosing a name instead of using arrow keys', async ({ browser }) => {
+	await chatter(browser, 'touch-chat-target', 'touchchattarget');
+	const page = await chatter(browser, 'touch-chat-typist', 'touchchattypist', { touch: true });
+	const input = page.locator('#lobby-chat-input');
+	await input.pressSequentially('@touchchattarg');
+	await expect(page.locator('#lobby-chat-status')).toHaveText(chat.matchesTouch_one);
+	const option = page.locator('#lobby-chat-suggestions').getByRole('option', { name: 'touchchattarget' });
+	await flushAxeAudit(page);
+	await option.tap();
+	await expect(input).toHaveValue('@touchchattarget ');
 });
 
 test('signed out, there is no way in and no screen behind it', async ({ browser }) => {

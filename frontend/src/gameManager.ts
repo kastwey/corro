@@ -7,7 +7,6 @@ import type { CardDrawnNotification } from './models.js';
 import type { CategoriesEntry, CategoriesRuling, GameCommand, GameState, Player, Square, CommandResponse, PropertyMortgagedResponse, BuildingsSoldResponse, BuildingBuiltResponse, TradeSideDto } from './models.js';
 import { translateServerErrorSync, i18nBinder } from './i18nBinder.js';
 import { resolveSquareName } from './localizeSquare.js';
-import type { Board } from './board.js';
 import { GameSessionStore, reconcileRejoinCode } from './sessionUtils.js';
 import { createCommandRegistry, createAnnouncement } from './commands/registry.js';
 import type { CommandContext } from './commands/registry.js';
@@ -152,15 +151,8 @@ export class GameManager {
 	// timing (token settle, or immediate when nothing animates) is identical. Logic (available
 	// actions, legality, sending commands) keeps reading the authoritative GameState.
 	private PresentationState: GameState | null = null;
-	private board: Board | null = null;
 	private announce: AnnounceFn | null = null;
-	// Paces a VISUAL side-effect to the token hop (the announcement gate's deferVisual).
-	// Defaults to running immediately so the manager works before app.ts wires the gate.
-	private deferVisual: (run: () => void) => void = (run) => run();
-	// Arms the announcement gate for an incoming movement (the gate's armForMove). A command
-	// RESPONSE (e.g. DICE_ROLLED) arrives before the sequencer plays its announcements+state
-	// segment, so at response time the gate is still unarmed and deferVisual would run at
-	// once — revealing the destination while the token is still travelling. Defaults to no-op.
+	// A command response can prime the announcement gate before its state segment plays.
 	private armForMove: () => void = () => {};
 	private myPlayerId: string | null = null;
 	/** This player's re-entry code, delivered privately on every authenticated join. */
@@ -330,12 +322,10 @@ export class GameManager {
 			// Otherwise a stale snapshot can resurrect already-cleared state and reopen a
 			// state-driven dialog after the operation has already completed.
 			get gameState() { return manager.GameState; },
-			board: this.board,
 			myPlayerId: this.myPlayerId,
 			announce: (event) => this.announce?.(event),
 			emit: (event, data) => this.emit(event as keyof GameManagerEvents, data),
 			updateGameState: (state) => { this.GameState = state; },
-			deferVisual: (run) => this.deferVisual(run),
 			armForMove: () => this.armForMove()
 		};
 	}
@@ -439,14 +429,10 @@ export class GameManager {
 	// === INITIALIZATION ===
 
 	initialize(
-		board: Board,
 		announce: AnnounceFn,
-		deferVisual?: (run: () => void) => void,
 		armForMove?: () => void,
 	): void {
-		this.board = board;
 		this.announce = announce;
-		if (deferVisual) this.deferVisual = deferVisual;
 		if (armForMove) this.armForMove = armForMove;
 	}
 

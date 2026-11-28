@@ -352,3 +352,131 @@ test('a changing hand is paced only after its utterance reaches the live region'
 	}
 });
 
+test('native announcements preserve priorities, batching, history and the commit before state', async (t) => {
+	const calls: { text: string; priority: string }[] = [];
+	const target = document as Document & { ariaNotify?: (text: string, options: { priority: string }) => void };
+	target.ariaNotify = function (text, { priority }) {
+		assert.equal(this, document);
+		calls.push({ text, priority });
+	};
+	t.after(() => { delete target.ariaNotify; });
+	polite().textContent = assertive().textContent = '';
+	const announce = createAnnouncer();
+	const line = (text: string) => ({ key: '_raw', vars: { text } });
+
+	announce(line('Opponent rolls'));
+	announce(line('Opponent lands'));
+	await commitAnnouncerBeforeState();
+	assert.deepEqual(calls, [{ text: 'Opponent rolls. Opponent lands.', priority: 'normal' }]);
+	announce(line('You play a card'), { assertive: true });
+	announce(line('You draw another'));
+	await commitAnnouncerBeforeState({ paceChangingHand: true });
+	try {
+		assert.deepEqual(calls.at(-1), { text: 'You play a card. You draw another.', priority: 'high' });
+		assert.ok(takeHandUpdateDelay() > 0, 'hand pacing also works without a live-region write');
+	} finally {
+		clearHandUpdatePacing();
+	}
+	announce(line('Balance 120'), { instant: true });
+	await nextFrame();
+	announceHistoryLast();
+	await nextFrame();
+	assert.equal(calls.length, 4);
+	assert.deepEqual(calls[2], { text: 'Balance 120.', priority: 'high' });
+	assert.match(calls[3].text, /^You draw another\./);
+	assert.equal(calls[3].priority, 'high');
+	assert.equal(polite().textContent, '');
+	assert.equal(assertive().textContent, '');
+});
+
+test('a throwing native API falls back to the live region without leaving state waiting', async (t) => {
+	const target = document as Document & { ariaNotify?: () => void };
+	let attempts = 0;
+	target.ariaNotify = () => { attempts++; throw new Error('Notification unavailable'); };
+	t.after(() => { delete target.ariaNotify; });
+
+	const announce = createAnnouncer();
+	announce({ key: '_raw', vars: { text: 'Fallback announcement' } });
+	await commitAnnouncerBeforeState();
+	assert.equal(attempts, 1);
+	assert.equal(polite().textContent, 'Fallback announcement.');
+});
+
+test('a policy-blocked native API uses the live region despite exposing the method', async (t) => {
+	const notify = t.mock.fn();
+	Object.defineProperties(document, {
+		ariaNotify: { value: notify, configurable: true },
+		featurePolicy: { value: { features: () => ['aria-notify'], allowsFeature: () => false }, configurable: true },
+	});
+	t.after(() => {
+		Reflect.deleteProperty(document, 'ariaNotify');
+		Reflect.deleteProperty(document, 'featurePolicy');
+	});
+	createAnnouncer()({ key: '_raw', vars: { text: 'Policy fallback' } }, { assertive: true });
+	await commitAnnouncerBeforeState();
+	assert.equal(notify.mock.callCount(), 0);
+	assert.equal(assertive().textContent, 'Policy fallback.');
+});
+
+test('ChromeOS falls back to the live region even when ariaNotify is callable', async (t) => {
+	const notify = t.mock.fn();
+	const navigator = document.defaultView!.navigator;
+	Object.defineProperty(document, 'ariaNotify', { value: notify, configurable: true });
+	Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)', configurable: true });
+	t.after(() => {
+		Reflect.deleteProperty(document, 'ariaNotify');
+		Reflect.deleteProperty(navigator, 'userAgent');
+	});
+	createAnnouncer()({ key: '_raw', vars: { text: 'ChromeOS fallback' } });
+	await commitAnnouncerBeforeState();
+	assert.equal(notify.mock.callCount(), 0);
+	assert.equal(polite().textContent, 'ChromeOS fallback.');
+	// Don't let subsequent dialog tests replay this live-region message on teardown.
+	polite().textContent = '';
+});
+
+test('a modal without its own native API falls back inside the modal', async (t) => {
+	const dialog = document.createElement('dialog');
+	const notify = t.mock.fn();
+	document.body.append(dialog);
+	dialog.showModal();
+	setAnnouncerHost(dialog);
+	Object.defineProperty(document, 'ariaNotify', { value: notify, configurable: true });
+	t.after(() => {
+		setAnnouncerHost(null);
+		dialog.remove();
+		Reflect.deleteProperty(document, 'ariaNotify');
+	});
+	createAnnouncer()({ key: '_raw', vars: { text: 'Modal fallback' } }, { assertive: true });
+	await commitAnnouncerBeforeState();
+	assert.equal(notify.mock.callCount(), 0);
+	assert.equal(assertive().parentElement, dialog);
+	assert.equal(assertive().textContent, 'Modal fallback.');
+});
+
+test('native delivery uses the modal host when supported and does not replay on close', async (t) => {
+	const dialog = document.createElement('dialog');
+	const documentNotify = t.mock.fn();
+	const dialogNotify = t.mock.fn();
+	document.body.append(dialog);
+	dialog.showModal();
+	setAnnouncerHost(dialog);
+	Object.defineProperty(document, 'ariaNotify', { value: documentNotify, configurable: true });
+	Object.defineProperty(dialog, 'ariaNotify', { value: dialogNotify });
+	t.after(() => {
+		setAnnouncerHost(null);
+		dialog.remove();
+		Reflect.deleteProperty(document, 'ariaNotify');
+	});
+	createAnnouncer()({ key: '_raw', vars: { text: 'In-modal announcement' } });
+	await commitAnnouncerBeforeState();
+	assert.equal(dialogNotify.mock.callCount(), 1);
+	assert.deepEqual(dialogNotify.mock.calls[0].arguments, ['In-modal announcement.', { priority: 'normal' }]);
+	assert.equal(polite().textContent, '');
+	dialog.close();
+	setAnnouncerHost(null);
+	await nextFrame();
+	assert.equal(documentNotify.mock.callCount(), 0);
+	assert.equal(polite().textContent, '');
+});
+

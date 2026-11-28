@@ -1,3 +1,5 @@
+import type { DialogOptions } from '../dialogManager.js';
+
 /**
  * The "add a bot" name form, split out so it can be exercised without spinning up the
  * whole lobby. Adding a bot asks for its NAME first: type one, roll the hat for a silly
@@ -35,13 +37,7 @@ export function promptForBotName(opts: {
 	rollName: (current: string) => string;
 	/** The chair to return focus to when the dialog closes. */
 	returnFocusTo: string;
-	show: (options: {
-		title: string;
-		contentElement: HTMLElement;
-		className: string;
-		returnFocusTo: string;
-		buttons: { label: string; i18nKey: string; variant: 'primary' | 'secondary'; action: () => void }[];
-	}) => void;
+	show: (options: DialogOptions) => void;
 	close: () => void;
 	onSubmit: (name: string | undefined) => void;
 }): void {
@@ -57,6 +53,9 @@ export function promptForBotName(opts: {
 	opts.show({
 		title: opts.t('lobby.botNameTitle'),
 		contentElement: content,
+		describeContent: false,
+		initialFocus: input,
+		plainButtons: true,
 		className: 'dialog-bot-name',
 		returnFocusTo: opts.returnFocusTo,
 		buttons: [
@@ -64,8 +63,6 @@ export function promptForBotName(opts: {
 			{ label: 'Add', i18nKey: 'lobby.botNameAdd', variant: 'primary', action: submit },
 		],
 	});
-	// Land ON the name box (the dialog's own initial focus goes to a button at ~50ms).
-	window.setTimeout(() => input.focus(), 80);
 }
 
 export function buildBotNameForm(opts: BotNameFormOptions): BotNameForm {

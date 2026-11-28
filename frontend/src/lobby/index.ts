@@ -1,6 +1,7 @@
 /**
  * Lobby - Main orchestrator for game creation and joining
  */
+import { prefersTouchInteraction } from '../browserCapabilities.js';
 import {
 	TokenKey, GameInfo,
 	CreateGameRequest, CreateGameResponse, JoinGameResponse, ResolvedJoinCode,
@@ -233,6 +234,9 @@ class UnifiedLobbyUI {
 	private async initializeI18n(): Promise<void> {
 		const { i18nBinder } = await import('../i18nBinder.js');
 		await i18nBinder.init();
+		if (prefersTouchInteraction(document)) {
+			getElement('board-results-hint')?.setAttribute('data-i18n', 'lobby.boardFilterHintTouch');
+		}
 		await i18nBinder.applyI18n(); // Apply translations to DOM
 	}
 

@@ -1,10 +1,7 @@
 // affected.mjs — should the screen-reader suite run for THIS change?
 //
-// The NVDA suite is minutes of a Windows runner per run, and most pull requests touch nothing a
-// screen reader could hear differently: a server rule, a package, a doc. So on a pull request it
-// runs only when the change reaches what the suite listens to — and what it listens to is
-// DERIVED, never written down by hand, for the same reason e2e/affected.mjs refuses a hand-kept
-// map: the first module somebody forgets to list is the regression that ships.
+// The NVDA suite takes minutes on a Windows runner. Derive gallery dependencies and include the
+// runtime roots for real matches, where server rules and package data can affect speech too.
 //
 // The gallery page is a closed world: no SignalR, no game state, nothing fetched but the locale
 // files. What it exercises is therefore exactly the import graph under its entry module, plus
@@ -12,9 +9,7 @@
 // locale files (the dialog says "Confirm" and "Cancel" from them). This script walks that graph
 // from the sources as they are NOW, so a story that gains an import gains its trigger with it.
 //
-// Everything else that could change what is heard is the suite itself and the workflow that
-// runs it. And every rule fails OPEN: a file the walk cannot account for, a graph it cannot read,
-// an argument it does not understand, all mean "run".
+// The suite itself and its workflow also count. Errors in the decision fail open and run the suite.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -27,8 +22,12 @@ export const REPO = path.resolve(here, '..');
 /** Where the gallery starts, relative to the repository root. */
 export const GALLERY_ENTRY = 'frontend/src/gallery/index.ts';
 export const GALLERY_PAGE = 'frontend/src/gallery.html';
-/** Paths (prefixes) that are the suite's own and always count as heard. */
-export const ALWAYS = ['screen-reader/', '.github/workflows/screen-reader.yml', 'frontend/i18n/locales/'];
+/** Real matches speak client UI, server events and package text, not just gallery widgets. */
+export const ALWAYS = [
+	'screen-reader/', '.github/workflows/screen-reader.yml', '.github/actions/hidden-packages/',
+	'frontend/src/', 'frontend/css/', 'frontend/styles.css', 'frontend/i18n/', 'frontend/build.js',
+	'frontend/package', 'frontend/tsconfig', 'server/', 'Directory.Build.props', 'e2e/fixtures/packages/',
+];
 
 /**
  * The relative module specifiers a TypeScript source imports at RUNTIME: static `import … from`,

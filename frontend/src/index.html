@@ -145,27 +145,16 @@
 			<form id="create-form">
 				<!-- The board comes first: it conditions everything below (tokens, player count and
 					 rules are all populated from the staged package once a board is chosen). -->
-				<!-- An editable combobox, not a <select>: the catalogue is long enough that finding a
-					 game by typing beats walking it, and short enough that walking it must stay
-					 possible for somebody who does not know what is in there. The list is always on
-					 screen and is never a tab stop — Down enters it, Up jumps to its end. See
-					 comboBox.ts. -->
+				<!-- Keep the result list directly after the field for touch screen-reader navigation.
+					 ComboBox chooses between a listbox popup and native suggestion buttons. -->
 				<div class="form-group combo" id="board-selector-group">
 					<label for="board-selector" data-i18n="lobby.selectBoard">Select game:</label>
+					<p id="board-results-hint" class="form-hint" data-i18n="lobby.boardFilterHint">Type to filter, or press Down Arrow to browse all games. Press Enter to choose a game.</p>
 					<input type="text" id="board-selector" class="combo-input" role="combobox"
 						aria-expanded="false" aria-controls="board-listbox" aria-autocomplete="list"
 						autocomplete="off" aria-describedby="board-results-hint"
 						data-i18n-attr:aria-label="lobby.selectBoard" aria-label="Select game">
-					<p id="board-results-hint" class="form-hint" data-i18n="lobby.boardFilterHint">Type to filter, or press Down arrow to walk the list.</p>
-					<!-- tabindex="-1" is load-bearing, and not the same as leaving it off. This list
-						 scrolls, and Chrome makes a scroll container keyboard-focusable BY ITSELF when
-						 it has no tabbable children — which is exactly this list, whose options are
-						 all tabindex="-1" on purpose. Leaving the attribute off therefore put the
-						 whole list in the tab sequence, which is the one thing the APG combobox
-						 pattern says a popup must never be in. Stating it explicitly opts out of that
-						 heuristic while keeping the list focusable by code, which is how the arrows
-						 get into it. -->
-					<ul id="board-listbox" class="combo-listbox" role="listbox" tabindex="-1"
+					<ul id="board-listbox" class="combo-listbox" role="listbox" tabindex="-1" hidden
 						data-i18n-attr:aria-label="lobby.selectBoard" aria-label="Select game"></ul>
 					<!-- The same count twice, because one element cannot be both instant and patient:
 						 this one is for the eye and is hidden from assistive tech… -->

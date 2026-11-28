@@ -138,39 +138,61 @@ test('tabs: one tab stop, arrows select and reveal, Tab goes into the panel', as
 	await flushAxeAudit(page);
 });
 
-test('combobox: typing filters, the count is spoken late, Down enters the list, Enter chooses', async ({ browser }) => {
+test('combobox: typing filters, Down activates a suggestion and Enter confirms it', async ({ browser }) => {
 	const page = await newPlayerPage(browser, 'en-US');
 	await openStory(page, 'combobox');
 
 	const input = page.locator('[role="combobox"]');
 	const options = page.locator('[role="option"]');
 	await expect(options).toHaveCount(12);
-	await expect(page.locator('#story-combo-results')).toHaveText('12 games match.');
+	await expect(page.locator('#story-combo-results')).toBeHidden();
 
 	await input.focus();
 	await page.keyboard.type('harb');
 	await expect(options).toHaveCount(1);
 	await expect(options.first()).toHaveText('Harbour Lights');
-	await expect(page.locator('#story-combo-results')).toHaveText('1 game matches.');
+	await expect(page.locator('#story-combo-results')).toHaveText('One matching game.');
 	// The live copy waits for the typing to stop, then says the same thing.
-	await expect(page.locator('#story-combo-live')).toHaveText('1 game matches.');
+	await expect(page.locator('#story-combo-live')).toHaveText('One matching game.');
 	await flushAxeAudit(page);
 
 	await page.keyboard.press('ArrowDown');
-	await expect(options.first()).toBeFocused();
+	await expect(input).toBeFocused();
+	await expect(input).toHaveAttribute('aria-activedescendant', (await options.first().getAttribute('id'))!);
+	await expect(options.first()).toHaveAttribute('aria-selected', 'true');
 	await page.keyboard.press('Enter');
 	await expect(input).toBeFocused();
 	await expect(input).toHaveValue('Harbour Lights');
-	// Choosing clears the SEARCH, so the whole catalogue is on offer again, with the choice marked.
-	await expect(options).toHaveCount(12);
-	await expect(page.locator('[role="option"][aria-selected="true"]')).toHaveText('Harbour Lights');
+	await expect(page.locator('#story-combo-listbox')).toBeHidden();
+	await expect(input).not.toHaveAttribute('aria-activedescendant');
 	await expect(log(page).last()).toHaveText('Harbour Lights chosen.');
 	await flushAxeAudit(page);
 
+	await input.press('ArrowDown');
+	await expect(options).toHaveCount(12);
+	await input.press('Escape');
+	await expect(input).toHaveValue('Harbour Lights');
 	await page.keyboard.type('zzz');
 	await expect(options).toHaveCount(0);
 	await expect(input).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.locator('#story-combo-results')).toHaveText('No games match.');
+	await flushAxeAudit(page);
+});
+
+test('game picker on touch: Tab reaches the filtered buttons, and Enter chooses natively', async ({ browser }) => {
+	const page = await newPlayerPage(browser, 'en-US', { touch: true, viewport: { width: 393, height: 727 } });
+	await openStory(page, 'combobox');
+	const input = page.getByRole('textbox', { name: 'Game' });
+	const list = page.getByRole('list', { name: 'Games' });
+	await input.fill('harb');
+	await page.keyboard.press('Tab');
+	await expect(list.getByRole('button', { name: 'Harbour Lights' })).toBeFocused();
+	await flushAxeAudit(page);
+	await page.keyboard.press('Enter');
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue('Harbour Lights');
+	await expect(list).toBeHidden();
+	await expect(log(page).last()).toHaveText('Harbour Lights chosen.');
 	await flushAxeAudit(page);
 });
 

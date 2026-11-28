@@ -18,19 +18,13 @@ class ActionBar {
 	private onActivate: ((id: ActionId) => void) | null = null;
 
 	/**
-	 * Create the toolbar and insert it just above the board grid. `onActivate` is called with the
+	 * Create the toolbar in its host above the board grid. `onActivate` is called with the
 	 * action id when an enabled button is activated. `announce` (optional) speaks the disabled
 	 * reason when a disabled button is activated.
 	 */
-	init(onActivate: (id: ActionId) => void, announce?: (text: string) => void): void {
+	init(host: HTMLElement, onActivate: (id: ActionId) => void, announce?: (text: string) => void): void {
 		this.onActivate = onActivate;
 		if (this.mounted) return;
-
-		// Its own host element, inserted above the board (after the turn indicator if present).
-		const host = document.createElement('div');
-		const board = document.getElementById('board');
-		if (board?.parentElement) board.parentElement.insertBefore(host, board);
-		else document.body.prepend(host);
 
 		this.toolbar.mount(host, {
 			id: 'action-bar',

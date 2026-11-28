@@ -102,6 +102,8 @@ export function appI18n(lang: string): Record<string, any> {
  * A fresh context+page for one player. Contexts are per-player browsers: cookies,
  * storage and the SignalR connection are isolated, exactly like two real devices.
  * Captures every aria-live write into window.__announcements for later assertions.
+ * The default context simulates a browser without ariaNotify, so live-region assertions
+ * still cover the compatibility path even if the test browser gains native support.
  *
  * `touch` is what a PHONE is, and it is not a narrow window: setting it makes Chromium
  * report `(hover: none)` / `(pointer: coarse)`, which is the only way a spec can reach
@@ -117,6 +119,7 @@ export async function newPlayerPage(
 		reducedMotion?: 'reduce' | 'no-preference';
 		touch?: boolean;
 		viewport?: { width: number; height: number };
+		nativeAnnouncements?: boolean;
 	} = {},
 ): Promise<Page> {
 	const context = await browser.newContext({
@@ -131,6 +134,9 @@ export async function newPlayerPage(
 	trackPlayerContext(context);
 	await installAxeAudit(context);
 	await installCoverage(context);
+	if (!options.nativeAnnouncements) {
+		await context.addInitScript(() => Object.defineProperty(document, 'ariaNotify', { configurable: true, value: undefined }));
+	}
 	// Context-level so EVERY page in this player's browser gets the collector —
 	// including a page reopened after a disconnect (the reconnection flow).
 	await context.addInitScript(() => {
@@ -356,12 +362,8 @@ export async function gotoLobbyHome(page: Page): Promise<void> {
 }
 
 /**
- * Pick a shipped board in the lobby's combobox (comboBox.ts). The picker is a text field with a
- * listbox under it, not a <select>, so there is no selectOption to call.
- *
- * The whole catalogue is on screen, so this takes the item directly — addressed by ID, never by
- * the name it happens to have in the language under test. Typing to narrow the list is the other
- * way in, and comboBox.test.ts plus the lobby matrix cover that.
+ * Pick a shipped board from the catalogue below the search field. Address it by ID rather than
+ * its name in the current language. Reopen the result list when it is collapsed.
  */
 export async function chooseBoard(
 	page: Page,
@@ -376,9 +378,15 @@ export async function chooseBoard(
 	} = {},
 ): Promise<void> {
 	const option = page.locator(`#board-listbox [data-item-id="${boardId}"]`);
+	const field = page.locator('#board-selector');
+	if (await page.locator('#board-listbox[hidden]').count()) {
+		await field.click();
+	}
 	await expect(option).toBeVisible();
+	const label = (await option.textContent())!;
 	await option.click();
-	await expect(option).toHaveAttribute('aria-selected', 'true');
+	await expect(field).toHaveValue(label);
+	await expect(page.locator('#board-listbox')).toBeHidden();
 	if (options.waitForStaging === false) return;
 	// Choosing STAGES the package, which repaints the pieces, the seats and the rules from it.
 	// Returning before that lands lets a spec fill a control the repaint is about to replace — the

@@ -44,6 +44,20 @@
 	outline-offset: 2px;
 }
 
+.property-game-actions {
+	align-self: flex-start;
+	min-height: 44px;
+	margin-bottom: .75rem;
+}
+
+.property-game-actions[hidden] { display: none; }
+
+.popup-menu__rotor-target { pointer-events: none; }
+
+@media (hover: none) {
+	.popup-menu__item { min-height: 44px; }
+}
+
 /* Unavailable actions stay focusable (NEVER the native `disabled` attribute) so a
    screen reader user can land on them and hear *why* they can't act. They look
    inactive and, when activated, speak their reason instead of doing anything. */

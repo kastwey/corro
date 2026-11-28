@@ -1,7 +1,7 @@
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers/dom.js';
-import { popupMenu, nextMenuIndex, typeaheadMatch, type PopupMenuItem } from '../src/popupMenu.js';
+import { popupMenu, LinkedMenuActions, nextMenuIndex, typeaheadMatch, type PopupMenuItem } from '../src/popupMenu.js';
 
 /**
  * Tests for the reusable ARIA menu popup (popupMenu.ts) used by the board square context
@@ -117,6 +117,33 @@ test('the popup is hosted inside the page landmark instead of orphaned under bod
 	assert.equal(document.querySelector('.popup-menu')?.parentElement?.tagName, 'MAIN');
 });
 
+test('a rotor target is the same button inside the menu, with one selection path at a time', () => {
+	document.body.innerHTML = '<main><button id="square">Square</button></main>';
+	const anchor = document.getElementById('square')!;
+	const selection: string[] = [];
+	const links = new LinkedMenuActions(anchor, key => selection.push(`closed:${key}`));
+	const items = [{ actionKey: 'info', label: 'Info', onSelect: () => selection.push('open:info') }];
+	links.sync(items);
+	const target = links.get('info')!;
+	assert.equal(anchor.getAttribute('aria-actions'), target.id);
+	assert.equal(target.getAttribute('aria-hidden'), 'true');
+	assert.equal(target.tabIndex, -1);
+	target.click();
+
+	popupMenu.open({ ariaLabel: 'Square actions', anchor, items, linkedActions: links, onClose: () => anchor.focus() });
+	assert.equal(document.querySelector('[role="menuitem"]'), target);
+	assert.equal(document.activeElement, target);
+	assert.equal(target.getAttribute('aria-hidden'), null);
+	target.click();
+	assert.deepEqual(selection, ['closed:info', 'open:info']);
+	assert.equal(document.activeElement, anchor);
+	assert.equal(target.getAttribute('aria-hidden'), 'true');
+	assert.equal(target.tabIndex, -1);
+	links.dispose();
+	assert.equal(anchor.hasAttribute('aria-actions'), false);
+	assert.equal(target.isConnected, false);
+});
+
 test('the open announcement is spoken', () => {
 	const { spoken } = openSimpleMenu();
 	assert.ok(spoken.includes('Old Kent Road'));
@@ -156,6 +183,23 @@ test('Escape closes the menu and restores focus via onClose', () => {
 	assert.ok(closed);
 	assert.equal(anchor.getAttribute('aria-expanded'), 'false');
 	assert.equal(document.activeElement, anchor);
+});
+
+test('a secondary context menu can anchor to a button without exposing an expanded state', () => {
+	const anchor = document.createElement('button');
+	document.body.append(anchor);
+	popupMenu.open({
+		ariaLabel: 'Square actions',
+		items: [{ label: 'Info', onSelect: () => {} }],
+		anchor,
+		reflectAnchorExpansion: false,
+		onClose: () => anchor.focus(),
+	});
+	assert.equal(popupMenu.isOpenFor(anchor), true);
+	assert.equal(anchor.hasAttribute('aria-expanded'), false);
+	press('Escape');
+	assert.equal(document.activeElement, anchor);
+	assert.equal(anchor.hasAttribute('aria-expanded'), false);
 });
 
 test('a submenu opens with Right and exposes mutually exclusive options as menuitemradio', () => {

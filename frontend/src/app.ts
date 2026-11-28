@@ -48,7 +48,8 @@ import { cardReveal } from './cardReveal.js';
 import { squareGroupLabel } from './localizeSquare.js';
 import { boardPageTitle } from './boardTitle.js';
 import { initializeSiteBranding } from './siteBranding.js';
-import { updateGameSurfaceIntro } from './gameSurfaceIntro.js';
+import { updateGameSurfaceHeading, updateGameSurfaceIntro } from './gameSurfaceIntro.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import { setPackageTokens } from './tokenIcons.js';
 import { setBoardVocabulary } from './boardVocabulary.js';
 import { cardFlight } from './cardFlight.js';
@@ -81,7 +82,7 @@ import { voicePanel } from './voicePanel.js';
 import { loadLiveKitClient } from './liveKitLoader.js';
 import { GameSessionStore } from './sessionUtils.js';
 import { actionBar } from './actions/actionBar.js';
-import { computeAvailableActions, deriveActionContext, rollForfeitGuard, endTurnForfeitGuard } from './actions/availableActions.js';
+import { computeAvailableActions, deriveActionContext, rollForfeitGuard, endTurnForfeitGuard, shakeTurnAction } from './actions/availableActions.js';
 import type { ActionContext, ActionId } from './actions/availableActions.js';
 import { decideBuyConfirm } from './actions/buyConfirm.js';
 import { getTokenName } from './lobby/tokens.js';
@@ -94,6 +95,8 @@ import { squareMenuActions } from './squareMenu.js';
 import type { SquareMenuAction } from './squareMenu.js';
 import { popupMenu } from './popupMenu.js';
 import type { PopupMenuItem } from './popupMenu.js';
+import { PropertyActionMenus } from './propertyActionMenus.js';
+import { ShakeRoll } from './shakeRoll.js';
 import { FocusTrap } from './focusTrap.js';
 import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
 import type { RaceBoard } from './raceBoard.js';
@@ -201,6 +204,10 @@ board.style.gridTemplateColumns = `repeat(${GRID_SIZE}, var(--square-size))`;
 board.style.gridAutoRows = 'var(--square-size)';
 
 async function initBoard() {
+	const gameActionsHeading = document.getElementById('game-actions-heading')!;
+	const gameSurfaceHeading = document.getElementById('game-surface-heading')!;
+	const touch = prefersTouchInteraction(document);
+
 	// Initialize DialogManager
 	dialogManager.init();
 
@@ -211,7 +218,7 @@ async function initBoard() {
 	auctionDialog.init();
 
 	// Initialize TurnIndicator
-	turnIndicator.init();
+	turnIndicator.init(gameActionsHeading);
 
 	// i18n must be ready BEFORE any dialog/announcement below, otherwise the
 	// session-validation dialogs render raw translation keys (e.g. a screen reader
@@ -220,6 +227,7 @@ async function initBoard() {
 	// detected by init()); then apply it to the static board markup. Mirrors the lobby's
 	// own init — do NOT force a language here, or the lobby choice is silently overridden.
 	await i18nBinder.init();
+	if (touch) gameSurfaceIntro.setAttribute('data-i18n', 'game.surface_intro.loading_touch');
 	await i18nBinder.applyI18n();
 
 	// The deployment owns the shell identity around every game; Corro attribution remains in the
@@ -335,23 +343,28 @@ async function initBoard() {
 	});
 	};
 
+	// Roll and end turn both advance play. Keep a gesture from choosing a second action
+	// while the previous command and its state update are still travelling.
+	const turnCommands = makeInFlightGuard();
+	const sendRoll = () => turnCommands.run('advance', () => gameManager.rollDice());
+	const sendEndTurn = () => turnCommands.run('advance', () => gameManager.endTurn());
 	const rollDiceSettled = guardSettled(() => {
 	const myId = gameManager.getMyPlayerId();
-	if (!myId) return;
+	if (!myId || turnCommands.busy('advance')) return;
 	const gs = gameManager.getCurrentGameState();
 	const pp = gs?.pendingPurchase ?? null;
 	const mine = !!pp && pp.playerId === myId;
 	// A doubles re-roll while standing on a property I haven't bought forfeits it — in the doubles
 	// case ROLLING AGAIN (Space) is what advances the turn, so the confirm lives here, not on Enter.
 	if (rollForfeitGuard(mine, !!gs?.mustRollAgain) === 'confirm') {
-		confirmForfeitBuyable(() => gameManager.rollDice());
+		confirmForfeitBuyable(sendRoll);
 		return;
 	}
-	void gameManager.rollDice();
+	void sendRoll();
 	});
 	const endTurnSettled = guardSettled(() => {
 	const myId = gameManager.getMyPlayerId();
-	if (!myId) return;
+	if (!myId || turnCommands.busy('advance')) return;
 	const gs = gameManager.getCurrentGameState();
 	const pp = gs?.pendingPurchase ?? null;
 	const mine = !!pp && pp.playerId === myId;
@@ -365,10 +378,10 @@ async function initBoard() {
 	// The turn really will end and I'm standing on a buyable property: confirm so an accidental
 	// Enter never forfeits it.
 	if (guard === 'confirm') {
-		confirmForfeitBuyable(() => gameManager.endTurn());
+		confirmForfeitBuyable(sendEndTurn);
 		return;
 	}
-	void gameManager.endTurn();
+	void sendEndTurn();
 	});
 	const buyPropertySettled = guardSettled(() => openBuyConfirm());
 	const payReleaseCostSettled = guardSettled(() => gameManager.payReleaseCost());
@@ -567,7 +580,7 @@ async function initBoard() {
 		// not a filter applied here. It used to be "my accepted friends", which listed people who
 		// were asleep and hid people who would gladly have come.
 		invitablePlayers: () => gameClient.getInvitablePlayers(gameId),
-		inviteMatchCount: count => tSync('table.inviteMatches', { count }),
+		inviteMatchCount: count => tSync(touch ? 'table.inviteMatchesTouch' : 'table.inviteMatches', { count }),
 		// An invitation to another table, answered from this one. Accepting LEAVES this table: the
 		// lobby takes it from there with the code the server hands back, so there is one way into a
 		// table rather than a second that would have to be kept in step with it.
@@ -849,7 +862,7 @@ async function initBoard() {
 
 	// Clicking / tapping a square (or activating it with a touch screen reader) opens its
 	// contextual menu (info plus build/sell/mortgage/buy when applicable).
-	gameBoard.onSquareActivated((squareIndex) => openSquareMenu(squareIndex));
+	gameBoard.onSquareActivated((index, _square, opener, contextual) => openSquareMenu(index, opener, contextual));
 
 	// Every authoritative announcement fans out here exactly once: earcon, persistent
 	// visual narrative and spoken live region. BoardToast is reserved for explicit errors.
@@ -871,11 +884,9 @@ async function initBoard() {
 	getMyPlayerId: () => gameManager.getMyPlayerId(),
 	});
 	gameManager.initialize(
-	gameBoard,
 	announcementGate.announce,
-	(run) => announcementGate!.deferVisual(run),
 	// Command responses (DICE_ROLLED) arrive before their announcements+state segment
-	// plays, so the handler arms the gate itself before deferring the cursor move.
+	// plays, so the handler can prime the gate for the roll's landing consequences.
 	() => announcementGate!.armForMove(),
 	);
 	// Let the turn sequencer pace a compound move's segments to the token hop (a single
@@ -909,6 +920,7 @@ async function initBoard() {
 
 	function refreshActionBar(): void {
 	actionBar.render(computeAvailableActions(buildActionContext()));
+	refreshPropertyMenus();
 	if (managePropertiesDialog.isOpen()) managePropertiesDialog.refresh();
 	}
 
@@ -921,16 +933,15 @@ async function initBoard() {
 	return projectManageableProperties(gameManager.getSquares(), new Set(me.properties));
 	}
 
-	function openManageProperties(): void {
+	function openManageProperties(opener = board): void {
 	if (managePropertiesDialog.isOpen()) return;
-	const board = document.getElementById('board');
 	managePropertiesDialog.open({
 		getProperties: buildManageableProperties,
 		onBuild: (i) => gameManager.build(i, 1),
 		onSell: (i) => gameManager.sellBuildings(i, 1),
 		onMortgage: (i) => gameManager.mortgageProperty(i),
 		onUnmortgage: (i) => gameManager.unmortgageProperty(i),
-		onClose: () => board?.focus(),
+		onClose: () => restoreActionFocus(opener),
 		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
 	});
 	}
@@ -1008,7 +1019,7 @@ async function initBoard() {
 
 	// Open the read-only property-info modal for a board square (colour, price, owner,
 	// buildings, mortgage and rent table). Triggered by clicking a square or Shift+I.
-	function openPropertyInfo(index: number): void {
+	function openPropertyInfo(index: number, opener: HTMLElement): void {
 	if (index < 0) return;
 	const squares = gameManager.getSquares();
 	if (!squares[index]) return;
@@ -1019,21 +1030,14 @@ async function initBoard() {
 		gameManager.getAllPlayers(),
 		gameManager.getMyPlayerId() ?? undefined,
 		)!,
-		onClose: () => board?.focus(),
+		onClose: () => restoreActionFocus(opener),
 		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
 	});
 	}
 
-	// Open the contextual menu for a board square: the read-only info plus the actions the
-	// square currently offers the local player (build / sell / mortgage / unmortgage / buy).
-	// When no action applies (non-ownable square, or a property I neither own nor can buy
-	// now) it falls back to the read-only info dialog so a single keystroke still does the
-	// most useful thing.
-	function openSquareMenu(index: number): void {
-	if (index < 0) return;
+	function squareItems(index: number, opener: HTMLElement): PopupMenuItem[] {
 	const squares = gameManager.getSquares();
-	const square = squares[index];
-	if (!square) return;
+	if (!squares[index]) return [];
 	const me = gameManager.getMyPlayer();
 	const gs = gameManager.getCurrentGameState();
 	const actions = squareMenuActions({
@@ -1044,40 +1048,46 @@ async function initBoard() {
 		myMoney: me?.money ?? 0,
 		pendingPurchase: gs?.pendingPurchase ?? null,
 	});
-	if (actions.length === 0) { openPropertyInfo(index); return; }
-
-	const board = document.getElementById('board');
-	const anchor = document.querySelector(`.square[data-index="${index}"]`) as HTMLElement | null;
-	const announce = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true });
-
-	const items: PopupMenuItem[] = [
+	return [
 		// Property info is always available (every holding is public in Corro).
-		{ label: t('square_menu_info'), onSelect: () => openPropertyInfo(index) },
+		{ actionKey: 'info', label: t('square_menu_info'), onSelect: () => {
+			gameBoard.setActiveIndex(index, false, false);
+			restoreActionFocus(opener);
+			openPropertyInfo(index, opener);
+		} },
 		...actions.map<PopupMenuItem>((a) => ({
+			actionKey: a.id,
 			label: squareActionLabel(a),
 			disabled: !a.enabled,
 			reason: a.enabled ? undefined : (a.reasonKey ? tSync(a.reasonKey, a.reasonVars) : undefined),
 			onSelect: () => {
+				gameBoard.setActiveIndex(index, false, false);
 				switch (a.id) {
 					case 'build': void gameManager.build(index, 1); break;
 					case 'sellHotel':
 					case 'sellHouse': void gameManager.sellBuildings(index, 1); break;
 					case 'mortgage': void gameManager.mortgageProperty(index); break;
 					case 'unmortgage': void gameManager.unmortgageProperty(index); break;
-					case 'buy': openBuyConfirm(); break;
+					case 'buy':
+						restoreActionFocus(opener);
+						openBuyConfirm(opener);
+						break;
 				}
 			},
 		})),
+		{ actionKey: 'game', label: tSync('game.actions.more'), onSelect: () => openGameActions(opener) },
+		closeActionsItem(),
 	];
+	}
 
-	popupMenu.open({
-		ariaLabel: t('actions_for', { name: square.name }),
-		items,
-		anchor,
-		openAnnouncement: square.name,
-		onClose: () => board?.focus(),
-		announce,
-	});
+	function openSquareMenu(index: number, opener = board, contextual = false): void {
+	const anchor = document.getElementById(`property-square-${index}`);
+	const square = gameManager.getSquares()[index];
+	if (!anchor || !square) return;
+	const items = squareItems(index, opener);
+	// Keep the existing primary activation: info for a square with no management actions.
+	if (!contextual && items.length === 3) { openPropertyInfo(index, opener); return; }
+	propertyMenus.open(anchor, opener, t('actions_for', { name: square.name }), items);
 	}
 
 	// bank, like a bankruptcy), so confirm before doing it.
@@ -1174,7 +1184,7 @@ async function initBoard() {
 	}
 
 	// Map an action-bar id to the matching gameManager call / dialog.
-	function activateAction(id: ActionId): void {
+	function activateAction(id: ActionId, opener = board): void {
 	// Turn-flow actions go through the settle guard: the bar already withholds them while
 	// the move is being told, but a button rendered an instant earlier can still be
 	// activated — the guard turns that race into a spoken "wait" instead of a command.
@@ -1182,9 +1192,9 @@ async function initBoard() {
 		case 'payReleaseCost': payReleaseCostSettled(); break;
 		case 'useReleasePass': useReleasePassSettled(); break;
 		case 'rollDice': rollDiceSettled(); break;
-		case 'buyProperty': buyPropertySettled(); break;
+		case 'buyProperty': guardSettled(() => openBuyConfirm(opener))(); break;
 		case 'endTurn': endTurnSettled(); break;
-		case 'manageProperties': openManageProperties(); break;
+		case 'manageProperties': openManageProperties(opener); break;
 		case 'proposeTrade': openTradeBuilder(); break;
 		case 'reenterAuction': reenterAuction(); break;
 	}
@@ -1193,7 +1203,119 @@ async function initBoard() {
 	// Mount the action bar and wire up Ctrl+F6/Ctrl+Shift+F6 panel navigation across the
 	// board's landmark regions (announcing each region's name on entry). The action
 	// bar speaks a disabled action's reason (e.g. "roll again first") when activated.
-	actionBar.init(activateAction, (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }));
+	const gameActionsButton = document.getElementById('property-game-actions') as HTMLButtonElement;
+	actionBar.init(document.getElementById('game-actions-mount')!, activateAction,
+		(text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }));
+	gameActionsButton.addEventListener('click', () => openGameActions());
+	gameActionsButton.addEventListener('contextmenu', event => {
+		event.preventDefault();
+		openGameActions();
+	});
+	gameActionsButton.addEventListener('keydown', event => {
+		if (event.key !== 'ContextMenu' && event.key !== 'ArrowDown' && !(event.shiftKey && event.key === 'F10')) return;
+		event.preventDefault();
+		event.stopPropagation();
+		openGameActions();
+	});
+
+	const propertyMenus = new PropertyActionMenus(
+		(anchor, opener) => anchor === gameActionsButton ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener),
+		restoreActionFocus,
+		text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
+	);
+	const shakeDebug = new URLSearchParams(window.location.search).get('shakeDebug') === '1';
+	const shakeRoll = new ShakeRoll(() => {
+		if (!propertyMatchActive() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
+			turnCommands.busy('advance') || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
+			document.activeElement?.closest('dialog[open], input, textarea, select, [contenteditable="true"]')) return false;
+		const action = shakeTurnAction(buildActionContext());
+		if (!action) return false;
+		activateAction(action);
+		return true;
+	}, shakeDebug);
+	const motionUnavailable = !window.isSecureContext || typeof window.DeviceMotionEvent === 'undefined';
+	let shakeRestoreStarted = false;
+
+	function propertyMatchActive(): boolean {
+		const state = gameManager.getCurrentGameState();
+		return !!state && !state.isGameOver && (!state.gameType || state.gameType === 'property');
+	}
+
+	function restoreActionFocus(opener: HTMLElement): void {
+		const target = opener.isConnected && !opener.closest('[hidden]') ? opener : board;
+		if (document.activeElement !== target) target.focus({ preventScroll: true });
+	}
+
+	function closeActionsItem(): PopupMenuItem {
+		return { label: tSync('game.actions.close_menu'), onSelect: () => {} };
+	}
+
+	function refreshPropertyMenus(): void {
+		const active = propertyMatchActive();
+		gameActionsButton.hidden = !active;
+		gameActionsHeading.hidden = !active && !actionBar.hasActions;
+		if (active && !motionUnavailable && !shakeRestoreStarted) {
+			shakeRestoreStarted = true;
+			void shakeRoll.restore().then(() => popupMenu.refreshChecks(gameActionsButton));
+		}
+		propertyMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index]'))] : []);
+	}
+
+	function gameActionItems(opener: HTMLElement): PopupMenuItem[] {
+		const actions = computeAvailableActions(buildActionContext());
+		return [
+			...actions.map<PopupMenuItem>(action => ({
+				actionKey: action.id,
+				label: tSync(action.labelKey),
+				disabled: !!action.disabledReasonKey,
+				reason: action.disabledReasonKey ? tSync(action.disabledReasonKey) : undefined,
+				onSelect: () => activateAction(action.id, opener),
+			})),
+			{ actionKey: 'focusMySquare', label: tSync('game.actions.focus_my_square'), onSelect: () => {
+				const me = gameManager.getMyPlayer();
+				// As with keyboard navigation, don't reveal a destination the token hasn't reached.
+				if (me) gameBoard.focusSquare(tokenAnimator.displayPosition(me.id, me.position));
+			} },
+			{ actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } },
+			...(!actions.some(action => action.id === 'manageProperties') ? [{
+				actionKey: 'manageProperties', label: tSync('game.actions.manage_properties'), onSelect: () => openManageProperties(opener),
+			}] : []),
+			{
+				label: tSync('game.actions.shake_default_action'), get checked() { return shakeRoll.enabled; }, checkRole: 'menuitemcheckbox',
+				disabled: motionUnavailable, reason: motionUnavailable ? tSync('game.actions.shake_unavailable') : undefined,
+				onSelect: () => {
+					void shakeRoll.toggle().then(result => {
+						popupMenu.refreshChecks(gameActionsButton);
+						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}`, {}), { instant: true });
+					});
+				},
+			},
+			...(shakeDebug ? [{ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) }] : []),
+			closeActionsItem(),
+		];
+	}
+
+	function showShakeDiagnostic(opener: HTMLElement): void {
+		const { phase, events, samples, blocked, passed } = shakeRoll.status;
+		const permission = ({
+			enabled: () => tSync('game.actions.shake_diagnostic_on'),
+			disabled: () => tSync('game.actions.shake_diagnostic_off'),
+			denied: () => tSync('game.actions.shake_diagnostic_denied'),
+			pending: () => tSync('game.actions.shake_diagnostic_pending'),
+		})[phase]();
+		const report = document.createElement('p');
+		report.textContent = tSync('game.actions.shake_diagnostic_result', { permission, events, samples, blocked, passed });
+		dialogManager.show({
+			title: tSync('game.actions.shake_diagnostic'), contentElement: report, documentMode: true, returnFocusTo: opener,
+			buttons: [{ label: 'Close', i18nKey: 'common.close', action: () => dialogManager.close() }],
+		});
+	}
+
+	function openGameActions(opener: HTMLElement = gameActionsButton): void {
+		if (!propertyMatchActive() || gameActionsButton.hidden) return;
+		propertyMenus.open(gameActionsButton, opener, tSync('game.actions.more'));
+	}
+
 	panelNavigator.init((labelKey, vars) => globalAnnounce(createAnnouncement(labelKey, vars ?? {}), { instant: true }));
 	panelNavigator.register({
 	id: 'board',
@@ -1313,7 +1435,8 @@ async function initBoard() {
 	// The page starts with a truthful loading message. Once the authoritative state tells us
 	// the family, explain the surface focus actually enters: a spatial board or a card hand.
 	// Focus is moved there automatically below, so neither variant tells the player to press Tab.
-	updateGameSurfaceIntro(gameSurfaceIntro, gs.gameType, key => i18nBinder.tSync(key));
+	updateGameSurfaceIntro(gameSurfaceIntro, gs.gameType, tSync, touch);
+	updateGameSurfaceHeading(gameSurfaceHeading, gs.gameType, tSync);
 
 	// If I'm building a trade and the partner's balance changed (they mortgaged to raise cash),
 	// re-sync the builder's caps/valuation to the live state without disturbing my selections.
@@ -1352,6 +1475,7 @@ async function initBoard() {
 			// nobody bought anything").
 			gameBoard.render(labelBuilder);
 			renderPlayers();
+			refreshPropertyMenus();
 		}
 		// The players panel may have rendered BEFORE the package keys merged (e.g. the
 		// race squadron names): repaint it now, or it shows raw seat ids until the next
@@ -1406,6 +1530,11 @@ async function initBoard() {
 	const snapToHolding = holdingTeleports(allPlayers, wasHeld, !!gs.walkToHolding);
 	tokenAnimator.sync(new Map(allPlayers.map(p => [p.id, p.position])), snapToHolding);
 	renderPlayers();
+	const myPropertyPosition = propertyMatchActive() ? allPlayers.find(p => p.id === myPlayerId)?.position : undefined;
+	// Follow the actual token for every segment, including moves that don't have a dice response.
+	if (myPlayerId && myPropertyPosition !== undefined && tokenAnimator.isPlayerMoving(myPlayerId)) {
+		announcementGate?.armForMove();
+	}
 
 	// Reconcile blocking modals (auction / trade) against the authoritative
 	// state, so a mid-modal reconnect reopens the right dialog and resolution closes it.
@@ -1424,7 +1553,12 @@ async function initBoard() {
 		// Advance the presentation state HERE, paced to the hop: the consequence reads below — and any
 		// on-demand query like the Free Parking "f" — then reflect the just-landed square, not the
 		// future the server already applied while the token was still travelling.
+		const previousPosition = gameManager.getPresentationState()?.players.find(p => p.id === myPlayerId)?.position;
 		gameManager.revealPresentation(gs);
+		if (myPropertyPosition !== undefined && previousPosition !== undefined && myPropertyPosition !== previousPosition) {
+			// Follow the landing silently. Moving DOM focus here cuts off VoiceOver's roll story.
+			gameBoard.setActiveIndex(myPropertyPosition, false, false);
+		}
 		playerPanel.update();
 		gameBoard.updateFreeParkingPot(gameManager.getFreeParkingPot());
 		// The debtor indicator is a CONSEQUENCE of the roll too (it used to run immediately, so
@@ -1637,7 +1771,7 @@ async function initBoard() {
 	// command, so a stray activation during the lag window can't trigger a
 	// duplicate buy that the server rejects as NO_PENDING_PURCHASE.
 	let buyInFlightSquare: number | null = null;
-	function openBuyConfirm(): void {
+	function openBuyConfirm(opener = board): void {
 	const gs = gameManager.getCurrentGameState();
 	const myId = gameManager.getMyPlayerId();
 	const pp = gs?.pendingPurchase ?? null;
@@ -1656,7 +1790,6 @@ async function initBoard() {
 	if (decision !== 'open' || !pp) return;
 
 	const groupStatusMessage = computeGroupStatusMessage(pp.squareIndex);
-	const board = document.getElementById('board');
 	const localizedSquareName = gameManager.getSquares()[pp.squareIndex]?.name || pp.squareName;
 	dialogManager.showBuyConfirm({
 		squareName: localizedSquareName,
@@ -1670,7 +1803,7 @@ async function initBoard() {
 			buyInFlightSquare = null;
 		}
 		},
-		onCancel: () => { board?.focus(); },
+		onCancel: () => restoreActionFocus(opener),
 	});
 	}
 

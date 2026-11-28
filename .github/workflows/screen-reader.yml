@@ -7,10 +7,8 @@
 # it, and either can change under an update without a line of this repository changing.
 #
 # It runs on a Windows desktop runner:
-#   * on every pull request that reaches what the suite listens to — the gallery's import graph,
-#     its page and stylesheets, the locale files, the suite itself. That set is DERIVED from the
-#     sources by screen-reader/affected.mjs on each run, never kept by hand, and the script fails
-#     open: anything it cannot account for means "run".
+#   * on every pull request that reaches the gallery or game runtime, as checked by
+#     screen-reader/affected.mjs. Errors in that decision mean "run".
 #   * nightly, whatever changed, because the browser and NVDA move without us.
 #   * on demand.
 # A red run is a finding to read (the spoken-phrase logs are attached to the report), not a push
@@ -55,7 +53,7 @@ jobs:
           fi
 
   nvda:
-    name: NVDA over the component gallery
+    name: NVDA over the gallery and real matches
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest

@@ -53,10 +53,22 @@ function showForm(content: HTMLElement, initialFocus: HTMLElement): void {
 test('a form dialog opens on the field it names', async () => {
 	const { content, first } = twoFieldForm();
 	showForm(content, first);
+	assert.equal(first.hasAttribute('autofocus'), true, 'the browser knows the focus target during showModal');
 
 	await settled();
 
 	assert.equal(document.activeElement, first);
+});
+
+test('omitting a form description does not remove the next question dialog description', () => {
+	const { content, first } = twoFieldForm();
+	dialogManager.show({ title: 'Name', contentElement: content, initialFocus: first, describeContent: false, buttons: [] });
+	const dialog = document.getElementById('game-dialog')!;
+	assert.equal(dialog.getAttribute('aria-labelledby'), 'game-dialog-title');
+	assert.equal(dialog.hasAttribute('aria-describedby'), false);
+	dialogManager.close();
+	dialogManager.show({ title: 'Continue?', content: '<p>A short explanation.</p>', buttons: [] });
+	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content');
 });
 
 test('typing in another field is not interrupted by the opening focus', async () => {

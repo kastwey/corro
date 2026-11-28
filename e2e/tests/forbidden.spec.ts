@@ -53,7 +53,7 @@ test('an assigned host is not reported as a complete two-team roster', async ({ 
 test('shared Spanish cards, per-player UI and authoritative role actions', async ({ browser }) => {
 	const ana = await newPlayerPage(browser, 'en-US');
 	const berto = await newPlayerPage(browser, 'es-ES');
-	const carla = await newPlayerPage(browser, 'es-ES');
+	const carla = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: { width: 390, height: 844 } });
 	const david = await newPlayerPage(browser, 'es-ES');
 
 	const code = await createGame(ana, 'Ana', BOARD, {
@@ -121,6 +121,7 @@ test('shared Spanish cards, per-player UI and authoritative role actions', async
 
 	await expect(ana.locator('#game-surface-intro')).toContainText('role and actions');
 	await expect(berto.locator('#game-surface-intro')).toContainText('función y tus acciones');
+	await expect(carla.locator('#game-surface-intro')).toHaveText(appI18n('es').game.surface_intro.activity_touch);
 	await expect(ana.locator('.forbidden-title')).toHaveText('Forbidden Words');
 	await expect(berto.locator('.forbidden-title')).toHaveText('Palabras prohibidas');
 
@@ -173,7 +174,7 @@ test('shared Spanish cards, per-player UI and authoritative role actions', async
 	await expect(berto.locator('.forbidden-role-detail')).toHaveText(
 		'Este turno adivinas la palabra objetivo, en voz alta.');
 	await expect(carla.locator('.forbidden-role-detail')).toHaveText(
-		'Eres el supervisor: pulsa V si Ana dice el objetivo o cualquiera de las palabras prohibidas.');
+		'Eres el supervisor. Usa el botón «Objetivo o palabra prohibida» si Ana dice el objetivo o una palabra prohibida.');
 	await expect(david.locator('.forbidden-role-detail')).toHaveText(
 		'Este turno apoyas a tu equipo, sin ninguna acción propia.');
 	// Three lines, one per job, and nobody is named for holding no job at all — David used to get

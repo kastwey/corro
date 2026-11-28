@@ -1,0 +1,38 @@
+export type AnnouncementPriority = 'normal' | 'high';
+
+/** Choose touch-first UI and guidance by the primary pointer, not screen size or browser name. */
+export function prefersTouchInteraction(doc: Document): boolean {
+	return doc.defaultView?.matchMedia?.('(pointer: coarse)').matches ?? false;
+}
+
+type AriaNotify = (text: string, options: { priority: AnnouncementPriority }) => void;
+type NotifySource = { ariaNotify?: AriaNotify };
+type FeaturePolicyProbe = { features?: () => string[]; allowsFeature: (name: string) => boolean };
+type NotificationDocument = Document & NotifySource & {
+	permissionsPolicy?: FeaturePolicyProbe;
+	featurePolicy?: FeaturePolicyProbe;
+};
+type PlatformNavigator = Navigator & { userAgentData?: { platform?: string } };
+
+/**
+ * Find the callable API in this document rather than guessing from browser versions.
+ * ChromeOS is a documented exception: Chromium exposes the API but does not speak it.
+ * https://developer.mozilla.org/en-US/docs/Web/API/Document/ariaNotify#browser_compatibility
+ *
+ * A modal needs a source inside its accessible subtree. If it cannot provide one, the
+ * caller must use the live region already hosted inside the dialog.
+ */
+export function getAriaNotify(document: Document, host: HTMLElement | null): AriaNotify | undefined {
+	const doc = document as NotificationDocument;
+	if (typeof doc.ariaNotify !== 'function') return undefined;
+	const navigator = doc.defaultView?.navigator as PlatformNavigator | undefined;
+	if (navigator?.userAgentData?.platform === 'Chrome OS' || /\bCrOS\b/.test(navigator?.userAgent ?? '')) return undefined;
+
+	const policy = doc.permissionsPolicy ?? doc.featurePolicy;
+	// Only query a recognized feature: an unknown feature also returns false.
+	if (policy?.features?.().includes('aria-notify') && !policy.allowsFeature('aria-notify')) return undefined;
+
+	const source = host ?? doc;
+	const notify = (source as NotifySource).ariaNotify;
+	return source.isConnected && typeof notify === 'function' ? notify.bind(source) : undefined;
+}

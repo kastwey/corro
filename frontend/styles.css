@@ -104,6 +104,13 @@
 }
 .square:hover { border-color: var(--border-strong); }
 
+#board .square,
+.property-game-actions {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Presence rings (live-play request): find every token's square at a glance. MY square
    rings in the accent; squares holding rivals get a softer neutral ring. Steady on
    purpose — no blinking — so they read calmly and are reduced-motion-safe. */

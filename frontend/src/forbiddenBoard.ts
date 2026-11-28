@@ -1,5 +1,6 @@
 import { resetCardBoard, registerStatusKeys, CARD_STATUS_SHORTCUTS } from './cardBoardShell.js';
 import { buildForbiddenRulesLines } from './rulesSummaries.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import {
 	forbiddenCastLines,
 	forbiddenDutyText,
@@ -384,7 +385,8 @@ export class ForbiddenBoard {
 		this.localizeStatic();
 		this.renderScores(gs);
 		this.nowLine.textContent = forbiddenNowPlayingText(gs, myId, this.deps.tSync) ?? '';
-		this.roleDetail.textContent = forbiddenDutyText(gs, myId, this.deps.tSync) ?? '';
+		this.roleDetail.textContent = forbiddenDutyText(gs, myId, this.deps.tSync,
+			prefersTouchInteraction(this.roleDetail.ownerDocument)) ?? '';
 		this.renderRoles(gs, myId);
 		this.localizeCardLabel();
 

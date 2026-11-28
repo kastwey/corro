@@ -4,6 +4,7 @@ import { setupDom } from './helpers/dom.js';
 import {
 	GAME_SURFACE_INTRO_KEYS,
 	gameSurfaceIntroKey,
+	updateGameSurfaceHeading,
 	updateGameSurfaceIntro,
 } from '../src/gameSurfaceIntro.js';
 
@@ -23,6 +24,12 @@ test('gameSurfaceIntroKey selects the hand message for every card family', () =>
 
 test('gameSurfaceIntroKey selects the non-spatial activity message for Forbidden Words', () => {
 	assert.equal(gameSurfaceIntroKey('forbidden'), GAME_SURFACE_INTRO_KEYS.activity);
+});
+
+test('touch uses distinct localized guidance for the same three game surfaces', () => {
+	assert.equal(gameSurfaceIntroKey('property', true), 'game.surface_intro.board_touch');
+	assert.equal(gameSurfaceIntroKey('journey', true), 'game.surface_intro.hand_touch');
+	assert.equal(gameSurfaceIntroKey('categories', true), 'game.surface_intro.activity_touch');
 });
 
 test('updateGameSurfaceIntro translates the selected message and keeps later state updates silent', () => {
@@ -65,4 +72,18 @@ test('updateGameSurfaceIntro preserves readable fallback text when a translation
 
 	assert.equal(intro.getAttribute('data-i18n'), GAME_SURFACE_INTRO_KEYS.board);
 	assert.equal(intro.textContent, 'Readable fallback');
+});
+
+test('the shared heading names the board or hand and leaves activity headings to their own views', () => {
+	const heading = document.createElement('h2');
+	const labels = new Map([['game.panels.board', 'Board'], ['game.hand_list_label', 'Your hand']]);
+	const translate = (key: string) => labels.get(key) ?? key;
+	updateGameSurfaceHeading(heading, 'journey', translate);
+	assert.equal(heading.hidden, false);
+	assert.equal(heading.textContent, 'Your hand');
+	updateGameSurfaceHeading(heading, 'categories', translate);
+	assert.equal(heading.hidden, true);
+	updateGameSurfaceHeading(heading, 'property', translate);
+	assert.equal(heading.hidden, false);
+	assert.equal(heading.textContent, 'Board');
 });
