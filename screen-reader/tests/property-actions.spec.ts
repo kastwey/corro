@@ -5,6 +5,8 @@ import { bringWindowToFront } from '../helpers/windowFocus';
 
 async function startPropertyMatch(page: Page) {
 	await page.goto('/');
+	// The home buttons render before the lobby has registered their event handlers.
+	await expect(page.locator('#your-games-empty, #your-games-list li').first()).toBeVisible();
 	await page.locator('#go-create-btn').click();
 	await page.locator('#board-selector').click();
 	await page.locator('#board-listbox [data-item-id="galactic-empire"]').click();
