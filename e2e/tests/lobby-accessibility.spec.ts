@@ -531,7 +531,8 @@ test('home, dark theme, runtime language and create/join validation states are A
 
 	await host.locator('#go-create-btn').click();
 	await expect(host.locator('#view-create')).toBeVisible();
-	await waitForDefaultPackage(host);
+	// This scenario exercises form validation, not a package's confirmation notice.
+	await chooseBoard(host, 'galactic-empire');
 
 	// Client-side error states are persistent DOM states too; scan both validation branches.
 	await host.locator('#create-button').click();

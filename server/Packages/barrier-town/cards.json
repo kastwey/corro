@@ -1,0 +1,8 @@
+[
+  { "id": "audit", "deck": "incidents", "textKey": "cards.audit", "effect": { "type": "money", "amount": 400 } },
+  { "id": "alt-text", "deck": "incidents", "textKey": "cards.altText", "effect": { "type": "money", "amount": -300 } },
+  { "id": "award", "deck": "incidents", "textKey": "cards.award", "effect": { "type": "money", "amount": 200 } },
+  { "id": "bet", "deck": "incidents", "textKey": "cards.bet", "effect": { "type": "payEach", "amount": 30 } },
+  { "id": "overlay", "deck": "incidents", "textKey": "cards.overlay", "effect": { "type": "sendToHolding" } },
+  { "id": "release-pass", "deck": "incidents", "textKey": "cards.releasePass", "effect": { "type": "grantReleasePass" } }
+]

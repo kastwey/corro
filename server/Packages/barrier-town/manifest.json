@@ -1,0 +1,60 @@
+{
+  "format": "corro/v1",
+  "gameType": "property",
+  "engineVersion": "^1.0",
+  "id": "barrier-town",
+  "name": { "en": "Barrier Town", "es": "Villa Barrera" },
+  "author": "Juanjo Montiel",
+  "version": "0.1.0",
+  "locales": ["en", "es"],
+  "warning": "notice.satire",
+  "currency": { "symbol": "€", "code": "EUR", "nameKey": "currency.name" },
+  "centerBrand": "VILLA BARRERA",
+  "terminology": {
+    "start": "terminology.start",
+    "holding": "terminology.holding",
+    "freeparking": "terminology.freeparking",
+    "sendtoholding": "terminology.sendtoholding"
+  },
+  "groups": [
+    { "id": "semantics", "color": "#a16c47", "colorName": "groups.semantics" },
+    { "id": "media", "color": "#42b6db", "colorName": "groups.media" },
+    { "id": "clearview", "color": "#d7589a", "colorName": "groups.clearview" },
+    { "id": "mobile", "color": "#ed922e", "colorName": "groups.mobile" },
+    { "id": "pointer", "color": "#d54b41", "colorName": "groups.pointer" },
+    { "id": "keyboard", "color": "#e8bf34", "colorName": "groups.keyboard" },
+    { "id": "forms", "color": "#5bc679", "colorName": "groups.forms" },
+    { "id": "documents", "color": "#8064cf", "colorName": "groups.documents" },
+    { "id": "paperwork", "color": "#4381e1", "colorName": "groups.paperwork" },
+    { "id": "print", "color": "#3ab5a2", "colorName": "groups.print" },
+    { "id": "transit", "color": "#cfd2d6", "colorName": "groups.transit", "icon": "transit" },
+    { "id": "utility", "color": "#c8ab5b", "colorName": "groups.utility", "icon": "utility" }
+  ],
+  "decks": [{ "id": "incidents", "nameKey": "decks.incidents", "icon": "question" }],
+  "players": { "min": 2, "max": 4 },
+  "building": {
+    "levels": 2,
+    "smallKey": "building.small",
+    "smallPluralKey": "building.smallPlural",
+    "bigKey": "building.big"
+  },
+  "rules": {
+    "startingMoney": 1000,
+    "passStartBonus": 150,
+    "rentStrategies": { "property": "buildingTable", "transit": "ownedCountScale", "utility": "diceMultiplier" },
+    "transitRent": [25, 50],
+    "utilityMultiplier": { "single": 4, "all": 10 },
+    "holding": { "releaseCost": 50, "maxTurns": 3, "walk": false },
+    "mortgageInterestRate": 10,
+    "buildingShortage": false,
+    "evenBuildRule": true,
+    "auctionOnDecline": true,
+    "freeParkingJackpot": false
+  },
+  "tokens": [
+    { "id": "keyboard", "nameKey": "tokens.keyboard" },
+    { "id": "mouse", "nameKey": "tokens.mouse" },
+    { "id": "magnifier", "nameKey": "tokens.magnifier" },
+    { "id": "hourglass", "nameKey": "tokens.hourglass" }
+  ]
+}
