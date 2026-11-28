@@ -13,10 +13,11 @@ import type { ActionDescriptor } from '../src/actions/availableActions.js';
 before(() => {
 	setupDom();
 	installFakeI18next('en');
-	// The toolbar inserts itself above #board.
+	const mount = document.createElement('div');
+	mount.id = 'game-actions-mount';
 	const board = document.createElement('div');
 	board.id = 'board';
-	document.body.appendChild(board);
+	document.body.append(mount, board);
 });
 
 const ACTIONS: ActionDescriptor[] = [
@@ -31,7 +32,7 @@ let announced: string[];
 beforeEach(() => {
 	activated = [];
 	announced = [];
-	actionBar.init((id) => activated.push(id), (text) => announced.push(text));
+	actionBar.init(document.getElementById('game-actions-mount')!, (id) => activated.push(id), (text) => announced.push(text));
 	actionBar.render([]);
 });
 

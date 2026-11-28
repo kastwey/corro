@@ -101,6 +101,8 @@ export interface ShakeListenerOptions extends ShakeOptions {
 	target?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null;
 	/** The clock, for tests. Motion events carry no timestamp we can rely on across engines. */
 	now?: () => number;
+	/** Optional local diagnostic: null means an event arrived without usable acceleration. */
+	onMotion?: (reading: ShakeReading | null) => void;
 }
 
 /**
@@ -114,20 +116,24 @@ export function listenForShake(onShake: () => void, options: ShakeListenerOption
 	const gesture = new ShakeGesture(options);
 	const handler = (event: Event) => {
 		const reading = readingFrom(event as MotionEventLike, now());
+		options.onMotion?.(reading);
 		if (reading && gesture.feed(reading)) onShake();
 	};
 	target.addEventListener('devicemotion', handler);
 	return () => target.removeEventListener('devicemotion', handler);
 }
 
-/**
- * iOS hands out motion events only after the person has agreed, and only when asked from inside a
- * real user gesture — so this is called from the first touch or key press on the surface that
- * wants it, not on load. Everywhere else there is nothing to ask, and it resolves true.
- */
+function motionPermissionApi() {
+	return (globalThis as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
+}
+
+export function hasShakePermissionPrompt(): boolean {
+	return typeof motionPermissionApi()?.requestPermission === 'function';
+}
+
+/** A new permission prompt needs user activation; a prior grant can be returned without it. */
 export async function requestShakePermission(): Promise<boolean> {
-	const api = (globalThis as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } })
-		.DeviceMotionEvent;
+	const api = motionPermissionApi();
 	if (typeof api?.requestPermission !== 'function') return true;
 	try {
 		return await api.requestPermission() === 'granted';

@@ -27,7 +27,7 @@ class TurnIndicator {
 	/**
 	 * Initialize the turn indicator in the DOM
 	 */
-	init(): void {
+	init(beforeActions: HTMLElement): void {
 		if (this.container) return;
 
 		this.container = document.createElement('div');
@@ -37,13 +37,7 @@ class TurnIndicator {
 		// is not spammed with "Current turn: X" on every state update.
 		this.container.setAttribute('aria-hidden', 'true');
 
-		// Insert directly above the board grid (inside its frame).
-		const board = document.getElementById('board');
-		if (board?.parentElement) {
-			board.parentElement.insertBefore(this.container, board);
-		} else {
-			document.body.prepend(this.container);
-		}
+		beforeActions.before(this.container);
 
 		this.render();
 	}

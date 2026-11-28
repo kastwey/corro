@@ -169,8 +169,8 @@
   border-radius: 999px;
   white-space: nowrap;
 }
-.player-tag--holding { color: var(--danger); background: var(--danger-soft); }
-.player-tag--card { color: var(--accent); background: var(--accent-soft); }
+.player-tag--holding { color: var(--text); background: var(--danger-soft); border: 1px solid var(--danger); }
+.player-tag--card { color: var(--text); background: var(--accent-soft); border: 1px solid var(--accent); }
 .player-tag--turn { color: var(--on-accent); background: var(--accent-grad); }
 .player-tag--bankrupt { color: var(--on-accent); background: var(--danger); text-transform: uppercase; letter-spacing: 0.04em; }
 /* No live connection: muted (informational, not alarming — they may be right back). */

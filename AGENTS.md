@@ -15,6 +15,8 @@ this file stays the single place a rule is written. Claude Code loads a skill on
 relevant, which keeps procedure out of every session's context; anyone else can read one as
 ordinary markdown.
 
+Before designing or implementing any new or changed gameplay feature, use [designing-game-features](.claude/skills/designing-game-features/SKILL.md).
+
 ## What this project is
 
 Multiplayer, **accessibility-first** Corro for screen-reader users (JAWS,
@@ -181,6 +183,8 @@ something genuinely can't be covered, say so explicitly.
 - Test global shortcuts from the real view and focused control where users invoke them.
   Run `cd e2e && npm test` for every UI/accessibility change; CI runs it on every PR.
 
+**Real NVDA gate (mandatory for every gameplay feature).** Add or extend a Guidepup test for each new or changed gameplay feature and verify that the relevant NVDA tests pass on the proposed change before calling it complete or ready to merge. Use the real game flow when a gallery story cannot exercise the behavior. Axe, DOM assertions and a green nightly run on a different revision do not satisfy this gate. If no suitable Windows desktop session is available, mark NVDA verification as blocked and the feature as not ready. Follow the [screen-reader suite procedure](screen-reader/README.md).
+
 **i18n.** Translate every user-facing string in BOTH `en.json` and `es.json`
 (base + `_self` where applicable). The translation parity/usage tests enforce
 this.
@@ -267,13 +271,10 @@ has the whole round trip).
 - Tests: `frontend/test/` (node:test/jsdom) and `server.tests/` (xUnit).
 - Component gallery: `frontend/src/gallery.html` + `frontend/src/gallery/` mounts ONE reusable
   widget from plain data (`?story=<id>`; the catalogue is `gallery/catalogue.ts`). Every reusable
-  widget gets a story there, its keyboard states in `e2e/tests/gallery.spec.ts` (Axe on each), and
-  a scenario in `screen-reader/` when what it SAYS matters — that suite drives a real NVDA over the
-  gallery (Guidepup, Windows runner: `.github/workflows/screen-reader.yml`) and asserts spoken
-  facts, never sentences. It runs on every PR that reaches the gallery's import graph, page,
-  stylesheets or locales — derived by `screen-reader/affected.mjs`, never hand-listed — and
-  nightly. The gallery is built with the client but dropped from the publish artifact
-  (`CorroServer.csproj`); read [screen-reader/README.md](screen-reader/README.md) first.
+  widget gets a story there and its keyboard states in `e2e/tests/gallery.spec.ts` (Axe on each).
+  For a widget outside gameplay, add an NVDA scenario when its spoken behavior matters. The
+  gallery is built with the client but dropped from the publish artifact (`CorroServer.csproj`);
+  see [screen-reader/README.md](screen-reader/README.md).
 - Game families (genres): registered in `server/.../Families/GameFamilies.cs` +
   client `gameFamilies.ts`/`familyTraits.ts`. Read `docs/game-families.md` and the
   relevant section of `CORRO_FORMAT.md` first: a family is a distinct *interaction

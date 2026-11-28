@@ -16,6 +16,7 @@
 
 import { RovingToolbarList } from './accessibleList.js';
 import { MentionList } from './mentionList.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import {
 	addressMessage,
 	completeMention,
@@ -114,7 +115,8 @@ export class LobbyChat {
 			onChoose: handle => this.choose(handle),
 			onTyped: () => this.refreshSuggestions(),
 			announce: text => { if (deps.status) deps.status.textContent = text; },
-			countText: count => deps.t('lobby.chat.matches', { count }),
+			countText: count => deps.t(prefersTouchInteraction(deps.input.ownerDocument)
+				? 'lobby.chat.matchesTouch' : 'lobby.chat.matches', { count }),
 		});
 		this.render();
 		this.wire();

@@ -18,6 +18,8 @@
 
 export interface PopupMenuItem {
 	label: string;
+	/** A stable identity for a leaf also exposed through the anchor's action rotor. */
+	actionKey?: string;
 	/** When true the item is shown aria-disabled and activating it voices `reason`. */
 	disabled?: boolean;
 	/** Spoken when a disabled item is activated (why it is unavailable). */
@@ -40,8 +42,11 @@ export interface PopupMenuOptions {
 	/** Accessible name for the menu (role="menu" aria-label). */
 	ariaLabel: string;
 	items: PopupMenuItem[];
-	/** Element the menu is anchored to: positions the popup and gets aria-expanded. */
+	/** Element the menu is anchored to: positions the popup and normally gets aria-expanded. */
 	anchor?: HTMLElement | null;
+	/** False for a secondary context menu whose anchor is not a disclosure. */
+	reflectAnchorExpansion?: boolean;
+	linkedActions?: LinkedMenuActions;
 	/** Called after the menu closes, to restore focus to the opener. */
 	onClose?: () => void;
 	/** Called ONLY when the menu closes without a selection (Escape, Tab, outside click) —
@@ -51,6 +56,60 @@ export interface PopupMenuOptions {
 	announce?: (text: string) => void;
 	/** Spoken once when the menu opens (e.g. the square name). */
 	openAnnouncement?: string;
+}
+
+/** Keep the actual menu buttons addressable while the popup is closed, as required by
+ * the experimental aria-actions mapping. The closed buttons are not Tab or browse stops. */
+export class LinkedMenuActions {
+	private readonly host: HTMLElement;
+	private readonly buttons = new Map<string, HTMLButtonElement>();
+
+	constructor(private readonly anchor: HTMLElement, private readonly activate: (key: string) => void) {
+		this.host = anchor.ownerDocument.createElement('div');
+		(anchor.closest('main') ?? anchor.parentElement)?.append(this.host);
+	}
+
+	sync(items: readonly PopupMenuItem[]): void {
+		const keys = new Set<string>();
+		for (const { actionKey: key, label } of items) {
+			if (!key) continue;
+			keys.add(key);
+			let button = this.buttons.get(key);
+			if (!button) {
+				button = this.anchor.ownerDocument.createElement('button');
+				button.type = 'button';
+				button.id = `${this.anchor.id}-action-${key}`;
+				button.addEventListener('click', () => {
+					if (!popupMenu.selectLinked(button!)) this.activate(key);
+				});
+				this.buttons.set(key, button);
+				this.park(button);
+			}
+			if (button.textContent !== label) button.textContent = label;
+		}
+		for (const [key, button] of this.buttons) {
+			if (!keys.has(key)) { button.remove(); this.buttons.delete(key); }
+		}
+		const references = [...keys].map(key => this.buttons.get(key)!.id).join(' ');
+		if (this.anchor.getAttribute('aria-actions') !== references) this.anchor.setAttribute('aria-actions', references);
+	}
+
+	get(key: string | undefined): HTMLButtonElement | undefined {
+		return key ? this.buttons.get(key) : undefined;
+	}
+
+	park(button: HTMLButtonElement): void {
+		button.className = 'sr-only popup-menu__rotor-target';
+		button.tabIndex = -1;
+		for (const attr of ['role', 'aria-describedby', 'aria-disabled', 'aria-checked', 'aria-haspopup']) button.removeAttribute(attr);
+		button.setAttribute('aria-hidden', 'true');
+		this.host.append(button);
+	}
+
+	dispose(): void {
+		this.anchor.removeAttribute('aria-actions');
+		this.host.remove();
+	}
 }
 
 /** What a key press maps to inside an open menu. */
@@ -116,6 +175,8 @@ class PopupMenu {
 	private buttons: HTMLButtonElement[] = [];
 	private items: PopupMenuItem[] = [];
 	private anchor: HTMLElement | null = null;
+	private expansionAnchor: HTMLElement | null = null;
+	private linkedActions?: LinkedMenuActions;
 	private onClose?: () => void;
 	private onCancel?: () => void;
 	private announce?: (text: string) => void;
@@ -139,6 +200,8 @@ class PopupMenu {
 		this.menuAriaLabel = opts.ariaLabel;
 		this.parentMenus.length = 0;
 		this.anchor = opts.anchor ?? null;
+		this.expansionAnchor = opts.reflectAnchorExpansion === false ? null : this.anchor;
+		this.linkedActions = opts.linkedActions;
 		this.onClose = opts.onClose;
 		this.onCancel = opts.onCancel;
 		this.announce = opts.announce;
@@ -166,10 +229,9 @@ class PopupMenu {
 		host.appendChild(menu);
 		this.position(menu, this.anchor);
 
-		if (this.anchor) this.anchor.setAttribute('aria-expanded', 'true');
-		// Defer the outside-click listener so the very click that opened the menu (still
-		// bubbling) does not immediately close it.
-		setTimeout(() => document.addEventListener('pointerdown', this.outsideHandler, true), 0);
+		this.expansionAnchor?.setAttribute('aria-expanded', 'true');
+		// The opening pointer event (if any) has already passed document capture.
+		document.addEventListener('pointerdown', this.outsideHandler, true);
 
 		if (opts.openAnnouncement) this.announce?.(opts.openAnnouncement);
 		this.focusItem(0);
@@ -179,16 +241,39 @@ class PopupMenu {
 		return this.menu !== null;
 	}
 
+	isOpenFor(anchor: HTMLElement): boolean {
+		return this.anchor === anchor;
+	}
+
+	/** Refresh a live checkbox state without replacing the menu or moving keyboard focus. */
+	refreshChecks(anchor: HTMLElement): void {
+		if (!this.isOpenFor(anchor)) return;
+		this.items.forEach((item, index) => {
+			const checked = item.checked;
+			if (checked !== undefined) this.buttons[index]?.setAttribute('aria-checked', String(checked));
+		});
+	}
+
+	selectLinked(button: HTMLButtonElement): boolean {
+		const index = this.buttons.indexOf(button);
+		if (index < 0) return false;
+		this.activate(index);
+		return true;
+	}
+
 	close(): void {
 		if (!this.menu) return;
 		document.removeEventListener('pointerdown', this.outsideHandler, true);
 		this.menu.remove();
+		this.parkLinkedButtons();
 		this.menu = null;
 		this.buttons = [];
 		this.items = [];
 		this.parentMenus.length = 0;
-		if (this.anchor) this.anchor.setAttribute('aria-expanded', 'false');
+		this.expansionAnchor?.setAttribute('aria-expanded', 'false');
+		this.expansionAnchor = null;
 		this.anchor = null;
+		this.linkedActions = undefined;
 		const onClose = this.onClose;
 		const onCancel = this.selecting ? undefined : this.onCancel;
 		this.onClose = undefined;
@@ -199,9 +284,11 @@ class PopupMenu {
 	}
 
 	private buildItem(menu: HTMLElement, item: PopupMenuItem, idx: number): HTMLButtonElement {
-		const btn = document.createElement('button');
+		const linked = this.parentMenus.length === 0 ? this.linkedActions?.get(item.actionKey) : undefined;
+		const btn = linked ?? document.createElement('button');
 		btn.type = 'button';
 		btn.className = 'popup-menu__item';
+		btn.removeAttribute('aria-hidden');
 		if (item.submenu) {
 			btn.setAttribute('role', 'menuitem');
 			btn.setAttribute('aria-haspopup', 'menu');
@@ -213,7 +300,7 @@ class PopupMenu {
 		}
 		btn.tabIndex = idx === 0 ? 0 : -1;
 		btn.textContent = item.label;
-		btn.addEventListener('click', () => this.activate(idx));
+		if (!linked) btn.addEventListener('click', () => this.activate(idx));
 		menu.appendChild(btn);
 
 		if (item.disabled) {
@@ -231,8 +318,15 @@ class PopupMenu {
 		return btn;
 	}
 
+	private parkLinkedButtons(): void {
+		for (const button of this.buttons) {
+			if (button.id) this.linkedActions?.park(button);
+		}
+	}
+
 	private renderItems(): void {
 		if (!this.menu) return;
+		this.parkLinkedButtons();
 		this.menu.replaceChildren();
 		this.menu.setAttribute('aria-label', this.menuAriaLabel);
 		this.buttons = this.items.map((item, idx) => this.buildItem(this.menu!, item, idx));

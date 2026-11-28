@@ -232,6 +232,14 @@ export function computeAvailableActions(ctx: ActionContext): ActionDescriptor[] 
 	return out;
 }
 
+/** A motion gesture can advance the turn only through an enabled toolbar action. */
+export function shakeTurnAction(ctx: ActionContext): 'rollDice' | 'endTurn' | undefined {
+	if (ctx.hasDebt) return;
+	const available = computeAvailableActions(ctx);
+	if (available.some(a => a.id === 'rollDice' && !a.disabledReasonKey)) return 'rollDice';
+	if (available.some(a => a.id === 'endTurn' && !a.disabledReasonKey)) return 'endTurn';
+}
+
 /**
  * What the turn-ADVANCING key should do when you are standing on a property you could still buy but
  * haven't — advancing forfeits it (auction or discard, per the house rule). WHICH key advances the

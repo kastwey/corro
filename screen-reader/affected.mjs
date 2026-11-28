@@ -27,8 +27,12 @@ export const REPO = path.resolve(here, '..');
 /** Where the gallery starts, relative to the repository root. */
 export const GALLERY_ENTRY = 'frontend/src/gallery/index.ts';
 export const GALLERY_PAGE = 'frontend/src/gallery.html';
-/** Paths (prefixes) that are the suite's own and always count as heard. */
-export const ALWAYS = ['screen-reader/', '.github/workflows/screen-reader.yml', 'frontend/i18n/locales/'];
+/** Real matches speak client UI, server events and package text, not just gallery widgets. */
+export const ALWAYS = [
+	'screen-reader/', '.github/workflows/screen-reader.yml', '.github/actions/hidden-packages/',
+	'frontend/src/', 'frontend/css/', 'frontend/styles.css', 'frontend/i18n/', 'frontend/build.js',
+	'frontend/package', 'frontend/tsconfig', 'server/', 'Directory.Build.props', 'e2e/fixtures/packages/',
+];
 
 /**
  * The relative module specifiers a TypeScript source imports at RUNTIME: static `import … from`,

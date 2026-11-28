@@ -79,14 +79,16 @@ export function forbiddenNowPlayingText(gs: GameState, playerId: string, t: T): 
 }
 
 /** What THIS player must do while the turn runs — their own duty, nobody else's. */
-export function forbiddenDutyText(gs: GameState, playerId: string, t: T): string | null {
+export function forbiddenDutyText(gs: GameState, playerId: string, t: T, touch = false): string | null {
 	const turn = gs.forbidden?.turn;
 	if (!turn) return null;
 	const clueGiver = gs.players.find(player => player.id === turn.clueGiverId)?.name ?? turn.clueGiverId;
 	switch (forbiddenRole(turn, playerId)) {
 		case 'clue-giver': return t('game.forbidden_duty_clue_giver');
 		case 'guesser': return t('game.forbidden_duty_guesser');
-		case 'monitor': return t('game.forbidden_duty_monitor', { clueGiver });
+		case 'monitor': return touch
+			? t('game.forbidden_duty_monitor_touch', { clueGiver, button: t('game.forbidden_violation_button') })
+			: t('game.forbidden_duty_monitor', { clueGiver });
 		default: return t(forbiddenPlaysSolo(gs.forbiddenRules)
 			? 'game.forbidden_duty_spectator_solo'
 			: 'game.forbidden_duty_spectator');

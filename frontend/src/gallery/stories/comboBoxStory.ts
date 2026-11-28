@@ -1,8 +1,7 @@
 // gallery/stories/comboBoxStory.ts — the game picker (comboBox.ts) over an invented catalogue.
 //
-// The list is always on screen and never a tab stop; Down enters it, typing filters it, and the
-// result count is shown at once but SPOKEN only once the typing pauses. That last part is the
-// behaviour worth hearing with a real screen reader: four keystrokes should be one announcement.
+// Desktop keeps focus in the field; on touch, native result buttons follow the field.
+// The result count is shown at once but SPOKEN only once the typing pauses.
 
 import { ComboBox } from '../../comboBox.js';
 import type { Story } from '../stories.js';
@@ -16,9 +15,9 @@ const GAMES = [
 export const comboBoxStory: Story = {
 	id: 'combobox',
 	title: 'Combobox',
-	description: 'The game picker. Type to filter, Down enters the list and Up jumps to its end, '
-		+ 'Enter or Space chooses, a letter typed inside the list goes back to the field and keeps '
-		+ 'searching. The result count is spoken once the typing stops.',
+	description: 'The game picker. Type to filter or press Down to browse all games. '
+		+ 'Enter confirms a suggestion and Escape cancels. On touch devices, matching buttons '
+		+ 'follow the field. The result count is spoken once the typing stops.',
 	mount(host, context) {
 		const wrapper = document.createElement('div');
 		wrapper.className = 'combo gallery-combo';
@@ -37,7 +36,6 @@ export const comboBoxStory: Story = {
 		input.setAttribute('aria-autocomplete', 'list');
 		input.setAttribute('aria-controls', 'story-combo-listbox');
 		input.setAttribute('aria-expanded', 'false');
-		input.setAttribute('aria-describedby', 'story-combo-results');
 		wrapper.appendChild(input);
 
 		const listbox = document.createElement('ul');
@@ -68,7 +66,7 @@ export const comboBoxStory: Story = {
 			liveStatus,
 			locale: document.documentElement.lang || 'en',
 			describeResults: count => count === 0 ? 'No games match.'
-				: count === 1 ? '1 game matches.' : `${count} games match.`,
+				: count === 1 ? 'One matching game.' : `${count} games match.`,
 			onSelect: item => { if (item) context.announce(`${item.label} chosen.`); },
 		});
 		combo.setItems(GAMES);

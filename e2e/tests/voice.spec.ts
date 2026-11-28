@@ -33,7 +33,7 @@ test.beforeEach(async () => {
 
 test('voice chat: every game offers it, the host closes and reopens it, players join unmuted, query speakers, adjust volume and moderate once', async ({ browser }) => {
 	const ana = await newPlayerPage(browser);
-	const berto = await newPlayerPage(browser);
+	const berto = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: { width: 393, height: 727 } });
 
 	// Voice belongs to the DEPLOYMENT, not to a decision made before anyone knows they will want
 	// to talk: creating a game asks nothing about it, and every game the relay can serve offers
@@ -373,6 +373,7 @@ test('voice chat: every game offers it, the host closes and reopens it, players 
 	await flushAxeAudit(berto);
 	const bertoSelfRow = berto.locator('.voice-participant').first();
 	const selfUnmute = bertoSelfRow.getByRole('button', { name: es.voice_unmute });
+	await expect(bertoSelfRow).toHaveAccessibleName(new RegExp(`${es.voice_participant_more_actions_touch}$`));
 	await expect(selfUnmute).toBeVisible();
 	await bertoSelfRow.focus();
 	await expect(bertoSelfRow).toBeFocused();

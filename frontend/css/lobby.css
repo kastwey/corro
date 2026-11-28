@@ -408,8 +408,7 @@
 
 
 /* ---- Combobox (the game picker) ---------------------------------------- */
-/* The list is always on screen rather than a popup: this is a catalogue to browse, not a menu to
-   dismiss. It is a real element in the flow, so nothing here traps or overlays anything. */
+/* Results stay in the form's flow, rather than overlaying the controls below. */
 
 .combo {
 	position: relative;
@@ -430,8 +429,9 @@
 	overflow-y: auto;
 }
 
-.combo-listbox:empty {
-	display: none;
+.combo-listbox--touch {
+	max-height: none;
+	overflow-y: visible;
 }
 
 .combo-option {
@@ -441,29 +441,36 @@
 	cursor: pointer;
 }
 
+.combo-listbox--touch .combo-option {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	text-align: start;
+}
+
 .combo-option:hover {
 	background: var(--surface);
 }
 
-/* Focus lives on the option itself here (the list is walked, not pointed at through
-   aria-activedescendant), so it needs a real, visible focus ring. */
-.combo-option:focus,
-.combo-option:focus-visible {
+/* Desktop options have virtual focus; touch buttons have native focus. */
+.combo-option[aria-selected="true"],
+.combo-listbox--touch .combo-option:focus {
 	outline: 3px solid var(--focus, #ffd24d);
 	outline-offset: -3px;
 	background: var(--surface);
 }
 
-/* The chosen game keeps a mark that is not colour alone. */
 .combo-option[aria-selected="true"] {
-	background: var(--accent-soft);
 	font-weight: 700;
 }
 
-.combo-option[aria-selected="true"]::before {
-	content: "✓";
-	margin-inline-end: 0.5em;
-	color: var(--accent);
+.combo-listbox--touch .combo-option[aria-current="true"] {
+	background: var(--accent-soft);
+	font-weight: 700;
+	box-shadow: inset 3px 0 var(--accent);
 }
 
 .combo-results {

@@ -39,23 +39,10 @@ export class DiceRolledHandler implements ICommandHandler {
 		// The authoritative state opens the reconnect-safe Bus choice. No token moves yet.
 		if (data.requiresBusChoice) return;
 
-		// STEP 2: If it's me, drive the visuals. The server narrates the dice
-		// result and the landing/purchase availability.
-		if (isMe && context.board) {
-			// Move the exploration cursor (the visual highlight) to the landing square, but
-			// pace it to the token hop via deferVisual: while my token is still travelling the
-			// cursor stays put and only jumps to the destination once the hop settles. This
-			// stops a sighted player from SEEING the highlight reveal where they'll land before
-			// the token gets there, and keeps cursor queries (AnnounceGroup/Price/Owner,
-			// WhoIsOnSquare) in sync with the visible position. The move is silent (no
-			// announcement, no spatial cue) so it never interrupts the dice announcement.
-			// Arm the gate FIRST: this response arrives before the sequencer plays the
-			// roll's announcements+state segment, so the gate is still unarmed here and
-			// deferVisual alone would move the cursor at once — a sighted player saw the
-			// destination ring while the token was still travelling (live-play report).
-			const board = context.board;
+		if (isMe) {
+			// The response can outrun the roll's announcements and state. Arm the gate now,
+			// but let the board follow each settled state rather than the response's final square.
 			context.armForMove();
-			context.deferVisual(() => board.setActiveIndex(data.toPosition, false, false));
 
 			// Refresh the turn indicator / action bar from the authoritative state after
 			// a delay so it doesn't step on the dice announcement. A buyable landing

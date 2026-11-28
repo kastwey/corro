@@ -12,6 +12,7 @@
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
+	appI18n,
 	chooseBoard,
 	createGame,
 	expectAnnouncement,
@@ -131,6 +132,11 @@ test('journey: the hand is home — private draw, playing an immunity, statuses 
 
 	// ── The hand renders my six known cards; the visual echoes stay aria-hidden. ──
 	const anaCards = ana.locator('.hand-card:not(.hand-card--info)');
+	const gameLabels = appI18n('es').game;
+	const layout = ana.locator('#game-layout');
+	await expect(layout.getByRole('heading', { name: gameLabels.hand_list_label, exact: true, level: 2 })).toHaveCount(1);
+	await expect(layout.getByRole('heading', { name: gameLabels.actions.toolbar_label, exact: true })).toHaveCount(0);
+	await expect(layout.getByRole('heading', { name: gameLabels.panels.board, exact: true })).toHaveCount(0);
 	await expect(anaCards).toHaveCount(6);
 	await expect(anaCards.locator('[data-card-art="package"]')).toHaveCount(6);
 	await expect(anaCards.first()).toHaveAttribute('aria-label', /As del volante/);

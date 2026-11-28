@@ -2,10 +2,8 @@
 //
 // Live-play report: while the token was still hopping, the destination square already
 // wore the cursor ring, so a sighted player knew where the roll would land before the
-// token got there. Cause: the DICE_ROLLED response arrives BEFORE the turn sequencer
-// plays the roll's announcements+state segment, so the announcement gate was still
-// unarmed and deferVisual ran the cursor move immediately. The handler now arms the
-// gate itself, pacing the cursor to the hop.
+// token got there. The cursor now follows settled presentation state rather than
+// the destination in the DICE_ROLLED response, which can arrive ahead of the hop.
 //
 // This spec runs with MOTION ON (its own contexts — the shared helpers force reduced
 // motion, which would snap the token and hide the race). It samples the board with a

@@ -107,7 +107,11 @@ test('a mid-game reload keeps the ownership visuals on the board', async ({ brow
 	// Ana buys the station (5); Berto buys Roca Tycho (6).
 	await roll(ana, 2, 3);
 	await buyPendingProperty(ana);
+	// Confirming closes the dialog before the server clears the pending purchase.
+	// Wait for the toolbar to settle before clicking a button that can already be visible.
+	await expect(actionButton(ana, 'buyProperty')).toHaveCount(0);
 	await actionButton(ana, 'endTurn').click();
+	await expect(actionButton(berto, 'rollDice')).toBeVisible();
 	await roll(berto, 2, 4);
 	await buyPendingProperty(berto);
 

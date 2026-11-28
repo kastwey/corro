@@ -3,10 +3,32 @@ import type { GameManager } from './gameManager.js';
 import { tokenIconHtml } from './tokenIcons.js';
 import { i18nBinder, tSync, money } from './i18nBinder.js';
 import { escapeHtml } from './escapeHtml.js';
+import { installContextMenuTouch } from './contextMenuTouch.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 
 /** The eight classic groups have themed CSS colours (theme-aware, light/dark) keyed by
 *  name in styles.css; any other group paints its own colour inline instead. */
 const THEMED_GROUPS = new Set(['brown', 'lightblue', 'pink', 'orange', 'red', 'yellow', 'green', 'darkblue']);
+
+const EDGE_ZONES = {
+	top: ['top_left', 'top_center', 'top_right'],
+	bottom: ['bottom_left', 'bottom_center', 'bottom_right'],
+	left: ['left_upper', 'left_middle', 'left_lower'],
+	right: ['right_upper', 'right_middle', 'right_lower'],
+} as const;
+
+/** Use the rendered coordinates, not the package's square order. Corners are not part of the thirds. */
+function squareZone({ x, y }: Pick<Square, 'x' | 'y'>, gridSize: number): string | undefined {
+	const last = gridSize - 1;
+	if (last < 2 || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > last || y > last) return;
+	const third = (coordinate: number) => Math.floor((coordinate - 1) * 3 / (last - 1));
+	if (x === 0 || x === last) {
+		if (y === 0) return x === 0 ? 'top_left_corner' : 'top_right_corner';
+		if (y === last) return x === 0 ? 'bottom_left_corner' : 'bottom_right_corner';
+		return EDGE_ZONES[x === 0 ? 'left' : 'right'][third(y)];
+	}
+	if (y === 0 || y === last) return EDGE_ZONES[y === 0 ? 'top' : 'bottom'][third(x)];
+}
 
 /**
 * Markup for a property's colour band. For the eight classic groups it uses the themed CSS class
@@ -27,7 +49,7 @@ export function squareBandHtml(color: string): string {
 // Type for event callbacks
 export type SquareSelectedCallback = (squareIndex: number, square: Square) => void;
 /** Fired when a square is *activated* (clicked / tapped) to request its info dialog. */
-export type SquareActivatedCallback = (squareIndex: number, square: Square) => void;
+export type SquareActivatedCallback = (squareIndex: number, square: Square, opener: HTMLElement, contextual: boolean) => void;
 
 /**
 * Resolves which square a context-menu gesture (right-click, the Applications key or
@@ -50,6 +72,7 @@ export class Board {
 	gridSize: number;
 	activeIndex = -1;
 	private labelBuilder?: (i: number) => string;
+	private touch = false;
 	private getPlayers: () => Player[];
 	private getSquaresFromServer: () => Square[];
 	private gameManager: GameManager; // Reference to gameManager for server commands
@@ -104,13 +127,29 @@ export class Board {
 	* native menu through.
 	*/
 	private installContextMenuGuard(): void {
+	const squareAt = (target: EventTarget | null) => {
+		const square = (target as Element | null)?.closest?.<HTMLElement>('.square[data-index]');
+		return square && this.element.contains(square) ? square : null;
+	};
+	const open = (index: number, opener: HTMLElement) => {
+		if (index < 0) return;
+		this.setActiveIndex(index, opener !== this.element, false);
+		this.activateSquare(index, opener, true);
+	};
+	installContextMenuTouch(this.element, squareAt, square => open(Number(square.dataset.index), square));
+	this.element.addEventListener('keydown', (e: KeyboardEvent) => {
+		if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+		const index = contextMenuSquareIndex(e.target as HTMLElement | null, this.activeIndex);
+		if (index < 0 || !this.getSquares()[index]) return;
+		e.preventDefault();
+		e.stopPropagation();
+		open(index, squareAt(e.target) ?? this.element);
+	});
 	this.element.addEventListener('contextmenu', (e: MouseEvent) => {
 		const idx = contextMenuSquareIndex(e.target as HTMLElement | null, this.activeIndex);
-		if (idx < 0) return;
+		if (idx < 0 || !this.getSquares()[idx]) return;
 		e.preventDefault();
-		const onSquare = (e.target as HTMLElement | null)?.closest?.('.square[data-index]');
-		if (onSquare) this.setActiveIndex(idx, true, false);
-		this.activateSquare(idx);
+		open(idx, squareAt(e.target) ?? this.element);
 	});
 	}
 
@@ -166,12 +205,12 @@ export class Board {
 	}
 
 	/** Fires the square-activated callbacks (open the info dialog for that square). */
-	activateSquare(squareIndex: number): void {
+	activateSquare(squareIndex: number, opener = this.element, contextual = false): void {
 	const square = this.getSquares()[squareIndex];
 	if (!square) return;
 	this.squareActivatedCallbacks.forEach(callback => {
 		try {
-		callback(squareIndex, square);
+			callback(squareIndex, square, opener, contextual);
 		} catch (error) {
 		console.warn('Error in square activation callback:', error);
 		}
@@ -180,11 +219,13 @@ export class Board {
 
 	render(labelBuilder?: (i: number) => string) {
 	this.labelBuilder = labelBuilder;
+	this.touch = prefersTouchInteraction(this.element.ownerDocument);
 	// clear container and render all squares
 	this.element.innerHTML = '';
 	this.getSquares().forEach((s, idx) => {
 		const el = document.createElement('button');
 		el.type = 'button';
+		el.id = `property-square-${idx}`;
 		const hasBand = s.type === 'property' && !!s.color;
 		el.className = 'square'
 		+ (s.type ? ` square--${s.type}` : '')
@@ -195,17 +236,20 @@ export class Board {
 		// (VoiceOver / TalkBack) swipe to each square and double-tap it to open its info
 		// dialog, while desktop keyboard navigation keeps using the arrow-key cursor.
 		el.setAttribute('tabindex', '-1');
-		// Each square can open an accessible context menu (ARIA menu pattern) with its
-		// contextual actions, so advertise it to assistive tech.
-		el.setAttribute('aria-haspopup', 'menu');
-		el.setAttribute('aria-expanded', 'false');
+		// The touch context gesture is secondary to activation. Don't make every square
+		// sound like a disclosure; describe how to ask for its additional actions instead.
+		if (this.touch) {
+			el.setAttribute('aria-describedby', 'property-square-touch-hint');
+		} else {
+			el.setAttribute('aria-haspopup', 'menu');
+			el.setAttribute('aria-expanded', 'false');
+		}
 		el.style.gridColumnStart = String(s.x + 1);
 		el.style.gridRowStart = String(s.y + 1);
 		el.dataset.index = String(idx);
 		el.dataset.x = String(s.x);
 		el.dataset.y = String(s.y);
-		const label = labelBuilder ? labelBuilder(idx) : `${s.name}. Square ${idx + 1}.`;
-		el.setAttribute('aria-label', label);
+		el.setAttribute('aria-label', this.squareAccessibleName(idx, s));
 		// Ownable squares show their purchase price; tax squares show the sum due (its own field).
 		const priceText = s.price ? money(s.price) : (s.amount ? money(s.amount) : '');
 		const bandHtml = hasBand ? squareBandHtml(s.color!) : '';
@@ -214,7 +258,7 @@ export class Board {
 		// without narrating it, since the dialog speaks) and opens its property-info dialog.
 		el.addEventListener('click', () => {
 		this.setActiveIndex(idx, true, false);
-		this.activateSquare(idx);
+		this.activateSquare(idx, el);
 		});
 		this.element.appendChild(el);
 	});
@@ -223,6 +267,14 @@ export class Board {
 	// (aria-hidden): the amount is also available via the 'f' shortcut and
 	// spoken announcements, so it never clutters screen-reader navigation.
 	this.renderCenter();
+	}
+
+	/** The touch landmark belongs to the button name, not to the live-region cursor narration. */
+	private squareAccessibleName(index: number, square: Square): string {
+		const label = this.labelBuilder?.(index) ?? `${square.name}. Square ${index + 1}.`;
+		const zone = this.touch ? squareZone(square, this.gridSize) : undefined;
+		if (!zone) return label;
+		return `${label}${label.endsWith('.') ? ' ' : '. '}${tSync(`game.square_zone.${zone}`)}.`;
 	}
 
 	private renderCenter(): void {
@@ -371,6 +423,18 @@ export class Board {
 	this.announceSquare(this.activeIndex);
 	}
 
+	/** Move both the exploration cursor and real focus, only on explicit request. */
+	focusSquare(index: number): void {
+	const square = this.element.querySelector<HTMLButtonElement>(`.square[data-index="${index}"]`);
+	if (!square) return;
+	this.setActiveIndex(index, false, false);
+	if (document.activeElement === square) return;
+	// The highlight may have been on this square before landing, so updateLabels may have skipped it.
+	const state = this.getSquare(index);
+	if (this.labelBuilder && state) square.setAttribute('aria-label', this.squareAccessibleName(index, state));
+	square.focus();
+	}
+
 	getActiveIndex() { return this.activeIndex; }
 
 	getSquare(i: number) { return this.getSquares()[i]; }
@@ -384,15 +448,12 @@ export class Board {
 	if (!this.labelBuilder) return;
 
 	const squares = this.getSquares();
-	squares.forEach((_, idx) => {
+	squares.forEach((square, idx) => {
 		// Skip the focused square to avoid JAWS re-reading it
 		if (idx === this.activeIndex) return;
 
 		const el = this.element.querySelector(`.square[data-index="${idx}"]`) as HTMLElement | null;
-		if (el) {
-		const newLabel = this.labelBuilder!(idx);
-		el.setAttribute('aria-label', newLabel);
-		}
+		if (el) el.setAttribute('aria-label', this.squareAccessibleName(idx, square));
 	});
 	}
 

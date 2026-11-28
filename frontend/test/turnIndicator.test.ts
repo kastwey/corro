@@ -17,16 +17,15 @@ function player(over: Partial<Player> = {}): Player {
 }
 
 test('the turn indicator shows a "your turn" badge only on the local player\'s turn', () => {
-	// init() mounts the indicator next to #board.
+	// The visual indicator still comes before the action section.
 	const frame = document.createElement('div');
-	const board = document.createElement('div');
-	board.id = 'board';
-	frame.appendChild(board);
+	const actions = document.createElement('h2');
+	frame.appendChild(actions);
 	document.body.appendChild(frame);
 
-	turnIndicator.init();
+	turnIndicator.init(actions);
 	const el = document.getElementById('turn-indicator')!;
-	assert.ok(el, 'indicator is mounted');
+	assert.equal(el.nextElementSibling, actions);
 	// Visual only: it must never enter the screen-reader tree.
 	assert.equal(el.getAttribute('aria-hidden'), 'true');
 

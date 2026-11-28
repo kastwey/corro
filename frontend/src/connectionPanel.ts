@@ -3,7 +3,7 @@
 //   - "Leave game": abandon permanently (declares bankruptcy, freeing every owned
 //     property back to the bank) after a confirmation.
 //   - "Disconnect": drop the SignalR connection, leaving the other players waiting.
-// It is one of the Ctrl+F6 landmark regions and an ARIA toolbar: focusing it lands on the
+// Its actions are an ARIA toolbar reachable through Ctrl+F6: focusing it lands on the
 // first action (roving tabindex, ArrowLeft/Right move between the actions) while the
 // live status is exposed via the toolbar's description so it is read on entry.
 
@@ -39,25 +39,14 @@ export class ConnectionPanel {
 		this.deps = deps;
 		if (this.container) return;
 
-		// A toolbar role is not permitted on <aside>; the labelled toolbar itself
-		// provides the complete semantic identity without an invalid host role.
-		const aside = document.createElement('div');
-		aside.id = 'connection-panel';
-		aside.className = 'connection-panel';
-		// The panel is an ARIA toolbar of its actions (roving tabindex), so focusing it
-		// lands on the first action rather than the container.
-		aside.setAttribute('role', 'toolbar');
-		aside.setAttribute('aria-orientation', 'horizontal');
-		aside.setAttribute('aria-label', t('conn_panel_title'));
-		// Expose the live status as the toolbar's description so entering it reads
-		// "Connection. Connected." — without this the status would go unheard on entry.
-		aside.setAttribute('aria-describedby', 'connection-panel-status');
-		aside.dataset.status = this.status;
-		aside.addEventListener('keydown', (ev) => this.onKeyDown(ev));
+		const panel = document.createElement('div');
+		panel.id = 'connection-panel';
+		panel.className = 'connection-panel';
+		panel.dataset.status = this.status;
 
 		const title = document.createElement('h2');
+		title.id = 'connection-panel-title';
 		title.className = 'connection-panel__title';
-		title.setAttribute('aria-hidden', 'true');
 		title.textContent = t('conn_panel_title');
 
 		const statusRow = document.createElement('p');
@@ -77,6 +66,12 @@ export class ConnectionPanel {
 
 		const actions = document.createElement('div');
 		actions.className = 'connection-panel__actions';
+		// The heading and status can be browsed separately from the keyboard-managed buttons.
+		actions.setAttribute('role', 'toolbar');
+		actions.setAttribute('aria-orientation', 'horizontal');
+		actions.setAttribute('aria-labelledby', title.id);
+		actions.setAttribute('aria-describedby', statusText.id);
+		actions.addEventListener('keydown', ev => this.onKeyDown(ev));
 
 		const leaveBtn = document.createElement('button');
 		leaveBtn.type = 'button';
@@ -102,10 +97,10 @@ export class ConnectionPanel {
 		disconnectBtn.addEventListener('click', () => this.deps?.onDisconnect());
 
 		actions.append(leaveBtn, leaveTableBtn, disconnectBtn);
-		aside.append(title, statusRow, actions);
-		mount.appendChild(aside);
+		panel.append(title, statusRow, actions);
+		mount.appendChild(panel);
 
-		this.container = aside;
+		this.container = panel;
 		this.statusText = statusText;
 		this.actionsEl = actions;
 		this.buttons = [leaveBtn, leaveTableBtn, disconnectBtn];

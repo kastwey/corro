@@ -47,8 +47,10 @@ test('linkedStylesheets maps the page\'s link tags onto the css sources, whateve
 
 test('decide runs for a listened file or the suite\'s own files, and not otherwise', () => {
 	const listened = ['frontend/src/comboBox.ts', GALLERY_PAGE];
-	assert.deepEqual(decide(['docs/client.md', 'server/Program.cs'], listened), { run: false, reasons: [] });
+	assert.deepEqual(decide(['docs/client.md', 'server.tests/AnnouncerTests.cs'], listened), { run: false, reasons: [] });
 	assert.deepEqual(decide(['frontend/src/comboBox.ts'], listened), { run: true, reasons: ['frontend/src/comboBox.ts'] });
+	const match = ['frontend/src/app.ts', 'server/Program.cs', 'e2e/fixtures/packages/example/manifest.json'];
+	assert.deepEqual(decide(match, listened), { run: true, reasons: match });
 	for (const prefix of ALWAYS) {
 		const file = prefix.endsWith('/') ? `${prefix}x` : prefix;
 		assert.equal(decide([file], listened).run, true, `${file} must always count`);

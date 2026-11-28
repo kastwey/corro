@@ -6,9 +6,9 @@ import { flushAxeAudit } from '../helpers/axeAudit';
 import { appI18n, newPlayerPage } from '../helpers/game';
 import { E2E_BASE_URL } from '../playwright.config';
 
-test('the board loading introduction waits for the selected Spanish locale', async ({ browser }) => {
+for (const touch of [false, true]) test(`the ${touch ? 'touch' : 'desktop'} board loading introduction waits for the selected Spanish locale`, async ({ browser }) => {
 	// Match a player whose browser is English but who explicitly selected Spanish in Corro.
-	const page = await newPlayerPage(browser, 'en-US');
+	const page = await newPlayerPage(browser, 'en-US', touch ? { touch: true, viewport: { width: 393, height: 727 } } : {});
 	await page.context().addCookies([{
 		name: 'corro_language',
 		value: 'es',
@@ -41,6 +41,7 @@ test('the board loading introduction waits for the selected Spanish locale', asy
 	await navigation;
 	await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 	await expect(intro).toBeVisible();
-	await expect(intro).toHaveText(appI18n('es').game.surface_intro.loading);
+	const labels = appI18n('es').game.surface_intro;
+	await expect(intro).toHaveText(touch ? labels.loading_touch : labels.loading);
 	await flushAxeAudit(page);
 });

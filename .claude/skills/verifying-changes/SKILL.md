@@ -1,23 +1,22 @@
 ---
 name: verifying-changes
-description: Runs Corro's verification gates in the right order — repository conventions, the frontend build and node:test suite, dotnet test, and the sharded Playwright E2E suite — and how to look at a UI change in both themes without trusting a screenshot's colours. Use when finishing a change, before pushing, when a suite has to be run or narrowed to a single spec, when deciding whether E2E applies, when the E2E coverage map needs regenerating, or when a visual/contrast claim has to be checked.
+description: Runs Corro's verification gates in order — repository conventions, frontend build and node:test, dotnet test, sharded Playwright E2E with Axe, and real NVDA with Guidepup — and reviews both themes. Use when finishing a change, before pushing, when running or narrowing a suite, when deciding which gates apply, when regenerating the E2E coverage map, or when checking a visual or contrast claim.
 ---
 
 # Verifying a change
 
 The rules about WHAT must be tested live in [AGENTS.md](../../../AGENTS.md) ("Testing
-discipline", "Automatic Axe gate"). This is the *procedure*: the order, the commands, and the
-traps that cost time.
+discipline", "Automatic Axe gate", "Real NVDA gate"). This is the *procedure*: the order,
+the commands, and the traps that cost time.
 
 Run the gates in this order. Each is cheap relative to the next, so a failure surfaces before
 you have paid for the slower one.
 
-```
 - [ ] 1. Repository conventions
 - [ ] 2. Frontend: build, then tests
 - [ ] 3. Backend: dotnet test
-- [ ] 4. E2E: only when the change touches a flow it covers
-```
+- [ ] 4. E2E: for covered flows and UI/accessibility changes
+- [ ] 5. Real NVDA: for new or changed gameplay features
 
 ## 1. Repository conventions
 
@@ -104,6 +103,10 @@ cd e2e && npm run test:map
 
 It is a full instrumented run (slower than `npm test`), and it is a build artefact: regenerate
 it, never hand-edit it.
+
+## 5. Real NVDA
+
+Follow the [screen-reader suite setup](../../../screen-reader/README.md#where-it-runs). From the screen-reader directory, run `npm test -- --grep "<scenario>"` for the relevant scenarios, or `npm test` when shared focus or speech behavior could affect other widgets. Record the result for the proposed change; on GitHub Actions, check that the run used the proposed commit, not the current default branch. Investigate failures using the attached spoken-phrase logs. If a Windows desktop is unavailable, or a screen reader is already in use locally and no separate runner is available, report NVDA verification as blocked. Do not start a second reader in the user's session.
 
 ## Looking at a UI change
 

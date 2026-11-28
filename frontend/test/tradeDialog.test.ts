@@ -160,12 +160,10 @@ test('tradeValuationText embeds both values and the verdict', () => {
 function ctx(myPlayerId: string | null, captured: { event: string; data: any }[]): CommandContext {
 	return {
 		gameState: null,
-		board: null,
 		myPlayerId,
 		announce: () => {},
 		emit: (event, data) => captured.push({ event, data }),
 		updateGameState: () => {},
-		deferVisual: (run) => run(),
 		armForMove: () => {}
 	};
 }

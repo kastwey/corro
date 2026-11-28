@@ -2,7 +2,6 @@
 
 import type { CommandResponse } from '../models.js';
 import type { AnnouncementEvent } from '../gameClient.js';
-import type { Board } from '../board.js';
 import type { GameState } from '../models.js';
 
 /**
@@ -10,24 +9,15 @@ import type { GameState } from '../models.js';
  */
 export interface CommandContext {
 	gameState: GameState | null;
-	board: Board | null;
 	myPlayerId: string | null;
 	announce: (event: AnnouncementEvent) => void;
 	emit: <K extends string>(event: K, data: any) => void;
 	updateGameState: (state: GameState) => void;
 	/**
-	 * Pace a VISUAL side-effect to the token-hop animation. While the actor's token is
-	 * still hopping the callback is buffered and runs when it settles; otherwise it runs
-	 * now. Use it for anything that would otherwise reveal the destination early (e.g.
-	 * moving the exploration cursor / highlight to the landing square).
-	 */
-	deferVisual: (run: () => void) => void;
-	/**
 	 * Arm the announcement gate for the movement this response starts. A command response
 	 * arrives BEFORE the sequencer plays its announcements+state segment, so the gate is
-	 * still unarmed here and deferVisual alone would run immediately. Call this before
-	 * deferVisual when the response means "my token is about to travel"; it is idempotent
-	 * and safe speculatively (the gate releases at once if nothing ends up animating).
+	 * still unarmed here. Call this when the response means "my token is about to travel".
+	 * It is idempotent and safe if nothing ends up animating (the gate releases at once).
 	 */
 	armForMove: () => void;
 }

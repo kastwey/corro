@@ -18,8 +18,9 @@ const invites = appI18n('es').lobby.invites as Record<string, string>;
 /** A signed-in player with a public name, open to being asked by anybody. */
 async function member(
 	browser: import('@playwright/test').Browser, subject: string, handle: string,
+	touch = false,
 ): Promise<Page> {
-	const page = await newPlayerPage(browser, 'es-ES');
+	const page = await newPlayerPage(browser, 'es-ES', touch ? { touch: true, viewport: { width: 393, height: 727 } } : {});
 	await page.goto(`/api/auth/signin/e2e?returnUrl=%2F&subject=${subject}`);
 	await expect(page.locator('#account-bar .account-status')).toBeVisible();
 
@@ -118,7 +119,7 @@ test('a table you are already at never asks you to join it', async ({ browser })
 // showing who is available and narrows as a name is typed.
 test('anybody connected and open to invitations can be picked from a list, and typing narrows it',
 	async ({ browser }) => {
-	const ana = await member(browser, 'inv-picker-host', 'invpickerhost');
+	const ana = await member(browser, 'inv-picker-host', 'invpickerhost', true);
 	const berto = await member(browser, 'inv-picker-friend', 'invpickerfriend');
 	// A stranger, never befriended, who simply accepts invitations from anybody. Under the old
 	// friends-only list they were unreachable without knowing their name by heart.
@@ -152,13 +153,13 @@ test('anybody connected and open to invitations can be picked from a list, and t
 	// Typing narrows the SAME list rather than replacing it, and says how many are left.
 	await ana.locator('#table-invite-handle').fill('invpickerfr');
 	await expect(picker.getByRole('option')).toHaveCount(1);
-	await expect(ana.locator('#table-invite-status')).toContainText(/1/);
+	await expect(ana.locator('#table-invite-status')).toHaveText(table.inviteMatchesTouch_one);
 	await flushAxeAudit(ana);
 
 	// One tab stop, and choosing invites without anybody typing the rest of a name.
 	const chosen = picker.getByRole('option').first();
 	await expect(chosen).toHaveAttribute('tabindex', '0');
-	await chosen.click();
+	await chosen.tap();
 	await expectAnnouncement(
 		ana, new RegExp(table.inviteSent.replace('{{handle}}', 'invpickerfriend')));
 

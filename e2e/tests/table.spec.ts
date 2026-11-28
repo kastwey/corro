@@ -91,6 +91,49 @@ test("the hat offers the BOARD's own bot names, in the reader's language", async
 	}
 });
 
+test('Add a bot on a phone focuses the name once and does not describe the dialog with its form', async ({ browser }, testInfo) => {
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: { width: 375, height: 667 } });
+	const labels = appI18n('es');
+	await createGame(ana, 'Ana', PROPERTY_BOARD);
+	const opener = ana.locator('#table-add-bot');
+	await ana.evaluate(() => {
+		const opener = document.getElementById('table-add-bot')!;
+		document.addEventListener('focusin', event => {
+			const target = event.target as HTMLElement;
+			if (target.closest('dialog.dialog-bot-name')) {
+				opener.dataset.dialogFocus = [opener.dataset.dialogFocus, target.id || target.textContent].filter(Boolean).join(',');
+			}
+		});
+		opener.addEventListener('click', () => {
+			const dialog = document.querySelector('dialog.dialog-bot-name');
+			opener.dataset.focusAtOpen = dialog?.contains(document.activeElement)
+				? document.activeElement?.id : '';
+		});
+	});
+	await opener.tap();
+	const dialog = ana.getByRole('dialog', { name: labels.lobby.botNameTitle });
+	const input = dialog.getByRole('textbox', { name: labels.lobby.botNameLabel });
+	await expect(dialog).toBeVisible();
+	await expect(opener).toHaveAttribute('data-focus-at-open', 'bot-name-input');
+	await expect(input).toBeFocused();
+	await expect(dialog).not.toHaveAttribute('aria-describedby');
+	await expect(dialog.getByRole('application')).toHaveCount(0);
+
+	for (const theme of ['light', 'dark']) {
+		await ana.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+		await flushAxeAudit(ana);
+		await testInfo.attach(`bot-name-${theme}`, { body: await dialog.screenshot(), contentType: 'image/png' });
+	}
+	await expect(opener).toHaveAttribute('data-dialog-focus', 'bot-name-input');
+
+	await input.fill('Test bot');
+	await ana.keyboard.press('Tab');
+	await expect(dialog.locator('#bot-name-random')).toBeFocused();
+	await dialog.getByRole('button', { name: labels.common.cancel }).tap();
+	await expect(dialog).toBeHidden();
+	await expect(opener).toBeFocused();
+});
+
 test('joining a table lands there too, and the board only appears with a match in it', async ({ browser }) => {
 	const ana = await newPlayerPage(browser);
 	const berto = await newPlayerPage(browser);

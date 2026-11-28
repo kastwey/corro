@@ -188,7 +188,10 @@ test('a shared Spanish deck, per-player interfaces and one full judged round', a
 	await flushAxeAudit(ana);
 
 	// ── The rest of the round, and the rotation ───────────────────────────────
-	for (let category = 1; category < 12; category++) {
+	for (let category = 2; category <= 12; category++) {
+		// The same button survives between rulings. Wait for the server to advance the
+		// category before clicking it again, rather than racing the previous confirmation.
+		await expect(ana.locator('.categories-review__category')).toContainText(`Category ${category} of 12`);
 		await ana.locator('.categories-confirm').click();
 	}
 

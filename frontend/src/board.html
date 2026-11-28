@@ -171,7 +171,13 @@
 	<div class="game-layout" id="game-layout" hidden>
 	  <div class="game-layout__board">
 		<div class="board-frame">
-		  <!-- The turn indicator is inserted dynamically above the board. -->
+		  <!-- The visual turn indicator is inserted dynamically just before the actions. -->
+		  <h2 id="game-actions-heading" class="sr-only" data-i18n="game.actions.toolbar_label" hidden>Available actions</h2>
+		  <div id="game-actions-mount"></div>
+		  <button type="button" id="property-game-actions" class="action-bar-button property-game-actions"
+			aria-haspopup="menu" aria-expanded="false" data-i18n="game.actions.more" hidden>More game actions</button>
+		  <h2 id="game-surface-heading" class="sr-only" data-i18n="game.panels.board" hidden>Board</h2>
+		  <span id="property-square-touch-hint" data-i18n="game.square_touch_options_hint" hidden>Double-tap and hold the second tap for more options.</span>
 		  <div id="board" role="application" tabindex="0" aria-label="Board" data-i18n-attr:aria-label="game.panels.board">
 			<!-- Squares are rendered by the application. -->
 		  </div>

@@ -36,12 +36,16 @@ beforeEach(() => {
 	calls = { leave: 0, leaveTable: 0, disconnect: 0, copied: [] };
 });
 
-test('renders a labelled toolbar with status and its three goodbyes', () => {
+test('renders a navigable heading before the toolbar, which is labelled and described by the panel', () => {
 	makePanel();
 	const aside = document.getElementById('connection-panel')!;
-	assert.equal(aside.tagName, 'DIV', 'toolbar role uses a permitted neutral host');
-	assert.equal(aside.getAttribute('role'), 'toolbar');
-	assert.equal(aside.getAttribute('aria-label'), 'Connection');
+	const toolbar = aside.querySelector('[role="toolbar"]')!;
+	const heading = aside.querySelector('h2')!;
+	assert.equal(toolbar.tagName, 'DIV', 'toolbar role uses a permitted neutral host');
+	assert.equal(heading.textContent, 'Connection');
+	assert.equal(heading.hasAttribute('aria-hidden'), false);
+	assert.equal(heading.parentElement, aside);
+	assert.equal(toolbar.getAttribute('aria-labelledby'), heading.id);
 	assert.equal(aside.dataset.status, 'connected');
 
 	const statusText = aside.querySelector('.connection-panel__status-text')!;
@@ -50,7 +54,7 @@ test('renders a labelled toolbar with status and its three goodbyes', () => {
 	// The toolbar is described by the status node so entering it reads the current
 	// connection status, not just the label.
 	assert.equal(statusText.id, 'connection-panel-status');
-	assert.equal(aside.getAttribute('aria-describedby'), 'connection-panel-status');
+	assert.equal(toolbar.getAttribute('aria-describedby'), 'connection-panel-status');
 
 	const buttons = aside.querySelectorAll('.connection-panel__btn');
 	assert.equal(buttons.length, 3);
@@ -106,14 +110,13 @@ test('arrow keys move the roving focus between the actions', () => {
 	const { panel } = makePanel();
 	panel.focus();
 	const buttons = document.querySelectorAll<HTMLButtonElement>('.connection-panel__btn');
-	const aside = document.getElementById('connection-panel')!;
 
-	aside.dispatchEvent(new (globalThis as any).window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+	buttons[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
 	assert.equal(document.activeElement, buttons[1]);
 	assert.equal(buttons[1].tabIndex, 0);
 	assert.equal(buttons[0].tabIndex, -1);
 
-	aside.dispatchEvent(new (globalThis as any).window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+	buttons[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
 	assert.equal(document.activeElement, buttons[0]);
 });
 
@@ -136,9 +139,8 @@ test('the re-entry code appears as a copyable toolbar action once known', () => 
 	// The roving arrows reach it (it is part of the toolbar's button set): it is the LAST action,
 	// after forfeit / leave the table / disconnect.
 	panel.focus();
-	const aside = document.getElementById('connection-panel')!;
 	for (let step = 0; step < 3; step++) {
-		aside.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		document.activeElement?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
 	}
 	assert.equal(document.activeElement, btn, 'the arrows walk the whole toolbar to the code action');
 });

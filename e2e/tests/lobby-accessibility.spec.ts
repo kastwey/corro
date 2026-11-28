@@ -53,10 +53,13 @@ async function uploadedTrackPackage(): Promise<Buffer> {
 }
 
 async function waitForDefaultPackage(page: import('../helpers/test').Page): Promise<void> {
-	// The picker's field holds the game's NAME now, so the default board is read off the list's
-	// selected option, which is where the id lives.
-	const boardId = await page.locator('#board-listbox [aria-selected="true"]')
-		.getAttribute('data-item-id');
+	// The field holds the confirmed name. ARIA selection belongs only to the active suggestion.
+	const field = page.locator('#board-selector');
+	await expect(field).not.toHaveValue('');
+	const boardId = await page.locator('#board-listbox [data-item-id]').evaluateAll(
+		(options, name) => options.find(option => option.textContent === name)?.getAttribute('data-item-id'),
+		await field.inputValue(),
+	);
 	const firstToken = packageManifest(boardId!).tokens[0].id as string;
 	await expect(page.locator(`#create-form input.token-radio[value="${firstToken}"]`)).toBeAttached();
 }
@@ -142,7 +145,7 @@ test('choosing a game does not rewrite the controls it did not change', async ({
 // The game picker is an editable combobox whose list you can also just walk — because somebody who
 // does not know the catalogue cannot type its name, and somebody who does should not have to
 // arrow past twenty games to reach it.
-test('the game picker filters by typing and is walked with the arrows, never with Tab', async ({ browser }) => {
+test('the game picker keeps focus in the field and only changes game on confirmation', async ({ browser }, testInfo) => {
 	const page = await newPlayerPage(browser, 'es-ES');
 	await gotoLobbyHome(page);
 	await page.locator('#go-create-btn').click();
@@ -151,52 +154,51 @@ test('the game picker filters by typing and is walked with the arrows, never wit
 	const field = page.locator('#board-selector');
 	const listbox = page.locator('#board-listbox');
 	const options = listbox.locator('[role="option"]');
+	await expect(field).toHaveAccessibleDescription(appI18n('es').lobby.boardFilterHint);
 
 	// It announces itself as a combobox with a list, and the list is named.
 	await expect(field).toHaveRole('combobox');
 	await expect(field).toHaveAttribute('aria-controls', 'board-listbox');
 	await expect(field).toHaveAttribute('aria-autocomplete', 'list');
-	await expect(field).toHaveAttribute('aria-expanded', 'true');
-	await expect(listbox).toHaveAccessibleName('Selecciona el juego:');
+	await expect(field).toHaveAttribute('aria-expanded', 'false');
+	await expect(listbox).toBeHidden();
+	const confirmed = await field.inputValue();
 
 	// Alphabetical, in the reader's language.
 	const names = await options.allTextContents();
 	expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'es')));
 
-	// The list is not in the tab order — the APG's one hard rule for a combobox popup. Asserted by
-	// naming where focus MUST land, not by ruling out the first option: the original version of
-	// this check only excluded the option, and missed the list itself sitting in the tab sequence.
-	//
-	// It got there on its own. This list scrolls, and Chrome makes a scroll container
-	// keyboard-focusable when it has no tabbable children — which is exactly a listbox whose
-	// options are all tabindex="-1". The explicit tabindex="-1" on the list opts out of that.
-	await field.focus();
-	await page.keyboard.press('Tab');
-	await expect(page.locator('#board-upload')).toBeFocused();
-
-	// …and from inside the list, Tab leaves the whole control rather than walking the options.
 	await field.focus();
 	await page.keyboard.press('ArrowDown');
-	await expect(options.first()).toBeFocused();
-	await page.keyboard.press('Tab');
-	await expect(page.locator('#board-upload')).toBeFocused();
-
-	// Down enters at the game already chosen (the APG's listbox rule), Up is the shortcut to the end.
-	const chosen = listbox.locator('[aria-selected="true"]');
-	await field.focus();
+	await expect(listbox).toBeVisible();
+	await expect(listbox).toHaveAccessibleName('Selecciona el juego:');
+	await expect(field).toBeFocused();
+	await expect(field).toHaveAttribute('aria-activedescendant', (await options.first().getAttribute('id'))!);
+	await expect(options.first()).toHaveAttribute('aria-selected', 'true');
 	await page.keyboard.press('ArrowDown');
-	await expect(chosen).toBeFocused();
-	await field.focus();
+	await expect(field).toHaveValue(confirmed);
+	await expect(options.first()).toHaveAttribute('aria-selected', 'false');
+	await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('Escape');
+	await expect(listbox).toBeHidden();
+	await expect(field).not.toHaveAttribute('aria-activedescendant');
+	await expect(field).toHaveValue(confirmed);
+
+	// Virtual focus needs explicit scrolling when the DOM focus stays on the field.
 	await page.keyboard.press('ArrowUp');
-	await expect(options.last()).toBeFocused();
-	await flushAxeAudit(page);
+	await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+	await expect(options.last()).toBeInViewport({ ratio: 0.98 });
+	for (const theme of ['light', 'dark']) {
+		await page.locator('html').evaluate((html, theme) => html.setAttribute('data-theme', theme), theme);
+		await flushAxeAudit(page);
+		await testInfo.attach(`desktop-game-picker-${theme}`, { body: await listbox.screenshot(), contentType: 'image/png' });
+	}
 
-	// Typing from inside the list lands in the field and narrows what is left. It REPLACES the
-	// game already chosen rather than extending its name: appending to "Carrera Galácticas" would
-	// search for something nobody asked for and find nothing.
+	// Native text input still works while a suggestion has virtual focus.
 	await page.keyboard.press('s');
 	await expect(field).toBeFocused();
 	await expect(field).toHaveValue('s');
+	await expect(field).not.toHaveAttribute('aria-activedescendant');
 	const narrowed = await options.count();
 	expect(narrowed).toBeGreaterThan(0);
 	expect(narrowed).toBeLessThan(names.length);
@@ -216,6 +218,76 @@ test('the game picker filters by typing and is walked with the arrows, never wit
 	await expect(visible).toHaveText('Sin resultados');
 	await expect(page.locator('#board-results-live')).toHaveText('Sin resultados');
 	await flushAxeAudit(page);
+
+	await field.fill('galact');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#board-upload')).toBeFocused();
+	await expect(field).toHaveValue(confirmed);
+	await expect(listbox).toBeHidden();
+	await expect(page.locator('#board-results-live')).toBeEmpty();
+	await flushAxeAudit(page);
+
+	await field.fill('galact');
+	await field.press('ArrowDown');
+	await field.press('ArrowDown');
+	await field.press('Enter');
+	await expect(field).toHaveValue('Imperio Galáctico');
+	await expect(field).toBeFocused();
+	await expect(listbox).toBeHidden();
+	await expect(page.locator('#create-form')).not.toHaveAttribute('aria-busy', 'true');
+	const token = packageManifest('galactic-empire').tokens[0].id;
+	await expect(page.locator(`#create-form input.token-radio[value="${token}"]`)).toBeAttached();
+	await flushAxeAudit(page);
+});
+
+test('the phone game picker puts matching buttons next in Tab order and collapses on selection', async ({ browser }, testInfo) => {
+	const viewport = { width: 393, height: 727 };
+	const page = await newPlayerPage(browser, 'es-ES', { touch: true, viewport });
+	await gotoLobbyHome(page);
+	await page.locator('#go-create-btn').tap();
+	const field = page.locator('#board-selector');
+	const list = page.locator('#board-listbox');
+	await expect(field).toHaveAccessibleDescription(appI18n('es').lobby.boardFilterHintTouch);
+	await expect(field).not.toHaveValue('');
+	await field.fill('galact');
+	await page.keyboard.press('Tab');
+	const first = list.getByRole('button', { name: 'Carrera Galáctica', exact: true });
+	await expect(first).toBeFocused();
+	await expect(field).toHaveRole('textbox');
+	await expect(list).toHaveRole('list');
+	const second = list.getByRole('button', { name: 'Imperio Galáctico', exact: true });
+	await page.keyboard.press('Tab');
+	await expect(second).toBeFocused();
+	expect((await second.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+	await expect(second).toBeInViewport();
+	await expect(page.locator('#board-results-live')).toContainText(/resultados encontrados/);
+	for (const theme of ['light', 'dark']) {
+		await page.locator('html').evaluate((html, theme) => html.setAttribute('data-theme', theme), theme);
+		await flushAxeAudit(page);
+		await testInfo.attach(`game-picker-${theme}`, { body: await list.screenshot(), contentType: 'image/png' });
+	}
+	// Screen-reader activation can arrive as just a click, without pointer events.
+	await second.evaluate(button => button.click());
+	await expect(list).toBeHidden();
+	await expect(field).toHaveValue('Imperio Galáctico');
+	await expect(field).toBeFocused();
+	await expect(page.locator('#create-form')).not.toHaveAttribute('aria-busy', 'true');
+	await flushAxeAudit(page);
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#board-upload')).toBeFocused();
+
+	await field.tap();
+	await expect(list).toBeVisible();
+	await field.fill('zzzzz');
+	await expect(list).toBeHidden();
+	await expect(page.locator('#board-results-live')).toHaveText('Sin resultados');
+	await flushAxeAudit(page);
+	await field.fill('galact');
+	await first.tap();
+	await expect(list).toBeHidden();
+	await expect(field).toHaveValue('Carrera Galáctica');
+	await expect(page.locator('#create-form')).not.toHaveAttribute('aria-busy', 'true');
 });
 
 // Both families whose CONTENT is language-split reach the same picker: the words a Forbidden
