@@ -5,7 +5,7 @@
   "id": "classic-chess",
   "name": { "en": "Classic Chess", "es": "Ajedrez clásico" },
   "author": "Corro contributors",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "locales": ["en", "es"],
   "players": { "min": 2, "max": 2 },
   "chessRules": { "white": "random" },
@@ -24,16 +24,6 @@
       "editableByHost": true,
       "nameKey": "rules.chessWhite"
     }
-  ],
-  "tokens": [
-    { "id": "laurel", "nameKey": "tokens.laurel" },
-    { "id": "owl", "nameKey": "tokens.owl" },
-    { "id": "hourglass", "nameKey": "tokens.hourglass" },
-    { "id": "compass", "nameKey": "tokens.compass" },
-    { "id": "lantern", "nameKey": "tokens.lantern" },
-    { "id": "comet", "nameKey": "tokens.comet" },
-    { "id": "acorn", "nameKey": "tokens.acorn" },
-    { "id": "teacup", "nameKey": "tokens.teacup" }
   ],
   "botNames": [
     "bots.forkMaster",

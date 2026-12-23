@@ -113,11 +113,19 @@ public sealed class PackageValidator : IPackageValidator
 	}
 
 	/// <summary>
-	/// Every board must ship its own player pieces (the engine has no built-in set), and each token
-	/// needs an icon — its assets/tokens/&lt;id&gt;.svg (or an inline svg), which the loader resolves into Svg.
+	/// Every board whose players choose a token must ship its own (the engine has no built-in set), and each
+	/// token needs an icon — its assets/tokens/&lt;id&gt;.svg (or an inline svg), which the loader resolves into Svg.
 	/// </summary>
 	private static void CheckTokens(GameDefinition d, List<string> problems)
 	{
+		if (!GameFamilies.For(d.Manifest.GameType).PlayersChooseTokens)
+		{
+			if (d.Manifest.Tokens.Count > 0)
+			{
+				problems.Add($"a {d.Manifest.GameType} package declares no tokens: the game itself tells its players apart");
+			}
+			return;
+		}
 		if (d.Manifest.Tokens.Count == 0)
 		{
 			problems.Add("package defines no tokens (a board must ship its own player pieces)");

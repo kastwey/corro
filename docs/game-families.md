@@ -128,6 +128,16 @@ place for one. `ChessState.Outcome` says how the match ended. A resignation has 
 own, because leaving the match IS resigning it: that is the shared retirement flow, which only
 borrows the family's `LeaveAnnouncementKey` to say so in chess words.
 
+## Who a seat is
+
+In most families each player picks a token from the package's set. A family whose rules already tell
+the players apart answers `PlayersChooseTokens => false` and names each seat itself in
+`SeatToken(table, playerId)`; chess does, with the colour. The answer is derived every time a table is
+sent and never stored, because the host, the rules and the running match can all change it, and a null
+player asks about whoever sits down next, which is what a joiner is told. On the client the matching
+trait is `sideRule`: the create form asks that rule as the host's own colour instead of offering tokens.
+`TableRuleValues` completes a new table with the package's own value when the rule was not asked.
+
 ## Movement pacing
 
 Families with animated pieces coordinate narration and visuals through

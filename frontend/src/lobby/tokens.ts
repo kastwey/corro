@@ -3,7 +3,7 @@
  * Handles token rendering, localization and selection
  */
 import { TokenKey, GameInfo } from '../models.js';
-import { tokenIconHtml, packageTokenIds, packageTokenNameKey } from '../tokenIcons.js';
+import { tokenIconHtml, packageTokenIds, tokenNameKey } from '../tokenIcons.js';
 import { installTakenGuard } from './seats.js';
 
 /** The tokens to offer: always the active board's own set (every board ships its pieces). */
@@ -19,10 +19,10 @@ export function convertTokenToSnakeCase(token: string): TokenKey {
 /** Translation helper signature shared by the lobby UI (`lobby/ui.ts#t`). */
 type Translate = (key: string, fallback?: string) => string;
 
-/** The localized token name: a package token resolves its own nameKey; a built-in uses game.token_*. */
+/** The localized token name: a known token resolves its own nameKey; any other uses game.token_*. */
 export function getTokenName(token: TokenKey, t: Translate): string {
-	const pkgKey = packageTokenNameKey(token);
-	if (pkgKey) return t(pkgKey, token);
+	const nameKey = tokenNameKey(token);
+	if (nameKey) return t(nameKey, token);
 	return t('game.token_' + token, token.replace('_', ' '));
 }
 

@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tokenIconHtml, setPackageTokens, packageTokenIds, packageTokenNameKey } from '../src/tokenIcons.js';
+import { tokenIconHtml, setPackageTokens, packageTokenIds, tokenNameKey } from '../src/tokenIcons.js';
 
 test('a registered package token renders its own drawing + exposes id/nameKey', () => {
 	setPackageTokens([{ id: 'ufo', svg: '<path d="M3 14 h18 z" fill="#ffcc00"/><circle cx="12" cy="8" r="3"/>', nameKey: 'tokens.ufo' }]);
 	assert.match(tokenIconHtml('ufo'), /<path d="M3 14 h18 z" fill="#ffcc00"\/><circle cx="12" cy="8" r="3"\/>/);
 	assert.match(tokenIconHtml('ufo'), /fill="currentColor"/); // the wrapper: unfilled parts take the player colour
 	assert.deepEqual(packageTokenIds(), ['ufo']);
-	assert.equal(packageTokenNameKey('ufo'), 'tokens.ufo');
+	assert.equal(tokenNameKey('ufo'), 'tokens.ufo');
 	setPackageTokens(undefined);
 });
 

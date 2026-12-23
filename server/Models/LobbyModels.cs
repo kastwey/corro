@@ -80,7 +80,8 @@ public record LobbyPlayer
 public record CreateGameRequest
 {
 	public required string HostName { get; init; }
-	public required string HostToken { get; init; }
+	/// <summary>The host's chosen token; null in a family whose players choose none.</summary>
+	public string? HostToken { get; init; }
 	/// <summary>Language selected for shared package content (for example, a Forbidden Words
 	/// deck). Unsupported values are rejected when the package exposes an explicit choice.</summary>
 	public string Language { get; init; } = "en";
@@ -179,7 +180,8 @@ public record JoinGameRequest
 {
 	public required string GameId { get; init; }
 	public required string PlayerName { get; init; }
-	public required string PlayerToken { get; init; }
+	/// <summary>The joiner's chosen token; null in a family whose players choose none.</summary>
+	public string? PlayerToken { get; init; }
 	/// <summary>The joiner's chosen race-board seat (squadron/colour); null for property boards.</summary>
 	public string? SeatId { get; init; }
 }

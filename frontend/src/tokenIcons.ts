@@ -12,10 +12,19 @@
  */
 
 import type { TokenInfo } from './models.js';
+import { chessKingEmblem, type ChessSide } from './chessPieceArt.js';
 import { sanitizeSvgArt } from './svgArt.js';
 
 // Tokens a package brought (id -> {svg path-data, nameKey}); empty for built-in boards.
 const packageTokens = new Map<string, TokenInfo>();
+
+/** The engine's own tokens, for a family whose players choose none: the server gives each seat one
+ *  of these (IGameFamily.SeatToken), so every surface that shows a token shows the colour. */
+const ENGINE_TOKENS: Readonly<Record<string, { side: ChessSide; nameKey: string }>> = {
+	'side-white': { side: 'white', nameKey: 'game.chess_side_white' },
+	'side-black': { side: 'black', nameKey: 'game.chess_side_black' },
+	'side-undecided': { side: 'undecided', nameKey: 'game.chess_side_undecided' },
+};
 
 /** Registers the current game/package's tokens so {@link tokenIconHtml} renders their icons. */
 export function setPackageTokens(tokens: TokenInfo[] | undefined): void {
@@ -26,17 +35,20 @@ export function setPackageTokens(tokens: TokenInfo[] | undefined): void {
 /** The package token ids (in declaration order), or [] when the built-in set is in use. */
 export function packageTokenIds(): string[] { return [...packageTokens.keys()]; }
 
-/** The i18n name key for a package token id (for the accessible/visible label), if any. */
-export function packageTokenNameKey(id: string): string | undefined { return packageTokens.get(id)?.nameKey; }
+/** The i18n name key of a token (for the accessible/visible label), if it is known. */
+export function tokenNameKey(id: string): string | undefined {
+	return packageTokens.get(id)?.nameKey ?? ENGINE_TOKENS[id]?.nameKey;
+}
 
 /**
- * Return decorative inline SVG markup for a token. Always `aria-hidden`. Every board ships its own
- * tokens (the engine has no built-in set), so this renders the package token's drawing; a generic
- * disc is only a defensive fallback for an unknown id or a drawing that fails validation.
+ * Return decorative inline SVG markup for a token. Always `aria-hidden`. A board whose players
+ * choose a token ships its own set, and this renders the package's drawing; a generic disc is only a defensive fallback for an unknown id or a drawing that fails validation.
  * @param token Token id.
  * @param className CSS class for the <svg> element.
  */
 export function tokenIconHtml(token: string, className = 'token-icon'): string {
+	const engineToken = ENGINE_TOKENS[token];
+	if (engineToken && !packageTokens.has(token)) return chessKingEmblem(engineToken.side, className);
 	const inner = sanitizeSvgArt(packageTokens.get(token)?.svg)
 		?? '<circle cx="12" cy="12" r="7"/>'; // unknown id or rejected drawing: neutral disc
 	return `<svg class="${className}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${inner}</svg>`;

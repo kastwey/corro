@@ -1,8 +1,8 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers/dom.js';
-import { renderSeatSelector, getUsedSeats, installTakenGuard } from '../src/lobby/seats.js';
-import type { LobbySeatInfo, LobbyPlayer } from '../src/models.js';
+import { renderSeatSelector, renderSideSelector, openSideKey, getUsedSeats, installTakenGuard } from '../src/lobby/seats.js';
+import type { HouseRuleDef, LobbySeatInfo, LobbyPlayer } from '../src/models.js';
 
 /**
  * The lobby's race seat picker: seats render as an exclusive radio group, taken seats say
@@ -90,4 +90,37 @@ test('the guard also protects the token selector pattern (data-taken on any radi
 	taken.dispatchEvent(changeEvent());
 	assert.equal(taken.checked, false);
 	assert.equal(ul.querySelector<HTMLInputElement>('input[value="a"]')!.checked, true);
+});
+
+const SIDE_RULE: HouseRuleDef = {
+	id: 'whoIsWhite', type: 'choice', default: 'random',
+	options: [{ id: 'random' }, { id: 'host' }, { id: 'guest' }],
+};
+
+function sides(rule: HouseRuleDef): { list: HTMLElement; radios: HTMLInputElement[] } {
+	const list = document.createElement('ul');
+	renderSideSelector(list, rule, t);
+	return { list, radios: Array.from(list.querySelectorAll<HTMLInputElement>('input[name="side"]')) };
+}
+
+test('the host chooses White, Black or a draw, with the package default preselected', () => {
+	const { list, radios: options } = sides(SIDE_RULE);
+	assert.deepEqual(options.map(option => option.value), ['host', 'guest', 'random']);
+	assert.deepEqual(options.filter(option => option.checked).map(option => option.value), ['random']);
+	assert.deepEqual(Array.from(list.querySelectorAll('.token-name')).map(name => name.textContent),
+		['game.chess_side_white', 'game.chess_side_black', 'lobby.sideRandom']);
+	assert.equal(list.getAttribute('role'), 'radiogroup');
+	assert.equal(list.getAttribute('aria-label'), 'lobby.selectSide');
+});
+
+test('a package that offers fewer choices, or another default, is respected', () => {
+	const { radios: options } = sides({ ...SIDE_RULE, default: 'guest', options: [{ id: 'guest' }, { id: 'host' }] });
+	assert.deepEqual(options.map(option => option.value), ['host', 'guest']);
+	assert.equal(options.find(option => option.checked)?.value, 'guest');
+});
+
+test('whoever joins is told the colour that waits for them, or that it is still to be drawn', () => {
+	assert.equal(openSideKey('side-white'), 'lobby.sideJoinWhite');
+	assert.equal(openSideKey('side-black'), 'lobby.sideJoinBlack');
+	assert.equal(openSideKey('side-undecided'), 'lobby.sideJoinUndecided');
 });

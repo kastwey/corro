@@ -34,9 +34,42 @@ const PIECES: Readonly<Record<string, { shapes: string; lines: string }>> = {
 	},
 };
 
+/** The part of the 45×45 box the drawings use. */
+const VIEW_BOX = '3.5 3 38 39';
+
+/** What a king emblem is painted with. Both sides carry an outline of the opposite tone, so they
+ *  read on any player colour and in both themes. */
+const EMBLEM_INK = {
+	white: { fill: '#ffffff', line: '#14161f' },
+	black: { fill: '#14161f', line: '#ffffff' },
+} as const;
+
+/** The side a player stands for, or both while the colours are still to be drawn. */
+export type ChessSide = keyof typeof EMBLEM_INK | 'undecided';
+
+function paintedKing(side: keyof typeof EMBLEM_INK): string {
+	const { shapes, lines } = PIECES.k;
+	const { fill, line } = EMBLEM_INK[side];
+	return `<g fill="${fill}" stroke="${line}" stroke-width="2" stroke-linejoin="round">${shapes}</g>`
+		+ `<g fill="none" stroke="${line}" stroke-width="1.8" stroke-linecap="round">${lines}</g>`;
+}
+
+/** One vertical half of the drawing: an inner viewport cuts at its own edges, with no clip ids. */
+const half = (x: number, drawing: string): string =>
+	`<svg x="${x}" y="3" width="19" height="39" viewBox="${x} 3 19 39">${drawing}</svg>`;
+
+/** The king that stands for a player beside their name, as decorative inline SVG. Painted with
+ *  attributes instead of the board's stylesheet, which the lobby does not load. */
+export function chessKingEmblem(side: ChessSide, className: string): string {
+	const drawing = side === 'undecided'
+		? half(3.5, paintedKing('white')) + half(22.5, paintedKing('black'))
+		: paintedKing(side);
+	return `<svg class="${className}" viewBox="${VIEW_BOX}" aria-hidden="true" focusable="false">${drawing}</svg>`;
+}
+
 /** The drawing for a lowercase FEN letter, as markup for an aria-hidden host. */
 export function chessPieceSvg(letter: string): string {
 	const { shapes, lines } = PIECES[letter];
-	return `<svg viewBox="3.5 3 38 39" focusable="false"><g class="chess-piece__shape">${shapes}</g>`
+	return `<svg viewBox="${VIEW_BOX}" focusable="false"><g class="chess-piece__shape">${shapes}</g>`
 		+ `<g class="chess-piece__lines">${lines}</g></svg>`;
 }

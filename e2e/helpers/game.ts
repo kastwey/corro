@@ -468,6 +468,9 @@ async function fillNameIfAsked(page: Page, selector: string, name: string): Prom
 	if (await field.isVisible()) await field.fill(name);
 }
 
+/** The create form's colour choice, by the rule value each option stands for. */
+const SIDE_VALUES = { white: 'host', black: 'guest', random: 'random' } as const;
+
 export async function createGame(
 	page: Page,
 	hostName: string,
@@ -475,6 +478,8 @@ export async function createGame(
 	opts: {
 		/** Toggle rules by boolean; a CHOICE rule by the option id to select; a NUMBER by its value. */
 		houseRules?: Record<string, boolean | string | number>;
+		/** The host's colour, in a game that gives its players a side instead of a token. */
+		side?: 'white' | 'black' | 'random';
 		seat?: string;
 		maxPlayers?: number;
 		teamCount?: number;
@@ -487,9 +492,14 @@ export async function createGame(
 	// Staging the package re-renders the token list with the BOARD's own pieces
 	// (from its manifest); waiting for the first of them proves the package is
 	// active before submitting — a generic label could still be a built-in piece.
-	const firstPackageToken = packageManifest(boardId).tokens[0].id as string;
-	const tokenList = page.locator('.token-list:not(#join-token-list)');
-	await expect(tokenList.locator(`input[value="${firstPackageToken}"]`)).toBeAttached();
+	const firstPackageToken = packageManifest(boardId).tokens?.[0].id as string | undefined;
+	const tokenList = page.locator('#token-fieldset .token-list');
+	if (firstPackageToken) {
+		await expect(tokenList.locator(`input[value="${firstPackageToken}"]`)).toBeAttached();
+	} else {
+		await expect(page.locator('#side-fieldset')).toBeVisible();
+		await expect(page.locator('#token-fieldset')).toBeHidden();
+	}
 	// Flip declared toggle house rules in the package rules panel before creating.
 	// The long create form defeats Playwright's scroll-into-view inside this lobby (same as
 	// the token radios), so drive the controls by events rather than positional clicks.
@@ -529,7 +539,10 @@ export async function createGame(
 	// The real control is an invisible radio absolutely positioned inside the label (the
 	// label is the visual), so its own geometry is useless to Playwright's hit testing.
 	// Dispatch the click as an event: same app-visible behaviour (checked + change), no geometry.
-	await tokenList.locator('input.token-radio').first().dispatchEvent('click');
+	if (firstPackageToken) await tokenList.locator('input.token-radio').first().dispatchEvent('click');
+	if (opts.side) {
+		await page.locator(`#side-list input[value="${SIDE_VALUES[opts.side]}"]`).dispatchEvent('click');
+	}
 	// Race boards: pick a specific seat (squadron colour); default = the first one.
 	if (opts.seat) {
 		await page.locator(`#seat-list input[value="${opts.seat}"]`).dispatchEvent('click');
@@ -591,7 +604,10 @@ export async function joinGame(
 ): Promise<void> {
 	await openJoinForm(page, code, playerName);
 	// Taken tokens are aria-disabled + data-taken (never `disabled`): pick the first free.
-	await page.locator('#join-token-list input.token-radio:not([data-taken])').first().dispatchEvent('click');
+	// Where the table gives each seat its side there is none to pick.
+	if (await page.locator('#join-token-fieldset').isVisible()) {
+		await page.locator('#join-token-list input.token-radio:not([data-taken])').first().dispatchEvent('click');
+	}
 	if (opts.seat) {
 		await page.locator(`#join-seat-list input[value="${opts.seat}"]`).dispatchEvent('click');
 	}

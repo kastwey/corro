@@ -454,11 +454,15 @@ public class CorroPackageSdkTests
 			"categories" => 3,
 			_ => 2,
 		};
-		var players = definition.Manifest.Tokens.Take(playerCount).Select((token, index) => new CorroServer.Models.Player
+		var tokens = definition.Manifest.Tokens;
+		var choosesTokens = CorroServer.Services.Corro.Families.GameFamilies.For(family).PlayersChooseTokens;
+		Assert.Equal(choosesTokens, tokens.Count >= playerCount);
+		Assert.Equal(choosesTokens, Directory.Exists(Path.Combine(destination, "assets", "tokens")));
+		var players = Enumerable.Range(0, playerCount).Select(index => new CorroServer.Models.Player
 		{
 			Id = "player-" + index,
 			Name = "Player " + (index + 1),
-			Token = token.Id,
+			Token = choosesTokens ? tokens[index].Id : string.Empty,
 		}).ToList();
 		var teams = family == "forbidden"
 			? new List<List<string>>

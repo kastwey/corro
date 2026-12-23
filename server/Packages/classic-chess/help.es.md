@@ -20,7 +20,7 @@ Siempre ves el tablero desde tu lado. Si juegas con negras, tus piezas están ab
 
 ## Tu turno
 
-Las blancas mueven primero y después los jugadores se alternan. En tu turno tienes que mover una sola pieza, y no puedes pasar. Antes de la partida, el anfitrión decide quién juega con blancas: por sorteo, él mismo o su rival.
+Las blancas mueven primero y después los jugadores se alternan. En tu turno tienes que mover una sola pieza, y no puedes pasar. Al crear la mesa se elige el color: blancas, negras o al azar. A quien se une le toca el otro, y sabe cuál es antes de entrar. Si es al azar, los colores se sortean al empezar la partida. Entre partidas, el anfitrión puede cambiar quién juega con blancas en las reglas de la mesa.
 
 Para capturar, mueve una pieza a una casilla ocupada por una pieza rival, que sale del tablero para siempre. Dos piezas tuyas no pueden compartir casilla.
 

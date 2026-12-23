@@ -6,16 +6,6 @@
     "chessWhiteHost": "El anfitrión",
     "chessWhiteGuest": "El rival del anfitrión"
   },
-  "tokens": {
-    "laurel": "Laurel",
-    "owl": "Búho",
-    "hourglass": "Reloj de arena",
-    "compass": "Brújula",
-    "lantern": "Farol",
-    "comet": "Cometa",
-    "acorn": "Bellota",
-    "teacup": "Taza de té"
-  },
   "bots": {
     "forkMaster": "Doña Horquilla",
     "sleepyRook": "Torre Dormilona",

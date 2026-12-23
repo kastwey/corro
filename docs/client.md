@@ -138,6 +138,8 @@ is split accordingly:
   number of moves already played, so an answer to a position that has gone is refused by the
   server instead of being played in the next one.
 - **`chessPieceArt.ts`** holds one silhouette per piece; `css/chess-board.css` gives it a side.
+  It also draws the king beside each player's name, which `tokenIcons.ts` serves as the engine's own
+  token for a side.
 
 The actions that are not a square (typing a move, the list of moves, what X and
 Shift+X answer, draw offers, resigning) are

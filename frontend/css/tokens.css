@@ -117,6 +117,13 @@
 	box-shadow: var(--focus-ring);
 }
 
+/* The colour waiting for whoever joins, where there is nothing to pick. */
+.join-side {
+	margin: 1rem 0;
+	color: var(--text);
+	font-weight: 500;
+}
+
 /* Race seat picker: the swatch shows the squadron colour; identity stays in the text. */
 .seat-swatch {
 	width: 1.5rem;

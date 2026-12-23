@@ -6,7 +6,8 @@
  * `disabled` attribute, which would hide the option (and the why) from a screen-reader
  * user — and a change guard bounces any attempt back to a free option.
  */
-import { LobbySeatInfo, LobbyPlayer } from '../models.js';
+import { HouseRuleDef, LobbySeatInfo, LobbyPlayer } from '../models.js';
+import { tokenIconHtml } from '../tokenIcons.js';
 
 /** Translation helper signature shared by the lobby UI (`lobby/ui.ts#t`). */
 type Translate = (key: string, fallback?: string) => string;
@@ -93,4 +94,56 @@ export function renderSeatSelector(
 		container.appendChild(li);
 	}
 	installTakenGuard(container);
+}
+
+/** What the host can play, in the order offered, as the values of the rule that decides it. */
+const SIDE_OPTIONS = [
+	{ value: 'host', token: 'side-white', nameKey: 'game.chess_side_white' },
+	{ value: 'guest', token: 'side-black', nameKey: 'game.chess_side_black' },
+	{ value: 'random', token: 'side-undecided', nameKey: 'lobby.sideRandom' },
+] as const;
+
+/**
+ * Renders the host's colour choice in a family whose two sides ARE the seats (chess). It is the
+ * package's own "who plays White" rule asked from the host's chair, so only the values the package
+ * declares are offered, and its default comes preselected.
+ */
+export function renderSideSelector(container: HTMLElement, rule: HouseRuleDef, t: Translate): void {
+	const declared = SIDE_OPTIONS.filter(side => rule.options?.some(option => option.id === side.value));
+	const chosen = declared.find(side => side.value === rule.default) ?? declared[0];
+	// The group is named on the list itself, as the piece picker is (see renderTokenSelector).
+	container.setAttribute('role', 'radiogroup');
+	container.setAttribute('aria-label', t('lobby.selectSide'));
+	container.replaceChildren(...declared.map(side => {
+		const li = document.createElement('li');
+		li.className = 'token-item';
+		li.setAttribute('role', 'presentation');
+		const label = document.createElement('label');
+		label.className = 'token-label';
+		const input = document.createElement('input');
+		input.type = 'radio';
+		input.name = 'side';
+		input.value = side.value;
+		input.className = 'token-radio';
+		input.checked = side === chosen;
+		const icon = document.createElement('span');
+		icon.className = 'token-emoji';
+		icon.setAttribute('aria-hidden', 'true');
+		icon.innerHTML = tokenIconHtml(side.token);
+		const name = document.createElement('span');
+		name.className = 'token-name';
+		name.textContent = t(side.nameKey);
+		label.append(input, icon, name);
+		li.appendChild(label);
+		return li;
+	}));
+}
+
+/** What a joiner is told about the colour waiting for them. */
+export function openSideKey(token: string): string {
+	switch (token) {
+		case 'side-white': return 'lobby.sideJoinWhite';
+		case 'side-black': return 'lobby.sideJoinBlack';
+		default: return 'lobby.sideJoinUndecided';
+	}
 }

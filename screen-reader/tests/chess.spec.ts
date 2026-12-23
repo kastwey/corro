@@ -10,8 +10,8 @@ import { openStory } from '../helpers/galleryStory';
 import { heardOnBoard as heard, NVDA } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
 
-/** A table with an empty chair, whose host plays White. */
-async function openChessTable(page: Page) {
+/** The create form with chess chosen. */
+async function openChessForm(page: Page) {
 	await page.goto('/');
 	// The home buttons render before the lobby has registered their event handlers.
 	await expect(page.locator('#your-games-empty, #your-games-list li').first()).toBeVisible();
@@ -19,11 +19,15 @@ async function openChessTable(page: Page) {
 	await page.locator('#board-selector').click();
 	await page.locator('#board-listbox [data-item-id="classic-chess"]').click();
 	await expect(page.locator('#create-form')).not.toHaveAttribute('aria-busy', 'true');
-	const hostPlaysWhite = page.locator('#package-rules [data-rule-id="chessWhite"][value="host"]');
-	await hostPlaysWhite.dispatchEvent('click');
-	await expect(hostPlaysWhite).toBeChecked();
 	await page.locator('#host-name').fill('Ana');
-	await page.locator('.token-list:not(#join-token-list) input.token-radio').first().dispatchEvent('click');
+}
+
+/** A table with an empty chair, whose host plays White. */
+async function openChessTable(page: Page) {
+	await openChessForm(page);
+	const white = page.locator('#side-list input[value="host"]');
+	await white.dispatchEvent('click');
+	await expect(white).toBeChecked();
 	await page.locator('#create-button').click();
 	await expect(page.locator('#table-code')).not.toBeEmpty();
 }
@@ -91,6 +95,45 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 
 	// Refusing and playing what was typed are heard in the match below: the gallery's log stays
 	// behind an open dialog, while the game's announcer moves into it.
+});
+
+test('chess lobby: NVDA hears the colour to choose, and the one that is left for whoever joins', async ({ page, nvda }) => {
+	await openChessForm(page);
+	await page.bringToFront();
+	await bringWindowToFront(await page.title());
+	await nvda.navigateToWebContent();
+
+	// From the name, the next stop is the colour, on the option that comes chosen.
+	await page.locator('#host-name').focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Tab');
+	await expect(page.locator('#side-list input[value="random"]')).toBeFocused();
+	const choice = await heard(nvda);
+	expect(choice, 'the group is named').toContain('your colour');
+	expect(choice).toContain('at random');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowUp');
+	expect(await heard(nvda)).toContain('black');
+	await expect(page.locator('#side-list input[value="guest"]')).toBeChecked();
+
+	await page.locator('#create-button').click();
+	await expect(page.locator('#table-code')).not.toBeEmpty();
+	const code = (await page.locator('#table-code').textContent())!.trim();
+	await page.goto('/');
+	await expect(page.locator('#your-games-list li').first()).toBeVisible();
+	await page.locator('#go-join-btn').click();
+	await page.locator('#lobby-code-input').fill(code);
+	await page.locator('#validate-code-button').click();
+	await expect(page.locator('#join-side')).toBeVisible();
+	await page.locator('#player-name-step2').fill('Berto');
+
+	// Nothing to choose: the button that joins says the colour before it is pressed.
+	await page.locator('#back-button').focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Tab');
+	await expect(page.locator('#join-final-button')).toBeFocused();
+	expect(await heard(nvda)).toContain('you will play white and move first');
 });
 
 test('chess match: NVDA hears the bot strength, my move, the reply after it and the status', async ({ page, nvda }) => {

@@ -1,6 +1,6 @@
 # Asset credits
 
-- `assets/tokens/*.svg`: original neutral Corro starter geometry, distributed under AGPL-3.0-only.
+- `assets/tokens/*.svg` when present: original neutral Corro starter geometry, distributed under AGPL-3.0-only.
 - `assets/cards/*.{svg,png}` when present: original neutral Corro starter illustrations, distributed under
   AGPL-3.0-only.
 

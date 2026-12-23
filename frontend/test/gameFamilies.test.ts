@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
-import { familyHomeSurface, familyTraitsFor, isRollOnlyFamily } from '../src/familyTraits.js';
+import { familyHomeSurface, familySideRule, familyTraitsFor, isRollOnlyFamily } from '../src/familyTraits.js';
 import { familyFor } from '../src/gameFamilies.js';
 
 // The family registry replaced app.ts's per-gameType branches: these pin its lookup contract
@@ -38,6 +38,11 @@ test('traits: race and track are roll-only; race hides "go to player"', () => {
 	assert.equal(isRollOnlyFamily(undefined), false);
 	assert.equal(familyTraitsFor('race')?.showGoToPlayer, false);
 	assert.equal(familyTraitsFor('track')?.showGoToPlayer, true);
+});
+
+test('only chess gives its seats a side instead of a token', () => {
+	assert.equal(familySideRule('chess'), 'chessWhite');
+	for (const family of ['property', 'track', 'race', 'unknown', null]) assert.equal(familySideRule(family), null);
 });
 
 test('traits distinguish spatial boards from card hands', () => {

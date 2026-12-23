@@ -60,7 +60,7 @@ player decisions already resemble your idea; names and theme do not matter.
 | `trivia` | moves around a six-category wheel and answers questions | `questions.en.json` and `questions.es.json` | Medium |
 | `forbidden` | alternates two teams giving spoken clues without listed words | `words.en.json` and `words.es.json` | Medium |
 | `categories` | has everyone write to shared prompts under one letter, then a judge rules | `categories.en.json` and `categories.es.json` | Medium |
-| `chess` | is standard chess with your own name, tokens, sounds and guide | `manifest.json` | Easiest |
+| `chess` | is standard chess with your own name, sounds and guide | `manifest.json` | Easiest |
 
 For a first experiment, `track` or `shedding` is the shortest route. Use `property` only if the
 economy, auctions, sets and construction are genuinely part of your game.
@@ -113,7 +113,7 @@ are authoring aids and are automatically left out of the packed `.corro` file.
 | `words.en.json`, `words.es.json` | Real target and forbidden-word decks for `forbidden` | Forbidden only |
 | `categories.en.json`, `categories.es.json` | Real prompt and letter decks for `categories` | Categories only |
 | `i18n/en.json`, `i18n/es.json` | Names and text referenced by keys | Yes |
-| `assets/tokens/*.svg` | Player-piece geometry | Later |
+| `assets/tokens/*.svg` | Player-piece geometry (every family but `chess`) | Later |
 | `CREDITS.md` | Sources and redistribution licences for art and sounds | Before sharing |
 | `help.en.md`, `help.es.md` | F1 rules and screen-reader instructions | Before sharing |
 | `README.md` | Short authoring checklist for this generated project | Read it |
@@ -121,7 +121,8 @@ are authoring aids and are automatically left out of the packed `.corro` file.
 
 Card families do not have a `board.json`. That is expected. `race` and `track` do not need a
 `cards.json`. `chess` needs neither: its board, pieces and laws are fixed, so a chess package only
-supplies its identity, tokens, translations, sounds, guide and who plays White. Do not create files merely because another family has them.
+supplies its identity, translations, sounds, guide and who plays White. It has no tokens either: the
+colour tells its two players apart. Do not create files merely because another family has them.
 
 Where a family's CONTENT is language-split, every locale file you ship becomes an option in the
 create form's content-language picker: `words.<locale>.json` for `forbidden`,

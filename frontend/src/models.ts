@@ -1062,6 +1062,9 @@ export interface GameInfo {
   matchesPlayed?: number;
   /** The board's player tokens (id + SVG + name key); absent => the joiner uses the 8 built-ins. */
   tokens?: TokenInfo[];
+  /** The token waiting for whoever joins next, in a family that gives each seat its own; null
+   *  where players choose theirs. */
+  openSeatToken?: TokenKey | null;
   /** A race board's seats (squadron colours) so the joiner can pick one; absent otherwise. */
   seats?: LobbySeatInfo[] | null;
   /** Journey team mode: how many equal teams (>= 2); absent/null = individual play. */
@@ -1101,7 +1104,8 @@ export interface GameSettings {
 
 export interface CreateGameRequest {
   hostName: string;
-  hostToken: TokenKey;
+  /** Absent in a family whose players choose no token. */
+  hostToken?: TokenKey;
   /** Host-selected language for shared package content. */
   language?: string;
   maxPlayers?: number;
@@ -1207,7 +1211,8 @@ export interface CreateGameResponse {
 export interface JoinGameRequest {
   gameId: string;
   playerName: string;
-  playerToken: TokenKey;
+  /** Absent in a family whose players choose no token. */
+  playerToken?: TokenKey;
   /** The joiner's chosen race seat (squadron/colour); omitted for property boards. */
   seatId?: string;
 }

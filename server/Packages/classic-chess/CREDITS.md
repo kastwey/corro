@@ -2,7 +2,7 @@
 
 ## Game content and art
 
-Chess is a traditional game in the public domain. The help texts, bot names and token drawings are original work by Corro contributors and are distributed under the repository's AGPL-3.0-only licence. The pieces on the board are drawn by the engine, not by this package.
+Chess is a traditional game in the public domain. The help texts and bot names are original work by Corro contributors and are distributed under the repository's AGPL-3.0-only licence. The pieces on the board, and the king beside each player's name, are drawn by the engine, not by this package.
 
 ## Sounds
 

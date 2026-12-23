@@ -117,7 +117,7 @@ is common to all families.
   **no bots**, and answers are hidden information until the review opens.
 - `"gameType": "chess"` — standard chess: two players, an 8×8 board, full information and no
   luck. The board, the pieces and the laws are fixed, so there is **no `board.json` and no
-  `cards.json`**; a package supplies its identity, tokens, sounds and guide, plus who plays White
+  `cards.json`**; a package supplies its identity, sounds and guide, plus who plays White
   in `chessRules` — see [The chess family](#the-chess-family). Its bots play at the ELO strength
   the host chooses.
 
@@ -214,7 +214,8 @@ the wrong rules.
       "showWhen": { "rule": "sheddingEndMode", "is": "rounds" } }
   ],
 
-  // Player tokens (REQUIRED — the engine has no built-in set). See assets/tokens/ below.
+  // Player tokens (REQUIRED — the engine has no built-in set; only a chess package has none).
+  // See assets/tokens/ below.
   "tokens": [
     { "id": "ufo",    "nameKey": "tokens.ufo" },
     { "id": "rocket", "nameKey": "tokens.rocket" }
@@ -410,9 +411,11 @@ still convey the same identity, and packages must not rely on colour alone.
 
 ---
 
-## assets/tokens/ (player pieces — required)
+## assets/tokens/ (player pieces — required, except in chess)
 
-Every board **must** ship its own tokens (the engine has no built-in set). The manifest
+Every board **must** ship its own tokens (the engine has no built-in set). The one exception is
+the [chess family](#the-chess-family), whose players are told apart by their colour: a chess package
+declares **none**. The manifest
 declares only `id` + `nameKey`; the **drawing** lives in `assets/tokens/<id>.svg`:
 
 ```xml
@@ -1580,11 +1583,13 @@ active-rule text use `categories_*`.
 A `"gameType": "chess"` package is a match of standard chess between two players, or between one
 player and a bot. The moves are the laws of chess and are **not configurable**, so there is no
 `board.json`, no `cards.json` and no content file of any other kind. What a package owns is
-everything around the board: its names, player tokens, bot names, sounds, F1 guides, and any engine
+everything around the board: its names, bot names, sounds, F1 guides, and any engine
 line it wants to say differently.
 
-The board pieces are drawn by the engine and named by the engine's own translations. A package
-token is a PLAYER's emblem in the lobby and the players panel, never one of the pieces.
+The board pieces are drawn by the engine and named by the engine's own translations. So is what
+stands for a player: nobody chooses a token, and each name carries a white king, a black king, or one
+of both colours while they are still to be drawn. A chess package that declares `tokens` is
+rejected.
 
 ### manifest chessRules
 
@@ -1612,7 +1617,12 @@ values:
 ]
 ```
 
-`players.min` and `players.max` must both be 2, with at least two tokens. The validator rejects
+When the package offers this rule, the create form asks it as the host's own colour (White, Black or
+at random) and does not repeat it among the rules. Whoever joins is told the colour that is left. The
+rule keeps its own wording at the table, where the host may change it between matches. When the
+package does not offer it, `chessRules.white` decides and nothing is asked.
+
+`players.min` and `players.max` must both be 2. The validator rejects
 any other player range, an unknown rule code and an unknown `white` value.
 
 ### Chess rules the engine implements
@@ -1663,6 +1673,6 @@ overriding `chess_the_pawn`, `chess_the_knight`, `chess_the_bishop`, `chess_the_
   `group.color` is a visual aid only (the accessible identity is the group's name + its
   keyboard shortcut).
 - **Validation**: uploaded packages run through the package validator (a supported
-  `gameType`, tokens present and drawable, every referenced i18n key resolvable
+  `gameType`, tokens present and drawable (absent in chess), every referenced i18n key resolvable
   somewhere, ownable/tax squares named, deck references valid…). Invalid packages are
   rejected with actionable messages.

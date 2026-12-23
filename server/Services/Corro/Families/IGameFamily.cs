@@ -140,6 +140,28 @@ public interface IGameFamily
 	HouseRuleCondition? TeamsWaivedWhen => null;
 
 	/// <summary>
+	/// Whether each player picks a token when sitting down, from the set the package ships. False
+	/// for a family whose own rules decide what identifies a seat (chess: the colour): the lobby
+	/// asks for no token, the package ships none, and <see cref="SeatToken"/> answers instead.
+	/// </summary>
+	bool PlayersChooseTokens => true;
+
+	/// <summary>
+	/// What identifies a seat at this table when the family decides it, or null (the default) when
+	/// the player chose it. Derived on the way out and never stored, because the host, the rules and
+	/// the running match can all change it. A null <paramref name="playerId"/> asks about whoever
+	/// sits down next.
+	/// </summary>
+	string? SeatToken(GameDocument table, string? playerId) => null;
+
+	/// <summary>
+	/// The rule values a new table keeps: the host's own by default. A family whose tables must know
+	/// a rule before the match starts fills in what the host was not asked from the package.
+	/// </summary>
+	Dictionary<string, JsonElement>? TableRuleValues(GameDefinition definition, Dictionary<string, JsonElement>? chosen)
+		=> chosen;
+
+	/// <summary>
 	/// The spoken line when a player leaves the game for good (the "leave game"
 	/// flow). Only the property family has an estate to forfeit — its override keeps the
 	/// bankruptcy wording; everywhere else leaving is a plain retirement.

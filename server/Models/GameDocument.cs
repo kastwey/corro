@@ -163,6 +163,11 @@ public record GameDocument
 	public IReadOnlyCollection<string> DealtFrom(string gameType, string? contentLanguage)
 		=> DealtCards?.GetValueOrDefault(DeckMemoryKey(gameType, contentLanguage)) ?? (IReadOnlyCollection<string>)Array.Empty<string>();
 
+	/// <summary>What identifies a player at this table: the token they chose, or the one their
+	/// family gives them (chess: the colour). Everything sent to a client asks here.</summary>
+	public string TokenOf(LobbyPlayer player)
+		=> Services.Corro.Families.GameFamilies.For(GameType).SeatToken(this, player.Id) ?? player.Token;
+
 	/// <summary>
 	/// Copy safe to SEND TO CLIENTS: every player's credentials (secret id, re-entry code)
 	/// are stripped. Persistence always stores the full document; any hub message carrying
@@ -182,6 +187,7 @@ public record GameDocument
 		// friend request, which is a boolean.
 		Players = Players.Select(p => p with
 		{
+			Token = TokenOf(p),
 			PlayerSecretId = "",
 			RejoinCode = null,
 			HasAccount = p.UserId is { Length: > 0 },

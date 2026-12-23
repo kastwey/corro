@@ -3,7 +3,7 @@
   "$id": "https://raw.githubusercontent.com/kastwey/corro/main/sdk/Corro.PackageSdk/Schemas/manifest.schema.json",
   "title": "Corro package manifest",
   "type": "object",
-  "required": ["format", "gameType", "engineVersion", "id", "name", "locales", "players", "tokens"],
+  "required": ["format", "gameType", "engineVersion", "id", "name", "locales", "players"],
   "properties": {
     "format": { "const": "corro/v1", "description": "Corro package format version." },
     "gameType": {
@@ -24,6 +24,7 @@
     "players": { "$ref": "#/$defs/players" },
     "tokens": {
       "type": "array",
+      "description": "The set each player picks a token from. A chess package has none: the colour tells its players apart.",
       "minItems": 2,
       "items": { "$ref": "#/$defs/token" }
     },
@@ -79,6 +80,11 @@
     "warning": { "type": "string", "description": "Package i18n key shown before creating a game." }
   },
   "allOf": [
+    {
+      "if": { "properties": { "gameType": { "const": "chess" } }, "required": ["gameType"] },
+      "then": { "properties": { "tokens": false } },
+      "else": { "required": ["tokens"] }
+    },
     {
       "if": { "properties": { "gameType": { "const": "property" } }, "required": ["gameType"] },
       "then": { "required": ["currency", "terminology", "groups", "decks", "building", "rules"] }

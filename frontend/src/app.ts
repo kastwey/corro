@@ -103,7 +103,7 @@ import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobb
 import type { RaceBoard } from './raceBoard.js';
 import { familyFor, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
 import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionTitle } from './triviaDialogText.js';
-import { familyBotsHaveStrength, familyHasTrades, isToolbarlessFamily } from './familyTraits.js';
+import { familyBotsHaveStrength, familyHasTrades, familySideRule, isToolbarlessFamily } from './familyTraits.js';
 import { describeMoveOption, describePieceOrigin, seatDisplayName, type RaceCursor } from './raceGeometry.js';
 import { busDestinationLabel } from './busChoice.js';
 import type { BoardNavigator } from './keys.js';
@@ -1002,7 +1002,9 @@ async function initBoard() {
 			name: p.name,
 			// Resolve the board's own token name (its package nameKey, a full key) with a fallback, not
 			// the removed game.token_* keys. Uses tSync (full keys), not the game-prefixed t.
-			tokenName: getTokenName(p.token, (key, fallback) => {
+			// Where the token IS the side played, the family's own lines already say it.
+			tokenName: familySideRule(gameManager.getCurrentGameState()?.gameType) ? null
+				: getTokenName(p.token, (key, fallback) => {
 			const v = tSync(key);
 			return v && v !== key ? v : (fallback ?? key);
 			}),

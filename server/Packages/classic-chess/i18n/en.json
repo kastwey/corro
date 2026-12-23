@@ -6,16 +6,6 @@
     "chessWhiteHost": "The host",
     "chessWhiteGuest": "The host's opponent"
   },
-  "tokens": {
-    "laurel": "Laurel",
-    "owl": "Owl",
-    "hourglass": "Hourglass",
-    "compass": "Compass",
-    "lantern": "Lantern",
-    "comet": "Comet",
-    "acorn": "Acorn",
-    "teacup": "Teacup"
-  },
   "bots": {
     "forkMaster": "Fork Handler",
     "sleepyRook": "Sleepy Rook",

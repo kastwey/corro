@@ -20,7 +20,7 @@ You always see the board from your own side. If you play Black, your pieces are 
 
 ## Your turn
 
-White moves first, and then the players alternate. On your turn you must move exactly one piece; you cannot pass. Before the match, the host decides who plays White: drawn at random, the host, or the host's opponent.
+White moves first, and then the players alternate. On your turn you must move exactly one piece; you cannot pass. Whoever creates the table chooses their colour: White, Black, or at random. Whoever joins gets the other one, and hears which it is before joining. At random, the colours are drawn when the match starts. Between matches, the host can change who plays White in the table's rules.
 
 To capture, move a piece onto a square occupied by an enemy piece, which leaves the board for good. Two of your own pieces can never share a square.
 
