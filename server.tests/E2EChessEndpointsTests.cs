@@ -95,7 +95,8 @@ public class E2EChessEndpointsTests
 			var chess = service.GameState!.Chess!;
 			Assert.Equal(("ana", "bot", Promotion), (chess.WhitePlayerId, chess.BlackPlayerId, chess.StartFen));
 			// It is a live position: the bot whose turn it became plays on from it.
-			for (var i = 0; i < 500 && chess.Moves.Count == 0; i++)
+			// The turn passes last, so it is what says the reply is complete, not only recorded.
+			for (var i = 0; i < 500 && service.GameState.CurrentTurn != "ana"; i++)
 			{
 				await Task.Delay(20);
 			}

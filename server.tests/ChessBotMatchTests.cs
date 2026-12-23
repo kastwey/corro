@@ -115,8 +115,8 @@ public class ChessBotMatchTests
 		var service = await StartAsync();
 		Driver(engine).Attach("g", service);
 		await PlayAsync(service, "e2e4");
-		await UntilAsync(() => Played(service) == 2, "the bot's reply");
-		Assert.Equal("ana", service.GameState!.CurrentTurn);
+		await UntilAsync(() => service.GameState!.CurrentTurn == "ana", "the bot's reply");
+		Assert.Equal(2, Played(service));
 		Assert.Equal(1500, engine.Snapshot().LastRequest!.Elo);
 
 		engine.Enqueue(new[] { "d2d4" });

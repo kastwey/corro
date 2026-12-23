@@ -94,6 +94,32 @@ public class ChessBotPolicyTests
 		Assert.Equal(new[] { "e2e4" }, asked.Moves);
 	}
 
+	// The bot reads the live state without the command lock. Seen under load: the rival's move was in
+	// the list but the legal moves were still the rival's, so the engine's reply looked illegal and a
+	// strong bot played the emergency move instead.
+	[Fact]
+	public async Task A_rivals_move_caught_half_recorded_does_not_make_it_distrust_the_engine()
+	{
+		var before = View().Chess!;
+		var view = After(View(), "e2e4");
+		view.Chess = view.Chess! with { Fen = before.Fen, LegalMoves = before.LegalMoves };
+
+		Assert.Equal("e7e5", MoveOf(await DecideAsync(Engine("e7e5"), view)));
+		Assert.Equal(1, Assert.IsType<ChessMoveCommand>(new ChessBotPolicy().Decide(view, "bot")).Ply);
+	}
+
+	[Fact]
+	public async Task A_mate_caught_before_the_outcome_is_recorded_asks_the_engine_nothing()
+	{
+		var view = After(View("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"), "a1a8");
+		view.Chess!.Outcome = null;
+		var engine = new ScriptedChessEngine();
+
+		Assert.Null(await DecideAsync(engine, view));
+		Assert.Null(new ChessBotPolicy().Decide(view, "bot"));
+		Assert.Null(engine.Snapshot().LastRequest);
+	}
+
 	[Fact]
 	public async Task A_seat_with_no_strength_recorded_plays_at_the_default()
 	{

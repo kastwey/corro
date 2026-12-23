@@ -40,15 +40,20 @@ public sealed class ChessBotPolicy : IBotPolicy
 			return null;
 		}
 
+		return Decide(chess, chess.Moves, botId);
+	}
+
+	private static GameCommand? Decide(ChessState chess, IReadOnlyList<ChessMoveRecord> played, string botId)
+	{
+		var position = PositionAfter(chess, played);
 		if (OfferIsPending(chess, botId))
 		{
-			var position = ChessRulebook.Position(chess);
 			return Answer(botId, position.FullmoveNumber > MovesBeforeDraw
 				&& Material(position, chess.WhitePlayerId == botId) <= 0);
 		}
 
-		return ChessRulebook.PlayerToMove(chess) == botId
-			? MoveCommand(botId, GreedyMove(ChessRulebook.Position(chess)).ToUci(), chess.Moves.Count)
+		return CanMove(chess, position, botId)
+			? MoveCommand(botId, GreedyMove(position).ToUci(), played.Count)
 			: null;
 	}
 
@@ -60,22 +65,21 @@ public sealed class ChessBotPolicy : IBotPolicy
 			return Decide(view, botId);
 		}
 
+		// Read once: a rival's move may be in the middle of being recorded.
+		var played = chess.Moves;
+		var position = PositionAfter(chess, played);
 		var offered = OfferIsPending(chess, botId);
-		if (offered && ChessRulebook.Position(chess).FullmoveNumber <= MovesBeforeDraw)
+		if (offered && position.FullmoveNumber <= MovesBeforeDraw)
 		{
 			return Answer(botId, accept: false);
 		}
 
-		var myMove = ChessRulebook.PlayerToMove(chess) == botId;
+		var myMove = CanMove(chess, position, botId);
 		if (!offered && !myMove)
 		{
 			return null;
 		}
 
-		// The view is the live state (chess hides nothing), so everything the answer is checked
-		// against is taken from it now.
-		var played = chess.Moves;
-		var legal = chess.LegalMoves;
 		var elo = view.Players.FirstOrDefault(player => player.Id == botId)?.BotElo ?? Strength.Default;
 		ChessEngineResult result;
 		try
@@ -86,7 +90,7 @@ public sealed class ChessBotPolicy : IBotPolicy
 		catch (ChessEngineException ex)
 		{
 			_logger?.LogWarning(ex, "The chess engine is not answering; bot {BotId} plays without it", botId);
-			return Decide(view, botId);
+			return Decide(chess, played, botId);
 		}
 
 		if (offered)
@@ -95,14 +99,14 @@ public sealed class ChessBotPolicy : IBotPolicy
 			return Answer(botId, accept: result.Score is { } score && (myMove ? score : -score) <= 0);
 		}
 
-		if (legal.Any(option => option.Uci == result.BestMove))
+		if (position.LegalMoves.Any(move => move.ToUci() == result.BestMove))
 		{
 			return MoveCommand(botId, result.BestMove, played.Count);
 		}
 
 		_logger?.LogWarning("The chess engine answered an illegal move ({Move}); bot {BotId} plays without it",
 			result.BestMove, botId);
-		return Decide(view, botId);
+		return Decide(chess, played, botId);
 	}
 
 	/// <summary>A move is stale once anything else was played, and also when the rival offered a
@@ -117,6 +121,18 @@ public sealed class ChessBotPolicy : IBotPolicy
 
 	private static ChessState? Playing(GameState view)
 		=> view is { IsGameOver: false, Chess: { Outcome: null } chess } ? chess : null;
+
+	/// <summary>The position, replayed from the list of moves alone. The view is the live state and
+	/// the bot looks at it without the command lock, so a rival's move can be half recorded: in the
+	/// list already, but not yet in the FEN or the legal moves. The list is replaced in one step.</summary>
+	private static ChessPosition PositionAfter(ChessState chess, IReadOnlyList<ChessMoveRecord> played)
+		=> played.Aggregate(ChessPosition.FromFen(chess.StartFen),
+			(position, move) => position.Play(ChessMove.Parse(move.Uci)!.Value));
+
+	/// <summary>Whether it is this bot's move and there is one to make: the last move may have
+	/// ended the match a moment before the state says so.</summary>
+	private static bool CanMove(ChessState chess, ChessPosition position, string botId)
+		=> (position.WhiteToMove ? chess.WhitePlayerId : chess.BlackPlayerId) == botId && position.LegalMoves.Count > 0;
 
 	private static bool OfferIsPending(ChessState chess, string botId)
 		=> chess.DrawOfferedBy is { } offerer && offerer != botId;
