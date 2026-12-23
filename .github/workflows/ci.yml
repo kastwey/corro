@@ -91,10 +91,16 @@ jobs:
       - name: Install the chess engine
         shell: pwsh
         run: ./tools/install-stockfish.ps1
+      # Cosmos and Azurite, the stand-ins for the production stores, as tools/dev.ps1 starts them.
+      - name: Start the storage emulators
+        shell: pwsh
+        run: ./tools/start-emulators.ps1
       - run: dotnet test server.tests/CorroServer.Tests.csproj --nologo
         env:
-          # Without the engine those tests skip on a developer's machine. Here they must fail.
+          # Without the engine or the emulators their tests skip on a developer's machine. Here they
+          # must fail.
           CORRO_REQUIRE_STOCKFISH: '1'
+          CORRO_REQUIRE_EMULATORS: '1'
 
   e2e:
     runs-on: ubuntu-latest

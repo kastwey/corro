@@ -100,7 +100,8 @@ reuse, secrets, frontend build/watch and the server. See the README's quick star
 sections for commands and connection details. The startup helper deliberately probes the host
 endpoints and reuses healthy emulators owned by other Compose projects; never replace that with an
 unconditional `docker compose up`, which reintroduces port collisions. Emulator-backed integration
-tests skip rather than fail when their emulator is unavailable.
+tests skip when their emulator is unavailable, except where `CORRO_REQUIRE_EMULATORS=1` makes that
+a failure: CI starts both with `tools/start-emulators.ps1` and sets it.
 
 ## Non-negotiable rules
 

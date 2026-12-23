@@ -52,8 +52,9 @@ Get-Process -Name CorroServer -ErrorAction SilentlyContinue | Stop-Process -Forc
 dotnet test server.tests/CorroServer.Tests.csproj --nologo
 ```
 
-Integration tests that need Cosmos or Azurite **skip** when the emulator is absent. A run
-reporting `Skipped: 12` with no failures is green, not degraded.
+Integration tests that need Cosmos or Azurite **skip** when the emulator is absent; a remote
+session starts both, and `pwsh tools/start-emulators.ps1` does it by hand. CI requires them, so a
+local run that skipped them has not proven a persistence change.
 
 Narrow to one class while iterating:
 

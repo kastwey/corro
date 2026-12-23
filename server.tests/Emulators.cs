@@ -12,8 +12,8 @@ namespace CorroServer.Tests;
 /// <summary>
 /// Shared helpers for the local-emulator integration tests: reachability probes (used by the
 /// <see cref="AzuriteFactAttribute"/> / <see cref="CosmosFactAttribute"/> / <see cref="EmulatorsFactAttribute"/>
-/// gates so they skip — never fail — when an emulator is down) plus the well-known emulator
-/// connection details and a Cosmos client/repository configured exactly like the server's.
+/// gates so they skip when an emulator is down, or fail where it is required) plus the well-known emulator
+/// connection details and a Cosmos client/repository configured by the server's own code.
 /// Start the emulators with <c>tools/dev.ps1</c> (or <c>docker compose up -d</c>).
 /// </summary>
 internal static class Emulators
@@ -25,6 +25,18 @@ internal static class Emulators
 	public const string BlobConnectionString = "UseDevelopmentStorage=true";
 	public const string CosmosConnectionString =
 		"AccountEndpoint=http://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
+
+	private static bool Required => Environment.GetEnvironmentVariable("CORRO_REQUIRE_EMULATORS") == "1";
+
+	/// <summary>
+	/// What a gate answers: null to run the test, or the reason to skip it. With
+	/// <c>CORRO_REQUIRE_EMULATORS=1</c>, which CI sets, an emulator that is down FAILS instead: a
+	/// broken start-up must not look like a green run.
+	/// </summary>
+	public static string? SkipUnless(bool reachable, string reason)
+		=> reachable ? null
+			: Required ? throw new InvalidOperationException($"CORRO_REQUIRE_EMULATORS=1 but: {reason}")
+			: reason;
 
 	public static bool Reachable(int port)
 	{
@@ -56,7 +68,7 @@ internal static class Emulators
 		{
 			using var client = NewCosmosClient();
 			var read = client.ReadAccountAsync();
-			return read.Wait(TimeSpan.FromSeconds(2)) && !read.IsFaulted;
+			return read.Wait(TimeSpan.FromSeconds(Required ? 30 : 2)) && !read.IsFaulted;
 		}
 		catch
 		{
@@ -64,18 +76,9 @@ internal static class Emulators
 		}
 	}
 
-	/// <summary>A Cosmos client for the emulator, with the same serializer the server uses (lowercase "id").</summary>
-	public static CosmosClient NewCosmosClient() => new(CosmosConnectionString, new CosmosClientOptions
-	{
-		ConnectionMode = ConnectionMode.Gateway,
-		LimitToEndpoint = true,
-		Serializer = new SystemTextJsonCosmosSerializer(new JsonSerializerOptions
-		{
-			PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-			DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-			Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
-		})
-	});
+	/// <summary>A Cosmos client for the emulator, configured by the server itself.</summary>
+	public static CosmosClient NewCosmosClient()
+		=> new(CosmosConnectionString, ServiceCollectionExtensions.CosmosOptionsFor(CosmosConnectionString));
 
 	/// <summary>The game repository against the emulator, with the CorroGame/Games schema ensured.</summary>
 	public static async Task<CosmosGameRepository> NewCosmosRepositoryAsync()

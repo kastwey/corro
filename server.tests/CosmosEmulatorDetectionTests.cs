@@ -1,4 +1,5 @@
 using CorroServer.Extensions;
+using Microsoft.Azure.Cosmos;
 using Xunit;
 
 namespace CorroServer.Tests;
@@ -34,6 +35,21 @@ public class CosmosEmulatorDetectionTests
 		// still identifies it so the client switches to Gateway mode.
 		Assert.True(ServiceCollectionExtensions.IsCosmosEmulator(
 			$"AccountEndpoint=http://cosmos:8081/;AccountKey={EmulatorKey}"));
+	}
+
+	[Fact]
+	public void Only_the_emulator_relaxes_the_client_that_a_real_account_gets()
+	{
+		var emulator = ServiceCollectionExtensions.CosmosOptionsFor(Emulators.CosmosConnectionString);
+		Assert.Equal(ConnectionMode.Gateway, emulator.ConnectionMode);
+		Assert.NotNull(emulator.HttpClientFactory); // accepts the self-signed certificate
+		Assert.Single(emulator.CustomHandlers); // text query results
+
+		var real = ServiceCollectionExtensions.CosmosOptionsFor(
+			"AccountEndpoint=https://corro-prod.documents.azure.com:443/;AccountKey=Zm9vYmFyRXhhbXBsZVJlYWxLZXk9PQ==");
+		Assert.Equal(ConnectionMode.Direct, real.ConnectionMode);
+		Assert.Null(real.HttpClientFactory);
+		Assert.Empty(real.CustomHandlers);
 	}
 
 	[Fact]
