@@ -132,6 +132,7 @@ test('the choice made before signing in becomes the account’s', async ({ brows
 	const page = await newPlayerPage(browser);
 	await gotoLobbyHome(page);
 	await chooseSquareFirst(page);
+	await expect(page.locator('#lobby-live')).toHaveText(es.savedBrowser);
 	const adopted = page.waitForResponse(response => response.url().endsWith('/api/auth/accessibility'));
 	await signIn(page, subject);
 	expect((await adopted).status()).toBe(200);

@@ -120,7 +120,7 @@ test('the host chooses a colour, whoever joins is told theirs, and nobody picks 
 
 	await startGame(ana, [ana, berto]);
 	await ana.locator('#board').focus();
-	await expectSpoken(ana, `${es('chess_identity_black')} e8, ${es('chess_black_king')}.`);
+	await expectSpoken(ana, `${es('chess_identity_black')} Rey negro, e8.`);
 	await reviewThemes(ana, testInfo, 'match-colours');
 	await flushAxeAudit(berto);
 });
@@ -130,9 +130,9 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 
 	// The first thing the board says is the colour and where the cursor starts: the own king.
 	await ana.locator('#board').focus();
-	await expectSpoken(ana, `${es('chess_identity_white')} e1, ${es('chess_white_king')}.`);
+	await expectSpoken(ana, `${es('chess_identity_white')} Rey blanco, e1.`);
 	await berto.locator('#board').focus();
-	await expectSpoken(berto, `${en('chess_identity_black')} e8, ${en('chess_black_king')}.`);
+	await expectSpoken(berto, `${en('chess_identity_black')} Black king, e8.`);
 	// Each side sees its own pieces at the bottom.
 	await expect(ana.locator('.chess-square').first()).toHaveAttribute('data-square', 'a8');
 	await expect(berto.locator('.chess-square').first()).toHaveAttribute('data-square', 'h1');
@@ -168,7 +168,7 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	for (let i = 0; i < 5; i++) await ana.keyboard.press('ArrowDown');
 	await ana.keyboard.press('Enter');
 	await expectSpoken(ana, 'Peón blanco de e2 en la mano, 2 destinos: e4 y e3.');
-	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName(/destino legal/);
+	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName(/^Destino legal, /);
 	await reviewThemes(ana, testInfo, 'board-held');
 	for (let i = 0; i < 3; i++) await ana.keyboard.press('ArrowUp');
 	await ana.keyboard.press('Enter');
@@ -286,7 +286,7 @@ test('checkmate ends the match on both screens, and the table plays another', as
 	}
 	for (const page of [ana, berto]) await expect(chessSquare(page, 'h4').locator('.chess-piece')).toHaveCount(0);
 	// The new match introduces itself like the first one and is playable at once.
-	await expectSpoken(ana, `${es('chess_identity_white')} e1, ${es('chess_white_king')}.`);
+	await expectSpoken(ana, `${es('chess_identity_white')} Rey blanco, e1.`);
 	await typeChessMove(ana, 'e2e4');
 	await expectOn([ana, berto], 'e4', 'P');
 	await expect(ana.locator('.end-screen')).toBeHidden();
@@ -386,7 +386,7 @@ test('resigning asks first, gives the match to the opponent and keeps the seat',
 
 	// From the board, so that the closing question hands the focus back to it.
 	await berto.keyboard.press('ArrowUp');
-	await expectSpoken(berto, `e7, ${en('chess_black_pawn')}.`);
+	await expectSpoken(berto, 'Black pawn, e7.');
 	await berto.keyboard.press('q');
 	await expect(confirm).toBeVisible();
 	await forgetAnnouncements(berto);
