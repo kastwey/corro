@@ -89,6 +89,19 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await berto.keyboard.press('Enter');
 	await expectSpoken(berto, en('not_your_turn'));
 
+	// Through the engine's own key layer: a diagonal, a run along the file and both questions.
+	await ana.keyboard.press('u');
+	await expectSpoken(ana, 'd8, dama negra.');
+	await ana.keyboard.press('k');
+	await expectSpoken(ana, 'e7, peón negro.');
+	await ana.keyboard.press('Shift+ArrowDown');
+	await expectSpoken(ana, '4 casillas vacías, luego e2, peón blanco.');
+	await ana.keyboard.press('x');
+	await expectSpoken(ana, 'Peón blanco de e2, sin ataques, con defensa de rey e1, dama d1, alfil f1 y caballo g1.');
+	await ana.keyboard.press('Shift+X');
+	await expectSpoken(ana, 'Peón blanco de e2, no ataca ni defiende ninguna otra pieza.');
+	await ana.keyboard.press('Shift+ArrowUp');
+
 	// Pick the pawn up, hear where it goes, try a square it cannot reach, put it down and play.
 	for (let i = 0; i < 5; i++) await ana.keyboard.press('ArrowDown');
 	await ana.keyboard.press('Enter');

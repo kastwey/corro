@@ -13,6 +13,7 @@ import { game, play, record, type Game } from './helpers/chess.js';
 
 before(() => { setupDom(); installFakeI18next('en'); });
 beforeEach(() => {
+	installFakeI18next('en');
 	document.querySelectorAll('dialog').forEach(dialog => (dialog as HTMLDialogElement).close());
 	(globalThis as any).window.matchMedia = () => ({ matches: false });
 });
@@ -544,15 +545,15 @@ test('L asks for the server\'s sentence again', () => {
 test('P, X, B, M and N answer about pieces and squares', () => {
 	const h = make({ fen: '4k3/8/2n5/8/3P4/8/8/3RK3 w - - 0 1' });
 	press(h.el, 'p');
-	assert.equal(h.last(), 'White: king e1, rook d1, pawn d4.');
+	assert.equal(h.last(), 'White: king e1, rook d1, and pawn d4.');
 	press(h.el, 'P', { shiftKey: true });
-	assert.equal(h.last(), 'Black: king e8, knight c6.');
+	assert.equal(h.last(), 'Black: king e8 and knight c6.');
 	h.board.goToPrevPiece();
 	assert.equal(h.last(), 'd1, white rook.');
 	h.board.goToPrevPiece();
 	assert.equal(h.last(), 'd4, white pawn.');
 	press(h.el, 'x');
-	assert.equal(h.last(), 'White attacks d4 with rook d1. Black attacks d4 with knight c6.');
+	assert.equal(h.last(), 'White pawn on d4, attacked by knight c6, defended by rook d1.');
 	press(h.el, 'b');
 	assert.equal(h.last(), 'd4 is a dark square.');
 	h.board.goToMe();
@@ -564,9 +565,118 @@ test('P, X, B, M and N answer about pieces and squares', () => {
 	assert.equal(h.last(), 'No piece attacks a8.');
 });
 
+const go = (h: Harness, name: string) => h.board.setActiveIndex('abcdefgh'.indexOf(name[0]) + (Number(name[1]) - 1) * 8, false, false);
+
+test('X on a piece: attackers, defenders and a pin; on an empty square, both sides', () => {
+	const h = make({ fen: '4r1k1/8/8/8/6b1/5N2/4N3/3QK3 w - - 0 1' });
+	const asks = (name: string) => { go(h, name); press(h.el, 'x'); return h.last(); };
+	assert.equal(asks('f3'), 'White knight on f3, attacked by bishop g4, undefended.');
+	assert.equal(asks('e2'), 'White knight on e2, attacked by rook e8, defended by king e1 and queen d1. It is pinned by rook e8, because it shields its king.');
+	assert.equal(asks('g4'), 'Black bishop on g4, not attacked, undefended.');
+	assert.equal(asks('e1'), 'White king on e1, not attacked.', 'nothing defends a king');
+	assert.equal(asks('d4'), 'White attacks d4 with queen d1 and knights e2 and f3.');
+	installFakeI18next('es');
+	assert.equal(asks('f3'), 'Caballo blanco de f3, bajo ataque de alfil g4, sin defensa.');
+	assert.match(asks('e2')!, /^Caballo blanco de e2, .*\. La pieza está clavada por torre e8, porque cubre a su propio rey\.$/);
+});
+
+test('X with a piece in hand answers for the square it would land on, only where it may go', () => {
+	const h = make({ fen: '4k3/8/3p4/8/8/3P1N2/8/4K3 w - - 0 1', legal: 'f3e5 f3d4 f3g1' });
+	enter(h, 'f3');
+	go(h, 'e5');
+	press(h.el, 'x');
+	assert.equal(h.last(), 'White knight, if moved to e5, attacked by pawn d6, undefended.');
+	press(h.el, 'X', { shiftKey: true });
+	assert.equal(h.last(), 'White knight, if moved to e5, defending pawn d3.');
+	go(h, 'c5');
+	press(h.el, 'x');
+	assert.equal(h.last(), 'Black attacks c5 with pawn d6.', 'not a destination: the board as it stands');
+	assert.equal(h.sent.length, 0);
+	press(h.el, 'Escape');
+	assert.equal(h.last(), 'White knight back on f3.', 'asking keeps it in hand');
+});
+
+test('a line opened by the piece in hand counts against it', () => {
+	const h = make({ fen: '3rk3/8/8/3p4/3P4/8/8/3RK3 w - - 0 1', legal: 'd1d3 d1b1' });
+	enter(h, 'd1');
+	go(h, 'd3');
+	press(h.el, 'X', { shiftKey: true });
+	assert.equal(h.last(), 'White rook, if moved to d3, defending pawn d4.');
+	const king = make({ fen: '4k3/8/8/8/r7/3K4/8/8 w - - 0 1', legal: 'd3d2' });
+	enter(king, 'd3');
+	go(king, 'd2');
+	press(king.el, 'x');
+	assert.equal(king.last(), 'White king, if moved to d2, not attacked.');
+});
+
+test('X knows a pawn that advances two squares can be taken en passant', () => {
+	const h = make({ fen: '4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1', legal: 'e2e3 e2e4' });
+	enter(h, 'e2');
+	go(h, 'e4');
+	press(h.el, 'x');
+	assert.equal(h.last(), 'White pawn, if moved to e4, attacked by pawn d4, undefended.');
+	const passed = make({ fen: '4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1', moves: [record('e7e5', 'e5', 'p', false)] });
+	go(passed, 'd5');
+	press(passed.el, 'X', { shiftKey: true });
+	assert.equal(passed.last(), 'White pawn on d5, attacking pawn e5.');
+});
+
+test('Shift+X: what a piece attacks and defends, nothing at all, an empty square and a promotion', () => {
+	const h = make({ fen: '2r3k1/1P6/8/4p3/8/5N2/3P4/6K1 w - - 0 1', legal: 'b7c8q b7c8n' });
+	const asks = (name: string) => { go(h, name); press(h.el, 'X', { shiftKey: true }); return h.last(); };
+	assert.equal(asks('f3'), 'White knight on f3, attacking pawn e5, defending pawn d2.');
+	assert.equal(asks('d2'), 'White pawn on d2, attacking and defending no other piece.');
+	assert.equal(asks('a4'), 'There is no piece on a4.');
+	enter(h, 'b7');
+	assert.equal(asks('c8'), 'The pawn promotes on c8, so what it attacks depends on the piece you choose.');
+	press(h.el, 'x');
+	assert.equal(h.last(), 'White pawn, if moved to c8, not attacked, undefended.');
+});
+
+test('U, I, J and K walk the diagonals as drawn, for either side', () => {
+	const h = make({ fen: '4k3/8/8/8/8/8/8/4K3 w - - 0 1' });
+	go(h, 'd4');
+	const walk = (keys: string) => [...keys].map(key => { press(h.el, key); return cursor(h); });
+	assert.deepEqual(walk('uikj'), ['c5', 'd6', 'e5', 'd4']);
+	assert.equal(h.last(), 'd4, empty.');
+	go(h, 'a8');
+	assert.equal(press(h.el, 'u'), true);
+	assert.equal(h.last(), 'Edge of the board.');
+	assert.equal(cursor(h), 'a8');
+	const black = make({ me: 'b' });
+	go(black, 'd4');
+	press(black.el, 'u');
+	assert.equal(cursor(black), 'e3');
+});
+
+test('Shift and a direction runs to the next piece, or to the edge', () => {
+	const h = make({ fen: '4k3/6b1/8/8/3P4/8/8/4K3 w - - 0 1' });
+	const run = (from: string, key: string) => {
+		go(h, from);
+		const spoken = h.spoken.length;
+		assert.equal(press(h.el, key, { shiftKey: true }), true);
+		assert.equal(h.spoken.length, spoken + 1, 'one line');
+		return [cursor(h), h.last()];
+	};
+	assert.deepEqual(run('d4', 'I'), ['g7', '2 empty squares, then g7, black bishop.']);
+	assert.deepEqual(run('e5', 'I'), ['g7', '1 empty square, then g7, black bishop.']);
+	assert.deepEqual(run('f6', 'I'), ['g7', 'g7, black bishop.']);
+	assert.deepEqual(run('d4', 'U'), ['a7', '3 empty squares to the edge: a7, empty.']);
+	assert.deepEqual(run('g7', 'I'), ['h8', '1 empty square to the edge: h8, empty.']);
+	assert.deepEqual(run('h8', 'I'), ['h8', 'Edge of the board.']);
+	assert.deepEqual(run('d1', 'ArrowUp'), ['d4', '2 empty squares, then d4, white pawn.']);
+	assert.deepEqual(run('d4', 'ArrowDown'), ['d1', '3 empty squares to the edge: d1, empty.']);
+	assert.deepEqual(run('d4', 'J'), ['a1', '3 empty squares to the edge: a1, empty.']);
+	assert.deepEqual(run('d4', 'K'), ['g1', '3 empty squares to the edge: g1, empty.']);
+	assert.deepEqual(run('d4', 'ArrowLeft'), ['a4', '3 empty squares to the edge: a4, empty.']);
+	assert.deepEqual(run('d4', 'ArrowRight'), ['h4', '4 empty squares to the edge: h4, empty.']);
+	go(h, 'd4');
+	assert.equal(press(h.el, 'ArrowUp'), false, 'the plain arrows are the engine\'s');
+});
+
 test('modified chords are left to the browser and the engine', () => {
 	const h = make();
-	for (const key of ['d', 'h', 'l', 's', 'p', 'g']) {
+	for (const key of ['d', 'h', 'l', 's', 'p', 'g', 'x', 'u', 'i', 'j', 'k', 'ArrowUp']) {
 		assert.equal(press(h.el, key, { ctrlKey: true }), false, key);
 	}
 	assert.equal(h.spoken.length, 0);
@@ -581,7 +691,8 @@ test('every key the board answers is in the shortcuts help, in both languages', 
 		}
 	}
 	const documented = new Set(h.board.helpShortcuts().map(s => s.keys));
-	for (const key of ['enter', 'space', 'd', 'shift+d', 'escape', 'g', 'l', 'h', 's', 'shift+s', 'p', 'shift+p', 'x', 'b', 'end']) {
+	for (const key of ['enter', 'space', 'd', 'shift+d', 'escape', 'g', 'l', 'h', 's', 'shift+s', 'p', 'shift+p', 'x', 'shift+x', 'b', 'end',
+		'u', 'i', 'j', 'k', 'shift+directions']) {
 		assert.ok(documented.has(key), key);
 	}
 });

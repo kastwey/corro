@@ -60,6 +60,26 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	await nvda.press('Escape');
 	expect(await heard(nvda), 'Escape puts the piece back').toContain('white pawn back on d2');
 
+	// From d4: a diagonal, the run to the next piece, and who attacks whom.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('i');
+	expect(await heard(nvda), 'I goes up and to the right').toContain('e5, black pawn');
+
+	await nvda.press('j');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+ArrowDown');
+	expect(await heard(nvda), 'Shift runs to the next piece').toContain('1 empty square, then d2, white pawn');
+
+	await nvda.press('ArrowRight');
+	await nvda.press('i');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('x');
+	expect(await heard(nvda)).toContain('white knight on f3, not attacked, defended by queen d1 and pawn g2');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+X');
+	expect(await heard(nvda)).toContain('attacking pawn e5, defending pawns d2 and h2');
+
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('g');
 	await expect(page.locator('#chess-typed-move')).toBeFocused();

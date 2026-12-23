@@ -117,8 +117,16 @@ Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus pie
 - **L** repite la última jugada y dice si hay jaque.
 - **S** lee tu bando: color, material, de quién es el turno, si hay jaque y si hay una oferta de tablas. **Shift+S** lee el bando rival.
 - **P** enumera todas tus piezas con sus casillas, y **Shift+P**, las del rival.
-- **X** dice qué piezas de los dos bandos atacan la casilla en la que estás.
+- **X** responde a si una pieza está en peligro: dice quién la ataca, quién la defiende y si está clavada, es decir, si al apartarla dejaría a su rey en jaque. En una casilla vacía, dice qué piezas de los dos bandos la atacan.
+- **X** con una pieza en la mano, sobre un destino legal, te dice quién podría capturarla y quién la defendería si la sueltas ahí.
+- **Shift+X** es la pregunta inversa: qué ataca y qué defiende la pieza de la casilla. Con una pieza en la mano, qué atacaría desde ese destino.
 - **H** abre las jugadas de la partida en una tabla, cada una en notación y con palabras.
+
+### Seguir líneas y diagonales
+
+Las teclas **U**, **I**, **J** y **K** forman un cuadrado en el teclado, y cada una te mueve hacia su esquina: U arriba a la izquierda, I arriba a la derecha, J abajo a la izquierda y K abajo a la derecha.
+
+Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta la siguiente pieza, como si deslizaras el dedo. Oyes cuántas casillas vacías hay por medio: «3 casillas vacías, luego g7, alfil negro». Si no hay ninguna pieza, llegas hasta el borde.
 
 ### Moverte por el juego
 
@@ -129,6 +137,8 @@ Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus pie
 ## El teclado
 
 - **Flechas**: avanzan una casilla.
+- **U**, **I**, **J** y **K**: avanzan una casilla en diagonal.
+- **Shift** con una flecha o con U, I, J o K: hasta la siguiente pieza en esa dirección, o hasta el borde.
 - **Inicio** y **Fin**: primera y última casilla de la fila.
 - **Intro** o **Espacio**: levanta la pieza de esta casilla, o suelta aquí la que tienes en la mano.
 - **Escape**: devuelve la pieza a su sitio.
@@ -137,7 +147,8 @@ Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus pie
 - **P** y **Shift+P**: enumeran tus piezas y las del rival.
 - **N** y **Shift+N**: van a la siguiente y a la anterior casilla ocupada.
 - **M**: va a tu rey.
-- **X**: qué piezas atacan esta casilla.
+- **X**: quién ataca y quién defiende la pieza de esta casilla, o la que tienes en la mano si la sueltas aquí.
+- **Shift+X**: qué ataca y qué defiende la pieza de esta casilla.
 - **B**: si esta casilla es blanca o negra.
 - **S** y **Shift+S**: el estado de tu bando y el del rival.
 - **L**: la última jugada.
@@ -153,11 +164,11 @@ No necesitas teclado para nada. Toca una pieza para levantarla y se marcarán su
 
 Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice su nombre, la pieza que hay y si la que tienes en la mano puede ir allí.
 
-Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, ofrecer tablas y abandonar. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
+Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, quién ataca la casilla elegida, qué ataca la pieza elegida, ofrecer tablas y abandonar. La casilla elegida es la última que has tocado. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
 
 ## Consejos para tus primeras partidas
 
 - Empieza por los peones de las columnas d y e, que dejan sitio a las demás piezas.
 - Saca pronto los caballos y los alfiles, y enroca cuanto antes para proteger al rey.
 - Antes de cada jugada, pregúntate qué amenaza la última de tu rival.
-- Antes de poner una pieza en una casilla, pulsa **X** en ella para saber quién la ataca.
+- Antes de soltar una pieza en una casilla, pulsa **X** en ella para saber quién podría capturarla.

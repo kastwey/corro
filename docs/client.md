@@ -132,13 +132,15 @@ is split accordingly:
 - **`chessRules.ts`** is pure: squares, the reading of a FEN, attackers, what a typed move means
   and every phrase built from a piece. It never decides what is legal. The server sends the legal
   moves of the side to move, and the client only asks which of them join two squares; its own
-  knowledge of how a piece moves serves the *reason* of a refusal and nothing else.
+  knowledge of how a piece moves serves the *reason* of a refusal and the answers to a question the
+  player asks (X, Shift+X: attackers, defenders, pins). It never volunteers a danger.
 - **`chessBoard.ts`** draws 64 real buttons and owns the board's keys. A move is sent with the
   number of moves already played, so an answer to a position that has gone is refused by the
   server instead of being played in the next one.
 - **`chessPieceArt.ts`** holds one silhouette per piece; `css/chess-board.css` gives it a side.
 
-The actions that are not a square (typing a move, the list of moves, draw offers, resigning) are
+The actions that are not a square (typing a move, the list of moves, what X and
+Shift+X answer, draw offers, resigning) are
 ordinary action-bar entries in `actions/availableActions.ts`. Resigning is the shared "leave the
 match" flow with wording of its own (`leaveConfirmation` in `gameFamilies.ts`).
 

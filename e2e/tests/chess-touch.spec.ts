@@ -145,6 +145,12 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await expectSpoken(ana, es('chess_moved_self', { piece: pawn, from: 'e2', to: 'e4' }));
 	await expect(chessSquare(berto, 'e4')).toHaveAttribute('data-piece', 'P');
 
+	// The questions a keyboard asks with X are buttons here, about the square last tapped.
+	await actionButton(ana, 'chessAttackers').tap();
+	await expectSpoken(ana, 'Peón blanco de e4, sin ataques, sin defensa.');
+	await actionButton(ana, 'chessTargets').tap();
+	await expectSpoken(ana, 'Peón blanco de e4, no ataca ni defiende ninguna otra pieza.');
+
 	// Typing waits for the turn, and says so when asked.
 	const typeMove = actionButton(ana, 'chessTypeMove');
 	await expect(typeMove).toHaveAttribute('aria-disabled', 'true');
