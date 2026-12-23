@@ -10,7 +10,7 @@ public sealed class CosmosFactAttribute : FactAttribute
 {
 	public CosmosFactAttribute()
 	{
-		Skip = Emulators.SkipUnless(Emulators.CosmosReachable(),
+		Skip = Emulators.SkipUnless(Emulators.CosmosReachable,
 			"Cosmos emulator is not running on 127.0.0.1:8081 — start it (tools/start-emulators.ps1) to run these tests.");
 	}
 }
@@ -23,7 +23,7 @@ public sealed class EmulatorsFactAttribute : FactAttribute
 {
 	public EmulatorsFactAttribute()
 	{
-		Skip = Emulators.SkipUnless(Emulators.Reachable(Emulators.AzuriteBlobPort) && Emulators.CosmosReachable(),
+		Skip = Emulators.SkipUnless(Emulators.AzuriteReachable && Emulators.CosmosReachable,
 			"Both the Azurite (:10000) and Cosmos (:8081) emulators must be running — start them with tools/start-emulators.ps1.");
 	}
 }

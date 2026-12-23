@@ -11,7 +11,7 @@ public sealed class AzuriteFactAttribute : FactAttribute
 {
 	public AzuriteFactAttribute()
 	{
-		Skip = Emulators.SkipUnless(Emulators.Reachable(Emulators.AzuriteBlobPort),
+		Skip = Emulators.SkipUnless(Emulators.AzuriteReachable,
 			"Azurite is not running on 127.0.0.1:10000 — start it (tools/start-emulators.ps1) to run the blob integration tests.");
 	}
 }

@@ -38,14 +38,24 @@ internal static class Emulators
 			: Required ? throw new InvalidOperationException($"CORRO_REQUIRE_EMULATORS=1 but: {reason}")
 			: reason;
 
-	public static bool Reachable(int port)
+	// Asked once per run, not once per test. On a busy machine a probe with a short deadline, repeated
+	// while other tests keep the thread pool full, sometimes took a healthy emulator for a dead one.
+	private static readonly Lazy<bool> Azurite = new(() => Listening(AzuriteBlobPort));
+	private static readonly Lazy<bool> Cosmos = new(CosmosAnswers);
+
+	public static bool AzuriteReachable => Azurite.Value;
+	public static bool CosmosReachable => Cosmos.Value;
+
+	private static bool Listening(int port)
 	{
 		try
 		{
+			// Synchronous on purpose: it needs no free thread, and a closed local port refuses at once.
 			using var client = new TcpClient();
-			return client.ConnectAsync("127.0.0.1", port).Wait(TimeSpan.FromMilliseconds(400)) && client.Connected;
+			client.Connect("127.0.0.1", port);
+			return true;
 		}
-		catch
+		catch (SocketException)
 		{
 			return false;
 		}
@@ -57,9 +67,9 @@ internal static class Emulators
 	/// FAIL (talking Cosmos to a foreign server) instead of skip. Confirm it by actually reading the
 	/// account; a non-Cosmos server faults the call, so we skip as intended.
 	/// </summary>
-	public static bool CosmosReachable()
+	private static bool CosmosAnswers()
 	{
-		if (!Reachable(CosmosPort))
+		if (!Listening(CosmosPort))
 		{
 			return false;
 		}
@@ -68,7 +78,7 @@ internal static class Emulators
 		{
 			using var client = NewCosmosClient();
 			var read = client.ReadAccountAsync();
-			return read.Wait(TimeSpan.FromSeconds(Required ? 30 : 2)) && !read.IsFaulted;
+			return read.Wait(TimeSpan.FromSeconds(Required ? 60 : 5)) && !read.IsFaulted;
 		}
 		catch
 		{
