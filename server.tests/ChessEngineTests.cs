@@ -66,23 +66,23 @@ public class ChessEngineTests
 	// ── Approximated strengths ───────────────────────────────────────────────
 
 	[Theory]
-	[InlineData(400, 200)]
-	[InlineData(510, 170)]
-	[InlineData(735, 130)]
-	[InlineData(920, 100)]
-	[InlineData(1030, 85)]
-	[InlineData(1160, 70)]
-	[InlineData(1250, 60)]
-	[InlineData(1320, 50)]
-	[InlineData(100, 200)]
-	[InlineData(2000, 50)]
+	[InlineData(460, 170)]
+	[InlineData(690, 130)]
+	[InlineData(880, 100)]
+	[InlineData(985, 85)]
+	[InlineData(1110, 70)]
+	[InlineData(1190, 60)]
+	[InlineData(1290, 50)]
+	[InlineData(1320, 47)]
+	[InlineData(100, 220)]
+	[InlineData(2000, 47)]
 	public void Measured_strengths_use_the_measured_temperature(int elo, double temperature)
 		=> Assert.Equal(temperature, ChessStrength.TemperatureFor(elo), 6);
 
 	[Fact]
 	public void Between_two_measurements_the_logarithm_is_interpolated_and_strength_only_grows()
 	{
-		Assert.Equal(Math.Sqrt(200 * 170), ChessStrength.TemperatureFor(455), 6);
+		Assert.Equal(Math.Sqrt(220 * 170), ChessStrength.TemperatureFor(375), 6);
 		var temperatures = Enumerable.Range(40, 93).Select(tens => ChessStrength.TemperatureFor(tens * 10)).ToList();
 		Assert.Equal(temperatures.OrderByDescending(t => t), temperatures);
 		Assert.Equal(temperatures.Count, temperatures.Distinct().Count());

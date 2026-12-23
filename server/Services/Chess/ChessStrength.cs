@@ -8,10 +8,11 @@ namespace CorroServer.Services.Chess;
 /// nothing, so a weaker player is approximated here: every legal move is scored at depth 1 and one
 /// is drawn at random, a move costing d centipawns being exp(-d/T) times as likely as the best.
 ///
-/// The temperatures come from matches of 150 to 300 games between neighbouring temperatures and
-/// against UCI_Elo 1320 at a short move time, where T = 50 played level. Each link carries some
-/// 40 points of error (95 %), which accumulates downwards, and engines among themselves are not
-/// people: 400 means "much weaker than 800", not a rating anybody could verify. The interface
+/// The temperatures come from a joint fit over 8450 games: matches between neighbouring
+/// temperatures, and against UCI_Elo 1320 at 50 000 nodes, which anchors the scale. Checked
+/// afterwards with 400 fresh games per step, 1200, 1000, 800, 600 and 400 came out 199, 224, 193
+/// and 173 points apart. The error is some 30 points (95 %) near the top and 60 at the bottom, and
+/// engines among themselves are not people: 400 means "much weaker than 800", not a rating anybody could verify. The interface
 /// must therefore call everything below the minimum an approximation.
 /// </summary>
 public static class ChessStrength
@@ -26,7 +27,7 @@ public static class ChessStrength
 
 	private static readonly (int Elo, double Temperature)[] Calibration =
 	{
-		(400, 200), (510, 170), (735, 130), (920, 100), (1030, 85), (1160, 70), (1250, 60), (EngineMinimum, 50),
+		(290, 220), (460, 170), (690, 130), (880, 100), (985, 85), (1110, 70), (1190, 60), (1290, 50), (EngineMinimum, 47),
 	};
 
 	/// <summary>The softmax temperature of a strength, interpolated on its logarithm.</summary>
