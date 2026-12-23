@@ -117,8 +117,16 @@ For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your 
 - **L** repeats the last move, and says whether there is a check.
 - **S** reads your side: colour, material, whose turn it is, check and any draw offer. **Shift+S** reads your opponent's side.
 - **P** lists all your pieces with their squares, and **Shift+P** lists your opponent's.
-- **X** says which pieces of either side attack the square you are on.
+- **X** tells you whether a piece is in danger: who attacks it, who defends it and whether it is pinned, which means that moving it away would leave its king in check. On an empty square, it says which pieces of either side attack it.
+- **X** with a piece in hand, on a legal destination, tells you who could capture it and who would defend it if you put it down there.
+- **Shift+X** asks the opposite: what the piece on the square attacks and defends. With a piece in hand, what it would attack from that destination.
 - **H** opens the moves of the match as a table, with each move in notation and in words.
+
+### Following lines and diagonals
+
+The keys **U**, **I**, **J** and **K** form a square on the keyboard, and each one moves you towards its corner: U up and to the left, I up and to the right, J down and to the left, and K down and to the right.
+
+Add **Shift** to one of them, or to an arrow key, to run along the line to the next piece, as if you were sliding a finger. You hear how many empty squares are in between: "3 empty squares, then g7, black bishop". If there is no piece, you reach the edge.
 
 ### Moving around the game
 
@@ -129,6 +137,8 @@ For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your 
 ## The keyboard
 
 - **Arrow keys**: move one square.
+- **U**, **I**, **J** and **K**: move one square diagonally.
+- **Shift** with an arrow key or with U, I, J or K: go to the next piece in that direction, or to the edge.
 - **Home** and **End**: first and last square of the row.
 - **Enter** or **Space**: pick up the piece on this square, or play the piece you are holding here.
 - **Escape**: put the piece back.
@@ -137,7 +147,8 @@ For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your 
 - **P** and **Shift+P**: list your pieces, and your opponent's.
 - **N** and **Shift+N**: go to the next and the previous square with a piece on it.
 - **M**: go to your king.
-- **X**: which pieces attack this square.
+- **X**: who attacks and defends the piece on this square, or the one in your hand if you put it down here.
+- **Shift+X**: what the piece on this square attacks and defends.
 - **B**: whether this square is light or dark.
 - **S** and **Shift+S**: the state of your side, and of your opponent's side.
 - **L**: the last move.
@@ -153,11 +164,11 @@ You need no keyboard for anything. Tap a piece to pick it up and its legal desti
 
 With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says its name, the piece on it and whether the piece you are holding can go there.
 
-The available actions are buttons: type a move, the list of moves, offer a draw and resign. The players panel says each player's colour, who is ahead and what they have captured.
+The available actions are buttons: type a move, the list of moves, who attacks the chosen square, what the chosen piece attacks, offer a draw and resign. The chosen square is the last one you tapped. The players panel says each player's colour, who is ahead and what they have captured.
 
 ## Advice for your first matches
 
 - Start by moving the pawns on files d and e, which gives your other pieces room.
 - Bring out knights and bishops early, and castle soon to keep your king safe.
 - Before each move, ask yourself what your opponent's last move threatens.
-- Before you put a piece on a square, press **X** there to find out who attacks it.
+- Before you put a piece down on a square, press **X** there to find out who could capture it.

@@ -558,6 +558,25 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await page.keyboard.press('Escape');
 	await expect(log(page).last()).toHaveText('White knight back on f3.');
 
+	// Diagonals, the run to the next piece, and both questions, for a piece and for the one in hand.
+	await square('e4').click();
+	await page.keyboard.press('k');
+	await expect(log(page).last()).toHaveText('f3, white knight.');
+	await page.keyboard.press('Shift+ArrowUp');
+	await expect(log(page).last()).toHaveText('3 empty squares, then f7, black pawn.');
+	await page.keyboard.press('Shift+ArrowDown');
+	await page.keyboard.press('x');
+	await expect(log(page).last()).toHaveText('White knight on f3, not attacked, defended by queen d1 and pawn g2.');
+	await page.keyboard.press('Shift+X');
+	await expect(log(page).last()).toHaveText('White knight on f3, attacking pawn e5, defending pawns d2 and h2.');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Shift+D');
+	await page.keyboard.press('Shift+D');
+	await page.keyboard.press('x');
+	await expect(log(page).last()).toHaveText('White knight, if moved to d4, attacked by knight c6 and pawn e5, undefended.');
+	await flushAxeAudit(page);
+	await page.keyboard.press('Escape');
+
 	// Typed: a move that cannot be played keeps the dialog open and says why.
 	await page.keyboard.press('g');
 	const input = page.getByRole('textbox', { name: 'Your move' });

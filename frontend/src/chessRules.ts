@@ -65,6 +65,22 @@ export function visualOrder(whiteAtBottom: boolean): number[] {
 	});
 }
 
+/** Follow a line as drawn to the first piece on it, or to the edge of the board when there is none:
+ *  the square reached and how many empty ones were passed. Null when it starts at the edge. */
+export function slideAlong(
+	position: ChessPosition, square: number, dx: number, dy: number, whiteAtBottom: boolean,
+): { square: number; empty: number } | null {
+	let empty = 0;
+	let here = square;
+	for (;;) {
+		const next = visualStep(here, dx, dy, whiteAtBottom);
+		if (next === null) return empty === 0 ? null : { square: here, empty };
+		if (position.squares[next]) return { square: next, empty };
+		here = next;
+		empty++;
+	}
+}
+
 /** One step to the right (`dx`) and down (`dy`) AS DRAWN, or null past the edge. */
 export function visualStep(square: number, dx: number, dy: number, whiteAtBottom: boolean): number | null {
 	const sign = whiteAtBottom ? 1 : -1;
@@ -138,6 +154,66 @@ export function attacks(position: ChessPosition, from: number, to: number): bool
 export function attackersOf(position: ChessPosition, square: number, white: boolean): number[] {
 	return position.squares.flatMap((piece, from) =>
 		piece?.white === white && attacks(position, from, square) ? [from] : []);
+}
+
+/** The pieces that could capture the one on `square`. `passed` is the square of a pawn that has just
+ *  advanced two squares, which the pawns beside it may take en passant without attacking it. */
+export function capturersOf(position: ChessPosition, square: number, passed: number | null): number[] {
+	const white = !position.squares[square]!.white;
+	const beside = square === passed ? [offset(square, -1, 0), offset(square, 1, 0)] : [];
+	return attackersOf(position, square, white).concat(beside.filter((from): from is number =>
+		from !== null && position.squares[from]?.letter === 'p' && position.squares[from]?.white === white));
+}
+
+/** The rival pieces the one on `from` could capture, and the pieces of its own side it defends. A
+ *  king is never defended: it cannot be captured. */
+export function targetsOf(
+	position: ChessPosition, from: number, passed: number | null,
+): { attacked: number[]; defended: number[] } {
+	const { white } = position.squares[from]!;
+	const attacked: number[] = [];
+	const defended: number[] = [];
+	position.squares.forEach((piece, square) => {
+		if (!piece) return;
+		if (piece.white !== white) {
+			if (capturersOf(position, square, passed).includes(from)) attacked.push(square);
+		} else if (piece.letter !== 'k' && attacks(position, from, square)) defended.push(square);
+	});
+	return { attacked, defended };
+}
+
+/** The rival piece that would attack the king if the one on `square` were not in the way, or null. */
+export function pinnerOf(position: ChessPosition, square: number): number | null {
+	const piece = position.squares[square];
+	if (!piece || piece.letter === 'k') return null;
+	const king = kingSquare(position, piece.white);
+	if (king < 0) return null;
+	const without = { ...position, squares: position.squares.map((held, at) => at === square ? null : held) };
+	return attackersOf(without, king, !piece.white).find(from => !attacks(position, from, king)) ?? null;
+}
+
+/** The square of the pawn this move advanced two squares, or null. */
+export function passedPawn(piece: string | undefined, uci: string): number | null {
+	const { from, to } = moveSquares(uci);
+	return piece === 'p' && Math.abs(to - from) === 16 ? to : null;
+}
+
+/** The board once a legal move has been played on it. */
+export function afterMove(position: ChessPosition, uci: string): ChessPosition {
+	const { from, to, promotion } = moveSquares(uci);
+	const squares = [...position.squares];
+	const piece = squares[from]!;
+	if (piece.letter === 'p' && fileOf(from) !== fileOf(to) && !squares[to]) {
+		squares[rankOf(from) * 8 + fileOf(to)] = null; // en passant
+	}
+	if (piece.letter === 'k' && Math.abs(to - from) === 2) {
+		const rook = to > from ? from + 3 : from - 4;
+		squares[(from + to) / 2] = squares[rook];
+		squares[rook] = null;
+	}
+	squares[from] = null;
+	squares[to] = promotion ? { ...piece, letter: promotion } : piece;
+	return { squares, whiteToMove: !position.whiteToMove };
 }
 
 /** Whether a piece moves that way at all, leaving the safety of its own king aside. It tells a
@@ -328,14 +404,42 @@ export function capitalize(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** "king e1, rooks a1 and h1", for the given squares of one side. */
+/** "king e1 and rooks a1 and h1", for the given squares of one side. */
 export function pieceListing(position: ChessPosition, squares: readonly number[], t: Translate): string {
-	return LISTING_ORDER.flatMap(letter => {
+	return joinList(LISTING_ORDER.flatMap(letter => {
 		const names = squares.filter(square => position.squares[square]?.letter === letter).map(squareName).sort();
 		if (names.length === 0) return [];
 		const noun = names.length === 1 ? pieceNoun(letter, t) : t(`game.chess_nouns${KEY_SUFFIX[letter]}`);
 		return [`${noun} ${joinList(names)}`];
-	}).join(', ');
+	}));
+}
+
+/** Who attacks and who defends a piece, and whether it is pinned. `subject` names the piece. */
+export function safetySentence(
+	position: ChessPosition, square: number, passed: number | null, subject: string, t: Translate,
+): string {
+	const { letter, white } = position.squares[square]!;
+	const listed = (squares: number[], some: string, none: string) => squares.length === 0 ? t(none)
+		: t(some, { pieces: pieceListing(position, squares, t) });
+	const parts = [subject, listed(capturersOf(position, square, passed), 'game.chess_attacked_by', 'game.chess_not_attacked')];
+	if (letter !== 'k') {
+		parts.push(listed(attackersOf(position, square, white), 'game.chess_defended_by', 'game.chess_undefended'));
+	}
+	const pinner = pinnerOf(position, square);
+	const pin = pinner === null ? '' : ` ${t('game.chess_pinned', { piece: pieceListing(position, [pinner], t) })}`;
+	return `${capitalize(parts.join(', '))}.${pin}`;
+}
+
+/** What a piece attacks and what it defends. `subject` names the piece. */
+export function targetsSentence(
+	position: ChessPosition, square: number, passed: number | null, subject: string, t: Translate,
+): string {
+	const { attacked, defended } = targetsOf(position, square, passed);
+	const parts = [
+		attacked.length > 0 && t('game.chess_attacking', { pieces: pieceListing(position, attacked, t) }),
+		defended.length > 0 && t('game.chess_defending', { pieces: pieceListing(position, defended, t) }),
+	].filter(Boolean);
+	return `${capitalize([subject, ...(parts.length > 0 ? parts : [t('game.chess_no_targets')])].join(', '))}.`;
 }
 
 /** What a side has captured so far: "a knight and 2 pawns", or null when nothing yet. */

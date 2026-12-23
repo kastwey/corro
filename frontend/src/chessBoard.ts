@@ -15,10 +15,10 @@ import { prefersTouchInteraction } from './browserCapabilities.js';
 import { registerStatusKeys, playerName } from './cardBoardShell.js';
 import { chessPieceSvg } from './chessPieceArt.js';
 import {
-	attackersOf, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, isLightSquare, kingSquare,
+	afterMove, attackersOf, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, isLightSquare, kingSquare,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
-	parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
-	rankOf, reaches, squareIndex, squareName, visualOrder, visualStep, type ChessPosition,
+	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
+	rankOf, reaches, safetySentence, slideAlong, squareIndex, squareName, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -59,9 +59,25 @@ const SHORTCUTS: readonly HelpShortcut[] = [
 	{ keys: 'p', descKey: 'game.help_cmd_chess_pieces_mine' },
 	{ keys: 'shift+p', descKey: 'game.help_cmd_chess_pieces_rival' },
 	{ keys: 'x', descKey: 'game.help_cmd_chess_attackers' },
+	{ keys: 'shift+x', descKey: 'game.help_cmd_chess_targets' },
 	{ keys: 'b', descKey: 'game.help_cmd_chess_square_colour' },
 	{ keys: 'end', descKey: 'game.help_cmd_chess_row_end' },
+	{ keys: 'u', descKey: 'game.help_cmd_chess_up_left' },
+	{ keys: 'i', descKey: 'game.help_cmd_chess_up_right' },
+	{ keys: 'j', descKey: 'game.help_cmd_chess_down_left' },
+	{ keys: 'k', descKey: 'game.help_cmd_chess_down_right' },
+	{ keys: 'shift+directions', descKey: 'game.help_cmd_chess_slide' },
 ];
+
+type Directions = Readonly<Record<string, readonly [right: number, down: number]>>;
+/** Only with Shift: the plain arrows are the engine's, which owns them on every board. */
+const ARROWS: Directions = {
+	arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1],
+};
+/** Four letters in a square, each on its own corner. The number pad belongs to the screen reader. */
+const DIAGONALS: Directions = {
+	u: [-1, -1], i: [1, -1], j: [-1, 1], k: [1, 1],
+};
 
 export class ChessBoard implements BoardNavigator {
 	private cursor = -1;
@@ -199,10 +215,15 @@ export class ChessBoard implements BoardNavigator {
 			case 'l': this.speakLastMove(); break;
 			case 'h': this.openMoveList(); break;
 			case 'p': this.speakPieces(!event.shiftKey); break;
-			case 'x': this.speakAttackers(); break;
+			case 'x': if (event.shiftKey) this.speakTargets(); else this.speakAttackers(); break;
 			case 'b': this.speakSquareColour(); break;
 			case 'end': this.toRowEdge(1); break;
-			default: return;
+			default: {
+				const direction = DIAGONALS[key] ?? (event.shiftKey ? ARROWS[key] : undefined);
+				if (!direction) return;
+				if (event.shiftKey) this.slideTo(...direction);
+				else this.step(...direction);
+			}
 		}
 		event.preventDefault();
 		event.stopPropagation();
@@ -495,10 +516,16 @@ export class ChessBoard implements BoardNavigator {
 			{ pieces: pieceListing(position, squares, this.t) }));
 	}
 
-	/** X: every piece that attacks the cursor's square, mine first. */
-	private speakAttackers(): void {
+	/** X: who attacks and defends the piece under the cursor, or the piece in hand if it were put
+	 *  down here; on an empty square, every piece that attacks it, mine first. */
+	speakAttackers(): void {
 		const position = this.position();
 		if (!position) return;
+		const asked = this.askedAbout();
+		if (asked) {
+			this.deps.announce(safetySentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+			return;
+		}
 		const square = squareName(this.cursor);
 		const mineFirst = [this.playingWhite(), !this.playingWhite()];
 		const lines = mineFirst.flatMap(white => {
@@ -508,6 +535,38 @@ export class ChessBoard implements BoardNavigator {
 					{ square, pieces: pieceListing(position, attackers, this.t) })];
 		});
 		this.deps.announce(lines.join(' ') || this.t('game.chess_attacked_by_nobody', { square }));
+	}
+
+	/** Shift+X: the question the other way round, what that piece attacks and defends. */
+	speakTargets(): void {
+		const asked = this.askedAbout();
+		this.deps.announce(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
+			: asked.promotes ? this.t('game.chess_targets_promotion', { square: squareName(this.cursor) })
+			: targetsSentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+	}
+
+	/** The piece a question at the cursor is about, on the board it has to be answered on: the piece
+	 *  in hand as if already played, where it may go; otherwise the one standing there. */
+	private askedAbout(): { position: ChessPosition; passed: number | null; subject: string; promotes: boolean } | null {
+		const chess = this.chess();
+		const position = this.position();
+		if (!chess || !position) return null;
+		const square = squareName(this.cursor);
+		const [move] = this.held === null ? [] : movesBetween(chess.legalMoves, this.held, this.cursor);
+		if (move) {
+			const piece = position.squares[this.held!]!;
+			return {
+				position: afterMove(position, move.uci), passed: passedPawn(piece.letter, move.uci),
+				subject: this.t('game.chess_piece_if_moved', { piece: pieceLabel(piece, this.t), square }),
+				promotes: moveSquares(move.uci).promotion !== null,
+			};
+		}
+		const piece = position.squares[this.cursor];
+		const last = chess.moves[chess.moves.length - 1];
+		return piece && {
+			position, passed: last ? passedPawn(last.piece, last.uci) : null,
+			subject: this.t('game.chess_piece_on', { piece: pieceLabel(piece, this.t), square }), promotes: false,
+		};
 	}
 
 	private speakSquareColour(): void {
@@ -551,6 +610,18 @@ export class ChessBoard implements BoardNavigator {
 		if (next !== null) return this.moveCursor(next);
 		this.deps.announce(this.t('game.chess_board_edge'));
 		return true;
+	}
+
+	/** Shift and a direction: run along the line to the next piece, as a finger would. */
+	private slideTo(dx: number, dy: number): void {
+		const position = this.position();
+		if (!position || this.whiteAtBottom === null) return;
+		const reached = slideAlong(position, this.cursor, dx, dy, this.whiteAtBottom);
+		if (!reached) { this.deps.announce(this.t('game.chess_board_edge')); return; }
+		this.setActiveIndex(reached.square, false, false);
+		const there = this.describe(reached.square);
+		const key = `game.chess_slide_${position.squares[reached.square] ? 'piece' : 'edge'}${reached.empty === 1 ? '_one' : ''}`;
+		this.deps.announce(reached.empty === 0 ? there : this.t(key, { count: reached.empty, there }));
 	}
 
 	private toRowEdge(direction: 1 | -1): boolean {

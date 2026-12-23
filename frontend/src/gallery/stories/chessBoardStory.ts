@@ -5,7 +5,7 @@
 // Between them the positions reach every mark the board draws and both of its dialogs.
 
 import { ChessBoard } from '../../chessBoard.js';
-import { moveAnnouncement, moveSquares, parseFen, squareName, type ChessPiece } from '../../chessRules.js';
+import { afterMove, moveAnnouncement, moveSquares, parseFen, squareName, type ChessPiece } from '../../chessRules.js';
 import type { ChessMoveRecord, GameState } from '../../models.js';
 import type { Story } from '../stories.js';
 
@@ -79,28 +79,19 @@ function placement(squares: readonly (ChessPiece | null)[]): string {
 /** Put a move on the board, well enough for a page with no server behind it. */
 function answer(state: GameState, uci: string): ChessMoveRecord {
 	const chess = state.chess!;
-	const squares = [...parseFen(chess.fen).squares];
+	const before = parseFen(chess.fen);
 	const { from, to, promotion } = moveSquares(uci);
-	const piece = squares[from]!;
-	const enPassant = piece.letter === 'p' && from % 8 !== to % 8 && !squares[to];
-	const passed = Math.floor(from / 8) * 8 + to % 8;
-	const captured = squares[enPassant ? passed : to]?.letter ?? null;
+	const piece = before.squares[from]!;
+	const enPassant = piece.letter === 'p' && from % 8 !== to % 8 && !before.squares[to];
+	const captured = enPassant ? 'p' : before.squares[to]?.letter ?? null;
 	const castling = piece.letter === 'k' && Math.abs(to - from) === 2 ? (to > from ? 'short' : 'long') : null;
-	if (enPassant) squares[passed] = null;
-	if (castling) {
-		const rook = castling === 'short' ? from + 3 : from - 4;
-		squares[(from + to) / 2] = squares[rook];
-		squares[rook] = null;
-	}
-	squares[from] = null;
-	squares[to] = promotion ? { ...piece, letter: promotion } : piece;
 	const record: ChessMoveRecord = {
 		uci, white: piece.white, piece: piece.letter, captured, enPassant, castling, promotion,
 		san: chess.legalMoves.find(move => move.uci === uci)?.san ?? squareName(to),
 	};
 	state.currentTurn = piece.white ? chess.blackPlayerId : chess.whitePlayerId;
 	Object.assign(chess, {
-		fen: `${placement(squares)} ${piece.white ? 'b' : 'w'} - - 0 1`,
+		fen: `${placement(afterMove(before, uci).squares)} ${piece.white ? 'b' : 'w'} - - 0 1`,
 		moves: [...chess.moves, record], legalMoves: [], inCheck: false,
 	});
 	return record;
@@ -111,7 +102,8 @@ export const chessBoardStory: Story = {
 	title: 'Chess board',
 	description: 'The arrows walk the squares and each one is spoken. Enter picks a piece up, D visits where '
 		+ 'it can go, Enter plays and Escape puts it back. G types a move, H lists them, S reads the status, P '
-		+ 'the pieces and X what attacks a square. A position is played once: choose it again to start over.',
+		+ 'the pieces, X what attacks a square and Shift+X what its piece attacks. U, I, J and K are the diagonals, and '
+		+ 'Shift with any direction runs to the next piece. A position is played once: choose it again to start over.',
 	mount(host, context) {
 		const positions = document.createElement('div');
 		positions.className = 'gallery-list__sort';

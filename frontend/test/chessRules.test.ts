@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState } from '../src/models.js';
 import {
-	attackersOf, botStrengthLabel, canOfferDraw, capturedListing, chessDrawReason, chessIdentity, chessWinReason, destinationsFrom,
+	afterMove, attackersOf, botStrengthLabel, capturersOf, passedPawn, pinnerOf, slideAlong, targetsOf, canOfferDraw, capturedListing, chessDrawReason, chessIdentity, chessWinReason, destinationsFrom,
 	isLightSquare, kingSquare, localizedSan, materialBalance, materialLabel, movableSquares, moveAnnouncement,
 	moveInWords, parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, reaches, squareIndex,
 	squareName, visualOrder, visualStep,
@@ -207,7 +207,7 @@ test('the pieces of a side are listed by value, each kind once', () => {
 	const position = parseFen(INITIAL);
 	const squares = position.squares.flatMap((piece, square) => piece?.white ? [square] : []);
 	assert.equal(pieceListing(position, squares, t),
-		'king e1, queen d1, rooks a1 and h1, bishops c1 and f1, knights b1 and g1, '
+		'king e1, queen d1, rooks a1 and h1, bishops c1 and f1, knights b1 and g1, and '
 		+ 'pawns a2, b2, c2, d2, e2, f2, g2, and h2');
 });
 
@@ -317,4 +317,67 @@ test('every key composed from a piece exists in both languages', () => {
 	};
 	check();
 	inSpanish(check);
+});
+
+test('what a piece attacks and defends, the kings apart', () => {
+	const position = parseFen('4k3/8/8/4p3/8/5N2/3P3P/4K3 w - - 0 1');
+	const names = ({ attacked, defended }: ReturnType<typeof targetsOf>) => [attacked.map(squareName), defended.map(squareName)];
+	assert.deepEqual(names(targetsOf(position, at('f3'), null)), [['e5'], ['d2', 'h2']], 'e1 is reached too, but no king is defended');
+	assert.deepEqual(names(targetsOf(position, at('e1'), null)), [[], ['d2']]);
+	const check = parseFen('4k3/8/8/8/8/8/8/K3R3 w - - 0 1');
+	assert.deepEqual(names(targetsOf(check, at('e1'), null)), [['e8'], []], 'a rival king is attacked');
+});
+
+test('a pawn that has just advanced two squares can be captured by the pawns beside it', () => {
+	const position = parseFen('4k3/8/8/2pPp3/8/8/8/4K3 w - - 0 1');
+	assert.deepEqual(capturersOf(position, at('e5'), null), []);
+	assert.deepEqual(capturersOf(position, at('e5'), at('e5')).map(squareName), ['d5']);
+	assert.deepEqual(capturersOf(position, at('c5'), at('e5')), [], 'only the one that passed');
+	assert.deepEqual(targetsOf(position, at('d5'), at('e5')).attacked.map(squareName), ['e5']);
+	const edge = parseFen('4k3/8/7p/P7/7p/8/8/4K3 w - - 0 1');
+	assert.deepEqual(capturersOf(edge, at('a5'), at('a5')), [], 'the board does not wrap around');
+	assert.equal(passedPawn('p', 'e7e5'), at('e5'));
+	assert.equal(passedPawn('p', 'e7e6'), null);
+	assert.equal(passedPawn('r', 'e7e5'), null);
+	assert.equal(passedPawn(undefined, 'e7e5'), null);
+});
+
+test('a pin is told from a blocked line, a plain attack and a check already given', () => {
+	const pinner = (fen: string, square: string) => {
+		const found = pinnerOf(parseFen(fen), at(square));
+		return found === null ? null : squareName(found);
+	};
+	assert.equal(pinner('4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1', 'e2'), 'e8');
+	assert.equal(pinner('6k1/8/8/8/1b6/8/3N4/4K3 w - - 0 1', 'd2'), 'b4');
+	assert.equal(pinner('4r1k1/8/8/4P3/8/8/4N3/4K3 w - - 0 1', 'e2'), null, 'two pieces in the way');
+	assert.equal(pinner('4n1k1/8/8/8/8/8/4N3/4K3 w - - 0 1', 'e2'), null);
+	assert.equal(pinner('4r1k1/8/8/8/8/8/3N4/4K3 w - - 0 1', 'd2'), null, 'the check does not come through it');
+	assert.equal(pinner('4r1k1/8/8/8/8/8/8/4K3 w - - 0 1', 'e1'), null, 'a king is not pinned');
+	assert.equal(pinner('4k3/4n3/8/8/8/8/8/4R1K1 b - - 0 1', 'e7'), 'e1', 'for either side');
+});
+
+test('the board after a move, with its special cases', () => {
+	const look = (fen: string, uci: string, ...names: string[]) => {
+		const { squares } = afterMove(parseFen(fen), uci);
+		return names.map(name => { const piece = squares[at(name)]; return piece ? (piece.white ? piece.letter.toUpperCase() : piece.letter) : '-'; }).join('');
+	};
+	assert.equal(look('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', 'e5d6', 'e5', 'd5', 'd6'), '--P');
+	assert.equal(look('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'e1g1', 'e1', 'f1', 'g1', 'h1'), '-RK-');
+	assert.equal(look('r3k2r/8/8/8/8/8/8/4K3 b kq - 0 1', 'e8c8', 'a8', 'c8', 'd8', 'e8'), '-kr-');
+	assert.equal(look('2r1k3/1P6/8/8/8/8/8/4K3 w - - 0 1', 'b7c8n', 'b7', 'c8'), '-N');
+	assert.equal(afterMove(parseFen(INITIAL), 'e2e4').whiteToMove, false);
+});
+
+test('a line is followed to the first piece or to the edge, as the side sees it', () => {
+	const position = parseFen('4k3/6b1/8/8/3P4/8/8/4K3 w - - 0 1');
+	const slide = (from: string, dx: number, dy: number, white = true) => {
+		const reached = slideAlong(position, at(from), dx, dy, white);
+		return reached && [squareName(reached.square), reached.empty];
+	};
+	assert.deepEqual(slide('d4', 1, -1), ['g7', 2]);
+	assert.deepEqual(slide('d4', -1, -1), ['a7', 3]);
+	assert.deepEqual(slide('g7', 1, -1), ['h8', 1]);
+	assert.deepEqual(slide('h8', -1, 1), ['g7', 0]);
+	assert.equal(slide('h8', 1, -1), null);
+	assert.deepEqual(slide('g7', 1, -1, false), ['d4', 2], 'turned around for Black');
 });
