@@ -231,6 +231,13 @@
 
 /* ---- Dialogs ---- */
 
+/* The hint would stretch the dialog, and a box for five letters with it, across the whole page. */
+.game-dialog.dialog-chess-typed-move { max-width: min(90%, 34rem); }
+
+/* A phone on its side, or large text, leaves less height than they need: scroll to the buttons. */
+.game-dialog.dialog-chess-typed-move,
+.game-dialog.dialog-chess-promotion { overflow-y: auto; }
+
 .chess-typed-move { display: grid; gap: 0.5rem; }
 .chess-typed-move label { font-weight: 600; }
 .chess-typed-move input {

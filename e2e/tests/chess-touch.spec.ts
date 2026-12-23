@@ -1,0 +1,202 @@
+// chess-touch.spec.ts — chess on a PHONE: a touch context (hover: none) of 393 by 727.
+//
+// Every square is a button with its whole description, so a swipe reads the board and a double tap
+// plays. The geometry is asserted by hand because no Axe rule does it: squares and controls on
+// screen, big enough and never over each other.
+
+import { test, expect } from '../helpers/test';
+import type { Browser, Locator, Page } from '../helpers/test';
+import { flushAxeAudit } from '../helpers/axeAudit';
+import { captureScreenshot } from '../helpers/screenshot';
+import { expectNoSidewaysScroll } from '../helpers/reflow';
+import {
+	actionButton,
+	chessSquare,
+	createGame,
+	expectSpoken,
+	gameIdOf,
+	joinGame,
+	newPlayerPage,
+	resetDice,
+	setChessPosition,
+	spoken,
+	startGame,
+	typeChessMove,
+} from '../helpers/game';
+
+const BOARD = 'classic-chess';
+const PHONE = { width: 393, height: 727 };
+/** Eight files share the width of the phone: this is what they can get, above WCAG's 24. */
+const MIN_SQUARE = 44;
+const es = (key: string, vars?: Record<string, string | number>) => spoken('es', key, vars);
+const pawn = 'game.chess_the_pawn';
+
+test.beforeEach(async () => {
+	await resetDice();
+});
+
+async function startOnPhone(browser: Browser, viewport = PHONE): Promise<{ ana: Page; berto: Page }> {
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport });
+	const berto = await newPlayerPage(browser, 'en-US');
+	const code = await createGame(ana, 'Ana', BOARD, { houseRules: { chessWhite: 'host' } });
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	return { ana, berto };
+}
+
+/** Every control can be brought on screen whole, and is big enough to hit. */
+async function expectTappable(page: Page, controls: Locator, smallest = 24): Promise<void> {
+	const { width, height } = page.viewportSize()!;
+	const count = await controls.count();
+	expect(count).toBeGreaterThan(0);
+	for (let i = 0; i < count; i++) {
+		const control = controls.nth(i);
+		await control.scrollIntoViewIfNeeded();
+		const box = (await control.boundingBox())!;
+		const name = (await control.textContent())?.trim() || await control.getAttribute('aria-label');
+		expect(box.width, `"${name}" is too narrow`).toBeGreaterThanOrEqual(smallest);
+		expect(box.height, `"${name}" is too short`).toBeGreaterThanOrEqual(smallest);
+		expect(box.x, `"${name}" starts off-screen`).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width, `"${name}" runs past the screen`).toBeLessThanOrEqual(width + 0.5);
+		expect(box.y, `"${name}" cannot be scrolled to`).toBeGreaterThanOrEqual(-0.5);
+		expect(box.y + box.height, `"${name}" cannot be scrolled to`).toBeLessThanOrEqual(height + 0.5);
+	}
+}
+
+/** Nothing inside the open dialog is cut off at its sides. */
+async function expectDialogFits(dialog: Locator): Promise<void> {
+	const cut = await dialog.evaluate(el => {
+		const frame = el.getBoundingClientRect();
+		// Not the live regions, which wait inside an open dialog but off the screen.
+		return [...el.querySelectorAll('.dialog-title, .dialog-content *, .dialog-buttons *')].filter(child => {
+			const box = child.getBoundingClientRect();
+			return box.width > 0 && (box.left < frame.left - 0.5 || box.right > frame.right + 0.5);
+		}).map(child => `${child.tagName}.${child.className}`);
+	});
+	expect(cut, 'cut off by the dialog').toEqual([]);
+}
+
+async function reviewThemes(page: Page, testInfo: Parameters<typeof captureScreenshot>[1], name: string): Promise<void> {
+	for (const theme of ['dark', 'light']) {
+		await page.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+		await flushAxeAudit(page);
+		await captureScreenshot(page, testInfo, `${name}-${theme}.png`);
+	}
+}
+
+test('the board and its actions fit a phone, and taps play the game', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser);
+	await expectNoSidewaysScroll(ana, 'the chess board on a phone');
+	await expectTappable(ana, ana.locator('.chess-square'), MIN_SQUARE);
+	await expectTappable(ana, ana.locator('.action-bar-button:visible'), 24);
+	// Neighbouring squares never overlap, so a tap means one square.
+	const boxes = await ana.locator('.chess-square').evaluateAll(cells => cells.map(cell => {
+		const { left, right, top, bottom } = cell.getBoundingClientRect();
+		return { left, right, top, bottom };
+	}));
+	for (let i = 0; i < 64; i++) {
+		if (i % 8 < 7) expect(boxes[i].right).toBeLessThanOrEqual(boxes[i + 1].left + 0.5);
+		if (i < 56) expect(boxes[i].bottom).toBeLessThanOrEqual(boxes[i + 8].top + 0.5);
+	}
+
+	// Tap the piece, then the square. The reader's own place stays on what was tapped.
+	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('e2, peón blanco.');
+	await chessSquare(ana, 'e2').tap();
+	await expectSpoken(ana, 'Peón blanco de e2 en la mano, 2 destinos: e4 y e3.');
+	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('e2, peón blanco, en la mano.');
+	await reviewThemes(ana, testInfo, 'touch-held');
+	await chessSquare(ana, 'e5').tap();
+	await expectSpoken(ana, 'Peón blanco de e2 no puede moverse a e5.');
+	await chessSquare(ana, 'e2').tap(); // the same square again puts it down
+	await expectSpoken(ana, 'Peón blanco de nuevo en e2.');
+	await chessSquare(ana, 'e2').tap();
+	await chessSquare(ana, 'e4').tap();
+	await expectSpoken(ana, es('chess_moved_self', { piece: pawn, from: 'e2', to: 'e4' }));
+	await expect(chessSquare(berto, 'e4')).toHaveAttribute('data-piece', 'P');
+
+	// Typing waits for the turn, and says so when asked.
+	const typeMove = actionButton(ana, 'chessTypeMove');
+	await expect(typeMove).toHaveAttribute('aria-disabled', 'true');
+	await typeMove.tap({ force: true }); // Playwright waits for aria-disabled controls; a finger does not
+	await expectSpoken(ana, spoken('es', 'actions.chess_wait_turn'));
+	await typeChessMove(berto, 'e5');
+	await expect(typeMove).not.toHaveAttribute('aria-disabled', 'true');
+	await typeMove.tap();
+	const typed = ana.locator('.dialog-chess-typed-move');
+	await expect(typed.locator('input')).toBeFocused();
+	await typed.locator('input').fill('Cf3');
+	await expectDialogFits(typed);
+	await expectTappable(ana, typed.getByRole('button'));
+	await reviewThemes(ana, testInfo, 'touch-typed');
+	// On its side, with a refusal showing too, the dialog is taller than the window and scrolls.
+	await typed.locator('input').fill('Cf4');
+	await typed.getByRole('button', { name: es('chess_typed_play') }).tap();
+	await ana.setViewportSize({ width: 727, height: 300 });
+	await expect(typed.locator('#chess-typed-move-error')).toBeVisible();
+	await expectDialogFits(typed);
+	await expectTappable(ana, typed.getByRole('button'));
+	await flushAxeAudit(ana);
+	await captureScreenshot(ana, testInfo, 'touch-typed-landscape.png');
+	await typed.locator('input').fill('Cf3');
+	await ana.setViewportSize(PHONE);
+	await typed.getByRole('button', { name: es('chess_typed_play') }).tap();
+	await expect(typed).toBeHidden();
+	await expect(chessSquare(berto, 'f3')).toHaveAttribute('data-piece', 'N');
+
+	await actionButton(ana, 'chessMoveList').tap();
+	const list = ana.getByRole('dialog', { name: es('chess_move_list_title') });
+	await expect(list.locator('tbody tr')).toHaveCount(2);
+	await expectDialogFits(list);
+	await expectTappable(ana, list.getByRole('button'));
+	await ana.setViewportSize({ width: 360, height: 640 });
+	await expectTappable(ana, list.getByRole('button'));
+	await ana.setViewportSize(PHONE);
+	await reviewThemes(ana, testInfo, 'touch-move-list');
+	await list.getByRole('button', { name: es('help_close') }).tap();
+
+	// The draw is answered from the same row of buttons.
+	await actionButton(berto, 'chessOfferDraw').click();
+	await expect(actionButton(ana, 'chessAcceptDraw')).toBeVisible();
+	await expectTappable(ana, ana.locator('.action-bar-button:visible'));
+	await reviewThemes(ana, testInfo, 'touch-draw-offered');
+	await actionButton(ana, 'chessDeclineDraw').tap();
+	await expectSpoken(berto, spoken('en', 'chess_draw_declined', { player: 'Ana' }));
+	await flushAxeAudit(berto);
+});
+
+test('promotion by touch, and an end screen that is all on the phone', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser);
+	await setChessPosition(gameIdOf(ana), '6k1/1P3ppp/8/8/8/8/8/4K3 w - - 0 1');
+	await expect(chessSquare(ana, 'b7')).toHaveAttribute('data-piece', 'P');
+
+	await chessSquare(ana, 'b7').tap();
+	await chessSquare(ana, 'b8').tap();
+	const promotion = ana.locator('.dialog-chess-promotion');
+	await expect(promotion.getByRole('button')).toHaveCount(5);
+	await expectDialogFits(promotion);
+	await expectTappable(ana, promotion.getByRole('button'), 44);
+	await reviewThemes(ana, testInfo, 'touch-promotion');
+	await promotion.getByRole('button', { name: es('chess_cancel') }).tap();
+	// Back on the square that asked, with the pawn still in hand: one more tap asks again.
+	await expect(chessSquare(ana, 'b8')).toBeFocused();
+	await expect(chessSquare(ana, 'b7')).toHaveAccessibleName(/en la mano/);
+	await chessSquare(ana, 'b8').tap();
+	await promotion.getByRole('button', { name: 'Dama' }).tap();
+	await expectSpoken(ana, es('chess_checkmate'));
+
+	const end = ana.locator('.dialog-end-screen');
+	await expect(end).toBeVisible();
+	await expectDialogFits(end);
+	await expectTappable(ana, end.getByRole('button'), 44);
+	await reviewThemes(ana, testInfo, 'touch-end');
+	// Lying on its side the screen is shorter than the table: it scrolls to the way out.
+	await ana.setViewportSize({ width: 727, height: 300 });
+	await expectDialogFits(end);
+	await expectTappable(ana, end.getByRole('button'), 44);
+	await flushAxeAudit(ana);
+	await captureScreenshot(ana, testInfo, 'touch-end-landscape.png');
+	await end.getByRole('button', { name: es('end_back_to_table') }).tap();
+	await expect(ana.locator('#table-view')).toBeVisible();
+	await expect(berto.locator('.end-screen')).toBeVisible();
+	await flushAxeAudit(berto);
+});

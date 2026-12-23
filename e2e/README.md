@@ -107,6 +107,9 @@ Playwright, while root-level files accumulate stale visual states.
 | `axe-monitor.spec.ts` | Mutation-driven Axe auditing retains a barrier from a transient UI state after that element disappears. |
 | `lobby-accessibility.spec.ts` | Lobby-only Axe states: both themes, runtime language switch, create/join validation, invalid and successful `.corro` uploads, upload removal, unlock prompt/feedback, saved-game actions, and the complete hidden-package lifecycle (reveal → persist → delayed stage → create → code-free guest → browser board). |
 | `shedding-match-end.spec.ts` | A shedding match that actually ENDS: a whole Four Colours round played out card by card (the deal predicted from `cards.json`, playability read off the hand the server sends), plus the regression for a rounds ending that also announced a loss on the target it was not being played to. |
+| `chess.spec.ts` | Two people at the chess board, one in Spanish and one in English: the board introduced and explored, picking up, putting back and playing by keyboard, the reason for every refusal, typed moves, capture, check, checkmate and stalemate with their end screens, the draw offer declined, repeated and accepted, resigning, castling, a promotion that is backed out of, a reconnection mid-match and a second match at the same table. |
+| `chess-bot.spec.ts` | A chess bot with scripted engine replies: the strength chosen in the lobby is the one the engine is asked for, the bot answers a move, opens when it has White, declines an early draw offer and accepts a level late one, and plays the next match at once. |
+| `chess-touch.spec.ts` | Chess on a phone: size, separation and reach of every square and control, tap to pick up and play, a typed move, the move list and the draw answer from the action bar, promotion, and dialogs that fit in portrait and scroll in landscape. |
 | `voice.spec.ts` | Optional voice lifecycle with two players: deployment-gated lobby choice, host enable/disable, opt-in unmuted join, presence, active-speaker query, local volume, reversible host mute and every settled Axe state. |
 | `gallery.spec.ts` | The component gallery (`/gallery.html?story=<id>`): every reusable widget alone — popup menu with submenu and refused entry, tabs, combobox with its late-spoken count, toolbar, roster list with Shift+F10 menu, checkbox list, the two dialog voices, the card hand (play, refused card, help, menu, draw, discard), the text chat with its mention list and an arriving message, the trade builder with its spoken validation and the review — walked with the keyboard, Axe at every state, both themes. The `screen-reader/` suite hears the same pages with NVDA. |
 
@@ -118,6 +121,12 @@ All the plumbing lives in `helpers/game.ts`:
   aria-live capture and automatic Axe monitoring.
 - `createGame(page, name, board, { houseRules? })` / `joinGame` / `startGame` — the lobby
   flow through the real UI; `houseRules` flips the package's declared toggle rules.
+- `scriptChessReplies(moves, score?)` / `lastChessRequest()` / `setChessPosition(gameId, fen)` —
+  the chess engine's queue, what it was asked, and a running match put in any position. Queue the
+  replies BEFORE the bot gets the turn: it never invents a move.
+- `spoken(lang, key, vars)` + `expectSpoken(page, line)` — a `game.*` sentence from the locale file
+  with its blanks filled, and the wait for it. `forgetAnnouncements(page)` makes the next wait
+  accept only something new.
 - `roll(page, d1, d2)` / `buyPendingProperty(page)` / `actionButton(page, id)`.
 - `expectAnnouncement(page, /regex/)` — asserts what a screen reader WOULD hear.
 - `packageI18n` / `packageManifest` / `packageCards` / `appI18n` — the source of truth for
@@ -193,8 +202,9 @@ The map is honest that 38 of 39 specs exercise the lobby: every scenario creates
 it. But a game spec does not TEST the lobby — it passes through it to reach a board. What it
 genuinely depends on is the handoff: that the game comes out configured the way it asked for. So a
 change to the pre-game surface ALONE selects the specs whose subject that surface is, plus one spec
-per way a game can be set up from it — seats, teams, content deck, house rules, and a plain
-create-and-join. That is the 10 above.
+per way a game can be set up from it — seats, teams, content deck, house rules, a bot's strength,
+and a plain create-and-join. That was the 10 above when it was measured, before the two specs about
+a bot's strength joined the lists.
 
 Those representatives are not decoration. When the game picker became a combobox, the spec it broke
 was `race.spec` — "a taken colour says who holds it" — and not one lobby spec: staging repainted the

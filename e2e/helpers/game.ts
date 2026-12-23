@@ -51,6 +51,44 @@ export async function expireRoundClock(gameId: string): Promise<void> {
 	}
 }
 
+/** What a page is playing, straight from its address. */
+export function gameIdOf(page: Page): string {
+	return new URL(page.url()).searchParams.get('gameId')!;
+}
+
+/**
+ * Queue the chess bot's next replies in UCI notation ("e7e5"), BEFORE handing it the turn. `score`
+ * is the engine's opinion of the position for whoever is to move, which is what the bot reads when
+ * it is offered a draw.
+ */
+export async function scriptChessReplies(moves: string[], score = 0): Promise<void> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/chess/moves`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ moves, score }),
+	});
+	if (!res.ok) throw new Error(`scriptChessReplies failed: HTTP ${res.status}`);
+}
+
+/** The last question the chess engine was asked, and whether any found no reply queued. */
+export async function lastChessRequest(): Promise<{
+	elo: number | null; startFen: string | null; moves: string[] | null; pending: number; unscripted: number;
+}> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/chess/last-request`);
+	if (!res.ok) throw new Error(`lastChessRequest failed: HTTP ${res.status}`);
+	return await res.json();
+}
+
+/** Put a running chess match in the position of a FEN. Colours stay; the move history restarts. */
+export async function setChessPosition(gameId: string, fen: string): Promise<void> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/games/${encodeURIComponent(gameId)}/chess/position`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ fen }),
+	});
+	if (!res.ok) throw new Error(`setChessPosition(${fen}) failed: HTTP ${res.status} ${await res.text()}`);
+}
+
 // ── Package / app i18n (assert against the source of truth, don't hardcode) ──
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -94,6 +132,19 @@ export function packageCards(packageId: string): Record<string, any>[] {
 export function appI18n(lang: string): Record<string, any> {
 	const file = path.join(REPO_ROOT, 'frontend', 'i18n', 'locales', `${lang}.json`);
 	return JSON.parse(fs.readFileSync(file, 'utf-8'));
+}
+
+/**
+ * One `game.*` line of the app's locale as it is spoken, with its blanks filled and the lines it
+ * nests ("$t(game.chess_the_pawn)") resolved. Asserting on this keeps a spec true to the wording
+ * without copying it.
+ */
+export function spoken(lang: string, key: string, vars: Record<string, string | number> = {}): string {
+	const lookUp = (path: string): string => path.split('.').reduce((node: any, part) => node?.[part], appI18n(lang))
+		?? (() => { throw new Error(`no '${path}' in the ${lang} locale`); })();
+	return lookUp(`game.${key}`)
+		.replace(/\{\{(\w+)\}\}/g, (_, name) => String(vars[name] ?? `{{${name}}}`))
+		.replace(/\$t\(([\w.]+)\)/g, (_, nested) => lookUp(nested));
 }
 
 // ── Pages / contexts ──────────────────────────────────────────────────────────
@@ -284,6 +335,16 @@ export async function expectAnnouncement(page: Page, pattern: RegExp): Promise<v
 		const log = await page.evaluate(() => (window as any).__announcements ?? []);
 		throw new Error(`No announcement matched ${pattern}.\nHeard so far:\n- ${log.join('\n- ')}\n${e}`);
 	});
+}
+
+/** The same wait for an exact line, wherever in the utterance it was merged. */
+export async function expectSpoken(page: Page, line: string): Promise<void> {
+	await expectAnnouncement(page, new RegExp(line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+}
+
+/** Forget what was heard, so the next wait can only be satisfied by something new. */
+export async function forgetAnnouncements(page: Page): Promise<void> {
+	await page.evaluate(() => { ((window as any).__announcements as string[]).length = 0; });
 }
 
 export interface AnnouncementHandUpdateOrder {
@@ -567,6 +628,21 @@ export function actionButton(page: Page, actionId: string) {
 /** A board square's accessible node (its aria-label is what a screen reader speaks). */
 export function square(page: Page, index: number) {
 	return page.locator(`#board .square[data-index="${index}"]`);
+}
+
+/** A chess square by its name ("e4"). */
+export function chessSquare(page: Page, name: string) {
+	return page.locator(`#board .chess-square[data-square="${name}"]`);
+}
+
+/** Type a chess move from the keyboard: G on the board, the move, Enter. */
+export async function typeChessMove(page: Page, move: string): Promise<void> {
+	await page.locator('#board').focus();
+	await page.keyboard.press('g');
+	const input = page.locator('#chess-typed-move');
+	await expect(input).toBeFocused();
+	await input.fill(move);
+	await page.keyboard.press('Enter');
 }
 
 /** Scripts the two dice and rolls from this player's action bar. */
