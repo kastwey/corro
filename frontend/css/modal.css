@@ -158,6 +158,7 @@
 
 .game-dialog .dialog-buttons .btn {
 	flex: 1;
+	min-height: 44px; /* a finger's target, whatever the font makes of the text */
 	padding: 12px 20px;
 	font-size: 1rem;
 	border-radius: 8px;

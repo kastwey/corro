@@ -240,7 +240,8 @@
 	/* The labels keep their corners: at this size a full piece would stand on them. */
 	.chess-square__rank { top: 3%; left: 3%; }
 	.chess-square__file { right: 3%; bottom: 3%; }
-	.chess-piece { inset: 3% 10% 20% 14%; }
+	/* Room for the widest digit of the wider system fonts, too. */
+	.chess-piece { inset: 2% 13% 25% 18%; }
 }
 
 /* ---- Dialogs ---- */

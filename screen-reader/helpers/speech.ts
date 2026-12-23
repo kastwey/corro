@@ -26,6 +26,11 @@ export async function heard(nvda: NVDAPlaywright): Promise<string> {
 	return phrases.join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+/** The same, with the squares of a chess board written as squares: NVDA reads "e2" as "e 2". */
+export async function heardOnBoard(nvda: NVDAPlaywright): Promise<string> {
+	return (await heard(nvda)).replace(/(?<![a-z])([a-h]) (?=[1-8](?!\d))/g, '$1');
+}
+
 /** Attach the raw phrase log to the test report, so what was heard can be read on a failure. */
 export async function attachSpeech(nvda: NVDAPlaywright, testInfo: TestInfo, name: string): Promise<void> {
 	const phrases = await nvda.spokenPhraseLog();

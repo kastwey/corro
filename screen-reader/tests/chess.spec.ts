@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../helpers/nvdaTest';
 import { openStory } from '../helpers/galleryStory';
-import { heard, NVDA } from '../helpers/speech';
+import { heardOnBoard as heard, NVDA } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
 
 /** A table with an empty chair, whose host plays White. */

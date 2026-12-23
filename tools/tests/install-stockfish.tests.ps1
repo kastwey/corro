@@ -175,6 +175,8 @@ try {
     # CI relies on the exit code, not on the exception.
     & pwsh -NoProfile -File $script -Destination $refused -Platform linux-x64 -Source $fixture.Release *> $null
     Assert-True ($LASTEXITCODE -ne 0) 'a refusal fails the step that asked for the engine'
+    # A workflow step ends with the last native exit code, and that one was meant to fail.
+    $global:LASTEXITCODE = 0
 } finally {
     Remove-Item -LiteralPath $workspace -Recurse -Force -ErrorAction SilentlyContinue
 }
