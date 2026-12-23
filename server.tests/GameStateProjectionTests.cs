@@ -18,6 +18,7 @@ public class GameStateProjectionTests
 	[InlineData("property")]
 	[InlineData("race")]
 	[InlineData("track")]
+	[InlineData("chess")]
 	public void Shipped_families_hide_nothing_and_project_identity(string gameType)
 	{
 		var family = GameFamilies.For(gameType);

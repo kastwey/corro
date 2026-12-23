@@ -1,5 +1,6 @@
 using CorroServer.Models;
 using CorroServer.Models.Corro;
+using CorroServer.Services.Bots;
 using CorroServer.Services.Corro.Families;
 
 namespace CorroServer.Services.Corro;
@@ -27,6 +28,7 @@ public static class PackageSummaries
 			// The names this board offers for its own bots (i18n keys). Empty leaves the client on
 			// the engine's list — see Manifest.BotNames.
 			BotNames = definition.Manifest.BotNames,
+			BotStrength = BotPolicies.StrengthFor(definition.Manifest.GameType),
 			MinPlayers = definition.Manifest.Players.Min,
 			MaxPlayers = definition.Manifest.Players.Max,
 			Seats = definition.RaceBoard?.Seats

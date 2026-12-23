@@ -123,3 +123,61 @@
 	color: var(--text-muted);
 	font-size: 0.85rem;
 }
+
+/* The name-your-bot dialog: label, box and the random-name hat, stacked, plus the strength of a
+   bot that has one. It lives with the table because the table's page is the only one that opens
+   it. The dialog itself scrolls, so a short window (a phone lying on its side, or one with its
+   keyboard up) can always reach the buttons. */
+.game-dialog.dialog-bot-name {
+	max-width: min(90%, 30rem);
+	overflow-y: auto;
+}
+
+.bot-name-form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.bot-name-form label {
+	color: var(--text);
+	font-weight: 500;
+}
+
+.bot-name-form input {
+	padding: 0.45rem 0.6rem;
+	border: 2px solid var(--border-strong);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	color: var(--text);
+	font-family: inherit;
+	font-size: 1rem;
+}
+
+.bot-name-form .secondary-button {
+	min-height: 2.25rem;
+	padding: 0.4rem 0.75rem;
+	border-radius: var(--radius-sm);
+	font-family: inherit;
+	font-size: 0.95rem;
+}
+
+.bot-name-form label[for="bot-strength-input"] {
+	margin-top: 0.75rem;
+}
+
+.bot-name-form input[aria-invalid="true"] {
+	border-color: var(--danger);
+}
+
+.game-dialog .bot-name-form p {
+	margin: 0;
+}
+
+/* The refusal is said in words and marked with a bar: the red alone would tell nobody anything. */
+.bot-name-form .bot-name-form__error {
+	padding-left: 0.6rem;
+	border-left: 4px solid var(--danger);
+	color: var(--text);
+	font-weight: 600;
+}

@@ -1,0 +1,163 @@
+# Ajedrez clásico
+
+El ajedrez enfrenta a dos ejércitos y no deja nada al azar. Dos jugadores, uno con blancas y otro con negras, mueven por turnos una pieza en un tablero de 64 casillas. Ganas si atrapas al rey rival: eso es el jaque mate.
+
+Para usar esta guía no hace falta saber nada de ajedrez. Si ya juegas, ve directamente a **El teclado** o a **En el móvil o la tableta**.
+
+## El tablero y las casillas
+
+El tablero tiene ocho columnas y ocho filas. Las columnas se nombran con las letras de la a a la h, y las filas con los números del 1 al 8. Cada casilla se llama por su columna y después su fila: e4 está en la columna e, fila 4.
+
+Las blancas empiezan en las filas 1 y 2, y las negras en las filas 7 y 8. Cada bando tiene dieciséis piezas:
+
+- un rey y una dama;
+- dos torres, dos alfiles y dos caballos;
+- ocho peones.
+
+La fila del fondo, de la columna a a la h, es: torre, caballo, alfil, dama, rey, alfil, caballo y torre. Los peones se colocan delante.
+
+Siempre ves el tablero desde tu lado. Si juegas con negras, tus piezas están abajo y la columna h queda a tu izquierda. Los nombres de las casillas no cambian nunca.
+
+## Tu turno
+
+Las blancas mueven primero y después los jugadores se alternan. En tu turno tienes que mover una sola pieza, y no puedes pasar. Antes de la partida, el anfitrión decide quién juega con blancas: por sorteo, él mismo o su rival.
+
+Para capturar, mueve una pieza a una casilla ocupada por una pieza rival, que sale del tablero para siempre. Dos piezas tuyas no pueden compartir casilla.
+
+## Cómo se mueve cada pieza
+
+- **Rey**: una casilla en cualquier dirección. Nunca puede ir a una casilla donde lo puedan capturar.
+- **Dama**: todas las casillas que quiera, en línea recta o en diagonal. Es la pieza más poderosa.
+- **Torre**: todas las casillas que quiera por su columna o por su fila.
+- **Alfil**: todas las casillas que quiera en diagonal, así que siempre pisa casillas del mismo color.
+- **Caballo**: dos casillas en línea recta y una hacia un lado, en forma de L. Es la única pieza que salta por encima de otras.
+- **Peón**: una casilla hacia delante, o dos si todavía no se ha movido. Captura de otra manera: una casilla en diagonal hacia delante. Nunca retrocede.
+
+Salvo el caballo, ninguna pieza puede atravesar a otra.
+
+Para saber si un cambio te conviene, este es el valor aproximado de cada pieza: peón 1, caballo 3, alfil 3, torre 5 y dama 9. Corro suma lo que le queda a cada bando y te dice quién va por delante, pero esos puntos nunca deciden la partida: solo la decide el jaque mate.
+
+## Jaque y jaque mate
+
+Tu rey está en **jaque** cuando una pieza rival podría capturarlo en la jugada siguiente. Tienes que salir del jaque inmediatamente, de una de estas tres maneras:
+
+- mover el rey a una casilla segura;
+- capturar la pieza que da jaque;
+- poner una pieza en medio.
+
+Si ninguna es posible, es **jaque mate** y la partida termina. Al rey nunca se le llega a capturar.
+
+No puedes hacer una jugada que deje a tu propio rey en jaque. Corro solo te ofrece jugadas legales, así que es imposible cometer ese error.
+
+## Jugadas especiales
+
+- **Enroque**: el rey se mueve dos casillas hacia una de sus torres, y esa torre pasa al otro lado del rey. Para enrocar, basta con mover el rey esas dos casillas. Ninguna de las dos piezas puede haberse movido antes, no puede haber nada entre ellas, y el rey no puede estar en jaque, pasar por una casilla atacada ni acabar en ella. El enroque corto va hacia la columna h, y el largo, hacia la a.
+- **Coronación**: un peón que llega al otro extremo del tablero se convierte en dama, torre, alfil o caballo. Eliges tú, y casi siempre conviene una dama.
+- **Captura al paso**: si un peón rival avanza dos casillas y queda justo al lado de uno de tus peones, puedes capturarlo como si hubiera avanzado solo una. Únicamente puedes hacerlo en la jugada inmediatamente siguiente.
+
+## Cómo termina la partida
+
+**Ganas** si das jaque mate o si tu rival abandona la partida.
+
+**Son tablas**, y no gana nadie, en cualquiera de estos casos. Corro aplica todos menos el último por su cuenta, así que nadie tiene que reclamar nada:
+
+- **Rey ahogado**: el jugador al que le toca no tiene ninguna jugada legal, pero no está en jaque. Ten cuidado con esto cuando vayas ganando con mucha ventaja.
+- **Repetición**: la misma posición ha aparecido tres veces, con el mismo jugador por mover y las mismas jugadas disponibles.
+- **Cincuenta jugadas**: cada jugador ha hecho cincuenta jugadas seguidas sin capturas ni movimientos de peón.
+- **Material insuficiente**: a ninguno le quedan piezas para dar mate, como en un rey contra rey.
+- **Acuerdo**: un jugador ofrece tablas y el otro las acepta.
+
+No hay reloj: tómate todo el tiempo que necesites.
+
+## Ofrecer tablas y abandonar
+
+Para ofrecer tablas, usa **Ofrecer tablas** en las acciones disponibles, adonde llegas con **Ctrl+Shift+A**. Tu rival puede aceptarlas o rechazarlas desde allí, y si mueve sin contestar también las rechaza. Después de ofrecerlas, tienes que hacer una jugada antes de poder ofrecerlas otra vez.
+
+Para rendirte, pulsa **Q** o el botón **Abandonar**. Corro te pide confirmación, y gana tu rival. Sigues en la mesa, así que podéis jugar otra partida.
+
+## Jugar contra un bot
+
+Si no tienes con quién jugar, crea la mesa y añade un bot en la silla libre. Corro te pide un nombre y su nivel, medido en puntos ELO, la escala que usan los ajedrecistas: cuanto más alto es el número, mejor juega. Va de 400 a 3190, de 10 en 10, y empieza en 1200. Para orientarte:
+
+- **De 400 a 800**: para aprender. Deja piezas sin defender a menudo.
+- **De 1000 a 1400**: un aficionado. Castiga los errores sencillos.
+- **De 1600 a 2000**: un buen jugador de club.
+- **De 2200 a 2600**: nivel de maestro.
+- **De 2800 en adelante**: mejor que casi cualquier persona.
+
+A partir de 1320, el nivel es el que tiene calibrado el propio motor de ajedrez. **Por debajo de 1320 es solo una aproximación**: el motor no baja tanto, así que Corro lo hace jugar peor a propósito. Un bot con un número bajo puede no jugar exactamente como una persona con ese ELO.
+
+El nivel no cambia durante la partida. Para cambiarlo, quita el bot de la mesa y añade otro. Si ganas con comodidad dos o tres veces seguidas, prueba con 100 puntos más.
+
+Si le ofreces tablas, el bot las rechaza siempre durante las veinte primeras jugadas. Después las acepta, salvo que crea que va ganando. Las jugadas no se pueden deshacer, ni contra un bot ni contra una persona.
+
+## Cómo jugar con lector de pantalla
+
+El tablero es una cuadrícula de 64 casillas y siempre hay una con el foco. Al moverte, oyes la casilla y lo que hay en ella. Cada jugada se anuncia en una sola frase, con la pieza y las dos casillas, así que puedes seguir la partida sin recorrer el tablero.
+
+Para mover una pieza de la manera habitual:
+
+- ve hasta ella con las flechas, o salta con **D** entre las piezas que pueden mover, y pulsa **Intro** o **Espacio** para levantarla;
+- ve hasta el destino con las flechas, o salta de un destino legal al siguiente con **D**;
+- pulsa **Intro** o **Espacio** para dejarla allí. Si cambias de idea, **Escape** la devuelve a su sitio.
+
+Al levantar una pieza oyes adónde puede ir. Si eliges una casilla a la que no puede ir, Corro te explica por qué y sigues con la pieza en la mano.
+
+### Escribir una jugada
+
+Pulsa **G**, escribe la jugada y pulsa **Intro**. Hay dos maneras de escribirla, y las mayúsculas son opcionales:
+
+- **Con las dos casillas**: e2e4 lleva a e4 lo que haya en e2.
+- **Con la notación del ajedrez**: R es el rey, D la dama, T una torre, A un alfil y C un caballo; el peón no lleva letra. Por ejemplo, Cf3 lleva un caballo a f3, exd5 captura en d5 con el peón de la columna e, O-O es el enroque corto y O-O-O, el largo.
+
+Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus piezas pueden hacer la jugada que has escrito, Corro te pide que digas cuál.
+
+### Seguir la partida
+
+- **L** repite la última jugada y dice si hay jaque.
+- **S** lee tu bando: color, material, de quién es el turno, si hay jaque y si hay una oferta de tablas. **Shift+S** lee el bando rival.
+- **P** enumera todas tus piezas con sus casillas, y **Shift+P**, las del rival.
+- **X** dice qué piezas de los dos bandos atacan la casilla en la que estás.
+- **H** abre las jugadas de la partida en una tabla, cada una en notación y con palabras.
+
+### Moverte por el juego
+
+- **Escape** desde cualquier otro panel vuelve al tablero.
+- **Ctrl+F6** y **Ctrl+Shift+F6** recorren las zonas del juego.
+- **Ctrl+Shift+R** abre el chat y te lleva al cuadro de mensaje.
+
+## El teclado
+
+- **Flechas**: avanzan una casilla.
+- **Inicio** y **Fin**: primera y última casilla de la fila.
+- **Intro** o **Espacio**: levanta la pieza de esta casilla, o suelta aquí la que tienes en la mano.
+- **Escape**: devuelve la pieza a su sitio.
+- **D** y **Shift+D**: destino legal siguiente y anterior de la pieza que tienes en la mano. Si no tienes ninguna, siguiente y anterior de tus piezas que pueden mover.
+- **G**: escribir una jugada.
+- **P** y **Shift+P**: enumeran tus piezas y las del rival.
+- **N** y **Shift+N**: van a la siguiente y a la anterior casilla ocupada.
+- **M**: va a tu rey.
+- **X**: qué piezas atacan esta casilla.
+- **B**: si esta casilla es blanca o negra.
+- **S** y **Shift+S**: el estado de tu bando y el del rival.
+- **L**: la última jugada.
+- **H**: la lista de jugadas.
+- **C**: con qué color juegas.
+- **T**: de quién es el turno.
+- **Q**: abandonar la partida, tras pedirte confirmación.
+- **F1** abre esta guía, **Ctrl+F1** muestra todos los atajos y **Ctrl+Shift+F1** lee las reglas de esta partida.
+
+## En el móvil o la tableta
+
+No necesitas teclado para nada. Toca una pieza para levantarla y se marcarán sus destinos legales; toca uno de ellos para moverla allí. Toca otra vez la pieza para dejarla donde estaba, o toca otra de las tuyas para levantar esa en su lugar.
+
+Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice su nombre, la pieza que hay y si la que tienes en la mano puede ir allí.
+
+Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, ofrecer tablas y abandonar. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
+
+## Consejos para tus primeras partidas
+
+- Empieza por los peones de las columnas d y e, que dejan sitio a las demás piezas.
+- Saca pronto los caballos y los alfiles, y enroca cuanto antes para proteger al rey.
+- Antes de cada jugada, pregúntate qué amenaza la última de tu rival.
+- Antes de poner una pieza en una casilla, pulsa **X** en ella para saber quién la ataca.

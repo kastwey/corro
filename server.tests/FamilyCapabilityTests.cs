@@ -32,7 +32,7 @@ public class FamilyCapabilityTests
 
 		// Everyone else leaves team play to the host — including the families that CAN play in
 		// teams (journey, race) but do not demand it.
-		foreach (var gameType in new[] { "property", "race", "track", "journey", "assembly", "draft", "shedding", "exploding", "trivia" })
+		foreach (var gameType in new[] { "property", "race", "track", "journey", "assembly", "draft", "shedding", "exploding", "trivia", "chess" })
 		{
 			Assert.Null(GameFamilies.For(gameType).RequiredTeamCount);
 		}
@@ -97,7 +97,7 @@ public class FamilyCapabilityTests
 	{
 		// The default. A property or shedding board's cards are translated per player like the rest
 		// of the UI, so there is no one deck for the table to agree on.
-		foreach (var gameType in new[] { "property", "race", "track", "journey", "assembly", "draft", "shedding", "exploding" })
+		foreach (var gameType in new[] { "property", "race", "track", "journey", "assembly", "draft", "shedding", "exploding", "chess" })
 		{
 			Assert.Empty(GameFamilies.For(gameType).ContentLanguages(new GameDefinition { Manifest = new Manifest() }));
 		}

@@ -1,4 +1,4 @@
-import { familyHomeSurface } from './familyTraits.js';
+import { familyHomeSurface, isToolbarlessFamily } from './familyTraits.js';
 import type { GameHomeSurface } from './familyTraits.js';
 
 export const GAME_SURFACE_INTRO_KEYS = {
@@ -13,8 +13,15 @@ const TOUCH_INTRO_KEYS = {
 	activity: 'game.surface_intro.activity_touch',
 } as const satisfies Record<GameHomeSurface, string>;
 
+/** A board played piece by piece: the squares themselves are the controls. */
+const DIRECT_BOARD_INTRO_KEY = 'game.surface_intro.board_direct';
+const DIRECT_BOARD_TOUCH_INTRO_KEY = 'game.surface_intro.board_direct_touch';
+
 /** The introduction that matches both the family's home surface and the input mode. */
 export function gameSurfaceIntroKey(gameType: string | null | undefined, touch = false): string {
+	if (familyHomeSurface(gameType) === 'board' && isToolbarlessFamily(gameType)) {
+		return touch ? DIRECT_BOARD_TOUCH_INTRO_KEY : DIRECT_BOARD_INTRO_KEY;
+	}
 	return (touch ? TOUCH_INTRO_KEYS : GAME_SURFACE_INTRO_KEYS)[familyHomeSurface(gameType)];
 }
 

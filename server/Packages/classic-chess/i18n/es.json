@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "group": { "chess": "Reglas de la partida" },
+    "chessWhite": "Quién juega con blancas y mueve primero",
+    "chessWhiteRandom": "Se sortea",
+    "chessWhiteHost": "El anfitrión",
+    "chessWhiteGuest": "El rival del anfitrión"
+  },
+  "tokens": {
+    "laurel": "Laurel",
+    "owl": "Búho",
+    "hourglass": "Reloj de arena",
+    "compass": "Brújula",
+    "lantern": "Farol",
+    "comet": "Cometa",
+    "acorn": "Bellota",
+    "teacup": "Taza de té"
+  },
+  "bots": {
+    "forkMaster": "Doña Horquilla",
+    "sleepyRook": "Torre Dormilona",
+    "runawayPawn": "Peón Fugado",
+    "sidewaysKnight": "Caballo de Lado",
+    "diagonalDiana": "Diana Diagonal",
+    "touchMove": "Pieza Tocada",
+    "oneMoreMove": "Una Jugada Más",
+    "checkPlease": "Jaque y a Casa",
+    "lostTempo": "Tiempo Perdido",
+    "staleMate": "Rey Ahogado",
+    "castleBuilder": "Don Enroque",
+    "sixtyFour": "Sesenta y Cuatro"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "group": { "chess": "Match rules" },
+    "chessWhite": "Who plays White and moves first",
+    "chessWhiteRandom": "Drawn at random",
+    "chessWhiteHost": "The host",
+    "chessWhiteGuest": "The host's opponent"
+  },
+  "tokens": {
+    "laurel": "Laurel",
+    "owl": "Owl",
+    "hourglass": "Hourglass",
+    "compass": "Compass",
+    "lantern": "Lantern",
+    "comet": "Comet",
+    "acorn": "Acorn",
+    "teacup": "Teacup"
+  },
+  "bots": {
+    "forkMaster": "Fork Handler",
+    "sleepyRook": "Sleepy Rook",
+    "runawayPawn": "Runaway Pawn",
+    "sidewaysKnight": "Sideways Knight",
+    "diagonalDiana": "Diagonal Diana",
+    "touchMove": "Touch-Move Tim",
+    "oneMoreMove": "Just One More Move",
+    "checkPlease": "Check, Please",
+    "lostTempo": "Lost Tempo",
+    "staleMate": "Stale Mate",
+    "castleBuilder": "Castle Builder",
+    "sixtyFour": "Sixty-Four Squares"
+  }
+}

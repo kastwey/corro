@@ -1,0 +1,426 @@
+// chessRules.ts — the pure half of the chess board: reading a position, naming squares and
+// pieces, and turning what a player typed into one of the legal moves.
+//
+// The client never decides what is legal: the server publishes every legal move beside the
+// position, and everything here looks moves up in that list. What it does work out is geometry
+// (what attacks a square, why a choice was refused), because that is a question about the
+// picture on the board, not a ruling.
+//
+// Squares are numbered 0 (a1) to 63 (h8), rank by rank. Pieces keep their lowercase FEN letter.
+
+import { joinList } from './listFormat.js';
+import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState } from './models.js';
+
+export type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+export interface ChessPiece {
+	/** Lowercase FEN letter: p n b r q k. */
+	readonly letter: string;
+	readonly white: boolean;
+}
+
+export interface ChessPosition {
+	/** The 64 squares, a1 first. */
+	readonly squares: readonly (ChessPiece | null)[];
+	readonly whiteToMove: boolean;
+}
+
+const FILES = 'abcdefgh';
+
+/** How every per-piece translation key ends, by FEN letter. */
+const KEY_SUFFIX: Readonly<Record<string, string>> = {
+	k: '_king', q: '_queen', r: '_rook', b: '_bishop', n: '_knight', p: '_pawn',
+};
+/** Most valuable first: the order in which the pieces of a side are listed. */
+const LISTING_ORDER = ['k', 'q', 'r', 'b', 'n', 'p'];
+const PIECE_VALUE: Readonly<Record<string, number>> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+/** What a pawn may become, strongest first: the order of the promotion dialog. */
+export const PROMOTION_LETTERS = ['q', 'r', 'b', 'n'] as const;
+
+// ── Squares ──────────────────────────────────────────────────────────────────
+
+export const fileOf = (square: number): number => square % 8;
+export const rankOf = (square: number): number => Math.floor(square / 8);
+
+export function squareName(square: number): string {
+	return `${FILES[fileOf(square)]}${rankOf(square) + 1}`;
+}
+
+/** The square with this name ("e4"), or -1. */
+export function squareIndex(name: string): number {
+	return /^[a-h][1-8]$/.test(name) ? FILES.indexOf(name[0]) + (Number(name[1]) - 1) * 8 : -1;
+}
+
+/** a1 is a dark square, and the colours alternate from there. */
+export function isLightSquare(square: number): boolean {
+	return (fileOf(square) + rankOf(square)) % 2 === 1;
+}
+
+/** The 64 squares in reading order (top-left first) as seen from one side of the board. */
+export function visualOrder(whiteAtBottom: boolean): number[] {
+	return Array.from({ length: 64 }, (_, cell) => {
+		const row = Math.floor(cell / 8);
+		const column = cell % 8;
+		return whiteAtBottom ? (7 - row) * 8 + column : row * 8 + (7 - column);
+	});
+}
+
+/** One step to the right (`dx`) and down (`dy`) AS DRAWN, or null past the edge. */
+export function visualStep(square: number, dx: number, dy: number, whiteAtBottom: boolean): number | null {
+	const sign = whiteAtBottom ? 1 : -1;
+	return offset(square, dx * sign, -dy * sign);
+}
+
+function offset(square: number, files: number, ranks: number): number | null {
+	const file = fileOf(square) + files;
+	const rank = rankOf(square) + ranks;
+	return file < 0 || file > 7 || rank < 0 || rank > 7 ? null : rank * 8 + file;
+}
+
+// ── The position ─────────────────────────────────────────────────────────────
+
+export function parseFen(fen: string): ChessPosition {
+	const [placement, side] = fen.split(' ');
+	const squares: (ChessPiece | null)[] = new Array(64).fill(null);
+	placement.split('/').forEach((row, index) => {
+		let file = 0;
+		for (const symbol of row) {
+			if (/\d/.test(symbol)) { file += Number(symbol); continue; }
+			const letter = symbol.toLowerCase();
+			squares[(7 - index) * 8 + file] = { letter, white: symbol !== letter };
+			file++;
+		}
+	});
+	return { squares, whiteToMove: side !== 'b' };
+}
+
+export function kingSquare(position: ChessPosition, white: boolean): number {
+	return position.squares.findIndex(piece => piece?.letter === 'k' && piece.white === white);
+}
+
+/** Whether this player has the white pieces. A spectator reads the board from White's side. */
+export function playsWhite(chess: ChessState, playerId: string | null): boolean {
+	return playerId !== chess.blackPlayerId;
+}
+
+/** Points of material White has over Black (negative when behind). */
+export function materialBalance(position: ChessPosition): number {
+	return position.squares.reduce((sum, piece) =>
+		piece ? sum + (piece.white ? 1 : -1) * PIECE_VALUE[piece.letter] : sum, 0);
+}
+
+/**
+ * Whether the piece on `from` attacks `to`: it could capture there if a rival stood on it. Pins
+ * are ignored, as they are whenever players say a square is attacked or defended.
+ */
+export function attacks(position: ChessPosition, from: number, to: number): boolean {
+	const piece = position.squares[from];
+	if (!piece || from === to) return false;
+	const files = fileOf(to) - fileOf(from);
+	const ranks = rankOf(to) - rankOf(from);
+	const distance = Math.max(Math.abs(files), Math.abs(ranks));
+	const straight = files === 0 || ranks === 0;
+	const diagonal = Math.abs(files) === Math.abs(ranks);
+	switch (piece.letter) {
+		case 'p': return Math.abs(files) === 1 && ranks === (piece.white ? 1 : -1);
+		case 'n': return Math.abs(files) * Math.abs(ranks) === 2;
+		case 'k': return distance === 1;
+		case 'b': if (!diagonal) return false; break;
+		case 'r': if (!straight) return false; break;
+		default: if (!straight && !diagonal) return false;
+	}
+	for (let step = 1; step < distance; step++) {
+		if (position.squares[offset(from, Math.sign(files) * step, Math.sign(ranks) * step)!]) return false;
+	}
+	return true;
+}
+
+export function attackersOf(position: ChessPosition, square: number, white: boolean): number[] {
+	return position.squares.flatMap((piece, from) =>
+		piece?.white === white && attacks(position, from, square) ? [from] : []);
+}
+
+/** Whether a piece moves that way at all, leaving the safety of its own king aside. It tells a
+ *  refusal apart: "a knight does not go there" from "that leaves your king in check". */
+export function reaches(position: ChessPosition, from: number, to: number): boolean {
+	const piece = position.squares[from];
+	if (!piece || position.squares[to]?.white === piece.white) return false;
+	if (piece.letter !== 'p') return attacks(position, from, to);
+	if (position.squares[to]) return attacks(position, from, to);
+	const forward = piece.white ? 1 : -1;
+	const steps = (rankOf(to) - rankOf(from)) * forward;
+	if (fileOf(from) !== fileOf(to)) return false;
+	const fromHome = rankOf(from) === (piece.white ? 1 : 6);
+	return steps === 1 || (steps === 2 && fromHome && !position.squares[from + 8 * forward]);
+}
+
+// ── Legal moves ──────────────────────────────────────────────────────────────
+
+/** A UCI move taken apart. */
+export function moveSquares(uci: string): { from: number; to: number; promotion: string | null } {
+	return { from: squareIndex(uci.slice(0, 2)), to: squareIndex(uci.slice(2, 4)), promotion: uci[4] ?? null };
+}
+
+/** The legal moves between two squares: none, one, or the four promotions. */
+export function movesBetween(legal: readonly ChessMoveOption[], from: number, to: number): ChessMoveOption[] {
+	const prefix = squareName(from) + squareName(to);
+	return legal.filter(move => move.uci.startsWith(prefix));
+}
+
+/** Where the piece on `from` may go, without repeats, in the order given by `order`. */
+export function destinationsFrom(legal: readonly ChessMoveOption[], from: number, order: readonly number[]): number[] {
+	const reachable = new Set(legal.filter(move => move.uci.startsWith(squareName(from)))
+		.map(move => moveSquares(move.uci).to));
+	return order.filter(square => reachable.has(square));
+}
+
+/** The squares of the pieces that have a legal move, in the order given. */
+export function movableSquares(legal: readonly ChessMoveOption[], order: readonly number[]): number[] {
+	const movable = new Set(legal.map(move => moveSquares(move.uci).from));
+	return order.filter(square => movable.has(square));
+}
+
+// ── Typed moves ──────────────────────────────────────────────────────────────
+
+export type TypedMove =
+	| { kind: 'move'; move: ChessMoveOption }
+	/** It reads as a move, but it is not a legal one now. */
+	| { kind: 'illegal' }
+	/** It cannot be read as a move at all. */
+	| { kind: 'unreadable' }
+	/** Several pieces can do it. */
+	| { kind: 'ambiguous'; from: number[] }
+	/** A pawn promotes and the piece was not named. */
+	| { kind: 'promotion' };
+
+/** Piece letter as typed (uppercase) → FEN letter, in the player's language first. An English
+ *  letter still works unless the language gives it to another piece: "R" is the king in Spanish,
+ *  and must never quietly play the rook. */
+function typedLetters(t: Translate): Map<string, string> {
+	const letters = new Map<string, string>();
+	for (const fen of Object.keys(KEY_SUFFIX)) {
+		if (fen !== 'p') letters.set(pieceLetter(fen, t), fen);
+	}
+	for (const fen of 'KQRBN') if (!letters.has(fen)) letters.set(fen, fen.toLowerCase());
+	return letters;
+}
+
+/**
+ * Resolve typed text against the legal moves: coordinates ("e2e4", "e2 e4", "e7e8q") or notation
+ * ("Nf3", "exd6", "O-O", "e8=Q"), in any case, with the piece letters of the player's language.
+ */
+export function parseTypedMove(
+	text: string,
+	legal: readonly ChessMoveOption[],
+	position: ChessPosition,
+	t: Translate,
+): TypedMove {
+	const compact = text.trim().replace(/\be\.?\s?p\.?$/i, '').replace(/[\s.,;:x×=+#!?()-]/gi, '');
+	if (/^[o0]{2,3}$/i.test(compact)) {
+		const san = compact.length === 2 ? 'O-O' : 'O-O-O';
+		const move = legal.find(option => option.san.replace(/[+#]/g, '') === san);
+		return move ? { kind: 'move', move } : { kind: 'illegal' };
+	}
+
+	const letters = typedLetters(t);
+	const promotionOf = (typed: string | undefined) => typed ? letters.get(typed.toUpperCase()) ?? null : null;
+
+	const coordinates = /^([a-h][1-8])([a-h][1-8])([a-z])?$/i.exec(compact);
+	if (coordinates) {
+		const from = squareIndex(coordinates[1].toLowerCase());
+		const to = squareIndex(coordinates[2].toLowerCase());
+		return choose(movesBetween(legal, from, to), coordinates[3], promotionOf(coordinates[3]));
+	}
+
+	// A leading letter may be a file or a piece ("b" is both a file and the bishop). Capitals
+	// name pieces and lowercase names files, as in print; the other reading is tried only when
+	// the first one gives nothing, so somebody who never touches Shift can still play.
+	const readings: { letter: string; rest: string }[] = [];
+	const asPiece = letters.get(compact[0]?.toUpperCase() ?? '');
+	const piece = asPiece ? { letter: asPiece, rest: compact.slice(1) } : null;
+	const pawn = { letter: 'p', rest: compact };
+	if (piece && compact[0] === compact[0].toUpperCase()) readings.push(piece, pawn);
+	else readings.push(pawn, ...(piece ? [piece] : []));
+
+	let readable = false;
+	for (const reading of readings) {
+		const match = /^([a-h])?([1-8])?([a-h][1-8])([a-z])?$/i.exec(reading.rest);
+		if (!match) continue;
+		readable = true;
+		const [, file, rank, target, promotion] = match;
+		const to = squareIndex(target.toLowerCase());
+		const found = legal.filter(option => {
+			const move = moveSquares(option.uci);
+			return move.to === to && position.squares[move.from]?.letter === reading.letter
+				&& (!file || FILES[fileOf(move.from)] === file.toLowerCase())
+				&& (!rank || rankOf(move.from) + 1 === Number(rank));
+		});
+		if (found.length === 0) continue;
+		const origins = [...new Set(found.map(option => moveSquares(option.uci).from))];
+		if (origins.length > 1) return { kind: 'ambiguous', from: origins };
+		return choose(found, promotion, promotionOf(promotion));
+	}
+	return { kind: readable ? 'illegal' : 'unreadable' };
+}
+
+/** Settle the moves between two squares on the promotion that was typed, if any. */
+function choose(found: ChessMoveOption[], typed: string | undefined, promotion: string | null): TypedMove {
+	if (found.length === 0) return { kind: 'illegal' };
+	if (found.length === 1) return typed ? { kind: 'illegal' } : { kind: 'move', move: found[0] };
+	if (!typed) return { kind: 'promotion' };
+	const move = found.find(option => moveSquares(option.uci).promotion === promotion);
+	return move ? { kind: 'move', move } : { kind: 'promotion' };
+}
+
+// ── Words ────────────────────────────────────────────────────────────────────
+
+/** The letter a piece has in the notation of the player's language. */
+export function pieceLetter(letter: string, t: Translate): string {
+	return t(`game.chess_letter${KEY_SUFFIX[letter]}`);
+}
+
+/** "white knight". */
+export function pieceLabel(piece: ChessPiece, t: Translate): string {
+	return t(`game.chess_${piece.white ? 'white' : 'black'}${KEY_SUFFIX[piece.letter]}`);
+}
+
+/** "knight", for lines that already say whose it is. */
+export function pieceNoun(letter: string, t: Translate): string {
+	return t(`game.chess_noun${KEY_SUFFIX[letter]}`);
+}
+
+/** A sentence starts with a capital; the words it is built from do not. */
+export function capitalize(text: string): string {
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "king e1, rooks a1 and h1", for the given squares of one side. */
+export function pieceListing(position: ChessPosition, squares: readonly number[], t: Translate): string {
+	return LISTING_ORDER.flatMap(letter => {
+		const names = squares.filter(square => position.squares[square]?.letter === letter).map(squareName).sort();
+		if (names.length === 0) return [];
+		const noun = names.length === 1 ? pieceNoun(letter, t) : t(`game.chess_nouns${KEY_SUFFIX[letter]}`);
+		return [`${noun} ${joinList(names)}`];
+	}).join(', ');
+}
+
+/** What a side has captured so far: "a knight and 2 pawns", or null when nothing yet. */
+export function capturedListing(chess: ChessState, white: boolean, t: Translate): string | null {
+	const taken = chess.moves.filter(move => move.white === white && move.captured).map(move => move.captured!);
+	const parts = LISTING_ORDER.flatMap(letter => {
+		const count = taken.filter(item => item === letter).length;
+		if (count === 0) return [];
+		return [count === 1 ? pieceNoun(letter, t) : `${count} ${t(`game.chess_nouns${KEY_SUFFIX[letter]}`)}`];
+	});
+	return parts.length ? joinList(parts) : null;
+}
+
+/** Standard notation with the piece letters of the player's language. */
+export function localizedSan(san: string, t: Translate): string {
+	return san.startsWith('O') ? san : san.replace(/[KQRBN]/g, letter => pieceLetter(letter.toLowerCase(), t));
+}
+
+/** A move already played, in words: "knight from g1 captures pawn on e5, check". */
+export function moveInWords(move: ChessMoveRecord, t: Translate): string {
+	const vars = {
+		piece: pieceNoun(move.piece, t),
+		from: move.uci.slice(0, 2),
+		to: move.uci.slice(2, 4),
+		captured: move.captured ? pieceNoun(move.captured, t) : '',
+	};
+	const parts = [
+		move.castling === 'short' ? t('game.chess_words_castled_short')
+			: move.castling ? t('game.chess_words_castled_long')
+			: move.enPassant ? t('game.chess_words_en_passant', vars)
+			: move.captured ? t('game.chess_words_captured', vars)
+			: t('game.chess_words_moved', vars),
+	];
+	if (move.promotion) parts.push(t('game.chess_words_promoted', { piece: pieceNoun(move.promotion, t) }));
+	if (move.san.endsWith('#')) parts.push(t('game.chess_words_mate'));
+	else if (move.san.endsWith('+')) parts.push(t('game.chess_words_check'));
+	return parts.join(', ');
+}
+
+/** The sentence the server used for this move, to read it again word for word. */
+export function moveAnnouncement(
+	move: ChessMoveRecord, playerName: string, mine: boolean,
+): { key: string; vars: Record<string, unknown> } {
+	const base = move.castling === 'short' ? 'game.chess_castled_short'
+		: move.castling ? 'game.chess_castled_long'
+		: move.enPassant ? 'game.chess_captured_en_passant'
+		: move.promotion && move.captured ? 'game.chess_captured_and_promoted'
+		: move.promotion ? 'game.chess_promoted'
+		: move.captured ? 'game.chess_captured'
+		: 'game.chess_moved';
+	return {
+		key: mine ? `${base}_self` : base,
+		vars: {
+			player: playerName,
+			piece: `game.chess_the${KEY_SUFFIX[move.piece]}`,
+			from: move.uci.slice(0, 2),
+			to: move.uci.slice(2, 4),
+			...(move.captured && { captured: `game.chess_the${KEY_SUFFIX[move.captured]}` }),
+			...(move.promotion && { promotion: `game.chess_a${KEY_SUFFIX[move.promotion]}` }),
+		},
+	};
+}
+
+const DRAW_REASONS: Readonly<Record<string, string>> = {
+	stalemate: 'game.chess_draw_stalemate',
+	repetition: 'game.chess_draw_repetition',
+	fifty_moves: 'game.chess_draw_fifty_moves',
+	insufficient_material: 'game.chess_draw_insufficient_material',
+	agreement: 'game.chess_draw_agreement',
+};
+
+/** Why a chess match was drawn, in the words the server announced; null for anything else. */
+export function chessDrawReason(state: GameState, t: Translate): string | null {
+	const chess = state.chess;
+	const key = chess?.outcome ? DRAW_REASONS[chess.outcome] : undefined;
+	if (!chess || !key) return null;
+	const stuck = parseFen(chess.fen).whiteToMove ? chess.whitePlayerId : chess.blackPlayerId;
+	return t(key, { player: state.players.find(player => player.id === stuck)?.name ?? '' });
+}
+
+/** Bots below this strength are weakened past what the engine measures, so their number is only
+ *  a guide and is said to be one. */
+const MEASURED_ELO_FROM = 1320;
+
+/** The strength of a bot in words, or null for a person. */
+export function botStrengthLabel(elo: number | null | undefined, t: Translate): string | null {
+	if (elo === null || elo === undefined) return null;
+	return t(elo < MEASURED_ELO_FROM ? 'game.chess_bot_elo_approximate' : 'game.chess_bot_elo', { elo });
+}
+
+/** How a side stands on material: "3 points of material ahead". */
+export function materialLabel(position: ChessPosition, white: boolean, t: Translate): string {
+	const lead = materialBalance(position) * (white ? 1 : -1);
+	if (lead === 0) return t('game.chess_material_even');
+	const points = Math.abs(lead);
+	if (points === 1) return t(lead > 0 ? 'game.chess_material_ahead_one' : 'game.chess_material_behind_one');
+	return t(lead > 0 ? 'game.chess_material_ahead' : 'game.chess_material_behind', { points });
+}
+
+/** The players panel's line: colour, material, captures and, for a bot, its strength. */
+export function chessIdentity(state: GameState, playerId: string, t: Translate): string | null {
+	const chess = state.chess;
+	if (!chess || (playerId !== chess.whitePlayerId && playerId !== chess.blackPlayerId)) return null;
+	const white = playsWhite(chess, playerId);
+	const captured = capturedListing(chess, white, t);
+	const strength = botStrengthLabel(state.players.find(player => player.id === playerId)?.botElo, t);
+	return [
+		`${t(white ? 'game.chess_side_white' : 'game.chess_side_black')}, ${materialLabel(parseFen(chess.fen), white, t)}.`,
+		...(captured ? [t('game.chess_captured_pieces', { pieces: captured })] : []),
+		...(strength ? [`${strength}.`] : []),
+	].join(' ');
+}
+
+/** Whether this player may offer a draw now; mirrors the server's rule so the button can explain
+ *  itself. A refused offer cannot be repeated until that side has moved again. */
+export function canOfferDraw(chess: ChessState, playerId: string): boolean {
+	if (chess.outcome || chess.drawOfferedBy) return false;
+	const white = playerId === chess.whitePlayerId;
+	const offeredAt = white ? chess.whiteOfferedAt : chess.blackOfferedAt;
+	return offeredAt === null || offeredAt === undefined
+		|| chess.moves.slice(offeredAt).some(move => move.white === white);
+}

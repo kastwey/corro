@@ -257,6 +257,8 @@ public class CorroPackageSdkTests
 			["exploding"] = "the-mine",
 			["trivia"] = "wheel-of-wits",
 			["forbidden"] = "forbidden-words",
+			["categories"] = "letter-rush",
+			["chess"] = "classic-chess",
 		};
 
 		foreach (var (family, packageId) in references)

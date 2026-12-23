@@ -439,7 +439,7 @@ function attachStatus(family: string) {
 }
 
 test('C answers per family: money on property boards, board identity on race and track', () => {
-	for (const [family, expected] of [['property', 'money'], ['race', 'identity'], ['track', 'identity']] as const) {
+	for (const [family, expected] of [['property', 'money'], ['race', 'identity'], ['track', 'identity'], ['chess', 'identity']] as const) {
 		const h = attachStatus(family);
 		try {
 			assert.equal(pressKey(h.board, 'c'), true, `${family}: C is consumed`);

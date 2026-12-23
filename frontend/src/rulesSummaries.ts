@@ -9,6 +9,7 @@ import type {
 	TriviaRulesConfig,
 	ForbiddenRulesConfig,
 	CategoriesRulesConfig,
+	ChessRulesConfig,
 } from './models.js';
 import { forbiddenPlaysSolo } from './models.js';
 
@@ -97,6 +98,15 @@ export function buildTriviaRulesLines(rules: TriviaRulesConfig | null | undefine
 	lines.push(t('game.trivia_rules_exact_finish', { state: onOff(t, r.exactFinish) }));
 	lines.push(t('game.trivia_rules_center_wild', { state: onOff(t, r.centerWild) }));
 	return lines;
+}
+
+// ── Chess ─────────────────────────────────────────────────────────────────────
+
+export function buildChessRulesLines(rules: ChessRulesConfig | null | undefined, t: T): string[] {
+	const white = rules?.white === 'host' ? t('game.chess_rules_white_host')
+		: rules?.white === 'guest' ? t('game.chess_rules_white_guest')
+		: t('game.chess_rules_white_random');
+	return [white, t('game.chess_rules_draws'), t('game.chess_rules_offer'), t('game.chess_rules_clock')];
 }
 
 // ── Forbidden Words ──────────────────────────────────────────────────────────

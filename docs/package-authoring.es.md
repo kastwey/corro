@@ -60,6 +60,7 @@ decisiones ya se parezcan a tu idea; los nombres y la temática no importan.
 | `trivia` | recorre una rueda de seis categorías y responde preguntas | `questions.en.json` y `questions.es.json` | Media |
 | `forbidden` | alterna dos equipos que dan pistas habladas sin usar ciertas palabras | `words.en.json` y `words.es.json` | Media |
 | `categories` | hace que todos escriban sobre las mismas categorías con una letra y luego decide un juez | `categories.en.json` y `categories.es.json` | Media |
+| `chess` | es ajedrez estándar con tu propio nombre, fichas, sonidos y guía | `manifest.json` | La más fácil |
 
 Para un primer experimento, `track` o `shedding` ofrecen el recorrido más corto. Usa `property` solo
 si la economía, las subastas, los grupos y la construcción forman parte real de tu juego.
@@ -119,7 +120,9 @@ ayudas de autoría y se excluyen automáticamente del `.corro` final.
 | `.vscode/` | Esquemas locales y configuración del editor | No lo toques |
 
 Las familias de cartas no tienen `board.json`, y es correcto. `race` y `track` no necesitan
-`cards.json`. No crees archivos solo porque otra familia los tenga.
+`cards.json`. `chess` no necesita ninguno de los dos: su tablero, sus piezas y sus leyes son fijos, así
+que un paquete de ajedrez solo aporta su identidad, fichas, traducciones, sonidos, guía y quién juega
+con blancas. No crees archivos solo porque otra familia los tenga.
 
 Cuando el CONTENIDO de una familia se divide por idioma, cada archivo de locale que incluyas se
 convierte en una opción del selector de idioma del contenido al crear la partida:
@@ -133,7 +136,8 @@ pero no tenga archivo de contenido no se ofrece.
 
 La mayoría de las plantillas comienzan con exactamente dos jugadores para ser pequeñas y comprensibles;
 `forbidden` empieza con los cuatro que necesitan sus dos equipos, y `categories` con los tres que
-necesita para un juez y dos jugadores que escriban. Para admitir más, aumenta `players.max`, añade suficientes fichas o asientos distintos y amplía los mazos cuando
+necesita para un juez y dos jugadores que escriban. `chess` es siempre para dos exactamente. Para
+admitir más jugadores en cualquier otra familia, aumenta `players.max`, añade suficientes fichas o asientos distintos y amplía los mazos cuando
 sea necesario. Ejecuta `validate`: indicará la capacidad exacta exigida por la familia.
 
 ## Paso 5: haz los primeros cambios seguros

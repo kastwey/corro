@@ -563,7 +563,9 @@ export class TableView {
 				return translated === key ? fallback ?? key : translated;
 			});
 			const hostText = player.isHost ? ` ${t('lobby.playerHost')}` : '';
-			const botText = player.isBot ? ` ${t('lobby.playerBot')}` : '';
+			const botText = !player.isBot ? ''
+				: player.botElo == null ? ` ${t('lobby.playerBot')}`
+				: ` ${t('lobby.playerBotElo', { elo: player.botElo })}`;
 			// The public name of whoever holds this seat, shown to everybody at the table. It is a
 			// name chosen to be public, and the people they dealt into a game are not the strangers
 			// their presence setting is about. The account display name is still never shown.

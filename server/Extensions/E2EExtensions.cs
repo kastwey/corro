@@ -1,6 +1,7 @@
 using CorroServer.Models;
 using CorroServer.Services;
 using CorroServer.Services.Accounts;
+using CorroServer.Services.Chess;
 using CorroServer.Hubs;
 using CorroServer.Services.Corro;
 using CorroServer.Services.Corro.Families;
@@ -25,6 +26,13 @@ public static class E2EExtensions
 	/// <summary>Payload for <c>POST /e2e/random</c>: raw values consumed in order by the dice rolls.</summary>
 	public sealed record E2ERandomScript(int[] Values);
 
+	/// <summary>Payload for <c>POST /e2e/chess/moves</c>: the engine's next replies in UCI notation,
+	/// and its opinion of the position in centipawns for the side to move (draw offers read it).</summary>
+	public sealed record E2EChessScript(string[] Moves, int Score = 0);
+
+	/// <summary>Payload for <c>POST /e2e/games/{id}/chess/position</c>.</summary>
+	public sealed record E2EChessPosition(string Fen);
+
 	/// <summary>
 	/// Overrides the production randomness/persistence with the deterministic E2E doubles.
 	/// Call AFTER <see cref="ServiceCollectionExtensions.AddCorroServices"/> (last registration wins).
@@ -44,6 +52,9 @@ public static class E2EExtensions
 		{
 			ActionDelay = TimeSpan.FromMilliseconds(50),
 		});
+		// No chess engine process either: its replies are queued like the dice.
+		services.AddSingleton<ScriptedChessEngine>();
+		services.AddSingleton<IChessEngine>(sp => sp.GetRequiredService<ScriptedChessEngine>());
 		// A sign-in provider the browser suite can actually complete. It replaces only the trip to
 		// the provider's own consent screen: the route, the account resolution, the session cookie
 		// and every client state are the real ones, so the accessibility audit sees the real UI.
@@ -91,11 +102,57 @@ public static class E2EExtensions
 		});
 
 		// Drop any unconsumed values (between tests, so one test's leftovers can't leak).
-		app.MapPost("/e2e/reset", (ScriptedRandomSource rng) =>
+		app.MapPost("/e2e/reset", (ScriptedRandomSource rng, ScriptedChessEngine chessEngine) =>
 		{
 			rng.Reset();
+			chessEngine.Reset();
 			return Results.Ok(new { pending = rng.PendingCount });
 		});
+
+		// Queue the chess bot's next replies ("e7e5"). Script them BEFORE handing it the turn.
+		app.MapPost("/e2e/chess/moves", (E2EChessScript script, ScriptedChessEngine chessEngine)
+			=> Results.Ok(new { pending = chessEngine.Enqueue(script.Moves, script.Score) }));
+
+		// What the chess engine was last asked, so a spec can prove the lobby's strength reached it.
+		// "unscripted" counts the questions that found no reply queued: a scenario waiting for a
+		// bot that never moves looks here first.
+		app.MapGet("/e2e/chess/last-request", (ScriptedChessEngine chessEngine) =>
+		{
+			var (last, pending, unscripted) = chessEngine.Snapshot();
+			return Results.Ok(new { elo = last?.Elo, startFen = last?.StartFen, moves = last?.Moves, pending, unscripted });
+		});
+
+		// Put a running chess match in any position, to reach a promotion or a stalemate without
+		// playing dozens of moves. Both players keep their colours and the history starts over.
+		app.MapPost("/e2e/games/{gameId}/chess/position",
+			async (string gameId, E2EChessPosition position, GameSessionRegistry registry) =>
+			{
+				if (!registry.TryGetService(gameId, out var service)
+					|| service.GameState is not { Chess: { } chess, IsGameOver: false } state)
+				{
+					return Results.NotFound();
+				}
+
+				ChessState replaced;
+				try
+				{
+					replaced = ChessRulebook.CreateInitialState(chess.WhitePlayerId, chess.BlackPlayerId, position.Fen);
+				}
+				catch (FormatException ex)
+				{
+					return Results.BadRequest(new { error = ex.Message });
+				}
+
+				if (replaced.LegalMoves.Count == 0)
+				{
+					return Results.BadRequest(new { error = "the match would already be over in that position" });
+				}
+
+				state.Chess = replaced;
+				state.CurrentTurn = ChessRulebook.PlayerToMove(replaced);
+				await service.NotifyStateChangedAsync();
+				return Results.Ok(new { fen = replaced.Fen, turn = state.CurrentTurn });
+			});
 
 		// Put the current property player past the first lap so a scenario can reach optional
 		// post-lap mechanics (the bonus die) without burning several unrelated turns. Test-only:

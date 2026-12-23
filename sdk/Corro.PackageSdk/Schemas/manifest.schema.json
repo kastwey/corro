@@ -7,7 +7,7 @@
   "properties": {
     "format": { "const": "corro/v1", "description": "Corro package format version." },
     "gameType": {
-      "enum": ["property", "race", "track", "journey", "assembly", "draft", "shedding", "exploding", "trivia", "forbidden", "categories"],
+      "enum": ["property", "race", "track", "journey", "assembly", "draft", "shedding", "exploding", "trivia", "forbidden", "categories", "chess"],
       "description": "The engine family that owns this package's interaction model."
     },
     "engineVersion": { "type": "string", "minLength": 1 },
@@ -58,6 +58,7 @@
     "triviaRules": { "$ref": "#/$defs/triviaRules" },
     "forbiddenRules": { "$ref": "#/$defs/forbiddenRules" },
     "categoriesRules": { "$ref": "#/$defs/categoriesRules" },
+    "chessRules": { "$ref": "#/$defs/chessRules" },
     "ruleGroups": {
       "type": "array",
       "items": {
@@ -121,6 +122,16 @@
     {
       "if": { "properties": { "gameType": { "const": "categories" } }, "required": ["gameType"] },
       "then": { "required": ["categoriesRules"] }
+    },
+    {
+      "if": { "properties": { "gameType": { "const": "chess" } }, "required": ["gameType"] },
+      "then": {
+        "properties": {
+          "players": {
+            "properties": { "min": { "const": 2 }, "max": { "const": 2 } }
+          }
+        }
+      }
     }
   ],
   "additionalProperties": false,
@@ -347,6 +358,16 @@
         "categoriesPerRound": { "type": "integer", "minimum": 3, "maximum": 12 },
         "pointsPerAnswer": { "type": "integer", "minimum": 1, "maximum": 10 },
         "cycles": { "type": "integer", "minimum": 1, "maximum": 5 }
+      },
+      "additionalProperties": false
+    },
+    "chessRules": {
+      "type": "object",
+      "properties": {
+        "white": {
+          "enum": ["random", "host", "guest"],
+          "description": "Who plays White and moves first: drawn at random, the host, or the host's opponent."
+        }
       },
       "additionalProperties": false
     },

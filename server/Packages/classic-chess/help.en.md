@@ -1,0 +1,163 @@
+# Classic Chess
+
+Chess is a game of two armies and no luck at all. Two players, White and Black, take turns to move one piece on a board of 64 squares. You win by trapping the enemy king: that is checkmate.
+
+You do not need to know anything about chess to use this guide. If you already play, go straight to **The keyboard** or **On a phone or tablet**.
+
+## The board and the squares
+
+The board has eight columns, called files, and eight rows, called ranks. Files are named with the letters a to h, and ranks with the numbers 1 to 8. A square is named by its file and then its rank: e4 is on file e, rank 4.
+
+White starts on ranks 1 and 2, and Black on ranks 7 and 8. Each side begins with sixteen pieces:
+
+- one king and one queen;
+- two rooks, two bishops and two knights;
+- eight pawns.
+
+The back rank reads, from file a to file h: rook, knight, bishop, queen, king, bishop, knight, rook. The pawns stand in front of them.
+
+You always see the board from your own side. If you play Black, your pieces are at the bottom and file h is on your left. The names of the squares never change.
+
+## Your turn
+
+White moves first, and then the players alternate. On your turn you must move exactly one piece; you cannot pass. Before the match, the host decides who plays White: drawn at random, the host, or the host's opponent.
+
+To capture, move a piece onto a square occupied by an enemy piece, which leaves the board for good. Two of your own pieces can never share a square.
+
+## How each piece moves
+
+- **King**: one square in any direction. It can never move to a square where it could be captured.
+- **Queen**: any number of squares in a straight line or diagonally. It is the most powerful piece.
+- **Rook**: any number of squares along its file or its rank.
+- **Bishop**: any number of squares diagonally, so it always stays on squares of the same colour.
+- **Knight**: two squares in a straight line and then one to the side, like a letter L. It is the only piece that jumps over others.
+- **Pawn**: one square forward, or two if it has not moved yet. It captures differently: one square diagonally forward. It never moves backwards.
+
+Except for the knight, no piece can pass through another one.
+
+A rough idea of what each piece is worth, to judge an exchange: pawn 1, knight 3, bishop 3, rook 5, queen 9. Corro adds up what each side has left and tells you who is ahead, but these points never decide the match: only checkmate does.
+
+## Check and checkmate
+
+Your king is in **check** when an enemy piece could capture it on the next move. You must get out of check at once, in one of three ways:
+
+- move the king to a safe square;
+- capture the piece that is giving check;
+- put a piece in between.
+
+If none of the three is possible, it is **checkmate** and the match is over. The king is never actually captured.
+
+You cannot make a move that leaves your own king in check. Corro only offers you legal moves, so you can never make that mistake.
+
+## Special moves
+
+- **Castling**: the king moves two squares towards one of its rooks, and that rook lands on the other side of the king. To castle, just move the king those two squares. Neither piece may have moved before, there must be nothing between them, and the king may not be in check, cross an attacked square or land on one. Castling short is towards file h, and castling long is towards file a.
+- **Promotion**: a pawn that reaches the far end of the board becomes a queen, a rook, a bishop or a knight. You choose which, and a queen is nearly always best.
+- **En passant**: when an enemy pawn advances two squares and lands right beside one of your pawns, you may capture it as if it had advanced only one. You can only do it on the very next move.
+
+## How the match ends
+
+**You win** by giving checkmate, or when your opponent leaves the match, which counts as resigning.
+
+**It is a draw**, and nobody wins, in any of these cases. Corro applies all of them except the last by itself, so nobody has to claim anything:
+
+- **Stalemate**: the player to move has no legal move but is not in check. Watch out for it when you are far ahead.
+- **Repetition**: the same position has appeared three times, with the same player to move and the same moves available.
+- **Fifty moves**: both players have made fifty moves in a row with no capture and no pawn move.
+- **Not enough pieces**: neither side has enough pieces left to give checkmate, such as a king against a king.
+- **Agreement**: one player offers a draw and the other accepts.
+
+There is no clock: take all the time you need.
+
+## Offering a draw and resigning
+
+To offer a draw, use **Offer a draw** in the available actions, which **Ctrl+Shift+A** takes you to. Your opponent can accept it or decline it there, and making a move without answering also declines it. After an offer you must make a move before you can offer again.
+
+To resign, press **Q** or the **Resign** button. Corro asks you to confirm first, and your opponent wins. You stay at the table, so you can play another match.
+
+## Playing against a bot
+
+If you have nobody to play with, create the table and add a bot to the free chair. Corro asks for a name and for its strength, measured in ELO points, the scale chess players use: the higher the number, the stronger the player. It goes from 400 to 3190 in steps of 10, and it starts at 1200. As a guide:
+
+- **400 to 800**: for learning. It leaves pieces unprotected quite often.
+- **1000 to 1400**: a casual player. It punishes simple mistakes.
+- **1600 to 2000**: a solid club player.
+- **2200 to 2600**: master level.
+- **2800 and up**: beyond nearly every human.
+
+From 1320 upwards, the strength is the one the chess engine itself is calibrated for. **Below 1320 it is only an approximation**: the engine does not go that low, so Corro makes it play worse on purpose. A bot with a low number may not play quite like a person with that rating.
+
+The strength stays the same for the whole match. To change it, remove the bot at the table and add another one. If you win comfortably two or three times in a row, try 100 points more.
+
+If you offer a draw, the bot always declines it during the first twenty moves. After that it accepts unless it believes it is winning. Moves cannot be taken back, against a bot or against a person.
+
+## Playing with a screen reader
+
+The board is a grid of 64 squares and one of them always has the focus. As you move, you hear the square and what is on it. Every move is announced in one sentence, with the piece and both squares, so you can follow the match without exploring the board.
+
+To move a piece in the usual way:
+
+- go to your piece with the arrow keys, or jump between the pieces that can move with **D**, and press **Enter** or **Space** to pick it up;
+- go to the destination with the arrow keys, or jump from one legal destination to the next with **D**;
+- press **Enter** or **Space** to put it down there. If you change your mind, **Escape** puts it back.
+
+When you pick up a piece you hear where it can go. If you choose a square it cannot go to, Corro tells you why and you keep holding the piece.
+
+### Typing a move
+
+Press **G**, type the move and press **Enter**. There are two ways to write it, and capital letters are optional:
+
+- **By its two squares**: e2e4 moves whatever is on e2 to e4.
+- **In chess notation**: K is the king, Q the queen, R a rook, B a bishop and N a knight; a pawn has no letter. For example, Nf3 moves a knight to f3, exd5 captures on d5 with the pawn on file e, O-O castles short and O-O-O castles long.
+
+For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your pieces could make the move you typed, Corro asks you to say which one.
+
+### Following the match
+
+- **L** repeats the last move, and says whether there is a check.
+- **S** reads your side: colour, material, whose turn it is, check and any draw offer. **Shift+S** reads your opponent's side.
+- **P** lists all your pieces with their squares, and **Shift+P** lists your opponent's.
+- **X** says which pieces of either side attack the square you are on.
+- **H** opens the moves of the match as a table, with each move in notation and in words.
+
+### Moving around the game
+
+- **Escape** from any other panel returns to the board.
+- **Ctrl+F6** and **Ctrl+Shift+F6** move between the areas of the game.
+- **Ctrl+Shift+R** opens the chat and puts you in the message box.
+
+## The keyboard
+
+- **Arrow keys**: move one square.
+- **Home** and **End**: first and last square of the row.
+- **Enter** or **Space**: pick up the piece on this square, or play the piece you are holding here.
+- **Escape**: put the piece back.
+- **D** and **Shift+D**: next and previous legal destination of the piece you are holding. With no piece in hand, next and previous piece that can move.
+- **G**: type a move.
+- **P** and **Shift+P**: list your pieces, and your opponent's.
+- **N** and **Shift+N**: go to the next and the previous square with a piece on it.
+- **M**: go to your king.
+- **X**: which pieces attack this square.
+- **B**: whether this square is light or dark.
+- **S** and **Shift+S**: the state of your side, and of your opponent's side.
+- **L**: the last move.
+- **H**: the list of moves.
+- **C**: which colour you are playing.
+- **T**: whose turn it is.
+- **Q**: resign the match, after asking you to confirm.
+- **F1** opens this guide, **Ctrl+F1** lists every shortcut and **Ctrl+Shift+F1** reads the rules of this match.
+
+## On a phone or tablet
+
+You need no keyboard for anything. Tap a piece to pick it up and its legal destinations are marked; tap one of them to move there. Tap the piece again to put it back, or tap another of your pieces to pick that one up instead.
+
+With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says its name, the piece on it and whether the piece you are holding can go there.
+
+The available actions are buttons: type a move, the list of moves, offer a draw and resign. The players panel says each player's colour, who is ahead and what they have captured.
+
+## Advice for your first matches
+
+- Start by moving the pawns on files d and e, which gives your other pieces room.
+- Bring out knights and bishops early, and castle soon to keep your king safe.
+- Before each move, ask yourself what your opponent's last move threatens.
+- Before you put a piece on a square, press **X** there to find out who attacks it.

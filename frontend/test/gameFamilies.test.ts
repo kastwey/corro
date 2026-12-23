@@ -41,7 +41,7 @@ test('traits: race and track are roll-only; race hides "go to player"', () => {
 });
 
 test('traits distinguish spatial boards from card hands', () => {
-	for (const gameType of ['property', 'race', 'track', 'trivia']) {
+	for (const gameType of ['property', 'race', 'track', 'trivia', 'chess']) {
 		assert.equal(familyHomeSurface(gameType), 'board', gameType);
 	}
 	for (const gameType of ['journey', 'assembly', 'draft', 'shedding', 'exploding']) {
@@ -97,4 +97,26 @@ test('card families offer no C identity announcement: S already is that sentence
 	for (const gameType of ['journey', 'assembly', 'draft', 'shedding', 'exploding', 'forbidden', 'categories']) {
 		assert.equal(familyFor(gameType)?.identityAnnouncement, undefined, gameType);
 	}
+});
+
+test('chess: the panel line, the colour C speaks, and what leaving means between two', () => {
+	const family = familyFor('chess')!;
+	const gs = {
+		gameType: 'chess', players: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Bot', botElo: 1500 }],
+		chess: {
+			whitePlayerId: 'a', blackPlayerId: 'b', legalMoves: [], inCheck: false, moves: [],
+			startFen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1', fen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1',
+		},
+	} as unknown as GameState;
+	installFakeI18next('en');
+	assert.equal(family.boardIdentity(gs, 'b', () => null), 'Black, 5 points of material behind. ELO 1500.');
+	assert.deepEqual(family.identityAnnouncement!(gs, 'a', () => null), { key: 'game.chess_identity_white', vars: {} });
+	assert.deepEqual(family.identityAnnouncement!(gs, 'b', () => null), { key: 'game.chess_identity_black', vars: {} });
+	for (const locale of ['en', 'es'] as const) {
+		installFakeI18next(locale);
+		for (const key of Object.values(family.leaveConfirmation!)) {
+			assert.notEqual((globalThis as any).window.i18next.t(key), key, key);
+		}
+	}
+	assert.equal(familyFor('race')!.leaveConfirmation, undefined, 'elsewhere the others play on');
 });

@@ -1,0 +1,31 @@
+{
+  "format": "corro/v1",
+  "gameType": "chess",
+  "engineVersion": "^1.0",
+  "id": "starter-chess",
+  "name": { "en": "Starter Chess", "es": "Ajedrez inicial" },
+  "author": "Your name",
+  "version": "0.1.0",
+  "locales": ["en", "es"],
+  "players": { "min": 2, "max": 2 },
+  "chessRules": { "white": "random" },
+  "houseRules": [
+    {
+      "id": "chessWhite",
+      "type": "choice",
+      "default": "random",
+      "options": [
+        { "id": "random", "nameKey": "rules.chessWhiteRandom" },
+        { "id": "host", "nameKey": "rules.chessWhiteHost" },
+        { "id": "guest", "nameKey": "rules.chessWhiteGuest" }
+      ],
+      "editableByHost": true,
+      "nameKey": "rules.chessWhite"
+    }
+  ],
+  "tokens": [
+    { "id": "circle", "nameKey": "tokens.circle" },
+    { "id": "diamond", "nameKey": "tokens.diamond" }
+  ],
+  "botNames": ["bots.quietMove", "bots.openFile", "bots.lastRank"]
+}

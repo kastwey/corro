@@ -56,6 +56,7 @@ const LOBBY_SUBJECT = [
 	'tests/lobby-accessibility.spec.ts',
 	'tests/lobby-localization.spec.ts',
 	'tests/table.spec.ts',
+	'tests/bot-strength.spec.ts',
 	'tests/privacy.spec.ts',
 	'tests/account.spec.ts',
 	'tests/axe-monitor.spec.ts',

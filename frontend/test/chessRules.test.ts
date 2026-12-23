@@ -1,0 +1,282 @@
+import test, { before } from 'node:test';
+import assert from 'node:assert/strict';
+import { setupDom, installFakeI18next } from './helpers/dom.js';
+import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState } from '../src/models.js';
+import {
+	attackersOf, botStrengthLabel, canOfferDraw, capturedListing, chessDrawReason, chessIdentity, destinationsFrom,
+	isLightSquare, kingSquare, localizedSan, materialBalance, materialLabel, movableSquares, moveAnnouncement,
+	moveInWords, parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, reaches, squareIndex,
+	squareName, visualOrder, visualStep,
+} from '../src/chessRules.js';
+
+/** The pure half of the chess board: geometry, words and the reading of typed moves. */
+
+const INITIAL = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+before(() => { setupDom(); installFakeI18next('en'); });
+
+const t = (key: string, vars?: Record<string, unknown>): string => (globalThis as any).window.i18next.t(key, vars);
+const at = squareIndex;
+const legal = (list: string): ChessMoveOption[] => list.split(' ').map(entry => {
+	const [uci, san] = entry.split(':');
+	return { uci, san };
+});
+
+function inSpanish(run: () => void): void {
+	installFakeI18next('es');
+	try { run(); } finally { installFakeI18next('en'); }
+}
+
+function chess(partial: Partial<ChessState> = {}): ChessState {
+	return {
+		whitePlayerId: 'w', blackPlayerId: 'b', startFen: INITIAL, fen: INITIAL,
+		legalMoves: [], inCheck: false, moves: [], ...partial,
+	};
+}
+
+const record = (partial: Partial<ChessMoveRecord>): ChessMoveRecord =>
+	({ uci: 'e2e4', san: 'e4', white: true, piece: 'p', ...partial });
+
+test('squares convert both ways and refuse what is not a square', () => {
+	assert.equal(squareName(0), 'a1');
+	assert.equal(squareName(63), 'h8');
+	for (let square = 0; square < 64; square++) assert.equal(at(squareName(square)), square);
+	assert.equal(at('i9'), -1);
+	assert.equal(isLightSquare(at('a1')), false);
+	assert.equal(isLightSquare(at('h1')), true);
+	assert.equal(isLightSquare(at('d1')), true);
+});
+
+test('the board is read top-left first, and Black sees it turned around', () => {
+	const white = visualOrder(true).map(squareName);
+	const black = visualOrder(false).map(squareName);
+	assert.deepEqual([white[0], white[7], white[56], white[63]], ['a8', 'h8', 'a1', 'h1']);
+	assert.deepEqual([black[0], black[7], black[56], black[63]], ['h1', 'a1', 'h8', 'a8']);
+	assert.equal(new Set(black).size, 64);
+});
+
+test('a step follows the board as drawn and stops at its edges', () => {
+	assert.equal(squareName(visualStep(at('e2'), 0, -1, true)!), 'e3');
+	assert.equal(squareName(visualStep(at('e7'), 0, -1, false)!), 'e6');
+	assert.equal(squareName(visualStep(at('e2'), 1, 0, false)!), 'd2');
+	assert.equal(visualStep(at('h4'), 1, 0, true), null);
+	assert.equal(visualStep(at('a1'), 0, 1, true), null);
+});
+
+test('a FEN is read with its side to move', () => {
+	const position = parseFen('4k3/8/8/8/3p4/8/8/R3K2R b KQ - 0 1');
+	assert.equal(position.whiteToMove, false);
+	assert.deepEqual(position.squares[at('a1')], { letter: 'r', white: true });
+	assert.deepEqual(position.squares[at('d4')], { letter: 'p', white: false });
+	assert.equal(position.squares[at('b1')], null);
+	assert.equal(kingSquare(position, false), at('e8'));
+	assert.equal(materialBalance(position), 9);
+});
+
+test('attackers of both sides, blocked lines excluded and pawns only on their diagonals', () => {
+	const position = parseFen('4k3/8/2n5/4p3/3P4/2N5/8/3RK2b w - - 0 1');
+	const names = (square: string, white: boolean) => attackersOf(position, at(square), white).map(squareName);
+	assert.deepEqual(names('d4', true), ['d1']);
+	assert.deepEqual(names('d4', false), ['e5', 'c6']);
+	assert.deepEqual(names('d5', true), ['c3'], 'the rook is behind its own pawn, which attacks sideways');
+	assert.deepEqual(names('d5', false), ['h1']);
+	assert.deepEqual(names('d8', true), []);
+	assert.deepEqual(names('d8', false), ['c6', 'e8']);
+});
+
+test('reaches tells how a piece moves apart from whether its king allows it', () => {
+	const position = parseFen(INITIAL);
+	assert.equal(reaches(position, at('e2'), at('e4')), true);
+	assert.equal(reaches(position, at('e2'), at('e5')), false);
+	assert.equal(reaches(position, at('e2'), at('d3')), false);
+	assert.equal(reaches(position, at('g1'), at('e2')), false, 'its own pawn stands there');
+	assert.equal(reaches(position, at('a1'), at('a4')), false);
+	const blocked = parseFen('4k3/8/8/8/8/4p3/4P3/4K3 w - - 0 1');
+	assert.equal(reaches(blocked, at('e2'), at('e4')), false);
+	assert.equal(reaches(blocked, at('e2'), at('e3')), false);
+});
+
+test('destinations and movable pieces follow the reading order without repeats', () => {
+	const moves = legal('b7b8q:b8=Q b7b8n:b8=N b7c8q:bxc8=Q g1f1:Kf1');
+	const order = visualOrder(true);
+	assert.deepEqual(destinationsFrom(moves, at('b7'), order).map(squareName), ['b8', 'c8']);
+	assert.deepEqual(movableSquares(moves, order).map(squareName), ['b7', 'g1']);
+});
+
+// ── Typed moves ─────────────────────────────────────────────────────────────
+
+const ITALIAN = parseFen('r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4');
+const ITALIAN_MOVES = legal('b5c6:Bxc6 b5a4:Ba4 b5d3:Bd3 f3e5:Nxe5 f3d4:Nd4 f3g1:Ng1 h1f1:Rf1 e1f1:Kf1 d1e2:Qe2 '
+	+ 'b1c3:Nc3 e1g1:O-O b2b3:b3 b2b4:b4 d2d4:d4 c2c3:c3');
+const typed = (text: string, moves = ITALIAN_MOVES, position = ITALIAN) => {
+	const result = parseTypedMove(text, moves, position, t);
+	return result.kind === 'move' ? result.move.uci : result.kind;
+};
+
+test('typed coordinates are accepted however they are spaced or cased', () => {
+	for (const text of ['d2d4', 'd2 d4', 'D2-D4', ' d2  d4. ']) assert.equal(typed(text), 'd2d4', text);
+	assert.equal(typed('d2d5'), 'illegal');
+	assert.equal(typed('d2d4q'), 'illegal', 'nothing promotes there');
+});
+
+test('typed notation: pieces, captures, castling and either case', () => {
+	assert.equal(typed('Nc3'), 'b1c3');
+	assert.equal(typed('nc3'), 'b1c3');
+	assert.equal(typed('Nxe5'), 'f3e5');
+	assert.equal(typed('ne5+'), 'f3e5');
+	assert.equal(typed('d4'), 'd2d4');
+	assert.equal(typed('qe2'), 'd1e2');
+	for (const text of ['O-O', '0-0', 'o-o', 'OO', '00']) assert.equal(typed(text), 'e1g1', text);
+	assert.equal(typed('O-O-O'), 'illegal');
+	assert.equal(typed('Nh8'), 'illegal');
+	assert.equal(typed('hello'), 'unreadable');
+	assert.equal(typed('?'), 'unreadable');
+});
+
+test('a "b" is the file first and the bishop when no pawn can do it', () => {
+	assert.equal(typed('b3'), 'b2b3');
+	assert.equal(typed('bc6'), 'b5c6');
+	assert.equal(typed('Bc6'), 'b5c6');
+	const both = parseFen('4k3/8/8/8/8/2n5/1P6/B3K3 w - - 0 1');
+	const moves = legal('b2c3:bxc3 b2b3:b3');
+	assert.equal(typed('bxc3', moves, both), 'b2c3');
+	assert.equal(typed('Bxc3', moves, both), 'b2c3', 'the bishop is behind its pawn');
+});
+
+test('an ambiguous move names its pieces, and one more letter settles it', () => {
+	const position = parseFen('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
+	const moves = legal('b1d2:Nbd2 f3d2:Nfd2');
+	const result = parseTypedMove('Nd2', moves, position, t);
+	assert.deepEqual(result, { kind: 'ambiguous', from: [at('b1'), at('f3')] });
+	assert.equal(typed('Nbd2', moves, position), 'b1d2');
+	assert.equal(typed('n3d2', moves, position), 'f3d2');
+	assert.equal(typed('Nf3d2', moves, position), 'f3d2');
+});
+
+test('a promotion asks for its piece, in either notation', () => {
+	const position = parseFen('2r3k1/1P6/8/3pP3/8/8/8/6K1 w - d6 0 1');
+	const moves = legal('b7b8q:b8=Q b7b8n:b8=N b7c8q:bxc8=Q b7c8n:bxc8=N e5d6:exd6');
+	assert.equal(typed('b8', moves, position), 'promotion');
+	assert.equal(typed('b7b8', moves, position), 'promotion');
+	assert.equal(typed('b8=Q', moves, position), 'b7b8q');
+	assert.equal(typed('b7b8n', moves, position), 'b7b8n');
+	assert.equal(typed('bxc8=N', moves, position), 'b7c8n');
+	assert.equal(typed('b8=K', moves, position), 'promotion');
+	assert.equal(typed('exd6 e.p.', moves, position), 'e5d6');
+});
+
+test('Spanish letters: C, A, T, D and R, without R ever playing the rook', () => {
+	inSpanish(() => {
+		assert.equal(typed('Cc3'), 'b1c3');
+		assert.equal(typed('Axc6'), 'b5c6');
+		assert.equal(typed('De2'), 'd1e2');
+		assert.equal(typed('Tf1'), 'h1f1');
+		assert.equal(typed('Rf1'), 'e1f1', 'R is the king');
+		assert.equal(typed('Nc3'), 'b1c3', 'an English letter Spanish does not use still works');
+		assert.equal(typed('c3'), 'c2c3');
+		assert.equal(typed('Rf1', ITALIAN_MOVES.filter(move => move.uci !== 'e1f1')), 'illegal');
+		assert.equal(localizedSan('Nxe5+', t), 'Cxe5+');
+		assert.equal(localizedSan('b8=Q', t), 'b8=D');
+		assert.equal(localizedSan('O-O', t), 'O-O');
+	});
+});
+
+// ── Words ───────────────────────────────────────────────────────────────────
+
+test('the pieces of a side are listed by value, each kind once', () => {
+	const position = parseFen(INITIAL);
+	const squares = position.squares.flatMap((piece, square) => piece?.white ? [square] : []);
+	assert.equal(pieceListing(position, squares, t),
+		'king e1, queen d1, rooks a1 and h1, bishops c1 and f1, knights b1 and g1, '
+		+ 'pawns a2, b2, c2, d2, e2, f2, g2, and h2');
+});
+
+test('a played move in words, for each kind of move', () => {
+	assert.equal(moveInWords(record({}), t), 'pawn from e2 to e4');
+	assert.equal(moveInWords(record({ uci: 'g1e5', san: 'Nxe5+', piece: 'n', captured: 'p' }), t),
+		'knight from g1 captures pawn on e5, check');
+	assert.equal(moveInWords(record({ uci: 'b7c8q', san: 'bxc8=Q#', captured: 'r', promotion: 'q' }), t),
+		'pawn from b7 captures rook on c8, promoting to queen, checkmate');
+	assert.equal(moveInWords(record({ uci: 'e5d6', san: 'exd6', captured: 'p', enPassant: true }), t),
+		'pawn from e5 captures pawn en passant, moving to d6');
+	assert.equal(moveInWords(record({ uci: 'e1c1', san: 'O-O-O', piece: 'k', castling: 'long' }), t), 'long castling');
+});
+
+test('the last move is asked for with the server\'s own key and variables', () => {
+	assert.deepEqual(moveAnnouncement(record({ uci: 'g1f3', piece: 'n' }), 'Ana', false),
+		{ key: 'game.chess_moved', vars: { player: 'Ana', piece: 'game.chess_the_knight', from: 'g1', to: 'f3' } });
+	const keys = [
+		record({ castling: 'short' }), record({ castling: 'long' }), record({ captured: 'p', enPassant: true }),
+		record({ captured: 'q', promotion: 'n' }), record({ promotion: 'q' }), record({ captured: 'q' }),
+	].map(move => moveAnnouncement(move, 'Ana', true).key);
+	assert.deepEqual(keys, ['game.chess_castled_short_self', 'game.chess_castled_long_self',
+		'game.chess_captured_en_passant_self', 'game.chess_captured_and_promoted_self',
+		'game.chess_promoted_self', 'game.chess_captured_self']);
+});
+
+test('material and captures read from each side', () => {
+	const position = parseFen('4k3/8/8/8/8/8/8/R3K3 w - - 0 1');
+	assert.equal(materialLabel(position, true, t), '5 points of material ahead');
+	assert.equal(materialLabel(position, false, t), '5 points of material behind');
+	assert.equal(materialLabel(parseFen(INITIAL), true, t), 'level on material');
+	assert.equal(materialLabel(parseFen('4k3/8/8/8/8/8/P7/4K3 w - - 0 1'), false, t), '1 point of material behind');
+	const state = chess({ moves: [
+		record({ captured: 'p' }), record({ white: false, captured: 'q' }), record({ captured: 'n' }), record({ captured: 'p' }),
+	] });
+	assert.equal(capturedListing(state, true, t), 'knight and 2 pawns');
+	assert.equal(capturedListing(state, false, t), 'queen');
+	assert.equal(capturedListing(chess(), true, t), null);
+});
+
+test('the players panel says colour, material and a bot\'s strength, flagging the approximate ones', () => {
+	const state = { players: [{ id: 'w', name: 'Ana' }, { id: 'b', name: 'Bot', botElo: 800 }], chess: chess() } as unknown as GameState;
+	assert.equal(chessIdentity(state, 'w', t), 'White, level on material.');
+	assert.equal(chessIdentity(state, 'b', t), 'Black, level on material. Approximate ELO 800.');
+	assert.equal(chessIdentity(state, 'nobody', t), null);
+	assert.equal(botStrengthLabel(1320, t), 'ELO 1320');
+	assert.equal(botStrengthLabel(null, t), null);
+});
+
+test('every kind of draw has its reason, and a win has none', () => {
+	const state = (outcome: string | null) => ({
+		players: [{ id: 'w', name: 'Ana' }, { id: 'b', name: 'Berto' }],
+		chess: chess({ outcome, fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1' }),
+	}) as unknown as GameState;
+	assert.equal(chessDrawReason(state('stalemate'), t),
+		'The match is a draw by stalemate: Berto has no legal move and is not in check.');
+	for (const outcome of ['repetition', 'fifty_moves', 'insufficient_material', 'agreement']) {
+		assert.match(chessDrawReason(state(outcome), t)!, /^The match is a draw/, outcome);
+	}
+	assert.equal(chessDrawReason(state('checkmate'), t), null);
+	assert.equal(chessDrawReason(state(null), t), null);
+});
+
+test('a refused draw offer waits for that side\'s next move, as on the server', () => {
+	assert.equal(canOfferDraw(chess(), 'w'), true);
+	assert.equal(canOfferDraw(chess({ drawOfferedBy: 'b' }), 'w'), false);
+	assert.equal(canOfferDraw(chess({ outcome: 'agreement' }), 'w'), false);
+	const refused = { whiteOfferedAt: 1, moves: [record({})] };
+	assert.equal(canOfferDraw(chess(refused), 'w'), false);
+	assert.equal(canOfferDraw(chess({ ...refused, moves: [record({}), record({ white: false })] }), 'w'), false);
+	assert.equal(canOfferDraw(chess({ ...refused, moves: [record({}), record({ white: false }), record({})] }), 'w'), true);
+	assert.equal(canOfferDraw(chess(refused), 'b'), true);
+});
+
+// The keys built from a piece letter are invisible to the static translation test.
+test('every key composed from a piece exists in both languages', () => {
+	const check = () => {
+		for (const letter of 'kqrbnp') {
+			const words = [pieceLabel({ letter, white: true }, t), pieceLabel({ letter, white: false }, t), pieceNoun(letter, t)];
+			if (letter !== 'p') words.push(pieceLetter(letter, t));
+			const position = parseFen(`${letter}6${letter}/8/8/8/8/8/8/8 w - - 0 1`);
+			words.push(pieceListing(position, [at('a8'), at('h8')], t));
+			for (const word of words) assert.doesNotMatch(word, /game\./);
+			for (const captured of [null, letter]) {
+				const { vars } = moveAnnouncement(record({ piece: letter, captured }), 'Ana', true);
+				assert.notEqual(t(String(vars.piece)), vars.piece);
+			}
+		}
+	};
+	check();
+	inSpanish(check);
+});

@@ -2,7 +2,7 @@
 
 These JSON Schema 2020-12 documents provide editor completion and catch basic shape/type mistakes:
 
-- `manifest.schema.json` covers common fields and all eleven family rule blocks;
+- `manifest.schema.json` covers common fields and all twelve family rule blocks;
 - `board.schema.json` contains a definition for each board-based family;
 - `cards.schema.json` contains one deck definition per card family;
 - `questions.schema.json` covers locale-specific trivia decks;

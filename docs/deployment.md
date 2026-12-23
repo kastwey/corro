@@ -20,7 +20,8 @@ The `deploy-production` job runs only after all three succeed. It:
 3. checks the hidden packages out of their private repository, always from its `main`;
 4. validates every package now on disk and refuses to publish if any fails;
 5. publishes the frontend and server together without uploading the combined artifact to
-   GitHub;
+   GitHub, with the [chess engine](#the-chess-engine) beside them, and refuses to go on if that
+   engine does not start;
 6. deploys a clean ZIP to the existing Web App;
 7. verifies that the exact commit SHA and the shipped-package API are live at the custom
    production hostname.
@@ -107,6 +108,51 @@ at it); `pwsh tools/dev.ps1` links every package it holds into `server/Packages/
 (`tools/link-hidden-packages.ps1` does only that). Edit in place, commit from the private
 clone. A remote Claude Code session does the same when its environment carries
 `HIDDEN_PACKAGES_TOKEN`.
+
+## The chess engine
+
+Chess bots are played by [Stockfish](https://stockfishchess.org/), a separate program the server
+starts and talks to over the UCI text protocol. It is GPL-3.0 and about 100 MB, so it is never
+committed: [`tools/install-stockfish.ps1`](../tools/install-stockfish.ps1) downloads one pinned
+official release and refuses anything whose SHA-256 does not match the ones written in the script.
+
+| Where | How it gets there | If it fails |
+| --- | --- | --- |
+| Development, remote sessions | `tools/dev.ps1` and the session-start hook, into `.stockfish/` | A warning; only the chess bots are missing. |
+| CI, `server` job | A step before `dotnet test`, cached between runs | The job fails. `CORRO_REQUIRE_STOCKFISH=1` also turns a skipped engine test into a failure. |
+| Production | The publish step, into `Engines/stockfish/` of the published application | The deployment stops before the ZIP is made. |
+| Docker image | Its own build stage, into `/app/Engines/stockfish/` (amd64 and arm64) | The build fails. Other architectures get an image without chess bots. |
+
+The E2E and screen-reader suites use a scripted engine and need none of this.
+
+**What it costs.** The compressed release grows by about 80 MB (100 MB on disk). At run time the
+engine takes about 260 MB of memory, which matters on the S1 plan with its 1.75 GB: so there is
+one process shared by every game, started when a chess bot first needs it and stopped after ten
+idle minutes. The official build carries its own C++ runtime and needs only glibc 2.35 or newer,
+which the .NET 10 images (Ubuntu 24.04) have. It chooses its code path from the CPU it finds.
+
+**Changing it.** App Service settings, or any other ASP.NET Core configuration:
+
+- `ChessEngine__Path` uses another engine binary. Without it, or when nothing exists at that path,
+  the server looks in `Engines/stockfish/` beside the application, then in `.stockfish/`
+  (Development only) and then in `PATH`.
+- `ChessEngine__Path=/bin/false` turns the engine off without a deployment: the file exists, so
+  the search stops there, and it never answers as an engine. A path that does not exist would not
+  do, because the search goes on to the shipped one. Two people can still play each other.
+- `ChessEngine__MoveTimeMs` (700) and `ChessEngine__IdleMinutes` (10) trade strength and start-up
+  delays for processor time and memory.
+
+**A new version** means editing the release, the network name, the archive checksums and the
+engine checksums together in the script, and the version in [NOTICE.md](../NOTICE.md). The CI
+cache follows the script by itself.
+
+**The license.** Whoever distributes the binary also distributes its license and says where the
+source is, so `Copying.txt` and `SOURCE.txt` are installed next to it everywhere and the publish
+step checks for them. Do not remove them from an image or a release.
+
+If chess bots are refused in production, look in the application log for the chess engine: a ZIP
+deployment that drops the executable bit is repaired by the server itself, which sets it again or
+runs a private copy when the application folder is read-only.
 
 ## Operational notes
 

@@ -395,8 +395,9 @@ export class UnifiedGameClient {
 	}
 
 	/** Seat a bot in the waiting room (host only; families with a bot policy).
-	 *  An empty name falls back to the server's plain "Bot N". */
-	async addBot(request: { gameId: string; hostId: string; name?: string }): Promise<void> {
+	 *  An empty name falls back to the server's plain "Bot N"; `elo` only means something to a
+	 *  family whose package declares a `botStrength`. */
+	async addBot(request: { gameId: string; hostId: string; name?: string; elo?: number }): Promise<void> {
 		await this.invoke("AddBot", request);
 	}
 

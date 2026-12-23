@@ -43,6 +43,8 @@ remain richer executable examples of each supported interaction model:
 | `exploding` | [The Mine](../server/Packages/the-mine/) | yes; The Mine also ships real examples |
 | `trivia` | [The Wheel of Wits](../server/Packages/wheel-of-wits/) | — (questions, no deck) |
 | `forbidden` | [Forbidden Words](../server/Packages/forbidden-words/) | — (locale word decks, no card art) |
+| `categories` | [Letter Rush](../server/Packages/letter-rush/) | — (locale prompt decks, no card art) |
+| `chess` | [Classic Chess](../server/Packages/classic-chess/) | — (fixed board and pieces, no deck) |
 
 This English document uses each manifest's `name.en`. Package ids and directory names are stable,
 language-neutral identifiers even when they originated in Spanish; the lobby and game UI select

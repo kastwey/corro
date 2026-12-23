@@ -60,6 +60,7 @@ player decisions already resemble your idea; names and theme do not matter.
 | `trivia` | moves around a six-category wheel and answers questions | `questions.en.json` and `questions.es.json` | Medium |
 | `forbidden` | alternates two teams giving spoken clues without listed words | `words.en.json` and `words.es.json` | Medium |
 | `categories` | has everyone write to shared prompts under one letter, then a judge rules | `categories.en.json` and `categories.es.json` | Medium |
+| `chess` | is standard chess with your own name, tokens, sounds and guide | `manifest.json` | Easiest |
 
 For a first experiment, `track` or `shedding` is the shortest route. Use `property` only if the
 economy, auctions, sets and construction are genuinely part of your game.
@@ -119,7 +120,8 @@ are authoring aids and are automatically left out of the packed `.corro` file.
 | `.vscode/` | Local schemas and editor settings | Leave it alone |
 
 Card families do not have a `board.json`. That is expected. `race` and `track` do not need a
-`cards.json`. Do not create files merely because another family has them.
+`cards.json`. `chess` needs neither: its board, pieces and laws are fixed, so a chess package only
+supplies its identity, tokens, translations, sounds, guide and who plays White. Do not create files merely because another family has them.
 
 Where a family's CONTENT is language-split, every locale file you ship becomes an option in the
 create form's content-language picker: `words.<locale>.json` for `forbidden`,
@@ -131,7 +133,8 @@ a locale the manifest lists but has no content file for is not offered.
 
 Most starters support exactly two players so they stay small and easy to understand; `forbidden`
 starts with the four players its two teams require, and `categories` with the three it needs for a
-judge and two writers. To support more players, increase `players.max`, add enough distinct tokens or seats, and expand card decks when
+judge and two writers. `chess` is always for exactly two. To support more players in any other
+family, increase `players.max`, add enough distinct tokens or seats, and expand card decks when
 necessary. Run `validate`: it reports the exact capacity requirement for that family.
 
 ## Step 5: make the first safe edits

@@ -10,7 +10,7 @@
 import type { BoardNavigator } from './keys.js';
 import type { GameState, Player } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
-import { buildRaceRulesLines, buildTrackRulesLines, buildTriviaRulesLines } from './rulesSummaries.js';
+import { buildChessRulesLines, buildRaceRulesLines, buildTrackRulesLines, buildTriviaRulesLines } from './rulesSummaries.js';
 import { familyTraitsFor, type FamilyTraits } from './familyTraits.js';
 import { RaceBoard } from './raceBoard.js';
 import { RaceTokenAnimator } from './raceTokenAnimator.js';
@@ -30,6 +30,8 @@ import { explodingStatusText } from './explodingRules.js';
 import { ForbiddenBoard } from './forbiddenBoard.js';
 import { forbiddenStatusText } from './forbiddenRules.js';
 import { CategoriesBoard } from './categoriesBoard.js';
+import { ChessBoard } from './chessBoard.js';
+import { chessIdentity } from './chessRules.js';
 import { categoriesRole, categoriesRoleLabel, categoriesStatusText } from './categoriesRules.js';
 import { gameManager } from './gameManager.js';
 import { soundEvents } from './soundEvents.js';
@@ -101,6 +103,12 @@ export interface TriviaFamilyView extends FamilyView {
 	triviaBoard: TriviaBoard;
 }
 
+/** The chess view also exposes its concrete board: typing a move and the move list are toolbar
+ *  actions as well as keys. */
+export interface ChessFamilyView extends FamilyView {
+	chessBoard: ChessBoard;
+}
+
 /** What the C key should announce for "how am I doing?" in this family. */
 export interface FamilyIdentityAnnouncement {
 	key: string;
@@ -120,6 +128,9 @@ export interface GameFamily extends FamilyTraits {
 	*  economy (money, board position, holding, release passes and owned squares) that no other
 	*  family has. Defaults to this family's own identity line. */
 	playerDetailLines?(gs: GameState, playerId: string, getPlayer: (id: string) => Player | null | undefined): string[];
+	/** What leaving the match is called and costs here, when "the others play on without you" is
+	 *  not true. Defaults to the shared wording. */
+	leaveConfirmation?: { titleKey: string; messageKey: string; confirmKey: string };
 	/** Build the family's board + animator (called lazily, once, when its state first arrives). */
 	createView(deps: FamilyDeps): FamilyView;
 }
@@ -522,9 +533,53 @@ function buildCategoriesBoard(deps: FamilyDeps) {
 	return board;
 }
 
+const chessFamily: GameFamily = {
+	...familyTraitsFor('chess')!,
+
+	boardIdentity: (gs, playerId) => chessIdentity(gs, playerId, (key, vars) => i18nBinder.tSync(key, vars)),
+
+	identityAnnouncement(gs, myId) {
+		if (!gs.chess) return null;
+		return {
+			key: myId === gs.chess.whitePlayerId ? 'game.chess_identity_white' : 'game.chess_identity_black',
+			vars: {},
+		};
+	},
+
+	// Two players: whoever leaves resigns, and the match ends there.
+	leaveConfirmation: {
+		titleKey: 'game.chess_resign_confirm_title',
+		messageKey: 'game.chess_resign_confirm_message',
+		confirmKey: 'game.chess_resign_confirm_yes',
+	},
+
+	createView(deps): ChessFamilyView {
+		const chessBoard = new ChessBoard(deps.boardElement, {
+			getGameState: deps.getGameState,
+			getMyPlayerId: deps.getMyPlayerId,
+			announce: deps.announce,
+			tSync: deps.tSync,
+			onStep: deps.onStep,
+			motionDisabled: deps.motionDisabled,
+			commands: { move: (uci, ply) => gameManager.chessMove(uci, ply) },
+		});
+		return {
+			board: chessBoard,
+			chessBoard,
+			onStateUpdated: gs => chessBoard.update(gs),
+			// A move is one step and its sentence says it all: nothing waits for the slide.
+			isAnimating: () => false,
+			goToPlayer: () => true, // the panel hides the action: a side has many pieces
+			onBoardFocus: () => chessBoard.announceFocus(),
+			helpShortcuts: () => chessBoard.helpShortcuts(),
+			rulesSummary: () => buildChessRulesLines(deps.getGameState()?.chessRules, deps.tSync),
+		};
+	},
+};
+
 const FAMILIES: readonly GameFamily[] = [
 	raceFamily, trackFamily, triviaFamily, journeyFamily, assemblyFamily, draftFamily, sheddingFamily,
-	explodingFamily, forbiddenFamily, categoriesFamily,
+	explodingFamily, forbiddenFamily, categoriesFamily, chessFamily,
 ];
 
 /** The registered family for a state's gameType — null for property/unknown (default surfaces). */

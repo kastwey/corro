@@ -115,6 +115,11 @@ is common to all families.
   afterwards. No board, no hand and no turn order; a package supplies `categories.<lang>.json`
   and `categoriesRules` — see [The categories family](#the-categories-family). This family has
   **no bots**, and answers are hidden information until the review opens.
+- `"gameType": "chess"` — standard chess: two players, an 8×8 board, full information and no
+  luck. The board, the pieces and the laws are fixed, so there is **no `board.json` and no
+  `cards.json`**; a package supplies its identity, tokens, sounds and guide, plus who plays White
+  in `chessRules` — see [The chess family](#the-chess-family). Its bots play at the ELO strength
+  the host chooses.
 
 A package declaring a family the engine version doesn't implement is **rejected at
 upload with a clear message** listing the supported families — it is never loaded into
@@ -519,7 +524,8 @@ simply silent** — declare only what you ship.
 | `game.over` | game over |
 | `bankruptcy` | bankruptcy |
 | `error` | disallowed action |
-| `piece.captured` | race: YOUR piece was captured (victim-side cue) |
+| `piece.captured` | race: YOUR piece was captured (victim-side cue); chess: any piece is captured |
+| `token.hop` | board families: a piece lands on a square; chess: a move without a capture. Without a file the engine plays its own soft step |
 | `card.draw` | card families: drawing / the automatic refill |
 | `card.discard` | card families: discarding |
 | `cards.shuffle` | journey: a fresh hand is dealt |
@@ -579,6 +585,7 @@ simply silent** — declare only what you ship.
 | `categories.time_up` | categories: the writing clock expires, or the last writer finishes |
 | `categories.ruled` | categories: the judge confirms one category |
 | `forbidden.time_up` | forbidden: the authoritative turn clock expires |
+| `chess.check` | chess: a king is in check |
 
 ---
 
@@ -1565,6 +1572,86 @@ variants where the listener is the actor). Writing: `categories_writer_finished`
 `categories_round_scored` (`_self`), `categories_tie_breaker`, `categories_final_score` (`_self`),
 `categories_judge_left`, `categories_abandoned`. Surfaces, roles, status, verdicts, timer and
 active-rule text use `categories_*`.
+
+---
+
+## The chess family
+
+A `"gameType": "chess"` package is a match of standard chess between two players, or between one
+player and a bot. The moves are the laws of chess and are **not configurable**, so there is no
+`board.json`, no `cards.json` and no content file of any other kind. What a package owns is
+everything around the board: its names, player tokens, bot names, sounds, F1 guides, and any engine
+line it wants to say differently.
+
+The board pieces are drawn by the engine and named by the engine's own translations. A package
+token is a PLAYER's emblem in the lobby and the players panel, never one of the pieces.
+
+### manifest chessRules
+
+```jsonc
+"chessRules": {
+  "white": "random"   // "random" | "host" | "guest": who plays White, and so moves first
+}
+```
+
+`guest` is the host's opponent. The section is optional and defaults to `random`. The only
+house-rule code this family exposes to the host is the choice `chessWhite`, with those same three
+values:
+
+```jsonc
+"houseRules": [
+  {
+    "id": "chessWhite", "type": "choice", "default": "random", "editableByHost": true,
+    "nameKey": "rules.chessWhite",
+    "options": [
+      { "id": "random", "nameKey": "rules.chessWhiteRandom" },
+      { "id": "host",   "nameKey": "rules.chessWhiteHost" },
+      { "id": "guest",  "nameKey": "rules.chessWhiteGuest" }
+    ]
+  }
+]
+```
+
+`players.min` and `players.max` must both be 2, with at least two tokens. The validator rejects
+any other player range, an unknown rule code and an unknown `white` value.
+
+### Chess rules the engine implements
+
+- Every legal move, including castling, en passant and promotion to a queen, rook, bishop or
+  knight. The server decides legality and publishes the legal moves; a move chosen over an older
+  position is refused rather than reinterpreted on the current one.
+- Checkmate wins. Stalemate, insufficient material, the third appearance of a position and fifty
+  moves each with no capture and no pawn move end the match as a draw **by themselves**: nobody has
+  to claim them.
+- Either player may offer a draw. The rival accepts it, declines it, or declines it by moving. The
+  same player cannot offer again until they have made another move.
+- Leaving the match is resigning it: the shared retirement flow gives the opponent the win.
+- There is no clock.
+
+### Bots and their strength
+
+The host chooses each bot's strength when adding it to the table: an ELO rating from 400 to 3190 in
+steps of 10, 1200 by default. It belongs to the bot's seat and not to the package, so there is
+nothing to declare for it. From 1320 upwards it is the calibrated range of the chess engine that
+plays; **below 1320 the strength is an approximation**, and a guide that mentions the numbers
+should say so. `botNames` works as in every other family.
+
+### Overridable voice (`game.chess_*`)
+
+Moves: `chess_moved`, `chess_captured`, `chess_captured_en_passant`, `chess_promoted`,
+`chess_captured_and_promoted`, `chess_castled_short`, `chess_castled_long` and `chess_check`. Draw
+offers and resignation: `chess_draw_offered`, `chess_draw_declined`, `chess_resigned`. Each of these
+has a `_self` variant for the listener who acts (or, for `chess_check`, is in check). Endings:
+`chess_checkmate`, `chess_draw_stalemate`, `chess_draw_repetition`, `chess_draw_fifty_moves`,
+`chess_draw_insufficient_material` and `chess_draw_agreement`.
+
+The move lines receive `{{player}}`, `{{from}}` and `{{to}}`, and nest the piece as
+`$t({{piece}})`, `$t({{captured}})` and `$t({{promotion}})`: the piece arrives as a translation key
+because its article and gender belong to each language. Renaming the pieces therefore means
+overriding `chess_the_pawn`, `chess_the_knight`, `chess_the_bishop`, `chess_the_rook`,
+`chess_the_queen` and `chess_the_king`, and the indefinite `chess_a_knight`, `chess_a_bishop`,
+`chess_a_rook` and `chess_a_queen` that a promoted pawn becomes.
+
 ---
 
 ## Design notes

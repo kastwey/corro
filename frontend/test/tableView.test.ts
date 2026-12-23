@@ -133,6 +133,23 @@ test('the roster names everyone, their piece, and who is the host', () => {
 	assert.match(items[1].textContent ?? '', /lobby\.playerBot/);
 });
 
+test('a bot with a strength says it, on screen and in the name of its row', () => {
+	const view = newView({
+		t: (key, vars) => (key === 'lobby.playerBotElo' ? `(bot, ${vars?.elo} ELO)` : key),
+	});
+	view.setTable(table({
+		players: [
+			{ id: 'b', name: 'Berto', token: 'star', isBot: true, botElo: 1200 },
+			{ id: 'c', name: 'Clara', token: 'disc', isBot: true, botElo: null },
+		],
+	}));
+
+	const [rated, plain] = document.querySelectorAll('#table-players .player-item');
+	assert.match(rated.textContent ?? '', /\(bot, 1200 ELO\)/);
+	assert.match(rated.getAttribute('aria-label') ?? '', /, \(bot, 1200 ELO\)\.$/);
+	assert.match(plain.getAttribute('aria-label') ?? '', /, lobby\.playerBot\.$/);
+});
+
 // Reported from a real session: the roster read "Kastwey, game.token_stout_pint, (anfitrión)".
 // A package's piece names live in ITS translation bundle, which a table loads a moment after it
 // paints — and getTokenName's fallback was being dropped, so the key itself reached the screen.

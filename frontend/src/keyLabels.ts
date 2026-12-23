@@ -14,6 +14,7 @@ function humanizeKeyPart(part: string): string {
 		case 'alt': return tSync('game.key_alt');
 		case 'meta': return tSync('game.key_meta');
 		case 'enter': return tSync('game.key_enter');
+		case 'escape': return tSync('game.key_escape');
 		case 'space': return tSync('game.key_space');
 		case 'delete': return tSync('game.key_delete');
 		case 'home': return tSync('game.key_home');

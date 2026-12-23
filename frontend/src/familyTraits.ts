@@ -14,8 +14,9 @@ export interface FamilyTraits {
   readonly homeSurface: GameHomeSurface;
   /** Roll → resolve turn with no economy: the toolbar offers only the roll. */
   readonly rollOnly: boolean;
-  /** The family has NO turn actions on the toolbar at all (journey: the hand owns the
-   *  whole turn — draw/play/discard live there, so the action bar stays empty). */
+  /** The turn is played on the home surface itself, with no dice and none of the shared turn
+   *  actions (journey: the hand owns draw/play/discard; chess: the pieces are moved on the
+   *  board). Chess still lists actions of its own: see actions/availableActions.ts. */
   readonly noToolbar?: boolean;
   /** Whether the players panel offers "go to player" (a race player has several pieces —
    *  no single square to jump to, so the row hides the action there). */
@@ -30,6 +31,9 @@ export interface FamilyTraits {
    *  (Services/Bots/BotPolicies). The lobby hides the "add bot" chair when false. Race and trivia
    *  ship no bot policy; the rest (property + the six card/track families) do. */
   readonly supportsBots?: boolean;
+  /** Whether those bots play at a strength the host chooses. The range itself travels with the
+   *  table's package (`botStrength`); this is what tells the form that it must wait for it. */
+  readonly botsHaveStrength?: boolean;
 }
 
 export const FAMILY_TRAITS: readonly FamilyTraits[] = [
@@ -44,6 +48,7 @@ export const FAMILY_TRAITS: readonly FamilyTraits[] = [
   { gameType: 'exploding', homeSurface: 'hand', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, supportsBots: true },
   { gameType: 'forbidden', homeSurface: 'activity', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false },
   { gameType: 'categories', homeSurface: 'activity', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, simultaneous: true },
+  { gameType: 'chess', homeSurface: 'board', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, supportsBots: true, botsHaveStrength: true },
 ];
 
 /** The traits of a registered family — null for property/unknown (default behaviour). */
@@ -80,4 +85,9 @@ export function familyHasTrades(gameType: string | null | undefined): boolean {
  *  which the server's AddBot guard rejects anyway). */
 export function familyHasBots(gameType: string | null | undefined): boolean {
   return familyTraitsFor(gameType)?.supportsBots ?? false;
+}
+
+/** Whether the host picks how strong this family's bots play (default false). */
+export function familyBotsHaveStrength(gameType: string | null | undefined): boolean {
+  return familyTraitsFor(gameType)?.botsHaveStrength ?? false;
 }

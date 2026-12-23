@@ -25,6 +25,8 @@ export interface Player {
   finishPlace?: number;
   /** False while the player has no live connection to the game (server-flipped on disconnect/rejoin). */
   isConnected?: boolean;
+  /** The ELO this bot plays at, on a family whose bots have a strength; null otherwise. */
+  botElo?: number | null;
 }
 
 export interface LobbyPlayer {
@@ -37,6 +39,8 @@ export interface LobbyPlayer {
   isReady: boolean;
   /** A machine-driven seat the host added while waiting (server Services/Bots). */
   isBot?: boolean;
+  /** The ELO this bot plays at, on a family whose bots have a strength; null otherwise. */
+  botElo?: number | null;
   /** Team mode: the team (0-based) the host placed this player in; null = pool. */
   teamIndex?: number | null;
   /**
@@ -850,6 +854,50 @@ export interface RaceRulesConfig {
   barriers: boolean;
 }
 
+/** The chess rules in effect: who gets the white pieces. */
+export interface ChessRulesConfig {
+  /** "random" | "host" | "guest". */
+  white: string;
+}
+
+/** One legal move for the side to move: UCI coordinates and English standard notation. */
+export interface ChessMoveOption {
+  uci: string;
+  san: string;
+}
+
+/** One move already played. Pieces are lowercase FEN letters. */
+export interface ChessMoveRecord {
+  uci: string;
+  san: string;
+  white: boolean;
+  piece: string;
+  captured?: string | null;
+  enPassant?: boolean;
+  /** "short" | "long", or absent when the move is not castling. */
+  castling?: string | null;
+  promotion?: string | null;
+}
+
+/** Everything chess-specific in the state. Nothing in chess is hidden, so both see the same. */
+export interface ChessState {
+  whitePlayerId: string;
+  blackPlayerId: string;
+  startFen: string;
+  fen: string;
+  /** Every legal move for the side to move; empty once the match is over. */
+  legalMoves: ChessMoveOption[];
+  /** The side to move is in check. */
+  inCheck: boolean;
+  moves: ChessMoveRecord[];
+  drawOfferedBy?: string | null;
+  whiteOfferedAt?: number | null;
+  blackOfferedAt?: number | null;
+  /** "checkmate", "stalemate", "repetition", "fifty_moves", "insufficient_material" or
+   *  "agreement"; absent while playing and after a resignation. */
+  outcome?: string | null;
+}
+
 export interface GameState {
   /** Game family ("property" | "race"); absent means property (the original family). */
   gameType?: string;
@@ -896,6 +944,9 @@ export interface GameState {
   exploding?: ExplodingState | null;
   explodingDeck?: ExplodingCardDef[] | null;
   explodingRules?: ExplodingRulesConfig | null;
+  /** Chess position, history and rules; chess games only. */
+  chess?: ChessState | null;
+  chessRules?: ChessRulesConfig | null;
   /** The property rules in effect (economy, holding, buildings) for the active-rules dialog;
    *  property games only. */
   settings?: GameSettings | null;
@@ -1111,6 +1162,9 @@ export interface PackageUploadResponse {
   /** i18n keys (into the PACKAGE's bundle) for the names it offers when naming a bot at random.
    *  Empty/absent leaves the engine's own, deliberately theme-less list. */
   botNames?: string[];
+  /** The ELO range this family's bots can play at; null/absent when they have a single way of
+   *  playing. Below `approximateBelow` the engine only approximates the strength. */
+  botStrength?: { min: number; max: number; step: number; default: number; approximateBelow: number } | null;
   /** Fewest players this board can start with (the lobby's start guard mirrors it). */
   minPlayers: number;
   /** Most players this board supports (caps the player-count selector). */
@@ -1302,6 +1356,10 @@ export type GameCommand =
   | { $type: 'EXPLODING_NOPE'; instanceId: string }
   | { $type: 'EXPLODING_DRAW' }
   | { $type: 'EXPLODING_DEFUSE'; depth: number }
+  // Chess
+  | { $type: 'CHESS_MOVE'; move: string; ply: number }
+  | { $type: 'CHESS_OFFER_DRAW' }
+  | { $type: 'CHESS_ANSWER_DRAW'; accept: boolean }
   // Auction
   | { $type: 'PLACE_BID'; squareIndex: number; amount: number }
   | { $type: 'PASS_AUCTION'; squareIndex: number }

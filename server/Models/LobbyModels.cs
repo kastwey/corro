@@ -148,6 +148,9 @@ public record AddBotRequest
 	/// <summary>The bot's name, chosen (or rolled from the silly-name hat) by the host;
 	/// null/blank falls back to the plain "Bot N".</summary>
 	public string? Name { get; init; }
+	/// <summary>The bot's strength in ELO points, within the range its family offers; null takes
+	/// that family's default. Ignored by families whose bots have no adjustable strength.</summary>
+	public int? Elo { get; init; }
 }
 
 /// <summary>Host request: remove a previously added bot from the waiting room.</summary>

@@ -111,6 +111,26 @@ With a coarse primary pointer, each property-square button's accessible name end
 
 After your token lands, the exploration cursor follows it silently. Keyboard and screen-reader focus does not jump to the square and interrupt the roll's narration. Choose **More game actions → Move focus to my square** when you want to move focus to your token's square and use its actions.
 
+### Chess board: a grid two ways (`chessBoard.ts`)
+
+On a keyboard the focus stays on the board and a cursor walks the squares, following the picture:
+each player has their own pieces at the bottom, and Up always means away from them. On a touch
+screen every square is a button in reading order whose name says the same sentence, so a swipe
+explores and a double tap acts. Both reach one two-step action: pick a piece up, put it on a square.
+
+- A square is said square first ("e5, black pawn, legal capture"), because that is what changes
+  with every key. Whether it is light or dark is left to a key of its own.
+- Picking up a piece says where it can go. D and Shift+D walk those squares, so no player has to
+  search 64 of them for the few that matter.
+- Every refused choice says its own reason: an empty square, the opponent's piece, a piece that
+  cannot answer the check, a move that would expose the king.
+- Moves are the server's to tell. The board repaints in silence, leaves the cursor and the focus
+  where they were, and stays quiet when a dialog hands the focus back after a move.
+- G takes a typed move, in squares or in notation with the letters of the language in use, and
+  keeps its dialog open with the reason when it cannot be played.
+- The last move, the piece in hand, its destinations, a capture and a check differ in shape as
+  well as in colour, in both themes.
+
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 
 A `role="toolbar"` is **one tab stop** with ArrowLeft/Right + Home/End inside it. The reason

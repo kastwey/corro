@@ -759,6 +759,22 @@ export class GameManager {
 		await this.send({ $type: 'EXPLODING_NOPE', instanceId });
 	}
 
+	/** Chess: play a legal move. `ply` is how many moves had been played when it was chosen, so
+	 *  the server refuses a choice made over a position that has since changed. */
+	async chessMove(move: string, ply: number): Promise<void> {
+		await this.send({ $type: 'CHESS_MOVE', move, ply }, { requireTurn: true });
+	}
+
+	/** Chess: offer a draw. Not turn-bound. */
+	async chessOfferDraw(): Promise<void> {
+		await this.send({ $type: 'CHESS_OFFER_DRAW' });
+	}
+
+	/** Chess: accept or decline the opponent's draw offer. Not turn-bound. */
+	async chessAnswerDraw(accept: boolean): Promise<void> {
+		await this.send({ $type: 'CHESS_ANSWER_DRAW', accept });
+	}
+
 	// Kept async so callers may await it uniformly with the commands beside it.
 	// eslint-disable-next-line @typescript-eslint/require-await
 	async announceTurn(playerId?: string): Promise<void> {

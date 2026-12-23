@@ -211,3 +211,29 @@ test('the card hand/status keys lead the table (before the leftover generic rows
 	assert.equal(firstRowDesc, 'Play the focused card');
 	dialogManager.close();
 });
+
+test('chess: the shortcuts help lists the board\'s own keys and drops dice, economy and numbered squares', async () => {
+	installFakeI18next('en');
+	const { dialogManager } = await import('../src/dialogManager.js');
+	const { hasNumberedSquares, hiddenHelpCommands } = await import('../src/keys.js');
+	assert.equal(hasNumberedSquares('chess'), false);
+	for (const family of ['property', 'race', 'track']) assert.equal(hasNumberedSquares(family), true, family);
+	assert.equal(hasNumberedSquares('shedding'), false);
+	assert.equal(hiddenHelpCommands('property').size, 0);
+	assert.equal(hiddenHelpCommands('race').has('RollDice'), false);
+	assert.deepEqual(hiddenHelpCommands('journey'), CARD_FAMILY_HIDDEN_COMMANDS);
+
+	dialogManager.init();
+	showHelpDialog(keyMap, {
+		activeFamily: 'chess', hiddenCommands: hiddenHelpCommands('chess'), extraShortcuts: [], showNumberNav: false,
+	});
+	const text = document.querySelector('.help-shortcuts')!.textContent ?? '';
+	for (const gone of ['Roll the dice', 'Buy the current property', 'typing its number', 'End turn']) {
+		assert.ok(!text.includes(gone), gone);
+	}
+	for (const present of ['Go to your king', 'Go to the next piece on the board', 'Hear which colour you play',
+		'Go to the first square of the row', 'Resign the match']) {
+		assert.ok(text.includes(present), present);
+	}
+	dialogManager.close();
+});

@@ -93,9 +93,14 @@ Bots are outside the engine:
 2. It runs that command through **`IGameService.ExecuteCommandAsync`** — the *same*
    pipeline a human's command takes (same guards, same announcements, same persistence) —
    then broadcasts the new state.
-3. One action per pass; the resulting state change schedules the next. A rejected command
-   is logged and not retried, so there are no hot loops. `e2e/tests/*-bot.spec.ts` proves a
-   human-vs-bot game end to end.
+3. One action per pass; the resulting state change schedules the next. A pass that throws or
+   whose command is rejected is logged and tried twice more, then left until something else
+   happens, so there are no hot loops.
+4. A bot that needs time (chess asks an external engine) thinks **during** the pause that every
+   bot makes before acting. Nothing starts a second search meanwhile, and a decision that no
+   longer fits the position is dropped and taken again.
+
+`e2e/tests/*-bot.spec.ts` proves a human-vs-bot game end to end.
 
 ## 5. Starting a game (lobby → board)
 

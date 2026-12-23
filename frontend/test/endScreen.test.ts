@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { computeStandings, standingsRows, winningSide } from '../src/endScreen.js';
+import { computeStandings, isDraw, standingsRows, winningSide } from '../src/endScreen.js';
 import type { GameState, Player } from '../src/models.js';
 
 /**
@@ -248,4 +248,15 @@ test('computeStandings breaks a finishPlace tie by name (defensive, for odd stat
 	];
 	const rows = computeStandings(state({ players, winnerId: 'w' }));
 	assert.deepEqual(rows.map(r => r.name), ['Win', 'Mia', 'Zoe']);
+});
+
+// Regression: with nobody named as the winner, the banner fell back to the first row of the
+// standings and congratulated whoever came first in the alphabet.
+test('a draw is a draw: no winner named and the first place shared', () => {
+	const players = [player({ id: 'a', name: 'Ana', finishPlace: 1 }), player({ id: 'b', name: 'Berto', finishPlace: 1 })];
+	assert.equal(isDraw(state({ players })), true);
+	assert.equal(isDraw(state({ players, winnerId: 'a' })), false);
+	assert.equal(isDraw(state({ players: [players[0], player({ id: 'b', name: 'Berto', finishPlace: 2 })] })), false);
+	assert.deepEqual(computeStandings(state({ players })).map(row => [row.name, row.place, row.isWinner]),
+		[['Ana', 1, false], ['Berto', 1, false]]);
 });

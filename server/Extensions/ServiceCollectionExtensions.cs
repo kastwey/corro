@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using CorroServer.Services;
 using CorroServer.Services.Accounts;
+using CorroServer.Services.Chess;
 using CorroServer.Services.Corro;
 using CorroServer.Services.Corro.Validation;
 using CorroServer.Services.Rules;
@@ -181,7 +182,17 @@ public static class ServiceCollectionExtensions
 		services.AddSingleton(new CorroServer.Services.Bots.BotOptions());
 		services.AddSingleton(sp => new CorroServer.Services.Bots.BotDriver(
 			sp.GetRequiredService<CorroServer.Services.Bots.BotOptions>(),
-			sp.GetRequiredService<ILogger<CorroServer.Services.Bots.BotDriver>>()));
+			sp.GetRequiredService<ILogger<CorroServer.Services.Bots.BotDriver>>(),
+			sp.GetServices<CorroServer.Services.Bots.IBotPolicy>()));
+		// Policies that need a service. They take the place of the registry's own instance.
+		services.AddSingleton<CorroServer.Services.Bots.IBotPolicy, CorroServer.Services.Bots.ChessBotPolicy>();
+		var chessEngine = configuration.GetSection(ChessEngineOptions.SectionName).Get<ChessEngineOptions>() ?? new ChessEngineOptions();
+		services.AddSingleton<IChessEngine>(sp =>
+		{
+			var development = sp.GetService<IHostEnvironment>()?.IsDevelopment() == true;
+			return new UciChessEngine(chessEngine, () => ChessEngineLocator.Find(chessEngine, development),
+				logger: sp.GetRequiredService<ILogger<UciChessEngine>>());
+		});
 		// Singleton (stateless): its dependencies are all singletons and Create() returns a fresh game
 		// service, so it holds no per-request state. This lets the singleton live-session registry
 		// (also a singleton) inject it without a captive-dependency lifetime mismatch.

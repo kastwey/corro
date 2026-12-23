@@ -73,6 +73,7 @@ jobs:
           ./tools/tests/repository-language.tests.ps1
           ./tools/tests/build-version.tests.ps1
           ./tools/tests/deployment-gate.tests.ps1
+          ./tools/tests/install-stockfish.tests.ps1
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
@@ -80,7 +81,20 @@ jobs:
         with:
           node-version: 22
       - run: dotnet build server/CorroServer.csproj --nologo
+      # The chess bots are tested against the real engine here, and only here. The pinned version
+      # and checksums live in the installer, so its hash is the cache key; the installer checks a
+      # restored engine against them and downloads only when it does not match.
+      - uses: actions/cache@v5
+        with:
+          path: .stockfish
+          key: stockfish-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install-stockfish.ps1') }}
+      - name: Install the chess engine
+        shell: pwsh
+        run: ./tools/install-stockfish.ps1
       - run: dotnet test server.tests/CorroServer.Tests.csproj --nologo
+        env:
+          # Without the engine those tests skip on a developer's machine. Here they must fail.
+          CORRO_REQUIRE_STOCKFISH: '1'
 
   e2e:
     runs-on: ubuntu-latest
@@ -309,6 +323,20 @@ jobs:
           published_packages="$(find "$publish_dir/Packages" -mindepth 2 -maxdepth 2 -name manifest.json -type f | wc -l)"
           if [[ "$source_packages" -ne "$published_packages" ]]; then
             echo "::error::Package count mismatch: source=$source_packages, published=$published_packages."
+            exit 1
+          fi
+
+          # The chess engine ships beside the application, never in the repository. The installer
+          # refuses anything but the pinned release, and the release is not packed until the
+          # engine has answered: a missing one would only show as chess bots that cannot play.
+          engine_dir="$publish_dir/Engines/stockfish"
+          pwsh -File tools/install-stockfish.ps1 -Destination "$engine_dir" -Platform linux-x64
+          test -x "$engine_dir/stockfish"
+          test -f "$engine_dir/Copying.txt"
+          test -f "$engine_dir/SOURCE.txt"
+          engine_reply="$(printf 'uci\nquit\n' | timeout 30 "$engine_dir/stockfish")"
+          if ! grep -q '^uciok' <<< "$engine_reply"; then
+            echo "::error::the chess engine did not answer uciok — refusing to publish"
             exit 1
           fi
 

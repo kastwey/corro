@@ -63,6 +63,14 @@ public partial class GameHub
 			var stagedDefinition = request.PackageToken is { } stagedToken
 				? _packageStore.GetDefinition(stagedToken)
 				: null;
+			// The lobby only offers sizes the board supports; a client that asks for another would
+			// open a table that can never start.
+			if (stagedDefinition is { Manifest.Players: { } seats }
+				&& (request.MaxPlayers < seats.Min || request.MaxPlayers > seats.Max))
+			{
+				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
+				return;
+			}
 			// A family whose content is language-split (forbidden's words, trivia's questions) makes
 			// the host pick ONE deck for the whole table; everyone else keeps their own UI locale.
 			var contentLanguages = stagedDefinition is null
@@ -984,6 +992,21 @@ public partial class GameHub
 				await Clients.Caller.SendAsync("Error", "BOTS_UNSUPPORTED");
 				return;
 			}
+			var strength = Services.Bots.BotPolicies.StrengthFor(definition!.Manifest.GameType);
+			if (strength != null && request.Elo is { } elo && !strength.Accepts(elo))
+			{
+				await Clients.Caller.SendAsync("Error", "BAD_BOT_STRENGTH");
+				return;
+			}
+			// A brain that lives in an engine this server lacks could only pretend to have the
+			// strength just asked for, so it is refused here rather than discovered in play.
+			var brain = _botDriver?.PolicyFor(definition.Manifest.GameType)
+				?? Services.Bots.BotPolicies.For(definition.Manifest.GameType)!;
+			if (!await brain.IsReadyAsync(CancellationToken.None))
+			{
+				await Clients.Caller.SendAsync("Error", "BOT_ENGINE_UNAVAILABLE");
+				return;
+			}
 
 			// Identity: the host's chosen name (unique at the table, length-capped) or a
 			// plain numbered fallback — and the first free package token.
@@ -1001,7 +1024,7 @@ public partial class GameHub
 			}
 
 			var usedTokens = game.Players.Select(p => p.Token).ToHashSet();
-			var freeToken = definition!.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
+			var freeToken = definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
 				?? definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault()
 				?? "disc";
 
@@ -1011,6 +1034,7 @@ public partial class GameHub
 				Name = botName,
 				Token = freeToken,
 				IsBot = true,
+				BotElo = strength is null ? null : request.Elo ?? strength.Default,
 				IsReady = true,
 				PlayerSecretId = string.Empty, // never authenticates
 				RejoinCode = null,             // nothing to reclaim

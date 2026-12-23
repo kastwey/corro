@@ -141,9 +141,39 @@ over the bot's *projected* view — so a bot can't peek at hidden information an
 human can, and it automatically honours whatever rules the package configured. The engine
 never knows bots exist.
 
+A policy may also need an outside program and real time, as chess does. It then implements
+`DecideAsync` and keeps the pure `Decide` as its fallback. The driver guarantees the rest:
+**one decision in flight per game** (an event that arrives meanwhile only causes one more look
+afterwards), thinking time counted as part of the bot's pause, a decision dropped when the
+position moved on (`StillApplies`), the search cancelled when the match ends, and two retries
+after a failure before waiting for the next event.
+
+`IBotPolicy.Strength` is the ELO range a family's bots can be given. It travels to the lobby as
+`PackageUploadResponse.botStrength`; `AddBot` checks the host's choice against it and stores it in
+the seat (`LobbyPlayer.BotElo`, then `Player.BotElo`). `IsReadyAsync` lets a policy refuse to be
+seated when this server lacks what it needs (`BOT_ENGINE_UNAVAILABLE`).
+
+### The chess engine
+
+`server/Services/Chess/` runs [Stockfish](https://stockfishchess.org/) as a **separate process**
+over UCI. One process serves every table: it starts with the first question, answers one at a
+time, runs below normal priority and stops after ten idle minutes. A crash or a hang costs one
+restart; if that fails too, `ChessBotPolicy` plays a simple move of its own, so a match never
+stalls. From 1320 ELO up the strength is Stockfish's own (`UCI_Elo`); below that `ChessStrength`
+approximates one by drawing among the scored legal moves, and its comment explains how that was
+measured and how uncertain it is.
+
+The binary is looked for in the configured path, in `Engines/stockfish/` beside the application,
+in `.stockfish/` at the repository root (development only) and in the `PATH`. The `ChessEngine`
+configuration section holds `Path`, `MoveTimeMs` (700), `SearchTimeoutMs`, `StartTimeoutMs` and
+`IdleMinutes`. The E2E environment replaces the engine with `ScriptedChessEngine`: queue its
+replies with `POST /e2e/chess/moves`, read the last question from `GET /e2e/chess/last-request`,
+and set up a position with `POST /e2e/games/{id}/chess/position`.
+
 ## Testing the server
 
 `server.tests/` (xUnit): rulebooks (the bulk), family registry contracts, turn flows
 (asserting the announced voice via a fake announcer), bots, package loading/validation,
 persistence round-trips, and restore. Integration tests against the Cosmos/Blob emulators
-skip cleanly when the emulators are down, so CI stays green.
+skip cleanly when the emulators are down, so CI stays green. The real-engine chess tests skip
+without Stockfish too, unless `CORRO_REQUIRE_STOCKFISH=1` turns its absence into a failure.

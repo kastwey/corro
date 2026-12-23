@@ -76,6 +76,35 @@ Assert-True ($gate -match 'refusing to publish') `
 Assert-True ($workflow -match 'HIDDEN_PACKAGES_TOKEN is not configured') `
     'the deployment refuses to run without the private repository token'
 
+# ── The chess engine ships, and has answered, before the release is packed ─────
+$deploy = $workflow.IndexOf('- name: Deploy to Azure App Service', [StringComparison]::Ordinal)
+Assert-Ordered $publish $deploy 'the application is published before it is deployed'
+$publishStep = $workflow.Substring($publish, $deploy - $publish)
+$published = $publishStep.IndexOf('dotnet publish server/CorroServer.csproj', [StringComparison]::Ordinal)
+$engine = $publishStep.IndexOf('tools/install-stockfish.ps1 -Destination "$engine_dir" -Platform linux-x64', [StringComparison]::Ordinal)
+$smoke = $publishStep.IndexOf('uciok', [StringComparison]::Ordinal)
+$pack = $publishStep.IndexOf('zip -q -r', [StringComparison]::Ordinal)
+Assert-Ordered $published $engine 'the chess engine is installed into the published application, not wiped by it'
+Assert-Ordered $engine $smoke 'the installed chess engine is started once it is in place'
+Assert-Ordered $smoke $pack 'the release is packed only after the chess engine has answered'
+Assert-True ($publishStep.Contains('engine_dir="$publish_dir/Engines/stockfish"')) `
+    'the chess engine is placed where the server looks for it'
+Assert-True ($publishStep -match 'set -euo pipefail') 'a refused chess engine stops the publish step'
+
+# The tests against the real engine skip without it, so CI installs it and turns the skip into a
+# failure. The Dockerfile ships it too, from a build context that ignores the other tools.
+$install = $workflow.IndexOf('- name: Install the chess engine', [StringComparison]::Ordinal)
+$serverTests = $workflow.IndexOf('- run: dotnet test server.tests/CorroServer.Tests.csproj', [StringComparison]::Ordinal)
+Assert-Ordered $install $serverTests 'the chess engine is there before the server tests run'
+Assert-True ($workflow -match "CORRO_REQUIRE_STOCKFISH: '1'") 'the server tests may not skip the real chess engine in CI'
+Assert-True ($workflow -match 'install-stockfish\.tests\.ps1') `
+    'CI runs the chess engine installer tests with the other development-tooling tests'
+$dockerfile = Get-Content -LiteralPath (Join-Path $root 'server/Dockerfile') -Raw
+$dockerignore = Get-Content -LiteralPath (Join-Path $root '.dockerignore')
+Assert-True ($dockerfile.Contains('COPY --from=engine /engine ./Engines/stockfish')) 'the Docker image ships the chess engine'
+Assert-Ordered ([Array]::IndexOf($dockerignore, 'tools/*')) ([Array]::IndexOf($dockerignore, '!tools/install-stockfish.ps1')) `
+    'the Docker build context keeps the chess engine installer'
+
 # ── A package change reaches production ────────────────────────────────────────
 Assert-True ($workflow -match '(?m)^\s*repository_dispatch:\s*\r?\n\s*types:\s*\[hidden-packages-updated\]') `
     'the private repository can ask for a deployment'
