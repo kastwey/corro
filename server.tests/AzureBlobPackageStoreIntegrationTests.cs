@@ -6,8 +6,8 @@ namespace CorroServer.Tests;
 /// <summary>
 /// Integration tests for the real <see cref="AzureBlobPackageStore"/> against the Azurite emulator
 /// (the same client used in production, exercised locally). They round-trip an uploaded archive the
-/// way restore needs it. Gated by <see cref="AzuriteFactAttribute"/>, so they only run when Azurite
-/// is up and are skipped — never failed — in CI.
+/// way restore needs it. Gated by <see cref="AzuriteFactAttribute"/>, so they run when Azurite
+/// is up, which CI requires.
 /// </summary>
 public class AzureBlobPackageStoreIntegrationTests
 {

@@ -175,5 +175,6 @@ and set up a position with `POST /e2e/games/{id}/chess/position`.
 `server.tests/` (xUnit): rulebooks (the bulk), family registry contracts, turn flows
 (asserting the announced voice via a fake announcer), bots, package loading/validation,
 persistence round-trips, and restore. Integration tests against the Cosmos/Blob emulators
-skip cleanly when the emulators are down, so CI stays green. The real-engine chess tests skip
-without Stockfish too, unless `CORRO_REQUIRE_STOCKFISH=1` turns its absence into a failure.
+skip when the emulators are down, and the real-engine chess tests when Stockfish is missing. CI
+installs all of them and sets `CORRO_REQUIRE_EMULATORS=1` and `CORRO_REQUIRE_STOCKFISH=1`, which
+turn their absence into a failure.

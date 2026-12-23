@@ -10,8 +10,7 @@ namespace CorroServer.Tests;
 /// the per-layer tests only cover in pieces: a package's zip lands in the Azurite blob, the game is
 /// persisted to the Cosmos emulator, then (simulating a restart — a fresh package store with nothing
 /// staged) the game is loaded back from Cosmos and the restorer re-stages the package from its blob.
-/// Gated by <see cref="EmulatorsFactAttribute"/>, so it runs locally with both emulators up (tools/dev.ps1)
-/// and is skipped — never failed — in CI.
+/// Gated by <see cref="EmulatorsFactAttribute"/>, so it runs with both emulators up, which CI requires.
 /// </summary>
 public class PackageRestoreEndToEndIntegrationTests
 {

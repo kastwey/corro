@@ -7,8 +7,7 @@ namespace CorroServer.Tests;
 
 /// <summary>
 /// Integration tests for <see cref="CosmosUserRepository"/> against the local Cosmos emulator.
-/// Gated by <see cref="CosmosFactAttribute"/>, so they run locally with the emulator up and are
-/// skipped — never failed — in CI.
+/// Gated by <see cref="CosmosFactAttribute"/>, so they run with the emulator up, which CI requires.
 ///
 /// The one behaviour that CANNOT be proven against the in-memory double is the first-sign-in race
 /// guard: in memory it is a ConcurrentDictionary, in Cosmos it is the server rejecting a duplicate

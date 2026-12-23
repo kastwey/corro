@@ -103,38 +103,7 @@ public static class ServiceCollectionExtensions
 		// Configure Cosmos DB with System.Text.Json.
 		if (useCosmos)
 		{
-			services.AddSingleton<CosmosClient>(serviceProvider =>
-			{
-				var connectionString = configuration.GetConnectionString("CosmosDB")!;
-
-				var cosmosClientOptions = new CosmosClientOptions
-				{
-					// Use the app's System.Text.Json serializer instead of the Cosmos default.
-					Serializer = new SystemTextJsonCosmosSerializer(new JsonSerializerOptions
-					{
-						PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-						WriteIndented = false,
-						DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-						// Match the frontend's enum values (red_star, blue_disc, etc.).
-						Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
-					})
-				};
-
-				// Local Cosmos emulator: gateway-only, and (on some builds) a self-signed cert, so the
-				// client must use Gateway mode and accept that cert. Gated to the emulator so it NEVER
-				// relaxes TLS against a real account. (Endpoint/key detected from the connection string.)
-				if (IsCosmosEmulator(connectionString))
-				{
-					cosmosClientOptions.ConnectionMode = ConnectionMode.Gateway;
-					cosmosClientOptions.LimitToEndpoint = true;
-					cosmosClientOptions.HttpClientFactory = () => new HttpClient(new HttpClientHandler
-					{
-						ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-					});
-				}
-
-				return new CosmosClient(connectionString, cosmosClientOptions);
-			});
+			services.AddSingleton(_ => new CosmosClient(cosmosConnectionString, CosmosOptionsFor(cosmosConnectionString!)));
 		}
 
 		// Register Rulebooks (central game logic)
@@ -253,6 +222,61 @@ public static class ServiceCollectionExtensions
 		connectionString.Contains("localhost", StringComparison.OrdinalIgnoreCase)
 		|| connectionString.Contains("127.0.0.1")
 		|| connectionString.Contains(CosmosEmulatorAccountKey, StringComparison.Ordinal);
+
+	/// <summary>
+	/// How the server talks to this Cosmos endpoint. The emulator integration tests use it too, so
+	/// what they prove is what runs.
+	/// </summary>
+	internal static CosmosClientOptions CosmosOptionsFor(string connectionString)
+	{
+		var options = new CosmosClientOptions
+		{
+			// Use the app's System.Text.Json serializer instead of the Cosmos default.
+			Serializer = new SystemTextJsonCosmosSerializer(new JsonSerializerOptions
+			{
+				PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+				WriteIndented = false,
+				DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+				// Match the frontend's enum values (red_star, blue_disc, etc.).
+				Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
+			})
+		};
+
+		// Local Cosmos emulator: gateway-only, and (on some builds) a self-signed cert, so the
+		// client must use Gateway mode and accept that cert. Gated to the emulator so it NEVER
+		// relaxes TLS against a real account. (Endpoint/key detected from the connection string.)
+		if (IsCosmosEmulator(connectionString))
+		{
+			options.ConnectionMode = ConnectionMode.Gateway;
+			options.LimitToEndpoint = true;
+			options.HttpClientFactory = () => new HttpClient(new HttpClientHandler
+			{
+				ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+			});
+			options.CustomHandlers.Add(new TextOnlyQueryResults());
+		}
+
+		return options;
+	}
+
+	/// <summary>
+	/// Asks for query results as text. The SDK also offers its binary format, and the Linux emulator
+	/// answers with one the SDK cannot read, so every query that returned a document failed there.
+	/// </summary>
+	private sealed class TextOnlyQueryResults : RequestHandler
+	{
+		private const string SupportedFormats = "x-ms-cosmos-supported-serialization-formats";
+
+		public override Task<ResponseMessage> SendAsync(RequestMessage request, CancellationToken cancellationToken)
+		{
+			if (request.Headers.TryGetValue(SupportedFormats, out _))
+			{
+				request.Headers.Set(SupportedFormats, "JsonText");
+			}
+
+			return base.SendAsync(request, cancellationToken);
+		}
+	}
 
 	/// <summary>
 	/// Every container this build reads, with the key it is partitioned by.

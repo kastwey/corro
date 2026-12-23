@@ -1,13 +1,14 @@
 using CorroServer.Models;
 using CorroServer.Services;
+using CorroServer.Services.Rules;
 
 namespace CorroServer.Tests;
 
 /// <summary>
 /// Integration tests for <see cref="CosmosGameRepository"/> against the local Cosmos emulator (the
 /// same persistence the server uses, exercised locally) — the create→load→delete round-trip a game
-/// relies on to survive a restart. Gated by <see cref="CosmosFactAttribute"/>, so they only run when
-/// the emulator is up and are skipped — never failed — in CI.
+/// relies on to survive a restart. Gated by <see cref="CosmosFactAttribute"/>, so they run when
+/// the emulator is up, which CI requires.
 /// </summary>
 public class CosmosGameRepositoryIntegrationTests
 {
@@ -53,6 +54,52 @@ public class CosmosGameRepositoryIntegrationTests
 
 		Assert.True(await repo.DeleteGameAsync(gameId));
 		Assert.Null(await repo.LoadGameAsync(gameId)); // gone (NotFound -> null)
+	}
+
+	[CosmosFact]
+	public async Task A_chess_match_against_a_bot_comes_back_as_it_was_left()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Guid.NewGuid().ToString("N")[..8];
+		var chess = ChessRulebook.CreateInitialState("ana", "bot");
+		foreach (var move in new[] { "e2e4", "d7d5", "e4d5", "d8d5" })
+		{
+			ChessRulebook.Play(chess, ChessMove.Parse(move)!.Value);
+		}
+		ChessRulebook.OfferDraw(chess, "ana");
+
+		await repo.CreateGameAsync(NewGame(gameId) with
+		{
+			Status = GameStatus.Active,
+			Players = new List<LobbyPlayer>
+			{
+				new() { Id = "ana", Name = "Ana", Token = "one", PlayerSecretId = "secret-1" },
+				new() { Id = "bot", Name = "Marvin", Token = "two", PlayerSecretId = "", IsBot = true, BotElo = 1730 },
+			},
+			GameState = new GameState
+			{
+				GameType = "chess",
+				CurrentTurn = "ana",
+				Chess = chess,
+				Players = new List<Player>
+				{
+					TestFixtures.NewPlayer("ana"), TestFixtures.NewPlayer("bot") with { IsBot = true, BotElo = 1730 },
+				},
+			},
+		});
+		try
+		{
+			var loaded = (await repo.LoadGameAsync(gameId))!;
+
+			Assert.Equivalent(chess, loaded.GameState!.Chess, strict: true);
+			Assert.Equal("ana", loaded.GameState.CurrentTurn);
+			Assert.Equal(1730, loaded.Players[1].BotElo);
+			Assert.Equal(1730, loaded.GameState.Players[1].BotElo);
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
 	}
 
 	[CosmosFact]

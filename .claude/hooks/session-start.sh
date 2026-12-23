@@ -15,7 +15,8 @@
 #   5. the matching browser  -> …without which the Playwright suite cannot start
 #   6. the hidden packages   -> so the local-package half of AGENTS.md can be done and proven here
 #   7. the chess engine      -> so the tests that talk to the real Stockfish run instead of skipping
-#   8. a warm server build   -> so the first dotnet test is a test run, not a first build
+#   8. the storage emulators -> so the tests against real Cosmos and Azurite run instead of skipping
+#   9. a warm server build   -> so the first dotnet test is a test run, not a first build
 #
 # …and then points git at the repository's shared pre-push hook, which a fresh clone does not
 # inherit: core.hooksPath is per-CLONE config, so the gate that refuses a red push was simply
@@ -159,7 +160,26 @@ echo "[session-start] chess engine"
 timeout 300 pwsh -NoProfile -File "$ROOT/tools/install-stockfish.ps1" >> "$LOG" 2>&1 \
 	|| echo "[session-start] chess engine NOT installed; the real Stockfish tests will skip, so say so if the change touches chess bots (see $LOG)"
 
-# ── 8. Warm the .NET build ──────────────────────────────────────────────────────────────────
+# ── 8. The storage emulators ────────────────────────────────────────────────────────────────
+# Cosmos and Azurite in Docker, started by the script tools/dev.ps1 uses. The images are kept with
+# the container, but the processes are not, so this runs in every session. The daemon is started
+# directly: there is no systemd here and the init script cannot raise its limits. Never fatal, and
+# bounded: without them only the integration tests that need them skip themselves.
+start_emulators() {
+	if ! docker info > /dev/null 2>&1; then
+		setsid dockerd > "$TMP/corro-dockerd.log" 2>&1 < /dev/null &
+		for _ in $(seq 30); do
+			docker info > /dev/null 2>&1 && break
+			sleep 1
+		done
+	fi
+	timeout 240 pwsh -NoProfile -File "$ROOT/tools/start-emulators.ps1"
+}
+echo "[session-start] storage emulators"
+start_emulators >> "$LOG" 2>&1 \
+	|| echo "[session-start] storage emulators NOT running; the Cosmos and Azurite tests will skip, so say so if the change touches persistence (see $LOG)"
+
+# ── 9. Warm the .NET build ──────────────────────────────────────────────────────────────────
 # Restores the NuGet packages and compiles the server once. Never fatal: a warm-up is a
 # convenience, and failing the whole start-up over one would throw away everything above.
 echo "[session-start] warming the server build"

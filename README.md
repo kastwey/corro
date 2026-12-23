@@ -203,8 +203,8 @@ public class MyHandler : ICommandHandler<MyCommand>
 - **[Node.js](https://nodejs.org/) 20+** — the frontend and the E2E suite.
 - **[Docker](https://www.docker.com/)** — *optional*. Only for the persistent-mode emulators (Cosmos
   + Azurite) and the `[CosmosFact]` / `[AzuriteFact]` integration tests, or the full Docker stack. The
-  default frontend, backend and E2E runs need none of it — the integration tests **skip** (never fail)
-  when the emulators are down.
+  default frontend, backend and E2E runs need none of it — the integration tests **skip**
+  when the emulators are down (CI starts them and requires them).
 - **[PowerShell 7+](https://learn.microsoft.com/powershell/scripting/install/installing-powershell)**
   — required only for the cross-platform development, emulator and hook-installation scripts.
 - **[Stockfish](https://stockfishchess.org/)** — *optional*, nothing to install by hand. Only the
