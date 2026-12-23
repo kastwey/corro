@@ -60,8 +60,11 @@ async function waitForDefaultPackage(page: import('../helpers/test').Page): Prom
 		(options, name) => options.find(option => option.textContent === name)?.getAttribute('data-item-id'),
 		await field.inputValue(),
 	);
-	const firstToken = packageManifest(boardId!).tokens[0].id as string;
-	await expect(page.locator(`#create-form input.token-radio[value="${firstToken}"]`)).toBeAttached();
+	// A game that asks for a colour instead of a token declares none.
+	const firstToken = packageManifest(boardId!).tokens?.[0].id as string | undefined;
+	await expect(firstToken
+		? page.locator(`#create-form input.token-radio[value="${firstToken}"]`)
+		: page.locator('#side-list input:checked')).toBeAttached();
 }
 
 test('switching shipped games keeps the loading feedback visual-only', async ({ browser }) => {

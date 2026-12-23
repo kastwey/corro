@@ -192,10 +192,18 @@
 					 form that silently decides how others will see you is worse than one that asks. -->
 				<p class="form-hint" id="host-name-known" hidden></p>
 
-				<fieldset class="token-fieldset">
+				<fieldset class="token-fieldset" id="token-fieldset">
 					<legend data-i18n="lobby.selectToken">Choose your piece:</legend>
 					<ul class="token-list">
 
+						<!-- Generated dynamically -->
+					</ul>
+				</fieldset>
+
+				<!-- Instead of a piece, in a game whose players are told apart by the side they play. -->
+				<fieldset class="token-fieldset hidden" id="side-fieldset">
+					<legend data-i18n="lobby.selectSide">Your colour</legend>
+					<ul class="token-list seat-list" id="side-list">
 						<!-- Generated dynamically -->
 					</ul>
 				</fieldset>
@@ -460,12 +468,16 @@
 						</div>
 						<p class="form-hint" id="player-name-known" hidden></p>
 
-						<fieldset class="token-fieldset">
+						<fieldset class="token-fieldset" id="join-token-fieldset">
 							<legend data-i18n="lobby.selectToken">Choose your piece:</legend>
 							<ul class="token-list" id="join-token-list">
 								<!-- Generated dynamically -->
 							</ul>
 						</fieldset>
+
+						<!-- Instead of a piece, where the table already gives this seat its side. The join
+							 button is described by it, so it is heard before committing. -->
+						<p class="join-side hidden" id="join-side"></p>
 
 						<!-- Race boards only: pick your seat; taken seats say who holds them. -->
 						<fieldset class="token-fieldset hidden" id="join-seat-fieldset">

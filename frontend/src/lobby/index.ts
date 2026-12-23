@@ -5,7 +5,7 @@ import { prefersTouchInteraction } from '../browserCapabilities.js';
 import {
 	TokenKey, GameInfo,
 	CreateGameRequest, CreateGameResponse, JoinGameResponse, ResolvedJoinCode,
-	GameSettings, SavedGameInfo, PackageUploadResponse, ShippedBoard
+	GameSettings, HouseRuleDef, SavedGameInfo, PackageUploadResponse, ShippedBoard
 } from '../models.js';
 import { gameClient } from '../gameClient.js';
 import {
@@ -24,7 +24,8 @@ import { FocusTrap } from '../focusTrap.js';
 import {
 	convertTokenToSnakeCase, getUsedTokens, renderTokenSelector
 } from './tokens.js';
-import { renderSeatSelector, getUsedSeats } from './seats.js';
+import { renderSeatSelector, renderSideSelector, openSideKey, getUsedSeats } from './seats.js';
+import { familySideRule } from '../familyTraits.js';
 import { LatestOnly } from './latestOnly.js';
 import { tokenIconHtml, setPackageTokens } from '../tokenIcons.js';
 import { initThemeToggle } from '../themeToggle.js';
@@ -566,14 +567,18 @@ class UnifiedLobbyUI {
 		if (teamsBox) teamsBox.checked = false;
 		// Forbidden Words exposes each real word deck as one shared match-language choice.
 		this.renderCreateContentLanguages(pkg, i18nBinder.getCurrentLanguage());
-		// Reset any previous board's dynamic rules, then render this board's.
+		// Where the sides ARE the seats, the host picks a colour and nobody picks a piece.
+		const sideRule = this.renderSideChoice(pkg);
+		// Reset any previous board's dynamic rules, then render this board's. The colour has just
+		// been asked for in the host's own terms, so the rule behind it is not asked again.
+		const formRules = (pkg.houseRules ?? []).filter(rule => rule !== sideRule);
 		const pkgRules = getElement('package-rules');
 		if (pkgRules) { pkgRules.innerHTML = ''; pkgRules.classList.add('hidden'); }
 		const details = getElement<HTMLDetailsElement>('rules-details');
 		details?.classList.remove('rules-details--package');
 		details?.classList.remove('hidden');
-		if (pkg.houseRules && pkg.houseRules.length > 0) {
-			this.renderPackageRules(pkg);  // the package declares its own rules
+		if (formRules.length > 0) {
+			this.renderPackageRules(pkg, formRules);  // the package declares its own rules
 		} else if ((pkg.gameType ?? 'property') === 'property') {
 			this.applyPackageSettingsToRulesPanel(pkg.settings); // built-in PROPERTY panel fallback
 		} else {
@@ -591,6 +596,22 @@ class UnifiedLobbyUI {
 		// picker and the upload land here; previously only the upload path opened it, so a shipped
 		// board rendered its rules into a still-collapsed <details> — "nothing showed up inside").
 		if (details && !details.classList.contains('hidden')) details.open = true;
+	}
+
+	/**
+	 * Swaps the piece picker for the colour choice in a family that tells its players apart by
+	 * side. Returns the rule the choice stands for, or undefined when the package settles the
+	 * colours itself or its players choose a piece.
+	 */
+	private renderSideChoice(pkg: PackageUploadResponse): HouseRuleDef | undefined {
+		const ruleId = familySideRule(pkg.gameType);
+		const rule = pkg.houseRules?.find(candidate => candidate.id === ruleId && candidate.editableByHost !== false);
+		getElement('token-fieldset')?.classList.toggle('hidden', ruleId !== null);
+		getElement('side-fieldset')?.classList.toggle('hidden', !rule);
+		const list = getElement('side-list');
+		if (rule && list) renderSideSelector(list, rule, t);
+		else list?.replaceChildren();
+		return rule;
 	}
 
 	/** Stages the chosen shipped board and applies it; the picker stays visible (no Remove button). */
@@ -814,10 +835,10 @@ class UnifiedLobbyUI {
 	}
 
 	/** Renders the package's declared rules into the panel and hides the built-in fieldsets. */
-	private renderPackageRules(pkg: PackageUploadResponse): void {
+	private renderPackageRules(pkg: PackageUploadResponse, rules: HouseRuleDef[]): void {
 		const container = getElement('package-rules');
 		if (!container) return;
-		container.innerHTML = renderHouseRules(pkg.ruleGroups ?? [], pkg.houseRules ?? [], k => i18nBinder.tSync(k));
+		container.innerHTML = renderHouseRules(pkg.ruleGroups ?? [], rules, k => i18nBinder.tSync(k));
 		// A rule that belongs to one branch of a choice appears only under that branch.
 		syncHouseRuleVisibility(container);
 		watchHouseRuleVisibility(container);
@@ -1438,15 +1459,18 @@ class UnifiedLobbyUI {
 		const token = getSelectedRadio('#create-form', 'token') as TokenKey | null;
 
 		if (!hostName) return showError(t('lobby.errors.enterName'));
-		if (!token) return showError(t('lobby.errors.selectToken'));
 		// Every board is a staged package now (shipped or uploaded); one must be ready.
 		if (!this.uploadedPackage) return showError(t('lobby.errors.selectBoard'));
+		const sideRule = familySideRule(this.uploadedPackage.gameType);
+		if (!token && !sideRule) return showError(t('lobby.errors.selectToken'));
 
 		// A package that declares its own rules sends the host's chosen values; otherwise the
 		// built-in rules panel is read into settings.
 		const pkgRules = getElement('package-rules');
 		const ruleValues = (this.uploadedPackage.houseRules?.length && pkgRules)
 			? readHouseRuleValues(pkgRules) : undefined;
+		const side = getSelectedRadio('#side-list', 'side');
+		if (sideRule && side && ruleValues) ruleValues[sideRule] = side;
 
 		// The player-count selector is populated from the staged board's min..max range.
 		const maxPlayers = Number(getElement<HTMLSelectElement>('max-players')?.value) || this.uploadedPackage.maxPlayers || 8;
@@ -1480,7 +1504,7 @@ class UnifiedLobbyUI {
 		}
 
 		const request: CreateGameRequest = {
-			hostName, hostToken: token, language, maxPlayers,
+			hostName, hostToken: sideRule ? undefined : token ?? undefined, language, maxPlayers,
 			// `board` is just the display label; the server uses packageToken.
 			board: this.localizePackageName(this.uploadedPackage.name),
 			packageToken: this.uploadedPackage.token,
@@ -1542,12 +1566,14 @@ class UnifiedLobbyUI {
 
 		if (!this.currentGame) return showError(t('lobby.errors.enterCode'));
 		if (!playerName) return showError(t('lobby.errors.enterName'));
-		if (!token) return showError(t('lobby.errors.selectToken'));
+		// Where the table gives each seat its side there is nothing to choose.
+		const givenToken = this.currentGame.openSeatToken;
+		if (!token && !givenToken) return showError(t('lobby.errors.selectToken'));
 
 		const request = {
 			gameId: this.currentGame.gameId,
 			playerName,
-			playerToken: token,
+			playerToken: givenToken ? undefined : token ?? undefined,
 			// The seat pick (race boards only; the hidden fieldset yields undefined).
 			seatId: getSelectedRadio('#join-seat-list', 'seat') ?? undefined
 		};
@@ -2071,8 +2097,23 @@ class UnifiedLobbyUI {
 		hideSection('join-step2');
 	}
 
+	/** The colour waiting for the joiner, in place of the piece picker; null brings the picker back. */
+	private renderGivenSide(token: TokenKey | null): void {
+		getElement('join-token-fieldset')?.classList.toggle('hidden', token !== null);
+		const side = getElement('join-side');
+		if (side) {
+			side.textContent = token ? t(openSideKey(token)) : '';
+			side.classList.toggle('hidden', token === null);
+		}
+		const joinButton = getElement('join-final-button');
+		if (token) joinButton?.setAttribute('aria-describedby', 'join-side');
+		else joinButton?.removeAttribute('aria-describedby');
+	}
+
 	private async showJoinStep2(gameInfo: GameInfo): Promise<void> {
 		hideSection('join-step1-form');
+		// Settled before the form shows, so no piece picker flashes where there is nothing to pick.
+		this.renderGivenSide(gameInfo.openSeatToken ?? null);
 		showSection('join-step2');
 		// "Next" lands the player on the first field of step 2 (the name box) rather than on
 		// the now-hidden button — done now, before the async package loads below delay it.

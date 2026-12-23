@@ -30,7 +30,8 @@ export interface PlayerPropertyItem {
 
 export interface PlayerDetailData {
 	name: string;
-	tokenName: string;
+	/** Null when the family tells its players apart some other way. */
+	tokenName: string | null;
 	money: number;
 	positionName: string;
 	held: boolean;
@@ -183,7 +184,7 @@ class PlayerDetailDialog {
 			li.appendChild(span);
 			summary.appendChild(li);
 		};
-		addLine(t('player_detail_token', { token: data.tokenName }));
+		if (data.tokenName) addLine(t('player_detail_token', { token: data.tokenName }));
 		if (data.isBankrupt) addLine(t('player_detail_bankrupt'));
 		const familyLines = data.familyLines ?? null;
 		if (familyLines) {

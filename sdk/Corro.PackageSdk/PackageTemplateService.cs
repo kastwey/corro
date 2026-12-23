@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CorroServer.Services.Corro;
+using CorroServer.Services.Corro.Families;
 
 namespace Corro.PackageSdk;
 
@@ -76,6 +77,11 @@ public sealed partial class PackageTemplateService
 		{
 			Directory.CreateDirectory(staging);
 			await ExtractTreeAsync(TemplatePrefix + "_shared/", staging, cancellationToken);
+			if (!GameFamilies.For(normalizedFamily).PlayersChooseTokens)
+			{
+				// The shared starter tokens would be files nothing reads.
+				Directory.Delete(Path.Combine(staging, "assets", "tokens"), recursive: true);
+			}
 			await ExtractTreeAsync(TemplatePrefix + normalizedFamily + "/", staging, cancellationToken);
 			await ExtractSchemasAsync(staging, cancellationToken);
 			await WriteEditorSettingsAsync(staging, normalizedFamily, cancellationToken);

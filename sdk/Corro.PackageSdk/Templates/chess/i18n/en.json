@@ -5,10 +5,6 @@
     "chessWhiteHost": "The host",
     "chessWhiteGuest": "The host's opponent"
   },
-  "tokens": {
-    "circle": "Circle",
-    "diamond": "Diamond"
-  },
   "bots": {
     "quietMove": "Quiet Move",
     "openFile": "Open File",

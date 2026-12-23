@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CorroServer.Models;
 using CorroServer.Models.Corro;
 using CorroServer.Services.Commands;
@@ -11,11 +12,18 @@ public sealed record ChessRuntime(ChessRulesConfig Rules) : IFamilyRuntime;
 /// <summary>
 /// Chess: two players, an 8×8 board, full information and no luck. A player picks one of many
 /// pieces and one of its destinations, which is the interaction no other family has. The laws
-/// are fixed, so a package supplies names, tokens, sounds and help, and no board file.
+/// are fixed, so a package supplies names, sounds and help, and no board file. What tells the two
+/// players apart is their colour, so there are no tokens to choose either.
 /// </summary>
 public sealed class ChessFamily : IGameFamily
 {
 	private const int Seats = 2;
+	private const string WhiteRule = "chessWhite";
+
+	/// <summary>The engine's own seat emblems, drawn and named by the client (tokenIcons.ts).</summary>
+	public const string WhiteToken = "side-white";
+	public const string BlackToken = "side-black";
+	public const string UndecidedToken = "side-undecided";
 
 	public string GameType => "chess";
 
@@ -29,11 +37,6 @@ public sealed class ChessFamily : IGameFamily
 		if (manifest.Players.Min != Seats || manifest.Players.Max != Seats)
 		{
 			throw new InvalidOperationException("chess is played by exactly 2 players (players.min and players.max must be 2).");
-		}
-
-		if (manifest.Tokens.Count < Seats)
-		{
-			throw new InvalidOperationException("chess needs at least 2 tokens, one per player.");
 		}
 
 		foreach (var rule in manifest.HouseRules)
@@ -86,7 +89,7 @@ public sealed class ChessFamily : IGameFamily
 			{
 				Id = player.Id,
 				Name = player.Name,
-				Token = player.Token,
+				Token = index == 0 ? WhiteToken : BlackToken,
 				IsBot = player.IsBot,
 				BotElo = player.BotElo,
 				Position = 0,
@@ -96,13 +99,52 @@ public sealed class ChessFamily : IGameFamily
 			CurrentTurn = ChessRulebook.PlayerToMove(chess),
 			BoardName = manifest.Name is { Count: > 0 } ? new Dictionary<string, string>(manifest.Name) : null,
 			CenterBrand = manifest.CenterBrand,
-			Tokens = manifest.Tokens,
 			Currency = manifest.Currency,
 			Terminology = manifest.Terminology,
 		};
 
 		return new FamilyGame { State = state, Runtime = new ChessRuntime(rules) };
 	}
+
+	public bool PlayersChooseTokens => false;
+
+	/// <summary>The colour of the running match, or else the one the table's rule already settles.</summary>
+	public string SeatToken(GameDocument table, string? playerId)
+	{
+		if (table.GameState?.Chess is { } chess)
+		{
+			return playerId == chess.WhitePlayerId ? WhiteToken : BlackToken;
+		}
+
+		var isHost = playerId == table.HostId;
+		return ChosenWhite(table.RuleValues) switch
+		{
+			"host" => isHost ? WhiteToken : BlackToken,
+			"guest" => isHost ? BlackToken : WhiteToken,
+			_ => UndecidedToken,
+		};
+	}
+
+	/// <summary>A package may settle who plays White without offering the choice, and the table has
+	/// to know it to tell each seat its colour.</summary>
+	public Dictionary<string, JsonElement> TableRuleValues(GameDefinition definition, Dictionary<string, JsonElement>? chosen)
+	{
+		var values = chosen is null ? new Dictionary<string, JsonElement>() : new Dictionary<string, JsonElement>(chosen);
+		if (ChosenWhite(values) is null)
+		{
+			values[WhiteRule] = JsonSerializer.SerializeToElement(
+				(definition.Manifest.ChessRules ?? new ChessRulesConfig()).White);
+		}
+
+		return values;
+	}
+
+	/// <summary>The value of the rule, or null when it is missing or not one the engine knows.</summary>
+	private static string? ChosenWhite(Dictionary<string, JsonElement>? values)
+		=> values?.GetValueOrDefault(WhiteRule) is { ValueKind: JsonValueKind.String } value
+			&& value.GetString() is { } white && HouseRuleCatalog.ChessWhiteChoices.Contains(white)
+				? white
+				: null;
 
 	public IFamilyRuntime? CreateRuntime(GameDefinition definition)
 		=> new ChessRuntime(definition.Manifest.ChessRules ?? new ChessRulesConfig());

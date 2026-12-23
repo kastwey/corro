@@ -5,10 +5,6 @@
     "chessWhiteHost": "El anfitrión",
     "chessWhiteGuest": "El rival del anfitrión"
   },
-  "tokens": {
-    "circle": "Círculo",
-    "diamond": "Rombo"
-  },
   "bots": {
     "quietMove": "Jugada Tranquila",
     "openFile": "Columna Abierta",

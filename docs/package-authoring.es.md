@@ -60,7 +60,7 @@ decisiones ya se parezcan a tu idea; los nombres y la temática no importan.
 | `trivia` | recorre una rueda de seis categorías y responde preguntas | `questions.en.json` y `questions.es.json` | Media |
 | `forbidden` | alterna dos equipos que dan pistas habladas sin usar ciertas palabras | `words.en.json` y `words.es.json` | Media |
 | `categories` | hace que todos escriban sobre las mismas categorías con una letra y luego decide un juez | `categories.en.json` y `categories.es.json` | Media |
-| `chess` | es ajedrez estándar con tu propio nombre, fichas, sonidos y guía | `manifest.json` | La más fácil |
+| `chess` | es ajedrez estándar con tu propio nombre, sonidos y guía | `manifest.json` | La más fácil |
 
 Para un primer experimento, `track` o `shedding` ofrecen el recorrido más corto. Usa `property` solo
 si la economía, las subastas, los grupos y la construcción forman parte real de tu juego.
@@ -113,7 +113,7 @@ ayudas de autoría y se excluyen automáticamente del `.corro` final.
 | `words.en.json`, `words.es.json` | Mazos reales de objetivos y palabras prohibidas para `forbidden` | Solo forbidden |
 | `categories.en.json`, `categories.es.json` | Mazos reales de categorías y letras para `categories` | Solo categories |
 | `i18n/en.json`, `i18n/es.json` | Nombres y textos referenciados mediante claves | Sí |
-| `assets/tokens/*.svg` | Geometría de las fichas de jugador | Más adelante |
+| `assets/tokens/*.svg` | Geometría de las fichas de jugador (en todas las familias menos `chess`) | Más adelante |
 | `CREDITS.md` | Fuentes y licencias de redistribución de arte y sonidos | Antes de compartir |
 | `help.en.md`, `help.es.md` | Reglas F1 e instrucciones para lector de pantalla | Antes de compartir |
 | `README.md` | Lista breve de pasos para el proyecto generado | Léelo |
@@ -121,8 +121,8 @@ ayudas de autoría y se excluyen automáticamente del `.corro` final.
 
 Las familias de cartas no tienen `board.json`, y es correcto. `race` y `track` no necesitan
 `cards.json`. `chess` no necesita ninguno de los dos: su tablero, sus piezas y sus leyes son fijos, así
-que un paquete de ajedrez solo aporta su identidad, fichas, traducciones, sonidos, guía y quién juega
-con blancas. No crees archivos solo porque otra familia los tenga.
+que un paquete de ajedrez solo aporta su identidad, traducciones, sonidos, guía y quién juega
+con blancas. Tampoco tiene fichas: a sus dos jugadores los distingue el color. No crees archivos solo porque otra familia los tenga.
 
 Cuando el CONTENIDO de una familia se divide por idioma, cada archivo de locale que incluyas se
 convierte en una opción del selector de idioma del contenido al crear la partida:

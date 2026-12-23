@@ -219,7 +219,8 @@ public sealed record RuleGroupDef
 /// <summary>
 /// A player token the package provides: a string id (stored as the player's token), its sanitised
 /// SVG drawing (resolved from assets/tokens/&lt;id&gt;.svg), and an i18n name key for the
-/// accessible/visible radio label. Every package ships its own token set.
+/// accessible/visible radio label. Every package ships its own token
+/// set, except in a family that names its seats itself (IGameFamily.PlayersChooseTokens).
 /// </summary>
 public sealed record TokenDef
 {

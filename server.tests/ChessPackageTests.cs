@@ -11,7 +11,7 @@ namespace CorroServer.Tests;
 
 /// <summary>
 /// The shipped chess package, and what the chess family accepts from anybody else's. The laws of
-/// chess belong to the engine, so what a package can get wrong is small: seats, tokens, who plays
+/// chess belong to the engine, so what a package can get wrong is small: seats, who plays
 /// White, and a guide that promises something the engine does not do.
 /// </summary>
 public class ChessPackageTests
@@ -27,9 +27,8 @@ public class ChessPackageTests
 
 	private static string Guide(string locale) => File.ReadAllText(Path.Combine(PackageDir, $"help.{locale}.md"));
 
-	private static List<Player> Seats(GameDefinition definition, int count = 2)
-		=> definition.Manifest.Tokens.Take(count)
-			.Select((token, index) => TestFixtures.NewPlayer("player-" + index, token: token.Id)).ToList();
+	private static List<Player> Seats()
+		=> Enumerable.Range(0, 2).Select(index => TestFixtures.NewPlayer("player-" + index)).ToList();
 
 	[Fact]
 	public async Task The_package_is_valid_and_seats_exactly_two()
@@ -44,21 +43,16 @@ public class ChessPackageTests
 	}
 
 	[Fact]
-	public async Task Every_token_is_drawn_named_and_not_a_chess_piece()
+	public async Task A_chess_package_ships_no_tokens_and_may_not_declare_any()
 	{
 		var definition = await Load();
+		Assert.Empty(definition.Manifest.Tokens);
 
-		Assert.True(definition.Manifest.Tokens.Count >= 6);
-		foreach (var token in definition.Manifest.Tokens)
+		var decorated = definition with
 		{
-			Assert.False(string.IsNullOrWhiteSpace(token.Svg), $"{token.Id} has no drawing");
-			// A player shown as a knight would be mistaken for one of the knights on the board.
-			Assert.DoesNotMatch("king|queen|rook|bishop|knight|pawn|white|black", token.Id);
-			foreach (var locale in Locales)
-			{
-				Assert.True(definition.I18n[locale].ContainsKey(token.NameKey!), $"{token.NameKey} is missing in {locale}");
-			}
-		}
+			Manifest = definition.Manifest with { Tokens = new List<TokenDef> { new() { Id = "hat", Svg = "M0 0z" } } },
+		};
+		Assert.Contains("declares no tokens", Assert.Single(new PackageValidator().Validate(decorated)));
 	}
 
 	[Fact]
@@ -86,7 +80,7 @@ public class ChessPackageTests
 		Assert.Equal("chessWhite", rule.Id);
 		Assert.Equal(HouseRuleCatalog.ChessWhiteChoices.Order(), rule.Options!.Select(option => option.Id).Order());
 
-		var players = Seats(definition);
+		var players = Seats();
 		var game = new ChessFamily().CreateGame(new FamilyStartContext
 		{
 			Definition = definition,

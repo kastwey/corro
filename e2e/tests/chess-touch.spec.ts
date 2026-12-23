@@ -12,11 +12,14 @@ import { expectNoSidewaysScroll } from '../helpers/reflow';
 import {
 	actionButton,
 	chessSquare,
+	chooseBoard,
 	createGame,
 	expectSpoken,
 	gameIdOf,
+	gotoLobbyHome,
 	joinGame,
 	newPlayerPage,
+	openJoinForm,
 	resetDice,
 	setChessPosition,
 	spoken,
@@ -38,7 +41,7 @@ test.beforeEach(async () => {
 async function startOnPhone(browser: Browser, viewport = PHONE): Promise<{ ana: Page; berto: Page }> {
 	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport });
 	const berto = await newPlayerPage(browser, 'en-US');
-	const code = await createGame(ana, 'Ana', BOARD, { houseRules: { chessWhite: 'host' } });
+	const code = await createGame(ana, 'Ana', BOARD, { side: 'white' });
 	await joinGame(berto, code, 'Berto');
 	await startGame(ana, [ana, berto]);
 	return { ana, berto };
@@ -113,6 +116,31 @@ async function reviewThemes(page: Page, testInfo: Parameters<typeof captureScree
 		await captureScreenshot(page, testInfo, `${name}-${theme}.png`);
 	}
 }
+
+test('the colour is chosen and heard on a phone', async ({ browser }, testInfo) => {
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: PHONE });
+	await gotoLobbyHome(ana);
+	await ana.locator('#go-create-btn').tap();
+	await chooseBoard(ana, BOARD);
+	const options = ana.locator('#side-list label');
+	await expect(options).toHaveCount(3);
+	await expectTappable(ana, options, 44);
+	await expectNoSidewaysScroll(ana, 'the colour choice on a phone');
+	await options.first().tap();
+	await expect(options.first().locator('input')).toBeChecked();
+	await flushAxeAudit(ana);
+	await ana.fill('#host-name', 'Ana');
+	await ana.locator('#create-button').tap();
+	await expect(ana.locator('#table-code')).not.toBeEmpty();
+
+	const berto = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: PHONE });
+	await openJoinForm(berto, (await ana.locator('#table-code').textContent())!.trim(), 'Berto');
+	await expect(berto.locator('#join-side')).toHaveText('Jugarás con negras y tu rival moverá primero.');
+	await expectNoSidewaysScroll(berto, 'the join form on a phone');
+	await flushAxeAudit(berto);
+	await captureScreenshot(berto, testInfo, 'phone-join-colour.png');
+	await captureScreenshot(ana, testInfo, 'phone-table-colour.png');
+});
 
 test('the board and its actions fit a phone, and taps play the game', async ({ browser }, testInfo) => {
 	const { ana, berto } = await startOnPhone(browser);

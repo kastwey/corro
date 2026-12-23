@@ -23,9 +23,5 @@
       "nameKey": "rules.chessWhite"
     }
   ],
-  "tokens": [
-    { "id": "circle", "nameKey": "tokens.circle" },
-    { "id": "diamond", "nameKey": "tokens.diamond" }
-  ],
   "botNames": ["bots.quietMove", "bots.openFile", "bots.lastRank"]
 }

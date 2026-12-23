@@ -105,7 +105,7 @@ Bots are outside the engine:
 ## 5. Starting a game (lobby → board)
 
 1. In the lobby, the host picks a package; the server stages it and validates it (a
-   supported family, tokens present and drawable, every referenced i18n key resolvable,
+   supported family, tokens present and drawable (absent in chess), every referenced i18n key resolvable,
    the deck/board well-formed).
 2. On start, the game's **family** builds the initial state (`CreateGame`): deal hands or
    place pieces, set the first turn, and optionally announce an opening line

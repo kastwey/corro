@@ -81,6 +81,17 @@ public class ChessTurnFlowTests
 		Assert.NotEqual(state.Chess.WhitePlayerId, state.Chess.BlackPlayerId);
 	}
 
+	[Theory]
+	[InlineData("host")]
+	[InlineData("guest")]
+	[InlineData("random")]
+	public void Each_player_is_identified_by_the_colour_they_play(string rule)
+	{
+		var state = Start(rule, "guest", "host");
+		Assert.Equal(ChessFamily.WhiteToken, state.Players.Single(player => player.Id == state.Chess!.WhitePlayerId).Token);
+		Assert.Equal(ChessFamily.BlackToken, state.Players.Single(player => player.Id == state.Chess!.BlackPlayerId).Token);
+	}
+
 	[Fact]
 	public void A_bot_keeps_its_strength_when_the_match_starts()
 	{
@@ -101,7 +112,6 @@ public class ChessTurnFlowTests
 	private static Manifest ValidManifest() => new()
 	{
 		Players = new PlayersDef { Min = 2, Max = 2 },
-		Tokens = new List<TokenDef> { new() { Id = "a" }, new() { Id = "b" } },
 	};
 
 	private static void Validate(Manifest manifest)
@@ -112,7 +122,6 @@ public class ChessTurnFlowTests
 	{
 		Validate(ValidManifest());
 		Assert.Throws<InvalidOperationException>(() => Validate(ValidManifest() with { Players = new PlayersDef { Min = 2, Max = 4 } }));
-		Assert.Throws<InvalidOperationException>(() => Validate(ValidManifest() with { Tokens = new List<TokenDef>() }));
 		Assert.Throws<InvalidOperationException>(() => Validate(ValidManifest() with { ChessRules = new ChessRulesConfig { White = "nobody" } }));
 		Assert.Throws<InvalidOperationException>(() => Validate(ValidManifest() with { HouseRules = new List<HouseRuleDef> { new() { Id = "sheddingScoring" } } }));
 	}

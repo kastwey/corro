@@ -25,7 +25,8 @@ The generated project contains:
 
 - the smallest useful board/deck for its family;
 - one optional `assets/cards/<card-id>.svg` example in every card-bearing starter (replaceable by strict 256×256 PNG);
-- enough original geometric tokens for the starter's smallest valid table;
+- enough original geometric tokens for the starter's smallest valid table (none in `chess`, where the
+  colour tells the players apart);
 - English and Spanish translations and help guides;
 - local JSON schemas plus VS Code associations;
 - a `CREDITS.md` seeded with the licence of the neutral SVG examples;

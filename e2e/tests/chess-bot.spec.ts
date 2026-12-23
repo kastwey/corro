@@ -35,9 +35,9 @@ test.beforeEach(async () => {
 });
 
 /** Ana alone at the table with Ada, a bot of the given strength. */
-async function seatBot(browser: Browser, white: 'host' | 'guest', elo: number): Promise<Page> {
+async function seatBot(browser: Browser, side: 'white' | 'black', elo: number): Promise<Page> {
 	const ana = await newPlayerPage(browser);
-	await createGame(ana, 'Ana', BOARD, { houseRules: { chessWhite: white } });
+	await createGame(ana, 'Ana', BOARD, { side });
 	await ana.click('#table-add-bot');
 	const dialog = ana.locator('.game-dialog.dialog-bot-name');
 	await dialog.locator('#bot-name-input').fill('Ada');
@@ -48,7 +48,7 @@ async function seatBot(browser: Browser, white: 'host' | 'guest', elo: number): 
 }
 
 test('the bot answers a move at the strength chosen in the lobby', async ({ browser }, testInfo) => {
-	const ana = await seatBot(browser, 'host', 1860);
+	const ana = await seatBot(browser, 'white', 1860);
 	await startGame(ana, [ana]);
 	await scriptChessReplies(['e7e5']);
 
@@ -68,7 +68,7 @@ test('the bot answers a move at the strength chosen in the lobby', async ({ brow
 });
 
 test('a bot with White opens, takes an early draw offer as a no and a level late one as a yes', async ({ browser }) => {
-	const ana = await seatBot(browser, 'guest', 900);
+	const ana = await seatBot(browser, 'black', 900);
 	await scriptChessReplies(['d2d4']);
 	await startGame(ana, [ana]);
 	await expect(chessSquare(ana, 'd4')).toHaveAttribute('data-piece', 'P');
@@ -95,7 +95,7 @@ test('a bot with White opens, takes an early draw offer as a no and a level late
 });
 
 test('a finished match against the bot can be played again at once, and the bot still opens', async ({ browser }) => {
-	const ana = await seatBot(browser, 'guest', 1500);
+	const ana = await seatBot(browser, 'black', 1500);
 	await scriptChessReplies(['e2e4']);
 	await startGame(ana, [ana]);
 	await expect(chessSquare(ana, 'e4')).toHaveAttribute('data-piece', 'P');

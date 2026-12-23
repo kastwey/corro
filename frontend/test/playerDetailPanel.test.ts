@@ -135,6 +135,13 @@ test('a family with its own lines replaces the property economy instead of showi
 	assert.equal(dialog.querySelector('.player-detail-list'), null);
 });
 
+test('a family that tells its players apart by side has no token line', () => {
+	open({ data: { ...DATA, tokenName: null, familyLines: ['White, even material.'] } });
+	const lines = Array.from(document.querySelectorAll('.player-detail-summary__line'))
+		.map(line => line.getAttribute('aria-label'));
+	assert.deepEqual(lines, ['White, even material.']);
+});
+
 test('renders a summary and one navigable row per property', () => {
 	open();
 	const dialog = document.getElementById('player-detail-dialog')!;

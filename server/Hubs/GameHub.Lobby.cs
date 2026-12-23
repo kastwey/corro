@@ -26,7 +26,7 @@ public partial class GameHub
 			var requestedLanguage = request?.Language;
 			if (request is null
 				|| !LobbyInput.TryNormalizePlayerName(request.HostName, out var hostName)
-				|| !LobbyInput.IsIdentifier(request.HostToken)
+				|| !LobbyInput.IsIdentifier(request.HostToken, optional: true)
 				|| !LobbyInput.TryNormalizeDisplayName(request.Board, out var boardName)
 				|| !LobbyInput.IsIdentifier(request.PackageToken, optional: true)
 				|| !LobbyInput.IsIdentifier(request.HostSeatId, optional: true)
@@ -90,6 +90,11 @@ public partial class GameHub
 			// are part of the question: the same family seated "everyone for themselves" has no
 			// teams to arrange, and then a team count is the thing that does not fit.
 			var family = GameFamilies.For(stagedDefinition?.Manifest.GameType);
+			if (family.PlayersChooseTokens && request.HostToken is null)
+			{
+				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
+				return;
+			}
 			var requiredTeams = family.RequiredTeamsUnder(request.RuleValues);
 			if (requiredTeams is { } required
 				&& (request.TeamCount != required
@@ -131,7 +136,9 @@ public partial class GameHub
 				GameType = stagedDefinition?.Manifest.GameType,
 				ShippedBoardId = origin?.ShippedId,
 				PackageBlobKey = origin?.BlobKey,
-				RuleValues = request.RuleValues,
+				RuleValues = stagedDefinition is null
+					? request.RuleValues
+					: family.TableRuleValues(stagedDefinition, request.RuleValues),
 				RaceTeams = request.RaceTeams,
 				TeamCount = request.TeamCount is 0 ? null : request.TeamCount,
 				// Voice is a property of the DEPLOYMENT, not a per-game decision made before anyone
@@ -147,7 +154,7 @@ public partial class GameHub
 					{
 						Id = hostId,
 						Name = request.HostName,
-						Token = request.HostToken,
+						Token = family.PlayersChooseTokens ? request.HostToken! : string.Empty,
 						SeatId = request.HostSeatId,
 						IsHost = true,
 						IsReady = true,
@@ -520,7 +527,12 @@ public partial class GameHub
 				return;
 			}
 
-			var savedGame = await _gameRepository.UpdateGameAsync(game with { RuleValues = request.RuleValues });
+			// Completed as at creation: what the package settles without asking must survive a save.
+			var definition = game.PackageToken is { } packageToken
+				? _packageStore.GetDefinition(packageToken) ?? await _packageRestorer.ReStageAsync(game)
+				: null;
+			var ruleValues = definition is null ? request.RuleValues : family.TableRuleValues(definition, request.RuleValues);
+			var savedGame = await _gameRepository.UpdateGameAsync(game with { RuleValues = ruleValues });
 			_registry.CacheDocument(game.GameId, savedGame);
 			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
@@ -575,7 +587,7 @@ public partial class GameHub
 			if (request is null
 				|| !LobbyInput.TryNormalizePlayerName(request.PlayerName, out var playerName)
 				|| !LobbyInput.IsIdentifier(request.GameId)
-				|| !LobbyInput.IsIdentifier(request.PlayerToken)
+				|| !LobbyInput.IsIdentifier(request.PlayerToken, optional: true)
 				|| !LobbyInput.IsIdentifier(request.SeatId, optional: true))
 			{
 				await Clients.Caller.SendAsync("Error",
@@ -612,7 +624,14 @@ public partial class GameHub
 				return;
 			}
 
-			if (game.Players.Any(p => p.Token == request.PlayerToken))
+			var choosesToken = GameFamilies.For(game.GameType).PlayersChooseTokens;
+			if (choosesToken && request.PlayerToken is null)
+			{
+				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
+				return;
+			}
+
+			if (choosesToken && game.Players.Any(p => p.Token == request.PlayerToken))
 			{
 				_logger?.LogWarning("JoinGameLobby: Token in use: {Token}", request.PlayerToken);
 				await Clients.Caller.SendAsync("Error", "TOKEN_IN_USE");
@@ -635,7 +654,7 @@ public partial class GameHub
 			{
 				Id = playerId,
 				Name = request.PlayerName,
-				Token = request.PlayerToken,
+				Token = choosesToken ? request.PlayerToken! : string.Empty,
 				SeatId = request.SeatId,
 				IsHost = false,
 				IsReady = false,
@@ -748,7 +767,7 @@ public partial class GameHub
 			board = byRejoin.Board,
 			status = byRejoin.Status,
 			playerName = seat.Name,
-			token = seat.Token,
+			token = byRejoin.TokenOf(seat),
 			isHost = seat.IsHost,
 			connected = _registry.ConnectedPlayerIds(byRejoin.GameId).Contains(seat.Id),
 			gameOver = byRejoin.Status is GameStatus.Completed or GameStatus.Abandoned,
@@ -933,6 +952,8 @@ public partial class GameHub
 			contentLanguages = game.ContentLanguages,
 			packageToken = game.PackageToken,
 			teamCount = game.TeamCount, // null = individual play
+			// What the joiner will be, in a family that gives each seat its token; null where they choose.
+			openSeatToken = GameFamilies.For(game.GameType).SeatToken(game, null),
 			tokens = definition?.Manifest.Tokens, // the board's player pieces; null => client uses the 8 built-ins
 												  // A race board's seats (squadron colours) so the joiner can pick one; null otherwise.
 			seats = definition?.RaceBoard?.Seats
@@ -942,7 +963,7 @@ public partial class GameHub
 			{
 				id = p.Id,
 				name = p.Name,
-				token = p.Token,
+				token = game.TokenOf(p),
 				seatId = p.SeatId,
 				isHost = p.IsHost,
 				isReady = p.IsReady,
@@ -1040,7 +1061,7 @@ public partial class GameHub
 				var usedTokens = current.Players.Select(p => p.Token).ToHashSet();
 				var freeToken = definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
 					?? definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault()
-					?? "disc";
+					?? string.Empty; // a family that gives each seat its token (see TokenOf)
 
 				var bot = new LobbyPlayer
 				{
@@ -1495,7 +1516,7 @@ public partial class GameHub
 			{
 				Id = p.Id,
 				Name = p.Name,
-				Token = p.Token,
+				Token = game.TokenOf(p),
 				IsHost = p.IsHost,
 				Connected = connected.Contains(p.Id)
 			}).ToList(),

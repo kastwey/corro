@@ -148,3 +148,23 @@ test('a previous selection that became TAKEN falls back to the first free token'
 	assert.equal(checked.length, 1);
 	assert.equal(checked[0].value, 'disc');
 });
+
+test('the engine draws and names the side a seat plays, without a package token', () => {
+	setPackageTokens([]);
+	const drawings = ['side-white', 'side-black', 'side-undecided'].map(id => tokenIconHtml(id, 'chip'));
+	assert.equal(new Set(drawings).size, 3, 'each side looks different');
+	for (const html of drawings) {
+		assert.match(html, /^<svg class="chip"[^>]*aria-hidden="true" focusable="false">/);
+		assert.ok(!html.includes('<circle cx="12" cy="12" r="7"/>'), 'not the generic disc');
+	}
+	const t = (key: string) => key;
+	assert.equal(getTokenName('side-white', t), 'game.chess_side_white');
+	assert.equal(getTokenName('side-undecided', t), 'game.chess_side_undecided');
+});
+
+test('a package that names a token of its own like that keeps its own drawing', () => {
+	setPackageTokens([{ id: 'side-white', svg: 'M1 1h2z', nameKey: 'tokens.mine' }]);
+	assert.ok(tokenIconHtml('side-white').includes('<path d="M1 1h2z"/>'));
+	assert.equal(getTokenName('side-white', key => key), 'tokens.mine');
+	setPackageTokens([]);
+});

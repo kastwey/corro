@@ -106,7 +106,7 @@ public static class RejoinService
 				PlayerId = player.Id,
 				PlayerSecretId = newSecret,
 				PlayerName = player.Name,
-				Token = player.Token,
+				Token = game.TokenOf(player),
 				IsHost = player.IsHost,
 				Board = game.Board,
 				Status = game.Status,

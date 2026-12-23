@@ -34,6 +34,10 @@ export interface FamilyTraits {
   /** Whether those bots play at a strength the host chooses. The range itself travels with the
    *  table's package (`botStrength`); this is what tells the form that it must wait for it. */
   readonly botsHaveStrength?: boolean;
+  /** The house rule that decides which side each seat plays, in a family whose players are told
+   *  apart by their side and choose no token (mirrors IGameFamily.PlayersChooseTokens on the
+   *  server). The create form asks for it as the host's own colour. */
+  readonly sideRule?: string;
 }
 
 export const FAMILY_TRAITS: readonly FamilyTraits[] = [
@@ -48,7 +52,7 @@ export const FAMILY_TRAITS: readonly FamilyTraits[] = [
   { gameType: 'exploding', homeSurface: 'hand', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, supportsBots: true },
   { gameType: 'forbidden', homeSurface: 'activity', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false },
   { gameType: 'categories', homeSurface: 'activity', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, simultaneous: true },
-  { gameType: 'chess', homeSurface: 'board', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, supportsBots: true, botsHaveStrength: true },
+  { gameType: 'chess', homeSurface: 'board', rollOnly: false, noToolbar: true, showGoToPlayer: false, hasTrades: false, supportsBots: true, botsHaveStrength: true, sideRule: 'chessWhite' },
 ];
 
 /** The traits of a registered family — null for property/unknown (default behaviour). */
@@ -90,4 +94,9 @@ export function familyHasBots(gameType: string | null | undefined): boolean {
 /** Whether the host picks how strong this family's bots play (default false). */
 export function familyBotsHaveStrength(gameType: string | null | undefined): boolean {
   return familyTraitsFor(gameType)?.botsHaveStrength ?? false;
+}
+
+/** The rule that gives this family's seats their side, or null where players choose a token. */
+export function familySideRule(gameType: string | null | undefined): string | null {
+  return familyTraitsFor(gameType)?.sideRule ?? null;
 }

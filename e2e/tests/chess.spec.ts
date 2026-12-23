@@ -12,12 +12,15 @@ import {
 	actionButton,
 	appI18n,
 	chessSquare,
+	chooseBoard,
 	createGame,
 	expectSpoken,
 	forgetAnnouncements,
 	gameIdOf,
+	gotoLobbyHome,
 	joinGame,
 	newPlayerPage,
+	openJoinForm,
 	resetDice,
 	setChessPosition,
 	spoken,
@@ -28,6 +31,7 @@ import {
 const BOARD = 'classic-chess';
 const es = (key: string, vars?: Record<string, string | number>) => spoken('es', key, vars);
 const en = (key: string, vars?: Record<string, string | number>) => spoken('en', key, vars);
+const lobbyText = (locale: string, key: string): string => appI18n(locale).lobby[key];
 const pawn = 'game.chess_the_pawn';
 const queen = 'game.chess_the_queen';
 
@@ -39,7 +43,7 @@ test.beforeEach(async () => {
 async function startChess(browser: Browser): Promise<{ ana: Page; berto: Page }> {
 	const ana = await newPlayerPage(browser);
 	const berto = await newPlayerPage(browser, 'en-US');
-	const code = await createGame(ana, 'Ana', BOARD, { houseRules: { chessWhite: 'host' } });
+	const code = await createGame(ana, 'Ana', BOARD, { side: 'white' });
 	await joinGame(berto, code, 'Berto');
 	await startGame(ana, [ana, berto]);
 	return { ana, berto };
@@ -62,6 +66,64 @@ async function reviewThemes(page: Page, testInfo: TestInfo, name: string): Promi
 		await captureScreenshot(page, testInfo, `${name}-${theme}.png`);
 	}
 }
+
+test('the host chooses a colour, whoever joins is told theirs, and nobody picks a token', async ({ browser }, testInfo) => {
+	const ana = await newPlayerPage(browser);
+	await gotoLobbyHome(ana);
+	await ana.click('#go-create-btn');
+	await chooseBoard(ana, BOARD);
+
+	// One question about the colour, in the host's own terms, and not repeated among the rules.
+	const colours = ana.getByRole('radiogroup', { name: lobbyText('es', 'selectSide') });
+	await expect(colours.getByRole('radio')).toHaveCount(3);
+	await expect(colours.getByRole('radio', { name: lobbyText('es', 'sideRandom') })).toBeChecked();
+	await expect(ana.locator('#token-fieldset')).toBeHidden();
+	await expect(ana.locator('[data-rule-id="chessWhite"]')).toHaveCount(0);
+	await colours.getByRole('radio', { name: lobbyText('es', 'sideRandom') }).focus();
+	await ana.keyboard.press('ArrowUp');
+	await expect(colours.getByRole('radio', { name: es('chess_side_black') })).toBeChecked();
+	await reviewThemes(ana, testInfo, 'create-colour');
+
+	// Another game brings the piece picker back, and chess hides it again.
+	await chooseBoard(ana, 'great-route');
+	await expect(ana.locator('#token-fieldset')).toBeVisible();
+	await expect(ana.locator('#side-fieldset')).toBeHidden();
+	await chooseBoard(ana, BOARD);
+	await expect(ana.locator('#token-fieldset')).toBeHidden();
+	await colours.getByRole('radio', { name: es('chess_side_black') }).dispatchEvent('click');
+	await ana.fill('#host-name', 'Ana');
+	await ana.click('#create-button');
+	await expect(ana.locator('#table-code')).not.toBeEmpty();
+	const seats = ana.locator('#table-players > li');
+	await expect(seats).toHaveAccessibleName(/^Ana, Negras, /);
+
+	const berto = await newPlayerPage(browser, 'en-US');
+	const code = (await ana.locator('#table-code').textContent())!.trim();
+	await openJoinForm(berto, code, 'Berto');
+	await expect(berto.locator('#join-side')).toHaveText(lobbyText('en', 'sideJoinWhite'));
+	await expect(berto.locator('#join-final-button')).toHaveAccessibleDescription(lobbyText('en', 'sideJoinWhite'));
+	await expect(berto.locator('#join-token-fieldset')).toBeHidden();
+	await reviewThemes(berto, testInfo, 'join-colour');
+	await berto.click('#join-final-button');
+	await expect(berto.locator('#table-players > li').nth(1)).toHaveAccessibleName(/^Berto, White\.$/);
+
+	// Between matches the host changes the rule, and both rosters follow it.
+	await ana.locator('#table-rules').evaluate(details => { (details as HTMLDetailsElement).open = true; });
+	const setWhite = (value: string) =>
+		ana.locator(`#table-rules-fields [data-rule-id="chessWhite"][value="${value}"]`).dispatchEvent('click');
+	await setWhite('random');
+	await expect(berto.locator('#table-players > li').nth(1)).toHaveAccessibleName(/^Berto, Colour to be drawn\.$/);
+	await reviewThemes(ana, testInfo, 'table-undecided');
+	await setWhite('guest');
+	await expect(seats.nth(1)).toHaveAccessibleName(/^Berto, Blancas\.$/);
+	await reviewThemes(ana, testInfo, 'table-colours');
+
+	await startGame(ana, [ana, berto]);
+	await ana.locator('#board').focus();
+	await expectSpoken(ana, `${es('chess_identity_black')} e8, ${es('chess_black_king')}.`);
+	await reviewThemes(ana, testInfo, 'match-colours');
+	await flushAxeAudit(berto);
+});
 
 test('a match by keyboard: narration, refusals, a typed move, a capture and a check', async ({ browser }, testInfo) => {
 	const { ana, berto } = await startChess(browser);
