@@ -42,6 +42,17 @@
     "english": "English",
     "spanish": "Spanish"
   },
+  "accessibility": {
+    "title": "Accessibility settings",
+    "squareReading": "On the chess board, when moving through the squares, read first:",
+    "squareReadingContent": "What is on the square, as in “black pawn, e5”",
+    "squareReadingContentHint": "While you hold a piece, the first thing you hear is whether it can go there.",
+    "squareReadingSquare": "The name of the square, as in “e5, black pawn”",
+    "save": "Save",
+    "savedAccount": "Settings saved to your account.",
+    "savedBrowser": "Settings saved in this browser.",
+    "saveFailed": "The change applies here, but it could not be saved to your account. Try again later."
+  },
   "account": {
     "signInPrompt": "Sign in to keep your games, unlock codes and friends on any device.",
     "signInWith": "Sign in with {{provider}}",

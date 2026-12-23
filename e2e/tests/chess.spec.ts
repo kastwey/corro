@@ -142,7 +142,7 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await expectSpoken(ana, `Rey blanco de e1 no tiene ninguna jugada legal.`);
 	await ana.keyboard.press('ArrowUp');
 	await ana.keyboard.press('ArrowUp');
-	await expectSpoken(ana, 'e3, vacía.');
+	await expectSpoken(ana, 'Vacía, e3.');
 	await ana.keyboard.press('Enter');
 	await expectSpoken(ana, es('chess_refuse_empty', { square: 'e3' }));
 	for (let i = 0; i < 4; i++) await ana.keyboard.press('ArrowUp');
@@ -153,11 +153,11 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 
 	// Through the engine's own key layer: a diagonal, a run along the file and both questions.
 	await ana.keyboard.press('u');
-	await expectSpoken(ana, 'd8, dama negra.');
+	await expectSpoken(ana, 'Dama negra, d8.');
 	await ana.keyboard.press('k');
-	await expectSpoken(ana, 'e7, peón negro.');
+	await expectSpoken(ana, 'Peón negro, e7.');
 	await ana.keyboard.press('Shift+ArrowDown');
-	await expectSpoken(ana, '4 casillas vacías, luego e2, peón blanco.');
+	await expectSpoken(ana, '4 casillas vacías, luego peón blanco, e2.');
 	await ana.keyboard.press('x');
 	await expectSpoken(ana, 'Peón blanco de e2, sin ataques, con defensa de rey e1, dama d1, alfil f1 y caballo g1.');
 	await ana.keyboard.press('Shift+X');
@@ -179,7 +179,7 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await ana.keyboard.press('Enter');
 	await ana.keyboard.press('ArrowUp');
 	await ana.keyboard.press('ArrowUp');
-	await expectSpoken(ana, 'e4, vacía, destino legal.');
+	await expectSpoken(ana, 'Destino legal, vacía, e4.');
 	await forgetAnnouncements(ana);
 	await forgetAnnouncements(berto);
 	await ana.keyboard.press('Enter');
@@ -221,7 +221,7 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await typeChessMove(berto, 'Qe5+');
 	await expectSpoken(ana, es('chess_check_self'));
 	await expectSpoken(berto, en('chess_check', { player: 'Ana' }));
-	await expect(chessSquare(ana, 'e1')).toHaveAccessibleName('e1, rey blanco, en jaque.');
+	await expect(chessSquare(ana, 'e1')).toHaveAccessibleName('Rey blanco, en jaque, e1.');
 	await reviewThemes(ana, testInfo, 'board-check');
 	await chessSquare(ana, 'a2').click();
 	await expectSpoken(ana, es('chess_refuse_piece_in_check', { square: 'a2', piece: es('chess_white_pawn') }));
@@ -412,8 +412,8 @@ test('castling both ways, and a promotion that can be thought over', async ({ br
 
 	// Castling is the king's own two-square step, and its square says so before it is chosen.
 	await chessSquare(ana, 'e1').click();
-	await expect(chessSquare(ana, 'g1')).toHaveAccessibleName('g1, vacía, destino legal, enroque corto.');
-	await expect(chessSquare(ana, 'c1')).toHaveAccessibleName('c1, vacía, destino legal, enroque largo.');
+	await expect(chessSquare(ana, 'g1')).toHaveAccessibleName('Destino legal, vacía, g1, enroque corto.');
+	await expect(chessSquare(ana, 'c1')).toHaveAccessibleName('Destino legal, vacía, c1, enroque largo.');
 	await chessSquare(ana, 'c1').click();
 	await expectSpoken(ana, es('chess_castled_long_self', { from: 'e1', to: 'c1' }));
 	await expectSpoken(berto, en('chess_castled_long', { player: 'Ana', from: 'e1', to: 'c1' }));
@@ -433,7 +433,7 @@ test('castling both ways, and a promotion that can be thought over', async ({ br
 	await promotion.getByRole('button', { name: es('chess_cancel') }).click();
 	await expect(promotion).toBeHidden();
 	await expect(board).toBeFocused();
-	await expect(chessSquare(ana, 'b7')).toHaveAccessibleName('b7, peón blanco, en la mano.');
+	await expect(chessSquare(ana, 'b7')).toHaveAccessibleName('Peón blanco, en la mano, b7.');
 	await expectOn([berto], 'b7', 'P');
 
 	// The cursor is still on the square: Enter asks again, and the keyboard reaches the knight.

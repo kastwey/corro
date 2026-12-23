@@ -47,7 +47,16 @@ function isKeyboardFocusable(el: HTMLElement): boolean {
 	// Negative tabindex is script-focusable but not a Tab stop.
 	const tabindex = el.getAttribute('tabindex');
 	if (tabindex !== null && Number(tabindex) < 0) return false;
+	if (isUncheckedInAnsweredGroup(el as HTMLInputElement)) return false;
 	return isVisible(el);
+}
+
+/** A radio group is ONE Tab stop, the checked radio. Counting the others hides the edge: Shift+Tab
+ *  from a checked second answer would leave the page, and a wrap would land on an unchecked one. */
+function isUncheckedInAnsweredGroup(el: HTMLInputElement): boolean {
+	if (el.type !== 'radio' || el.checked || !el.name) return false;
+	return Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked'))
+		.some(radio => radio.name === el.name && radio.form === el.form);
 }
 
 /** Whether `d` is a modal <dialog> (opened with showModal). The standard signal is the

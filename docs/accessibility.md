@@ -118,8 +118,10 @@ each player has their own pieces at the bottom, and Up always means away from th
 screen every square is a button in reading order whose name says the same sentence, so a swipe
 explores and a double tap acts. Both reach one two-step action: pick a piece up, put it on a square.
 
-- A square is said square first ("e5, black pawn, legal capture"), because that is what changes
-  with every key. Whether it is light or dark is left to a key of its own.
+- A square is said with what matters first, so it can be cut short: whether the piece in hand may go
+  there, what is on it, and its name ("Legal capture, black pawn, e5"). A player who would rather
+  hear the square first says so in the accessibility settings. Whether it is light or dark is left to
+  a key of its own.
 - Picking up a piece says where it can go. D and Shift+D walk those squares, so no player has to
   search 64 of them for the few that matter.
 - Every refused choice says its own reason: an empty square, the opponent's piece, a piece that
@@ -130,6 +132,19 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
   keeps its dialog open with the reason when it cannot be played.
 - The last move, the piece in hand, its destinations, a capture and a check differ in shape as
   well as in colour, in both themes.
+
+### Accessibility settings (`accessibilitySettings.ts`, `accessibilityDialog.ts`)
+
+How the game is read is the listener's to choose. One button, in the lobby and in the game's header,
+opens the same dialog in both, and a saved choice applies at once, in the middle of a match too. It
+changes only what this player hears.
+
+- Moving through the answers commits nothing. Save or Enter does, and the outcome is spoken: saved to
+  the account, saved in this browser, or applied here because the account could not be reached.
+- The browser always keeps a copy. The account's answer wins over it, and an account that was never
+  asked takes on the browser's, unless that copy came from another account.
+- A setting is worth adding when players honestly disagree about what to hear. When one order is
+  simply better, change the order.
 
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 

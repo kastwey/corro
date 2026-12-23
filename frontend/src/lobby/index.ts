@@ -29,6 +29,8 @@ import { familySideRule } from '../familyTraits.js';
 import { LatestOnly } from './latestOnly.js';
 import { tokenIconHtml, setPackageTokens } from '../tokenIcons.js';
 import { initThemeToggle } from '../themeToggle.js';
+import { initAccessibilityButton } from '../accessibilityDialog.js';
+import { accessibility } from '../accessibilitySettings.js';
 import { adoptUnlockCodes, initAccountBar, type AccountSession } from '../account.js';
 import { renderAccountSettings, type LinkReturn } from '../accountSettings.js';
 import {
@@ -217,7 +219,8 @@ class UnifiedLobbyUI {
 				void this.refreshInvitations();
 			}
 			this.useAccountName(session.user?.displayName ?? null);
-			void this.carryUnlockCodes(session);
+			// One after the other: each may rewrite the whole account document.
+			void accessibility.sync(fetch, this.carryUnlockCodes(session).then(() => session));
 			// Read once on arrival so somebody who has been asked hears it from the home page,
 			// rather than having to open a list to discover there was anything to open it for.
 			if (session.signedIn) {
@@ -470,7 +473,9 @@ class UnifiedLobbyUI {
 
 	private setupThemeToggle(): void {
 		const mount = document.getElementById('theme-toggle-mount');
-		if (mount) initThemeToggle(mount);
+		if (!mount) return;
+		initThemeToggle(mount);
+		initAccessibilityButton(mount, { announce: text => this.announceInLobby(text) });
 	}
 
 	private setupCreateGameForm(): void {

@@ -126,6 +126,7 @@ export const chessBoardStory: Story = {
 			tSync: context.t,
 			onStep: () => undefined,
 			motionDisabled: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true,
+			squareFirst: () => false,
 			commands: {
 				move: uci => {
 					const record = answer(state, uci);

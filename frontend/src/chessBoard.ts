@@ -33,6 +33,8 @@ export interface ChessBoardDeps {
 	/** The piece-landing earcon, once per quiet move (a capture has a sound of its own). */
 	onStep: () => void;
 	motionDisabled: () => boolean;
+	/** Whether this player wants a square's name before what is on it. */
+	squareFirst: () => boolean;
 	commands: {
 		/** Send a move chosen when `ply` moves had been played; settles once it was answered. */
 		move: (uci: string, ply: number) => Promise<void>;
@@ -574,19 +576,25 @@ export class ChessBoard implements BoardNavigator {
 			{ square: squareName(this.cursor) }));
 	}
 
-	/** One square as one sentence, the square first: "e5, black pawn, legal capture." */
-	describe(square: number): string {
+	/** One square as one sentence. What matters most comes first, so it can be cut short: whether the
+	 *  piece in hand may go there, what is on it, and its name ("Legal capture, black pawn, e5."). What else a move
+	 *  would do closes the sentence, or "the pawn promotes, black rook" would name the wrong piece.
+	 *  Who asked for the square first hears "e5, black pawn, legal capture." */
+	private describe(square: number, midSentence = false): string {
 		const chess = this.chess();
 		const position = this.position();
 		if (!chess || !position) return '';
 		const piece = position.squares[square];
-		const parts = [squareName(square), piece ? pieceLabel(piece, this.t) : this.t('game.chess_empty')];
+		const parts = [piece ? pieceLabel(piece, this.t) : this.t('game.chess_empty')];
 		if (piece?.letter === 'k' && chess.inCheck && piece.white === position.whiteToMove) {
 			parts.push(this.t('game.chess_in_check'));
 		}
 		if (this.held === square) parts.push(this.t('game.chess_held'));
-		else if (this.held !== null) parts.push(...this.describeDestination(this.held, square, chess, position));
-		return `${parts.join(', ')}.`;
+		const destination = this.held === null ? [] : this.describeDestination(this.held, square, chess, position);
+		if (this.deps.squareFirst()) return `${[squareName(square), ...parts, ...destination].join(', ')}.`;
+		const [verdict, ...effects] = destination;
+		const sentence = `${[...(verdict ? [verdict] : []), ...parts, squareName(square), ...effects].join(', ')}.`;
+		return midSentence ? sentence : capitalize(sentence);
 	}
 
 	private describeDestination(from: number, to: number, chess: ChessState, position: ChessPosition): string[] {
@@ -619,7 +627,7 @@ export class ChessBoard implements BoardNavigator {
 		const reached = slideAlong(position, this.cursor, dx, dy, this.whiteAtBottom);
 		if (!reached) { this.deps.announce(this.t('game.chess_board_edge')); return; }
 		this.setActiveIndex(reached.square, false, false);
-		const there = this.describe(reached.square);
+		const there = this.describe(reached.square, reached.empty > 0);
 		const key = `game.chess_slide_${position.squares[reached.square] ? 'piece' : 'edge'}${reached.empty === 1 ? '_one' : ''}`;
 		this.deps.announce(reached.empty === 0 ? there : this.t(key, { count: reached.empty, there }));
 	}

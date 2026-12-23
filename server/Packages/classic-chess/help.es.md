@@ -93,7 +93,7 @@ Si le ofreces tablas, el bot las rechaza siempre durante las veinte primeras jug
 
 ## Cómo jugar con lector de pantalla
 
-El tablero es una cuadrícula de 64 casillas y siempre hay una con el foco. Al moverte, oyes la casilla y lo que hay en ella. Cada jugada se anuncia en una sola frase, con la pieza y las dos casillas, así que puedes seguir la partida sin recorrer el tablero.
+El tablero es una cuadrícula de 64 casillas y siempre hay una con el foco. Al moverte, oyes lo que hay en la casilla y después su nombre: «Peón negro, e5». Si prefieres oír antes el nombre de la casilla, elígelo en **Ajustes de accesibilidad**, el botón de la parte superior del lobby y de la partida; con la sesión iniciada, la elección te acompaña a todos tus dispositivos. Cada jugada se anuncia en una sola frase, con la pieza y las dos casillas, así que puedes seguir la partida sin recorrer el tablero.
 
 Para mover una pieza de la manera habitual:
 
@@ -126,7 +126,7 @@ Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus pie
 
 Las teclas **U**, **I**, **J** y **K** forman un cuadrado en el teclado, y cada una te mueve hacia su esquina: U arriba a la izquierda, I arriba a la derecha, J abajo a la izquierda y K abajo a la derecha.
 
-Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta la siguiente pieza, como si deslizaras el dedo. Oyes cuántas casillas vacías hay por medio: «3 casillas vacías, luego g7, alfil negro». Si no hay ninguna pieza, llegas hasta el borde.
+Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta la siguiente pieza, como si deslizaras el dedo. Oyes cuántas casillas vacías hay por medio: «3 casillas vacías, luego alfil negro, g7». Si no hay ninguna pieza, llegas hasta el borde.
 
 ### Moverte por el juego
 
@@ -162,7 +162,7 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 
 No necesitas teclado para nada. Toca una pieza para levantarla y se marcarán sus destinos legales; toca uno de ellos para moverla allí. Toca otra vez la pieza para dejarla donde estaba, o toca otra de las tuyas para levantar esa en su lugar.
 
-Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice su nombre, la pieza que hay y si la que tienes en la mano puede ir allí.
+Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice si la pieza que tienes en la mano puede ir allí, la pieza que hay y su nombre.
 
 Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, quién ataca la casilla elegida, qué ataca la pieza elegida, ofrecer tablas y abandonar. La casilla elegida es la última que has tocado. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
 

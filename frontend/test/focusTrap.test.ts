@@ -238,3 +238,24 @@ test('when focus escaped the root, Tab pulls it back to the first focusable', ()
 	assert.equal(notCancelled, false);
 	assert.equal(document.activeElement, inner);
 });
+
+test('a radio group is one Tab stop: its checked answer, at either edge', () => {
+	const radios = ['one', 'two'].map(value => {
+		const radio = document.createElement('input');
+		Object.assign(radio, { type: 'radio', name: 'answer', value });
+		document.body.appendChild(radio);
+		return radio;
+	});
+	const last = button('last');
+	assert.deepEqual(focusableWithin(document.body), [...radios, last], 'nothing answered yet');
+	radios[1].checked = true;
+	assert.deepEqual(focusableWithin(document.body), [radios[1], last]);
+
+	trap = new FocusTrap({ getRoot: () => document.body });
+	trap.activate();
+	radios[1].focus();
+	assert.equal(dispatchTab(true), false);
+	assert.equal(document.activeElement, last);
+	assert.equal(dispatchTab(), false);
+	assert.equal(document.activeElement, radios[1]);
+});

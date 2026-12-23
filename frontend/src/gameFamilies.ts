@@ -7,6 +7,7 @@
 // falls back to (the eagerly-built perimeter board, the money line, the economy toolbar), so
 // `familyFor` returns null for it and callers keep their historical default path.
 
+import { accessibility } from './accessibilitySettings.js';
 import type { BoardNavigator } from './keys.js';
 import type { GameState, Player } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
@@ -564,7 +565,13 @@ const chessFamily: GameFamily = {
 			tSync: deps.tSync,
 			onStep: deps.onStep,
 			motionDisabled: deps.motionDisabled,
+			squareFirst: () => accessibility.settings.squareReading === 'Square',
 			commands: { move: (uci, ply) => gameManager.chessMove(uci, ply) },
+		});
+		// On a touch screen the reading is the name of every square already drawn.
+		accessibility.onChange(() => {
+			const state = deps.getGameState();
+			if (state) chessBoard.update(state);
 		});
 		return {
 			board: chessBoard,

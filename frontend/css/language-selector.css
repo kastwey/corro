@@ -74,6 +74,11 @@
 }
 
 /* Theme toggle sized to match the compact language controls. */
+#theme-toggle-mount {
+	display: flex;
+	gap: 8px;
+}
+
 .language-controls .icon-btn {
 	width: 38px;
 	height: 38px;

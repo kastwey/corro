@@ -13,10 +13,14 @@ import { game, play, record, type Game } from './helpers/chess.js';
 
 before(() => { setupDom(); installFakeI18next('en'); });
 beforeEach(() => {
+	squareFirst = false;
 	installFakeI18next('en');
 	document.querySelectorAll('dialog').forEach(dialog => (dialog as HTMLDialogElement).close());
 	(globalThis as any).window.matchMedia = () => ({ matches: false });
 });
+
+/** The reading order the player asked for; each test starts on the default. */
+let squareFirst = false;
 
 interface Harness extends Game {
 	board: ChessBoard;
@@ -48,6 +52,7 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 		tSync: (key, vars) => (globalThis as any).window.i18next.t(key, vars),
 		onStep: () => { steps++; },
 		motionDisabled: () => true,
+		squareFirst: () => squareFirst,
 		commands: { move: (uci, ply) => { sent.push([uci, ply]); return new Promise<void>(resolve => release.push(resolve)); } },
 	});
 	el.addEventListener('focus', () => board.announceFocus());
@@ -85,8 +90,8 @@ test('64 named buttons in reading order, none of them a tab stop or hidden', () 
 	assert.equal(cells.length, 64);
 	assert.deepEqual([cells[0], cells[63]].map(c => c.dataset.square), ['a8', 'h1']);
 	assert.ok(cells.every(c => c.type === 'button' && c.tabIndex === -1 && !c.closest('[aria-hidden]') && !c.disabled));
-	assert.equal(label(h, 'e2'), 'e2, white pawn.');
-	assert.equal(label(h, 'e4'), 'e4, empty.');
+	assert.equal(label(h, 'e2'), 'White pawn, e2.');
+	assert.equal(label(h, 'e4'), 'Empty, e4.');
 	assert.ok([...cells[0].children].every(child => child.getAttribute('aria-hidden') === 'true'));
 	assert.equal(h.el.getAttribute('aria-label'), 'Chess board');
 	assert.equal(h.el.getAttribute('data-i18n-attr:aria-label'), 'game.chess_board_label');
@@ -100,7 +105,7 @@ test('the property grid\'s inline columns are dropped', () => {
 	document.body.appendChild(el);
 	new ChessBoard(el, {
 		getGameState: () => g.state, getMyPlayerId: () => g.me, announce: () => undefined, tSync: key => key,
-		onStep: () => undefined, motionDisabled: () => true, commands: { move: () => Promise.resolve() },
+		onStep: () => undefined, motionDisabled: () => true, squareFirst: () => false, commands: { move: () => Promise.resolve() },
 	}).update(g.state);
 	assert.equal(el.style.gridTemplateColumns, '');
 	assert.equal(el.style.display, '');
@@ -112,9 +117,9 @@ test('Black sees the board turned around, and the arrows follow the picture', ()
 	assert.equal(h.el.querySelector<HTMLElement>('button')!.dataset.square, 'h1');
 	assert.equal(cursor(h), 'e8');
 	h.board.moveUp();
-	assert.equal(h.last(), 'e7, black pawn.');
+	assert.equal(h.last(), 'Black pawn, e7.');
 	h.board.moveRight();
-	assert.equal(h.last(), 'd7, black pawn.');
+	assert.equal(h.last(), 'Black pawn, d7.');
 	h.board.goToStart();
 	assert.equal(cursor(h), 'h7', 'the leftmost square of the row, as drawn');
 	press(h.el, 'End');
@@ -124,10 +129,10 @@ test('Black sees the board turned around, and the arrows follow the picture', ()
 test('the first focus says the colour I play; later ones only the square', () => {
 	const h = make();
 	h.el.focus();
-	assert.equal(h.last(), 'You play White. e1, white king.');
+	assert.equal(h.last(), 'You play White. White king, e1.');
 	h.el.blur();
 	h.el.focus();
-	assert.equal(h.last(), 'e1, white king.');
+	assert.equal(h.last(), 'White king, e1.');
 });
 
 test('the edge of the board is said instead of falling silent', () => {
@@ -143,8 +148,8 @@ test('Enter picks a piece up, naming its destinations, and Enter on one plays it
 	const h = make();
 	enter(h, 'g1');
 	assert.equal(h.last(), 'White knight on g1 picked up, 2 destinations: f3 and h3.');
-	assert.equal(label(h, 'g1'), 'g1, white knight, picked up.');
-	assert.equal(label(h, 'f3'), 'f3, empty, legal destination.');
+	assert.equal(label(h, 'g1'), 'White knight, picked up, g1.');
+	assert.equal(label(h, 'f3'), 'Legal destination, empty, f3.');
 	assert.ok(cell(h, 'f3').classList.contains('chess-square--legal'));
 	const before = h.spoken.length;
 	enter(h, 'f3');
@@ -189,7 +194,7 @@ test('Escape or the same square puts the piece back; Escape is left alone with e
 	enter(h, 'g1');
 	assert.equal(press(h.el, 'Escape'), true);
 	assert.equal(h.last(), 'White knight back on g1.');
-	assert.equal(label(h, 'f3'), 'f3, empty.');
+	assert.equal(label(h, 'f3'), 'Empty, f3.');
 	assert.equal(press(h.el, 'Escape'), false);
 	enter(h, 'g1');
 	enter(h, 'g1');
@@ -201,15 +206,15 @@ test('another piece of mine replaces the one in hand', () => {
 	enter(h, 'g1');
 	enter(h, 'e2');
 	assert.equal(h.last(), 'White pawn on e2 picked up, 2 destinations: e4 and e3.');
-	assert.equal(label(h, 'g1'), 'g1, white knight.');
+	assert.equal(label(h, 'g1'), 'White knight, g1.');
 });
 
 test('D with empty hands walks the pieces that can move', () => {
 	const h = make();
 	press(h.el, 'd');
-	assert.equal(h.last(), 'g1, white knight.');
+	assert.equal(h.last(), 'White knight, g1.');
 	press(h.el, 'd');
-	assert.equal(h.last(), 'a2, white pawn.', 'around the end, in reading order');
+	assert.equal(h.last(), 'White pawn, a2.', 'around the end, in reading order');
 });
 
 test('D with a piece in hand cycles both ways and wraps', () => {
@@ -222,7 +227,7 @@ test('D with a piece in hand cycles both ways and wraps', () => {
 	press(h.el, 'd');
 	assert.equal(cursor(h), 'f3');
 	press(h.el, 'D', { shiftKey: true });
-	assert.equal(h.last(), 'h3, empty, legal destination.');
+	assert.equal(h.last(), 'Legal destination, empty, h3.');
 	assert.equal(h.sent.length, 0, 'looking is not playing');
 });
 
@@ -246,7 +251,7 @@ test('each refusal gives its own reason', () => {
 	enter(h, 'g1');
 	enter(h, 'g5');
 	assert.equal(h.last(), 'White knight on g1 cannot move to g5.');
-	assert.equal(label(h, 'g1'), 'g1, white knight, picked up.', 'still in hand');
+	assert.equal(label(h, 'g1'), 'White knight, picked up, g1.', 'still in hand');
 	assert.equal(h.sent.length, 0);
 
 	const off = make({ me: 'b' });
@@ -264,7 +269,7 @@ test('in check, the refusals say so', () => {
 	const h = make({
 		fen: '4k3/8/8/4r3/8/8/P2N4/R3K3 w - - 0 1', inCheck: true, legal: 'd2e4:Ne4 e1d1:Kd1',
 	});
-	assert.equal(label(h, 'e1'), 'e1, white king, in check.');
+	assert.equal(label(h, 'e1'), 'White king, in check, e1.');
 	assert.ok(cell(h, 'e1').classList.contains('chess-square--check'));
 	enter(h, 'a2');
 	assert.equal(h.last(), 'You are in check, and the white pawn on a2 cannot answer it.');
@@ -324,14 +329,14 @@ test('captures, en passant and castling are told apart on their squares', () => 
 		fen: '4k3/8/8/3pP2p/8/8/8/4K2R w K d6 0 1', legal: 'e5d6:exd6 e5e6:e6 h1h5:Rxh5+ e1g1:O-O e1f1:Kf1',
 	});
 	enter(h, 'e5');
-	assert.equal(label(h, 'd6'), 'd6, empty, legal destination, captures the pawn en passant.');
+	assert.equal(label(h, 'd6'), 'Legal destination, empty, d6, captures the pawn en passant.');
 	enter(h, 'h1');
 	assert.equal(h.last(), 'White rook on h1 picked up, 1 destination: h5 capturing.');
-	assert.equal(label(h, 'h5'), 'h5, black pawn, legal capture.');
+	assert.equal(label(h, 'h5'), 'Legal capture, black pawn, h5.');
 	assert.ok(cell(h, 'h5').classList.contains('chess-square--capture'));
 	enter(h, 'e1');
-	assert.equal(label(h, 'g1'), 'g1, empty, legal destination, short castling.');
-	assert.equal(label(h, 'f1'), 'f1, empty, legal destination.');
+	assert.equal(label(h, 'g1'), 'Legal destination, empty, g1, short castling.');
+	assert.equal(label(h, 'f1'), 'Legal destination, empty, f1.');
 });
 
 // ── Touch and pointer ───────────────────────────────────────────────────────
@@ -373,7 +378,7 @@ test('a new state repaints in silence and moves neither the cursor nor the focus
 	assert.equal(h.spoken.length, spoken);
 	assert.equal(cursor(h), 'e1');
 	assert.equal(document.activeElement, h.el);
-	assert.equal(label(h, 'e4'), 'e4, white pawn.');
+	assert.equal(label(h, 'e4'), 'White pawn, e4.');
 	assert.ok(cell(h, 'e2').classList.contains('chess-square--last') && cell(h, 'e4').classList.contains('chess-square--last'));
 	assert.equal(h.steps(), 1);
 	h.update();
@@ -397,7 +402,7 @@ test('the next match at the table starts over, colours swapped', () => {
 	assert.equal(h.el.querySelector<HTMLElement>('button')!.dataset.square, 'h1');
 	h.el.blur();
 	h.el.focus();
-	assert.equal(h.last(), 'You play Black. e8, black king.');
+	assert.equal(h.last(), 'You play Black. Black king, e8.');
 });
 
 // ── Dialogs ─────────────────────────────────────────────────────────────────
@@ -430,8 +435,8 @@ test('backing out of the promotion keeps the pawn in hand', () => {
 	(dialog()!.querySelectorAll('button')[4]).click();
 	assert.equal(h.sent.length, 0);
 	assert.equal(document.activeElement, h.el);
-	assert.equal(label(h, 'b7'), 'b7, white pawn, picked up.');
-	assert.equal(h.last(), 'c8, black rook, legal capture, the pawn promotes.');
+	assert.equal(label(h, 'b7'), 'White pawn, picked up, b7.');
+	assert.equal(h.last(), 'Legal capture, black rook, c8, the pawn promotes.');
 });
 
 test('a resignation is confirmed without the board reading its square again', () => {
@@ -446,7 +451,7 @@ test('a resignation is confirmed without the board reading its square again', ()
 	assert.equal(h.spoken.length, spoken, 'the dialog handed the focus back in silence');
 	button.focus();
 	h.el.focus();
-	assert.equal(h.last(), 'e2, white pawn.', 'only that once');
+	assert.equal(h.last(), 'White pawn, e2.', 'only that once');
 	button.remove();
 });
 
@@ -549,17 +554,17 @@ test('P, X, B, M and N answer about pieces and squares', () => {
 	press(h.el, 'P', { shiftKey: true });
 	assert.equal(h.last(), 'Black: king e8 and knight c6.');
 	h.board.goToPrevPiece();
-	assert.equal(h.last(), 'd1, white rook.');
+	assert.equal(h.last(), 'White rook, d1.');
 	h.board.goToPrevPiece();
-	assert.equal(h.last(), 'd4, white pawn.');
+	assert.equal(h.last(), 'White pawn, d4.');
 	press(h.el, 'x');
 	assert.equal(h.last(), 'White pawn on d4, attacked by knight c6, defended by rook d1.');
 	press(h.el, 'b');
 	assert.equal(h.last(), 'd4 is a dark square.');
 	h.board.goToMe();
-	assert.equal(h.last(), 'e1, white king.');
+	assert.equal(h.last(), 'White king, e1.');
 	h.board.goToNextPiece();
-	assert.equal(h.last(), 'e8, black king.', 'around the end');
+	assert.equal(h.last(), 'Black king, e8.', 'around the end');
 	h.board.setActiveIndex(56);
 	press(h.el, 'x');
 	assert.equal(h.last(), 'No piece attacks a8.');
@@ -638,7 +643,7 @@ test('U, I, J and K walk the diagonals as drawn, for either side', () => {
 	go(h, 'd4');
 	const walk = (keys: string) => [...keys].map(key => { press(h.el, key); return cursor(h); });
 	assert.deepEqual(walk('uikj'), ['c5', 'd6', 'e5', 'd4']);
-	assert.equal(h.last(), 'd4, empty.');
+	assert.equal(h.last(), 'Empty, d4.');
 	go(h, 'a8');
 	assert.equal(press(h.el, 'u'), true);
 	assert.equal(h.last(), 'Edge of the board.');
@@ -658,18 +663,18 @@ test('Shift and a direction runs to the next piece, or to the edge', () => {
 		assert.equal(h.spoken.length, spoken + 1, 'one line');
 		return [cursor(h), h.last()];
 	};
-	assert.deepEqual(run('d4', 'I'), ['g7', '2 empty squares, then g7, black bishop.']);
-	assert.deepEqual(run('e5', 'I'), ['g7', '1 empty square, then g7, black bishop.']);
-	assert.deepEqual(run('f6', 'I'), ['g7', 'g7, black bishop.']);
-	assert.deepEqual(run('d4', 'U'), ['a7', '3 empty squares to the edge: a7, empty.']);
-	assert.deepEqual(run('g7', 'I'), ['h8', '1 empty square to the edge: h8, empty.']);
+	assert.deepEqual(run('d4', 'I'), ['g7', '2 empty squares, then black bishop, g7.']);
+	assert.deepEqual(run('e5', 'I'), ['g7', '1 empty square, then black bishop, g7.']);
+	assert.deepEqual(run('f6', 'I'), ['g7', 'Black bishop, g7.']);
+	assert.deepEqual(run('d4', 'U'), ['a7', '3 empty squares to the edge: empty, a7.']);
+	assert.deepEqual(run('g7', 'I'), ['h8', '1 empty square to the edge: empty, h8.']);
 	assert.deepEqual(run('h8', 'I'), ['h8', 'Edge of the board.']);
-	assert.deepEqual(run('d1', 'ArrowUp'), ['d4', '2 empty squares, then d4, white pawn.']);
-	assert.deepEqual(run('d4', 'ArrowDown'), ['d1', '3 empty squares to the edge: d1, empty.']);
-	assert.deepEqual(run('d4', 'J'), ['a1', '3 empty squares to the edge: a1, empty.']);
-	assert.deepEqual(run('d4', 'K'), ['g1', '3 empty squares to the edge: g1, empty.']);
-	assert.deepEqual(run('d4', 'ArrowLeft'), ['a4', '3 empty squares to the edge: a4, empty.']);
-	assert.deepEqual(run('d4', 'ArrowRight'), ['h4', '4 empty squares to the edge: h4, empty.']);
+	assert.deepEqual(run('d1', 'ArrowUp'), ['d4', '2 empty squares, then white pawn, d4.']);
+	assert.deepEqual(run('d4', 'ArrowDown'), ['d1', '3 empty squares to the edge: empty, d1.']);
+	assert.deepEqual(run('d4', 'J'), ['a1', '3 empty squares to the edge: empty, a1.']);
+	assert.deepEqual(run('d4', 'K'), ['g1', '3 empty squares to the edge: empty, g1.']);
+	assert.deepEqual(run('d4', 'ArrowLeft'), ['a4', '3 empty squares to the edge: empty, a4.']);
+	assert.deepEqual(run('d4', 'ArrowRight'), ['h4', '4 empty squares to the edge: empty, h4.']);
 	go(h, 'd4');
 	assert.equal(press(h.el, 'ArrowUp'), false, 'the plain arrows are the engine\'s');
 });
@@ -695,4 +700,21 @@ test('every key the board answers is in the shortcuts help, in both languages', 
 		'u', 'i', 'j', 'k', 'shift+directions']) {
 		assert.ok(documented.has(key), key);
 	}
+});
+
+test('a player who asks for the square first hears it first, everywhere', () => {
+	squareFirst = true;
+	const h = make();
+	h.el.focus();
+	assert.equal(h.last(), 'You play White. e1, white king.');
+	assert.equal(label(h, 'e4'), 'e4, empty.', 'the name is not capitalized');
+	enter(h, 'g1');
+	assert.equal(label(h, 'f3'), 'f3, empty, legal destination.');
+	assert.equal(label(h, 'g1'), 'g1, white knight, picked up.');
+
+	// Changed in the middle of a match, with a piece in hand.
+	squareFirst = false;
+	h.update();
+	assert.equal(label(h, 'f3'), 'Legal destination, empty, f3.');
+	assert.equal(label(h, 'g1'), 'White knight, picked up, g1.');
 });
