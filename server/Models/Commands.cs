@@ -31,6 +31,9 @@ namespace CorroServer.Models;
 [JsonDerivedType(typeof(CategoriesWriteCommand), "CATEGORIES_WRITE")]
 [JsonDerivedType(typeof(CategoriesFinishWritingCommand), "CATEGORIES_FINISH_WRITING")]
 [JsonDerivedType(typeof(CategoriesRulePromptCommand), "CATEGORIES_RULE_PROMPT")]
+[JsonDerivedType(typeof(ChessMoveCommand), "CHESS_MOVE")]
+[JsonDerivedType(typeof(ChessOfferDrawCommand), "CHESS_OFFER_DRAW")]
+[JsonDerivedType(typeof(ChessAnswerDrawCommand), "CHESS_ANSWER_DRAW")]
 [JsonDerivedType(typeof(JourneyDrawCommand), "JOURNEY_DRAW")]
 [JsonDerivedType(typeof(JourneyPlayCommand), "JOURNEY_PLAY")]
 [JsonDerivedType(typeof(JourneyDiscardCommand), "JOURNEY_DISCARD")]
@@ -246,6 +249,30 @@ public record CategoriesRuling
 public record CategoriesExpireRoundCommand : GameCommand
 {
 	public override string Type => "CATEGORIES_EXPIRE_ROUND";
+}
+
+/// <summary>Chess family: move a piece. It does not declare <see cref="GameCommand.RequiresTurn"/>:
+/// the side to move in the position is the authority, and the handler checks that.</summary>
+public record ChessMoveCommand : GameCommand
+{
+	public override string Type => "CHESS_MOVE";
+	/// <summary>UCI coordinates, with the promotion piece when there is one ("e2e4", "e7e8q").</summary>
+	public required string Move { get; init; }
+	/// <summary>How many moves had been played when this one was chosen, to reject a stale choice.</summary>
+	public required int Ply { get; init; }
+}
+
+/// <summary>Chess family: offer the opponent a draw, on either player's turn.</summary>
+public record ChessOfferDrawCommand : GameCommand
+{
+	public override string Type => "CHESS_OFFER_DRAW";
+}
+
+/// <summary>Chess family: accept or decline the opponent's draw offer.</summary>
+public record ChessAnswerDrawCommand : GameCommand
+{
+	public override string Type => "CHESS_ANSWER_DRAW";
+	public required bool Accept { get; init; }
 }
 
 /// <summary>Journey family: draw the top card (the start of your turn).</summary>
@@ -659,6 +686,15 @@ public record CategoriesActionResponse : ServerResponse
 	/// <summary>True when this action closed the writing phase and opened the review.</summary>
 	public bool ReviewStarted { get; init; }
 	public bool RoundEnded { get; init; }
+	public bool GameEnded { get; init; }
+}
+
+/// <summary>Chess family: outcome of a move or of a draw offer or answer.</summary>
+public record ChessActionResponse : ServerResponse
+{
+	public override string Type => "CHESS_ACTION";
+	/// <summary>"move" | "offer_draw" | "answer_draw".</summary>
+	public required string Action { get; init; }
 	public bool GameEnded { get; init; }
 }
 

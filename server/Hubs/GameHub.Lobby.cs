@@ -1223,6 +1223,7 @@ public partial class GameHub
 				Token = p.Token,
 				SeatId = p.SeatId,
 				IsBot = p.IsBot,
+				BotElo = p.BotElo,
 				Position = 0,
 				Money = game.Settings.StartingMoney
 			}).ToList();
@@ -1296,7 +1297,8 @@ public partial class GameHub
 				teams: arrangedTeams,
 				// What this table has already been dealt from this deck, so a group playing several
 				// matches in a row is dealt what it has not seen before it meets a repeat.
-				alreadyDealt: game.DealtFrom(definition.Manifest.GameType, game.Language));
+				alreadyDealt: game.DealtFrom(definition.Manifest.GameType, game.Language),
+				hostId: game.HostId);
 			if (gameService.GameState is { } packageState)
 			{
 				packageState.PackageToken = packageToken; // released with the table; the client's sound pack id
