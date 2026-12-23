@@ -56,7 +56,7 @@ public class ChessPackageTests
 			Assert.DoesNotMatch("king|queen|rook|bishop|knight|pawn|white|black", token.Id);
 			foreach (var locale in Locales)
 			{
-				Assert.True(definition.I18n[locale].ContainsKey(token.NameKey), $"{token.NameKey} is missing in {locale}");
+				Assert.True(definition.I18n[locale].ContainsKey(token.NameKey!), $"{token.NameKey} is missing in {locale}");
 			}
 		}
 	}
