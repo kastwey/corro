@@ -11,7 +11,7 @@ import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { newPlayerPage } from '../helpers/game';
 
-const STORIES = ['popup-menu', 'tabs', 'combobox', 'toolbar', 'list-with-actions', 'checkbox-list', 'dialog', 'hand', 'chat', 'trade'];
+const STORIES = ['popup-menu', 'tabs', 'combobox', 'toolbar', 'list-with-actions', 'checkbox-list', 'dialog', 'hand', 'chat', 'trade', 'chess-board'];
 
 async function openStory(page: Page, id: string): Promise<void> {
 	await page.goto(`/gallery.html?story=${id}`);
@@ -524,5 +524,107 @@ test('trade: the modal builder with its spoken validation, and the non-modal rev
 	await dialog.locator('.trade-accept-btn').click();
 	await expect(dialog).toBeHidden();
 	await expect(log(page).last()).toHaveText('You accepted the trade with Berto.');
+	await flushAxeAudit(page);
+});
+
+test('chess board: explore, pick up, refuse, play, check, promotion, typed move and the move list', async ({ browser }) => {
+	const page = await newPlayerPage(browser, 'en-US');
+	await openStory(page, 'chess-board');
+	const board = page.locator('#board');
+	const square = (name: string) => board.locator(`[data-square="${name}"]`);
+
+	await board.focus();
+	await expect(log(page).last()).toHaveText('You play White. e1, white king.');
+	await page.keyboard.press('ArrowUp');
+	await expect(log(page).last()).toHaveText('e2, empty.');
+	await expect(square('e4')).toHaveAccessibleName('e4, white pawn.');
+	await flushAxeAudit(page);
+
+	// Refused: nothing there. Then the piece that can move, its destinations, and back.
+	await page.keyboard.press('Enter');
+	await expect(log(page).last()).toHaveText('There is no piece on e2 to pick up.');
+	await square('f3').click();
+	await expect(board).toBeFocused();
+	await expect(log(page).last()).toHaveText('White knight on f3 picked up, 5 destinations: e5 capturing, g5, d4, h4, and g1.');
+	await page.keyboard.press('Shift+D');
+	await page.keyboard.press('Shift+D');
+	await expect(log(page).last()).toHaveText('d4, empty, legal destination.');
+	await flushAxeAudit(page);
+	await page.locator('#theme-toggle').click();
+	await flushAxeAudit(page);
+	await page.locator('#theme-toggle').click();
+	await page.keyboard.press('Escape');
+	await board.focus();
+	await page.keyboard.press('Escape');
+	await expect(log(page).last()).toHaveText('White knight back on f3.');
+
+	// Diagonals, the run to the next piece, and both questions, for a piece and for the one in hand.
+	await square('e4').click();
+	await page.keyboard.press('k');
+	await expect(log(page).last()).toHaveText('f3, white knight.');
+	await page.keyboard.press('Shift+ArrowUp');
+	await expect(log(page).last()).toHaveText('3 empty squares, then f7, black pawn.');
+	await page.keyboard.press('Shift+ArrowDown');
+	await page.keyboard.press('x');
+	await expect(log(page).last()).toHaveText('White knight on f3, not attacked, defended by queen d1 and pawn g2.');
+	await page.keyboard.press('Shift+X');
+	await expect(log(page).last()).toHaveText('White knight on f3, attacking pawn e5, defending pawns d2 and h2.');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Shift+D');
+	await page.keyboard.press('Shift+D');
+	await page.keyboard.press('x');
+	await expect(log(page).last()).toHaveText('White knight, if moved to d4, attacked by knight c6 and pawn e5, undefended.');
+	await flushAxeAudit(page);
+	await page.keyboard.press('Escape');
+
+	// Typed: a move that cannot be played keeps the dialog open and says why.
+	await page.keyboard.press('g');
+	const input = page.getByRole('textbox', { name: 'Your move' });
+	await expect(input).toBeFocused();
+	await flushAxeAudit(page);
+	await page.keyboard.type('Nd5');
+	await page.keyboard.press('Enter');
+	await expect(input).toHaveAttribute('aria-invalid', 'true');
+	await expect(input).toHaveAccessibleDescription(/is not a legal move now\.$/);
+	await flushAxeAudit(page);
+	await page.keyboard.type('o-o');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await expect(board).toBeFocused();
+	await expect(square('f1')).toHaveAccessibleName('f1, white rook.');
+
+	await page.keyboard.press('h');
+	await expect(page.locator('dialog[open] tbody tr')).toHaveCount(4);
+	await flushAxeAudit(page);
+	await page.keyboard.press('Escape');
+	await expect(board).toBeFocused();
+
+	// In check: the king says so, and a piece that cannot help is refused for that reason.
+	await page.locator('#story-chess-1').click();
+	await expect(square('e1')).toHaveAccessibleName('e1, white king, in check.');
+	await square('a2').click();
+	await expect(log(page).last()).toHaveText('You are in check, and the white pawn on a2 cannot answer it.');
+	await flushAxeAudit(page);
+
+	// Promotion: backing out keeps the pawn in hand; choosing plays the whole move.
+	await page.locator('#story-chess-2').click();
+	await square('b7').click();
+	await square('c8').click();
+	const promotion = page.getByRole('dialog', { name: 'Promotion on c8: choose a piece' });
+	await expect(promotion.getByRole('button')).toHaveCount(5);
+	await flushAxeAudit(page);
+	await page.keyboard.press('Escape');
+	await expect(promotion).toHaveCount(0);
+	await expect(board).toBeFocused();
+	await expect(square('b7')).toHaveAccessibleName('b7, white pawn, picked up.');
+	await page.keyboard.press('Enter');
+	await promotion.getByRole('button', { name: 'Knight' }).click();
+	await expect(square('c8')).toHaveAccessibleName('c8, white knight.');
+	await expect(board).toBeFocused();
+	await flushAxeAudit(page);
+
+	// The same position from the other side of the board.
+	await page.locator('#story-chess-black').click();
+	await expect(board.locator('button').first()).toHaveAttribute('data-square', 'h1');
 	await flushAxeAudit(page);
 });

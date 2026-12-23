@@ -1,0 +1,52 @@
+{
+  "format": "corro/v1",
+  "gameType": "chess",
+  "engineVersion": "^1.0",
+  "id": "classic-chess",
+  "name": { "en": "Classic Chess", "es": "Ajedrez clásico" },
+  "author": "Corro contributors",
+  "version": "1.0.0",
+  "locales": ["en", "es"],
+  "players": { "min": 2, "max": 2 },
+  "chessRules": { "white": "random" },
+  "ruleGroups": [{ "id": "chess", "nameKey": "rules.group.chess" }],
+  "houseRules": [
+    {
+      "id": "chessWhite",
+      "group": "chess",
+      "type": "choice",
+      "default": "random",
+      "options": [
+        { "id": "random", "nameKey": "rules.chessWhiteRandom" },
+        { "id": "host", "nameKey": "rules.chessWhiteHost" },
+        { "id": "guest", "nameKey": "rules.chessWhiteGuest" }
+      ],
+      "editableByHost": true,
+      "nameKey": "rules.chessWhite"
+    }
+  ],
+  "tokens": [
+    { "id": "laurel", "nameKey": "tokens.laurel" },
+    { "id": "owl", "nameKey": "tokens.owl" },
+    { "id": "hourglass", "nameKey": "tokens.hourglass" },
+    { "id": "compass", "nameKey": "tokens.compass" },
+    { "id": "lantern", "nameKey": "tokens.lantern" },
+    { "id": "comet", "nameKey": "tokens.comet" },
+    { "id": "acorn", "nameKey": "tokens.acorn" },
+    { "id": "teacup", "nameKey": "tokens.teacup" }
+  ],
+  "botNames": [
+    "bots.forkMaster",
+    "bots.sleepyRook",
+    "bots.runawayPawn",
+    "bots.sidewaysKnight",
+    "bots.diagonalDiana",
+    "bots.touchMove",
+    "bots.oneMoreMove",
+    "bots.checkPlease",
+    "bots.lostTempo",
+    "bots.staleMate",
+    "bots.castleBuilder",
+    "bots.sixtyFour"
+  ]
+}

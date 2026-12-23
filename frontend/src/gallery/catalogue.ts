@@ -15,6 +15,7 @@ import { dialogStory } from './stories/dialogStory.js';
 import { handStory } from './stories/handStory.js';
 import { chatStory } from './stories/chatStory.js';
 import { tradeStory } from './stories/tradeStory.js';
+import { chessBoardStory } from './stories/chessBoardStory.js';
 
 export const stories: readonly Story[] = [
 	popupMenuStory,
@@ -27,4 +28,5 @@ export const stories: readonly Story[] = [
 	handStory,
 	chatStory,
 	tradeStory,
+	chessBoardStory,
 ];

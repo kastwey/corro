@@ -1,4 +1,5 @@
 using CorroServer.Models.Corro;
+using CorroServer.Services.Bots;
 
 namespace CorroServer.Models;
 
@@ -24,6 +25,9 @@ public record PackageUploadResponse
 	/// <summary>i18n keys for the names this board offers when the host asks for a random bot name;
 	/// empty means the engine's own names are used.</summary>
 	public List<string> BotNames { get; init; } = new();
+	/// <summary>The strengths this family's bots can be given, so the lobby can ask for one; null
+	/// when they have no adjustable strength (or the family has no bots).</summary>
+	public BotStrengthRange? BotStrength { get; init; }
 	/// <summary>Fewest players this board can start with (the lobby's start guard mirrors it).</summary>
 	public int MinPlayers { get; init; }
 	/// <summary>Most players this board supports (the lobby caps the player-count selector at it).</summary>

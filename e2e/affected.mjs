@@ -56,6 +56,7 @@ const LOBBY_SUBJECT = [
 	'tests/lobby-accessibility.spec.ts',
 	'tests/lobby-localization.spec.ts',
 	'tests/table.spec.ts',
+	'tests/bot-strength.spec.ts',
 	'tests/privacy.spec.ts',
 	'tests/account.spec.ts',
 	'tests/axe-monitor.spec.ts',
@@ -64,12 +65,14 @@ const LOBBY_SUBJECT = [
 /**
  * One spec per way a game can be SET UP from the lobby, so a broken handoff is still caught:
  * seats (race is the only spec that picks one), teams and content deck (forbidden does both),
- * house rules (shedding), and a plain create-and-join (trade).
+ * house rules (shedding), a bot's strength (chess-bot is the only spec that sees it arrive), and a
+ * plain create-and-join (trade).
  */
 const HANDOFF_REPRESENTATIVES = [
 	'tests/race.spec.ts',
 	'tests/forbidden.spec.ts',
 	'tests/shedding.spec.ts',
+	'tests/chess-bot.spec.ts',
 	'tests/trade.spec.ts',
 ];
 

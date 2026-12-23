@@ -23,10 +23,25 @@ COPY --from=frontend /src/frontend/dist ./server/wwwroot
 RUN dotnet publish server/CorroServer.csproj -c Release -o /app/publish \
     -p:SkipFrontendBuild=true --nologo
 
-# 3) Runtime: just the ASP.NET runtime + the published app.
+# 3) The chess engine for the bots: the pinned Stockfish release with its license and source notice.
+#    Its own stage, so a server change does not download it again. Docker fills in TARGETARCH; the
+#    SDK image brings pwsh. An architecture without a build gets an image without chess bots.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS engine
+ARG TARGETARCH
+COPY tools/install-stockfish.ps1 /tools/
+RUN mkdir -p /engine; \
+    case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
+        amd64) platform=linux-x64 ;; \
+        arm64) platform=linux-arm64 ;; \
+        *) echo "No Stockfish build for this architecture: chess bots will be unavailable."; exit 0 ;; \
+    esac; \
+    pwsh -NoProfile -File /tools/install-stockfish.ps1 -Destination /engine -Platform "$platform"
+
+# 4) Runtime: just the ASP.NET runtime + the published app and the engine beside it.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=backend /app/publish ./
+COPY --from=engine /engine ./Engines/stockfish
 ENV ASPNETCORE_URLS=http://+:5000
 EXPOSE 5000
 ENTRYPOINT ["dotnet", "CorroServer.dll"]

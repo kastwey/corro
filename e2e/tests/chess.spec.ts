@@ -1,0 +1,414 @@
+// chess.spec.ts — a chess match between two people, in two browsers.
+//
+// Ana reads Spanish and Berto English, so both voices of every sentence are heard: the mover's own
+// ("Mueves el peón…") and the other's ("Ana moves the pawn…"). Whole matches are played from the
+// keyboard; positions that would take dozens of moves are set through the server's test endpoint.
+
+import { test, expect } from '../helpers/test';
+import type { Browser, Page, TestInfo } from '../helpers/test';
+import { flushAxeAudit } from '../helpers/axeAudit';
+import { captureScreenshot } from '../helpers/screenshot';
+import {
+	actionButton,
+	appI18n,
+	chessSquare,
+	createGame,
+	expectSpoken,
+	forgetAnnouncements,
+	gameIdOf,
+	joinGame,
+	newPlayerPage,
+	resetDice,
+	setChessPosition,
+	spoken,
+	startGame,
+	typeChessMove,
+} from '../helpers/game';
+
+const BOARD = 'classic-chess';
+const es = (key: string, vars?: Record<string, string | number>) => spoken('es', key, vars);
+const en = (key: string, vars?: Record<string, string | number>) => spoken('en', key, vars);
+const pawn = 'game.chess_the_pawn';
+const queen = 'game.chess_the_queen';
+
+test.beforeEach(async () => {
+	await resetDice();
+});
+
+/** Ana (Spanish, White) and Berto (English, Black) in a match that has just started. */
+async function startChess(browser: Browser): Promise<{ ana: Page; berto: Page }> {
+	const ana = await newPlayerPage(browser);
+	const berto = await newPlayerPage(browser, 'en-US');
+	const code = await createGame(ana, 'Ana', BOARD, { houseRules: { chessWhite: 'host' } });
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	return { ana, berto };
+}
+
+/** Both pages have the position with `move` played: the next key press is judged on it. */
+async function expectOn(pages: Page[], square: string, piece: string): Promise<void> {
+	for (const page of pages) await expect(chessSquare(page, square)).toHaveAttribute('data-piece', piece);
+}
+
+async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+	await page.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+}
+
+/** Audit and photograph a state in both themes. */
+async function reviewThemes(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	for (const theme of ['dark', 'light'] as const) {
+		await setTheme(page, theme);
+		await flushAxeAudit(page);
+		await captureScreenshot(page, testInfo, `${name}-${theme}.png`);
+	}
+}
+
+test('a match by keyboard: narration, refusals, a typed move, a capture and a check', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+
+	// The first thing the board says is the colour and where the cursor starts: the own king.
+	await ana.locator('#board').focus();
+	await expectSpoken(ana, `${es('chess_identity_white')} e1, ${es('chess_white_king')}.`);
+	await berto.locator('#board').focus();
+	await expectSpoken(berto, `${en('chess_identity_black')} e8, ${en('chess_black_king')}.`);
+	// Each side sees its own pieces at the bottom.
+	await expect(ana.locator('.chess-square').first()).toHaveAttribute('data-square', 'a8');
+	await expect(berto.locator('.chess-square').first()).toHaveAttribute('data-square', 'h1');
+
+	// Every refusal says why, and nothing was sent.
+	await ana.keyboard.press('Enter');
+	await expectSpoken(ana, `Rey blanco de e1 no tiene ninguna jugada legal.`);
+	await ana.keyboard.press('ArrowUp');
+	await ana.keyboard.press('ArrowUp');
+	await expectSpoken(ana, 'e3, vacía.');
+	await ana.keyboard.press('Enter');
+	await expectSpoken(ana, es('chess_refuse_empty', { square: 'e3' }));
+	for (let i = 0; i < 4; i++) await ana.keyboard.press('ArrowUp');
+	await ana.keyboard.press('Space');
+	await expectSpoken(ana, es('chess_refuse_rival_piece', { piece: es('chess_black_pawn'), square: 'e7' }));
+	await berto.keyboard.press('Enter');
+	await expectSpoken(berto, en('not_your_turn'));
+
+	// Through the engine's own key layer: a diagonal, a run along the file and both questions.
+	await ana.keyboard.press('u');
+	await expectSpoken(ana, 'd8, dama negra.');
+	await ana.keyboard.press('k');
+	await expectSpoken(ana, 'e7, peón negro.');
+	await ana.keyboard.press('Shift+ArrowDown');
+	await expectSpoken(ana, '4 casillas vacías, luego e2, peón blanco.');
+	await ana.keyboard.press('x');
+	await expectSpoken(ana, 'Peón blanco de e2, sin ataques, con defensa de rey e1, dama d1, alfil f1 y caballo g1.');
+	await ana.keyboard.press('Shift+X');
+	await expectSpoken(ana, 'Peón blanco de e2, no ataca ni defiende ninguna otra pieza.');
+	await ana.keyboard.press('Shift+ArrowUp');
+
+	// Pick the pawn up, hear where it goes, try a square it cannot reach, put it down and play.
+	for (let i = 0; i < 5; i++) await ana.keyboard.press('ArrowDown');
+	await ana.keyboard.press('Enter');
+	await expectSpoken(ana, 'Peón blanco de e2 en la mano, 2 destinos: e4 y e3.');
+	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName(/destino legal/);
+	await reviewThemes(ana, testInfo, 'board-held');
+	for (let i = 0; i < 3; i++) await ana.keyboard.press('ArrowUp');
+	await ana.keyboard.press('Enter');
+	await expectSpoken(ana, 'Peón blanco de e2 no puede moverse a e5.');
+	await ana.keyboard.press('Escape');
+	await expectSpoken(ana, 'Peón blanco de nuevo en e2.');
+	for (let i = 0; i < 3; i++) await ana.keyboard.press('ArrowDown');
+	await ana.keyboard.press('Enter');
+	await ana.keyboard.press('ArrowUp');
+	await ana.keyboard.press('ArrowUp');
+	await expectSpoken(ana, 'e4, vacía, destino legal.');
+	await forgetAnnouncements(ana);
+	await forgetAnnouncements(berto);
+	await ana.keyboard.press('Enter');
+	await expectSpoken(ana, es('chess_moved_self', { piece: pawn, from: 'e2', to: 'e4' }));
+	await expectSpoken(berto, en('chess_moved', { player: 'Ana', piece: pawn, from: 'e2', to: 'e4' }));
+	await expectSpoken(berto, en('turn_of_self'));
+	await expectOn([ana, berto], 'e4', 'P');
+
+	// Berto writes his moves. What cannot be played keeps the dialog, the text and an explanation.
+	await berto.keyboard.press('g');
+	const typed = berto.getByRole('textbox', { name: en('chess_typed_label') });
+	await expect(typed).toBeFocused();
+	await flushAxeAudit(berto);
+	await typed.fill('Nd5');
+	await berto.keyboard.press('Enter');
+	await expect(typed).toHaveAttribute('aria-invalid', 'true');
+	await expect(typed).toBeFocused();
+	await expectSpoken(berto, en('chess_typed_illegal', { move: 'Nd5' }));
+	await reviewThemes(berto, testInfo, 'typed-move-refused');
+	await typed.fill('d5');
+	await berto.keyboard.press('Enter');
+	await expect(berto.locator('dialog[open]')).toHaveCount(0);
+	await expect(berto.locator('#board')).toBeFocused();
+	await expectSpoken(ana, es('chess_moved', { player: 'Berto', piece: pawn, from: 'd7', to: 'd5' }));
+
+	// A capture, both ways.
+	await expectOn([ana], 'd5', 'p');
+	await typeChessMove(ana, 'exd5');
+	const taken = { captured: pawn, piece: pawn, from: 'e4', to: 'd5' };
+	await expectSpoken(ana, es('chess_captured_self', taken));
+	await expectSpoken(berto, en('chess_captured', { player: 'Ana', ...taken }));
+	await expectOn([berto], 'd5', 'P');
+	await typeChessMove(berto, 'Qxd5');
+	await expectOn([ana, berto], 'd5', 'q');
+	await typeChessMove(ana, 'Cc3'); // the knight is "Caballo" here, and "Knight" is N for Berto
+	await expectOn([ana, berto], 'c3', 'N');
+
+	// Check: said to both, shown on the king, and the reason a piece that cannot help stays put.
+	await typeChessMove(berto, 'Qe5+');
+	await expectSpoken(ana, es('chess_check_self'));
+	await expectSpoken(berto, en('chess_check', { player: 'Ana' }));
+	await expect(chessSquare(ana, 'e1')).toHaveAccessibleName('e1, rey blanco, en jaque.');
+	await reviewThemes(ana, testInfo, 'board-check');
+	await chessSquare(ana, 'a2').click();
+	await expectSpoken(ana, es('chess_refuse_piece_in_check', { square: 'a2', piece: es('chess_white_pawn') }));
+	await typeChessMove(ana, 'De2');
+	await expectOn([ana, berto], 'e2', 'Q');
+
+	// The whole game again as a table to read, from the toolbar.
+	await actionButton(ana, 'chessMoveList').click();
+	const list = ana.getByRole('dialog', { name: es('chess_move_list_title') });
+	await expect(list.locator('tbody tr')).toHaveCount(4);
+	await expect(list).toContainText('exd5');
+	await expect(list).toContainText('Cc3');
+	await reviewThemes(ana, testInfo, 'move-list');
+	await ana.keyboard.press('Escape');
+	await expect(list).toBeHidden();
+	await expect(actionButton(ana, 'chessMoveList')).toBeFocused();
+	await flushAxeAudit(berto);
+});
+
+test('checkmate ends the match on both screens, and the table plays another', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	await typeChessMove(ana, 'f3');
+	await expectOn([ana, berto], 'f3', 'P');
+	await typeChessMove(berto, 'e5');
+	await expectOn([ana, berto], 'e5', 'p');
+	await typeChessMove(ana, 'g4');
+	await expectOn([ana, berto], 'g4', 'P');
+	await typeChessMove(berto, 'Qh4');
+
+	await expectSpoken(ana, es('chess_moved', { player: 'Berto', piece: queen, from: 'd8', to: 'h4' }));
+	await expectSpoken(ana, es('chess_checkmate'));
+	await expectSpoken(ana, es('game_over', { winner: 'Berto' }));
+	await expectSpoken(berto, en('chess_checkmate'));
+	await expectSpoken(berto, en('game_over_self'));
+
+	const lost = ana.getByRole('dialog', { name: es('end_title') });
+	const won = berto.getByRole('dialog', { name: en('end_title') });
+	await expect(lost.locator('.end-screen__banner')).toHaveText(es('end_winner_other', { player: 'Berto' }));
+	await expect(won.locator('.end-screen__banner')).toHaveText(en('end_winner_you'));
+	// How it ended is on the screen too: the focus arriving here may cut the voice short.
+	const mate = { piece: queen, from: 'd8', to: 'h4' };
+	await expect(lost.locator('.end-screen__reason')).toHaveText(
+		`${es('chess_moved', { player: 'Berto', ...mate })} ${es('chess_checkmate')}`);
+	await expect(won.locator('.end-screen__reason')).toHaveText(
+		`${en('chess_moved_self', mate)} ${en('chess_checkmate')}`);
+	await expect(lost.locator('tbody td:first-child')).toHaveText(['1', '2']);
+	await expect(lost.locator('tbody th')).toHaveText(['Berto', `Ana ${es('end_you')}`]);
+	await reviewThemes(ana, testInfo, 'end-checkmate');
+	await flushAxeAudit(berto);
+
+	// Berto dismisses it and waits; Ana, the host, starts again from the same page.
+	await berto.keyboard.press('Escape');
+	await expect(berto.locator('#table-view')).toBeVisible();
+	await lost.getByRole('button', { name: es('end_back_to_table') }).click();
+	await expect(ana.locator('#table-view')).toBeVisible();
+	await flushAxeAudit(ana);
+	await forgetAnnouncements(ana);
+	await ana.locator('#table-start-btn').click();
+	for (const page of [ana, berto]) {
+		await expect(page.locator('#table-view')).toBeHidden();
+		await expect(page.locator('.chess-square[data-piece]:not([data-piece=""])')).toHaveCount(32);
+	}
+	for (const page of [ana, berto]) await expect(chessSquare(page, 'h4').locator('.chess-piece')).toHaveCount(0);
+	// The new match introduces itself like the first one and is playable at once.
+	await expectSpoken(ana, `${es('chess_identity_white')} e1, ${es('chess_white_king')}.`);
+	await typeChessMove(ana, 'e2e4');
+	await expectOn([ana, berto], 'e4', 'P');
+	await expect(ana.locator('.end-screen')).toBeHidden();
+});
+
+test('stalemate is a draw that names nobody as the winner', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	await setChessPosition(gameIdOf(ana), '7k/8/5K2/8/8/8/8/6Q1 w - - 0 1');
+	await expectOn([ana, berto], 'g1', 'Q');
+	await typeChessMove(ana, 'g1g6');
+
+	await expectSpoken(ana, es('chess_draw_stalemate', { player: 'Berto' }));
+	await expectSpoken(berto, en('chess_draw_stalemate', { player: 'Berto' }));
+	for (const page of [ana, berto]) {
+		const end = page.locator('.dialog-end-screen');
+		await expect(end).toBeVisible();
+		await expect(end.locator('tbody td:first-child')).toHaveText(['1', '1']);
+		await expect(end.locator('.end-screen__winner-row')).toHaveCount(0);
+		await expect(end).not.toContainText('🏆');
+	}
+	await expect(ana.locator('.end-screen__banner')).toContainText(/ahogado/);
+	await expect(berto.locator('.end-screen__banner')).toContainText(/stalemate/);
+	await reviewThemes(berto, testInfo, 'end-stalemate');
+
+	// The table remembers it as a draw too.
+	await ana.keyboard.press('Escape');
+	await expect(ana.locator('#table-last-match-line')).toHaveText(appI18n('es').table.lastMatchNoWinner as string);
+	await flushAxeAudit(ana);
+});
+
+test('a draw is offered, declined, offered again after a move and accepted', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	const labels = appI18n('es').game.actions;
+
+	await actionButton(ana, 'chessOfferDraw').click();
+	await expectSpoken(ana, es('chess_draw_offered_self'));
+	await expectSpoken(berto, en('chess_draw_offered', { player: 'Ana' }));
+	// Waiting is a reason, not a dead button.
+	const offer = actionButton(ana, 'chessOfferDraw');
+	await expect(offer).toHaveAttribute('aria-disabled', 'true');
+	await expect(offer).toHaveAccessibleDescription(labels.chess_draw_waiting);
+	await expect(actionButton(berto, 'chessOfferDraw')).toHaveCount(0);
+	await reviewThemes(berto, testInfo, 'draw-offered');
+	await flushAxeAudit(ana);
+
+	await actionButton(berto, 'chessDeclineDraw').click();
+	await expectSpoken(ana, es('chess_draw_declined', { player: 'Berto' }));
+	await expectSpoken(berto, en('chess_draw_declined_self'));
+	await expect(actionButton(berto, 'chessAcceptDraw')).toHaveCount(0);
+	await expect(offer).toHaveAccessibleDescription(labels.chess_draw_after_move);
+	await forgetAnnouncements(ana);
+	await offer.press('Enter');
+	await expectSpoken(ana, labels.chess_draw_after_move);
+	await flushAxeAudit(ana);
+
+	// The one who declined with a button keeps a focus somewhere useful, not on the page itself.
+	await expect.poll(() => berto.evaluate(() => document.activeElement !== document.body)).toBe(true);
+
+	await typeChessMove(ana, 'e2e4');
+	await expect(offer).not.toHaveAttribute('aria-disabled', 'true');
+	await offer.click();
+	await actionButton(berto, 'chessAcceptDraw').click();
+	for (const [page, say] of [[ana, es], [berto, en]] as const) {
+		await expectSpoken(page, say('chess_draw_agreement'));
+		await expect(page.locator('.end-screen__banner')).toHaveText(say('chess_draw_agreement'));
+	}
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
+test('resigning asks first, gives the match to the opponent and keeps the seat', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	const board = berto.locator('#board');
+	await board.focus();
+	await berto.keyboard.press('q');
+	const confirm = berto.getByRole('dialog', { name: en('chess_resign_confirm_title') });
+	await expect(confirm).toContainText(en('chess_resign_confirm_message'));
+	await reviewThemes(berto, testInfo, 'resign-confirm');
+	await berto.keyboard.press('Escape');
+	await expect(confirm).toBeHidden();
+	await expect(board).toBeFocused();
+	await expect(berto.locator('.chess-square').first()).toBeVisible();
+
+	// "Qh5" and Enter typed on the board itself: Q asks, and Enter answers that they play on.
+	await berto.keyboard.press('q');
+	await expect(confirm.getByRole('button')).toHaveText([en('conn_leave_confirm_no'), en('chess_resign_confirm_yes')]);
+	await expect(confirm.getByRole('button', { name: en('conn_leave_confirm_no') })).toBeFocused();
+	await flushAxeAudit(berto);
+	await berto.keyboard.press('h');
+	await berto.keyboard.press('5');
+	await berto.keyboard.press('Enter');
+	await expect(confirm).toBeHidden();
+	await expect(board).toBeFocused();
+	await typeChessMove(ana, 'e2e4');
+	await expectOn([ana, berto], 'e4', 'P');
+	await expect(berto.locator('.end-screen')).toBeHidden();
+
+	// From the board, so that the closing question hands the focus back to it.
+	await berto.keyboard.press('ArrowUp');
+	await expectSpoken(berto, `e7, ${en('chess_black_pawn')}.`);
+	await berto.keyboard.press('q');
+	await expect(confirm).toBeVisible();
+	await forgetAnnouncements(berto);
+	await confirm.getByRole('button', { name: en('chess_resign_confirm_yes') }).click();
+	await expectSpoken(berto, en('chess_resigned_self'));
+	const heard = await berto.evaluate(() => (window as unknown as { __announcements: string[] }).__announcements);
+	expect(heard.filter(line => line.startsWith('e7')), 'the square is not read over the resignation').toEqual([]);
+	await expect(berto.locator('.end-screen__reason')).toHaveText(en('chess_resigned_self'));
+	await expectSpoken(ana, es('chess_resigned', { player: 'Berto' }));
+	await expect(ana.locator('.end-screen__reason')).toHaveText(es('chess_resigned', { player: 'Berto' }));
+	await expectSpoken(ana, es('game_over_self'));
+	await expect(ana.locator('.end-screen__banner')).toHaveText(es('end_winner_you'));
+	await flushAxeAudit(ana);
+	await ana.keyboard.press('Escape');
+	await expect(ana.locator('#table-players li')).toHaveCount(2);
+	await flushAxeAudit(berto);
+});
+
+test('castling both ways, and a promotion that can be thought over', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	await setChessPosition(gameIdOf(ana), 'r3k2r/1P6/8/8/8/8/8/R3K2R w KQkq - 0 1');
+	await expectOn([ana, berto], 'b7', 'P');
+
+	// Castling is the king's own two-square step, and its square says so before it is chosen.
+	await chessSquare(ana, 'e1').click();
+	await expect(chessSquare(ana, 'g1')).toHaveAccessibleName('g1, vacía, destino legal, enroque corto.');
+	await expect(chessSquare(ana, 'c1')).toHaveAccessibleName('c1, vacía, destino legal, enroque largo.');
+	await chessSquare(ana, 'c1').click();
+	await expectSpoken(ana, es('chess_castled_long_self', { from: 'e1', to: 'c1' }));
+	await expectSpoken(berto, en('chess_castled_long', { player: 'Ana', from: 'e1', to: 'c1' }));
+	await expectOn([ana, berto], 'd1', 'R');
+	await typeChessMove(berto, 'O-O');
+	await expectSpoken(ana, es('chess_castled_short', { player: 'Berto', from: 'e8', to: 'g8' }));
+	await expectOn([ana, berto], 'f8', 'r');
+
+	// The pawn takes on a8. Backing out sends nothing and leaves it in hand.
+	const board = ana.locator('#board');
+	await chessSquare(ana, 'b7').click();
+	await chessSquare(ana, 'a8').click();
+	const promotion = ana.getByRole('dialog', { name: es('chess_promotion_title', { square: 'a8' }) });
+	await expect(promotion.getByRole('button')).toHaveText(['Dama', 'Torre', 'Alfil', 'Caballo', es('chess_cancel')]);
+	await expect(promotion.getByRole('button', { name: 'Dama' })).toBeFocused();
+	await reviewThemes(ana, testInfo, 'promotion');
+	await promotion.getByRole('button', { name: es('chess_cancel') }).click();
+	await expect(promotion).toBeHidden();
+	await expect(board).toBeFocused();
+	await expect(chessSquare(ana, 'b7')).toHaveAccessibleName('b7, peón blanco, en la mano.');
+	await expectOn([berto], 'b7', 'P');
+
+	// The cursor is still on the square: Enter asks again, and the keyboard reaches the knight.
+	await ana.keyboard.press('Enter');
+	await expect(promotion.getByRole('button', { name: 'Dama' })).toBeFocused();
+	for (let i = 0; i < 3; i++) await ana.keyboard.press('Tab');
+	await ana.keyboard.press('Enter');
+	const taken = { captured: 'game.chess_the_rook', piece: pawn, promotion: 'game.chess_a_knight', from: 'b7', to: 'a8' };
+	await expectSpoken(ana, es('chess_captured_and_promoted_self', taken));
+	await expectSpoken(berto, en('chess_captured_and_promoted', { player: 'Ana', ...taken }));
+	await expectOn([ana, berto], 'a8', 'N');
+	await expect(board).toBeFocused();
+	await flushAxeAudit(berto);
+});
+
+test('a player who drops out finds the same position, side and history on coming back', async ({ browser }) => {
+	const { ana, berto } = await startChess(browser);
+	await typeChessMove(ana, 'e2e4');
+	await expectOn([ana, berto], 'e4', 'P');
+
+	const url = berto.url();
+	const context = berto.context();
+	await flushAxeAudit(berto); // a closed page can no longer be audited
+	await berto.close();
+	await expectSpoken(ana, es('player_disconnected', { player: 'Berto' }));
+
+	const back = await context.newPage();
+	await back.goto(url);
+	await expectOn([back], 'e4', 'P');
+	await expectSpoken(ana, es('player_reconnected', { player: 'Berto' }));
+	await expect(back.locator('.chess-square').first()).toHaveAttribute('data-square', 'h1');
+	await back.locator('#board').focus();
+	await back.keyboard.press('l');
+	await expectSpoken(back, en('chess_moved', { player: 'Ana', piece: pawn, from: 'e2', to: 'e4' }));
+	await back.keyboard.press('s');
+	await expectSpoken(back, `${en('chess_status_black_self', { material: en('chess_material_even') })} ${en('chess_turn_self')}`);
+	await typeChessMove(back, 'c5');
+	await expectOn([ana, back], 'c5', 'p');
+	await expectSpoken(ana, es('chess_moved', { player: 'Berto', piece: pawn, from: 'c7', to: 'c5' }));
+});

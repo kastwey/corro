@@ -115,6 +115,10 @@ public class CommandDispatcherTests
 	[InlineData("SELL_BUILDINGS", false)]
 	[InlineData("RESOLVE_DEBT", false)]
 	[InlineData("GET_MONEY", false)]
+	// Chess reads whose turn it is from the position itself, and its handler refuses the rest.
+	[InlineData("CHESS_MOVE", false)]
+	[InlineData("CHESS_OFFER_DRAW", false)]
+	[InlineData("CHESS_ANSWER_DRAW", false)]
 	public void RequiresTurn_FlagMatchesExpectation(string type, bool requiresTurn)
 	{
 		GameCommand cmd = type switch
@@ -127,6 +131,9 @@ public class CommandDispatcherTests
 			"PLACE_BID" => new PlaceBidCommand { PlayerId = "a", SquareIndex = 1, Amount = 1 },
 			"PASS_AUCTION" => new PassAuctionCommand { PlayerId = "a", SquareIndex = 1 },
 			"MORTGAGE_PROPERTY" => new MortgagePropertyCommand { PlayerId = "a", SquareIndex = 1 },
+			"CHESS_MOVE" => new ChessMoveCommand { PlayerId = "a", Move = "e2e4", Ply = 0 },
+			"CHESS_OFFER_DRAW" => new ChessOfferDrawCommand { PlayerId = "a" },
+			"CHESS_ANSWER_DRAW" => new ChessAnswerDrawCommand { PlayerId = "a", Accept = true },
 			"BUILD" => new BuildCommand { PlayerId = "a", SquareIndex = 1 },
 			"SELL_BUILDINGS" => new SellBuildingsCommand { PlayerId = "a", SquareIndex = 1 },
 			"RESOLVE_DEBT" => new ResolveDebtCommand { PlayerId = "a" },

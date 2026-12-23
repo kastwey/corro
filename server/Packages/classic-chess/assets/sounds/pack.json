@@ -1,0 +1,8 @@
+{
+  "packId": "classic-chess",
+  "events": {
+    "turn.you": "turn-you.ogg",
+    "game.over": "game-over.ogg",
+    "piece.captured": "piece-captured.ogg"
+  }
+}

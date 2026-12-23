@@ -326,3 +326,44 @@ test('race/track: the roll waits while the previous move is still being told', (
 		['rollDice'],
 	);
 });
+
+// ── Chess ─────────────────────────────────────────────────────────────────────
+
+const chessState = (over: Record<string, unknown> = {}, currentTurn = 'me'): GameState => state({
+	gameType: 'chess', currentTurn, players: [me(), { ...me(), id: 'rival' }],
+	chess: {
+		whitePlayerId: 'me', blackPlayerId: 'rival', startFen: '', fen: '', legalMoves: [], inCheck: false, moves: [], ...over,
+	},
+} as unknown as Partial<GameState>);
+const chessBar = (gs: GameState, playerId = 'me') => computeAvailableActions(deriveActionContext(gs, playerId, false))
+	.map(action => action.disabledReasonKey ? `${action.id}: ${action.disabledReasonKey}` : action.id);
+const MOVE = { uci: 'e2e4', san: 'e4', white: true, piece: 'p' };
+
+test('chess: the bar holds what is not a square, and nothing of the shared turn', () => {
+	assert.deepEqual(chessBar(chessState({ moves: [MOVE] })),
+		['chessTypeMove', 'chessMoveList', 'chessAttackers', 'chessTargets', 'chessOfferDraw', 'chessResign']);
+});
+
+test('chess: what cannot be done stays in its place with a reason', () => {
+	assert.deepEqual(chessBar(chessState({ drawOfferedBy: 'me', whiteOfferedAt: 0 }, 'rival')), [
+		'chessTypeMove: game.actions.chess_wait_turn',
+		'chessMoveList: game.actions.chess_no_moves',
+		'chessAttackers',
+		'chessTargets',
+		'chessOfferDraw: game.actions.chess_draw_waiting',
+		'chessResign',
+	]);
+	assert.ok(chessBar(chessState({ whiteOfferedAt: 0 })).includes('chessOfferDraw: game.actions.chess_draw_after_move'));
+});
+
+test('chess: an offer from the opponent puts its two answers first, on or off turn', () => {
+	for (const turn of ['me', 'rival']) {
+		assert.deepEqual(chessBar(chessState({ moves: [MOVE], drawOfferedBy: 'rival' }, turn)).slice(0, 2),
+			['chessAcceptDraw', 'chessDeclineDraw'], turn);
+	}
+	assert.ok(!chessBar(chessState({ drawOfferedBy: 'rival' })).some(id => id.startsWith('chessOfferDraw')));
+});
+
+test('chess: a finished match offers nothing', () => {
+	assert.deepEqual(chessBar(chessState({ outcome: 'checkmate' })), []);
+});

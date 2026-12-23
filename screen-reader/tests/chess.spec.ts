@@ -1,0 +1,183 @@
+// chess.spec.ts — what NVDA says while somebody plays chess.
+//
+// The gallery covers the board on its own: walking it, a piece in hand and the dialog a move is
+// typed in. The match covers what needs the server, which is every sentence about a move: mine,
+// then the bot's reply, in that order. Its bot answers from the script handed to /e2e/chess/moves.
+
+import type { Page } from '@playwright/test';
+import { test, expect } from '../helpers/nvdaTest';
+import { openStory } from '../helpers/galleryStory';
+import { heardOnBoard as heard, NVDA } from '../helpers/speech';
+import { bringWindowToFront } from '../helpers/windowFocus';
+
+/** A table with an empty chair, whose host plays White. */
+async function openChessTable(page: Page) {
+	await page.goto('/');
+	// The home buttons render before the lobby has registered their event handlers.
+	await expect(page.locator('#your-games-empty, #your-games-list li').first()).toBeVisible();
+	await page.locator('#go-create-btn').click();
+	await page.locator('#board-selector').click();
+	await page.locator('#board-listbox [data-item-id="classic-chess"]').click();
+	await expect(page.locator('#create-form')).not.toHaveAttribute('aria-busy', 'true');
+	const hostPlaysWhite = page.locator('#package-rules [data-rule-id="chessWhite"][value="host"]');
+	await hostPlaysWhite.dispatchEvent('click');
+	await expect(hostPlaysWhite).toBeChecked();
+	await page.locator('#host-name').fill('Ana');
+	await page.locator('.token-list:not(#join-token-list) input.token-radio').first().dispatchEvent('click');
+	await page.locator('#create-button').click();
+	await expect(page.locator('#table-code')).not.toBeEmpty();
+}
+
+/** Queue the bot's replies, dropping whatever an earlier attempt left behind. */
+async function scriptBotMoves(page: Page, moves: string[]) {
+	expect((await page.request.post('/e2e/reset')).ok()).toBe(true);
+	expect((await page.request.post('/e2e/chess/moves', { data: { moves } })).ok()).toBe(true);
+}
+
+test('chess board: NVDA hears the squares, a piece in hand, its destinations and the typed move dialog', async ({ page, nvda }) => {
+	await openStory(page, nvda, 'chess-board', '#board');
+	expect(await heard(nvda)).toContain('chess board');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowUp');
+	expect(await heard(nvda), 'the cursor starts on the king').toContain('e2, empty');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowLeft');
+	expect(await heard(nvda)).toContain('d2, white pawn');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	const pickedUp = await heard(nvda);
+	expect(pickedUp).toContain('white pawn on d2 picked up');
+	expect(pickedUp, 'its destinations come with it').toContain('2 destinations: d4 and d3');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('d');
+	expect(await heard(nvda), 'D visits a destination').toContain('d4, empty, legal destination');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Escape');
+	expect(await heard(nvda), 'Escape puts the piece back').toContain('white pawn back on d2');
+
+	// From d4: a diagonal, the run to the next piece, and who attacks whom.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('i');
+	expect(await heard(nvda), 'I goes up and to the right').toContain('e5, black pawn');
+
+	await nvda.press('j');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+ArrowDown');
+	expect(await heard(nvda), 'Shift runs to the next piece').toContain('1 empty square, then d2, white pawn');
+
+	await nvda.press('ArrowRight');
+	await nvda.press('i');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('x');
+	expect(await heard(nvda)).toContain('white knight on f3, not attacked, defended by queen d1 and pawn g2');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+X');
+	expect(await heard(nvda)).toContain('attacking pawn e5, defending pawns d2 and h2');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('g');
+	await expect(page.locator('#chess-typed-move')).toBeFocused();
+	const opened = await heard(nvda);
+	expect(opened).toMatch(NVDA.dialog);
+	expect(opened).toContain('type a move');
+	expect(opened, 'the field is named').toContain('your move');
+	expect(opened, 'and says how a move is written').toContain('such as e2e4');
+
+	// Refusing and playing what was typed are heard in the match below: the gallery's log stays
+	// behind an open dialog, while the game's announcer moves into it.
+});
+
+test('chess match: NVDA hears the bot strength, my move, the reply after it and the status', async ({ page, nvda }) => {
+	await openChessTable(page);
+	await scriptBotMoves(page, ['e7e5', 'b8c6']);
+	await page.bringToFront();
+	await bringWindowToFront(await page.title());
+	await nvda.navigateToWebContent();
+
+	await page.locator('#table-add-bot').focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('#bot-name-input')).toBeFocused();
+	const seating = await heard(nvda);
+	expect(seating).toMatch(NVDA.dialog);
+	expect(seating).toContain('set its strength');
+
+	await nvda.type('Berto');
+	await nvda.press('Tab'); // the random name button
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Tab');
+	await expect(page.locator('#bot-strength-input')).toBeFocused();
+	const strength = await heard(nvda);
+	expect(strength).toContain('strength, in elo points');
+	expect(strength, 'the current value').toContain('1200');
+	expect(strength, 'the hint gives the limits').toContain('from 400 to 3190');
+	expect(strength, 'and says the low ones are approximate').toContain('approximate');
+
+	await nvda.press('Enter');
+	await expect(page.locator('#table-players')).toContainText('Berto');
+
+	await page.locator('#table-start-btn').focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	const board = page.locator('#board');
+	await expect(board).toBeFocused();
+	const started = await heard(nvda);
+	expect(started, 'the colour is the first thing the board says').toContain('you play white');
+	expect(started).toContain('e1, white king');
+
+	await nvda.press('ArrowUp');
+	await nvda.press('Enter');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('d');
+	expect(await heard(nvda)).toContain('e4, empty, legal destination');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('#chess-square-e5')).toHaveAttribute('aria-label', 'e5, black pawn.');
+	const exchange = await heard(nvda);
+	const mine = exchange.indexOf('you move the pawn from e2 to e4');
+	const reply = exchange.indexOf('berto moves the pawn from e7 to e5');
+	expect(mine, `my move is spoken: ${exchange}`).toBeGreaterThanOrEqual(0);
+	expect(reply, `the reply is spoken after it: ${exchange}`).toBeGreaterThan(mine);
+	expect(exchange.slice(reply), 'and hands me the turn').toContain("it's your turn");
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('s');
+	const status = await heard(nvda);
+	expect(status).toContain('you play white, level on material');
+	expect(status).toContain('it is your turn');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+S');
+	const rival = await heard(nvda);
+	expect(rival).toContain('berto plays black');
+	expect(rival).toContain('approximate elo 1200');
+
+	// A typed move: the dialog closes over the board, and neither sentence may be lost to it.
+	await nvda.press('g');
+	const typedMove = page.locator('#chess-typed-move');
+	await expect(typedMove).toBeFocused();
+	await nvda.type('zz');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(typedMove).toBeFocused();
+	expect(await heard(nvda), 'a refusal is spoken and the dialog stays').toContain('does not read as a move');
+
+	// The refused text is selected, so typing replaces it.
+	await nvda.type('Nf3');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(board).toBeFocused();
+	await expect(page.locator('#chess-square-c6')).toHaveAttribute('aria-label', 'c6, black knight.');
+	const typed = await heard(nvda);
+	const typedMine = typed.indexOf('you move the knight from g1 to f3');
+	expect(typedMine, `the typed move is spoken: ${typed}`).toBeGreaterThanOrEqual(0);
+	expect(typed.indexOf('berto moves the knight from b8 to c6'), `the reply is spoken after it: ${typed}`)
+		.toBeGreaterThan(typedMine);
+});

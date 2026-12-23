@@ -87,3 +87,8 @@ test('the shared heading names the board or hand and leaves activity headings to
 	assert.equal(heading.hidden, false);
 	assert.equal(heading.textContent, 'Board');
 });
+
+test('a board played piece by piece is introduced as such, with no controls before it', () => {
+	assert.equal(gameSurfaceIntroKey('chess'), 'game.surface_intro.board_direct');
+	assert.equal(gameSurfaceIntroKey('chess', true), 'game.surface_intro.board_direct_touch');
+});

@@ -26,6 +26,11 @@ $cosmosConn = "AccountEndpoint=http://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0
 #    them. Idempotent; a missing clone only means the engine runs with the committed packages.
 & (Join-Path $PSScriptRoot "link-hidden-packages.ps1") -RepositoryRoot $root
 
+#    ...and the chess engine the chess bots play with, into .stockfish/ (about an 80 MB download, once).
+#    Never fatal: without it everything runs except the chess bots, so an offline start still works.
+try { & (Join-Path $PSScriptRoot "install-stockfish.ps1") }
+catch { Write-Warning "Chess engine not installed, so chess bots are unavailable: $($_.Exception.Message)" }
+
 # 2. Reuse healthy emulators already published on the standard ports (even if another Compose
 #    project owns them); start only what is missing. The helper still waits for Cosmos health, so
 #    the server's one-time initialization never races the emulator's slow first start.

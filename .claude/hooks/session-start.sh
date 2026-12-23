@@ -14,7 +14,8 @@
 #   4. e2e npm packages
 #   5. the matching browser  -> …without which the Playwright suite cannot start
 #   6. the hidden packages   -> so the local-package half of AGENTS.md can be done and proven here
-#   7. a warm server build   -> so the first dotnet test is a test run, not a first build
+#   7. the chess engine      -> so the tests that talk to the real Stockfish run instead of skipping
+#   8. a warm server build   -> so the first dotnet test is a test run, not a first build
 #
 # …and then points git at the repository's shared pre-push hook, which a fresh clone does not
 # inherit: core.hooksPath is per-CLONE config, so the gate that refuses a red push was simply
@@ -151,7 +152,14 @@ else
 	echo "[session-start] HIDDEN_PACKAGES_TOKEN is not set: the hidden packages are absent, say so if the change touches a package family."
 fi
 
-# ── 7. Warm the .NET build ──────────────────────────────────────────────────────────────────
+# ── 7. The chess engine ─────────────────────────────────────────────────────────────────────
+# The pinned Stockfish release, into .stockfish/ (gitignored). Never fatal, and bounded: without
+# it only the chess bots are missing and the tests against the real engine skip themselves.
+echo "[session-start] chess engine"
+timeout 300 pwsh -NoProfile -File "$ROOT/tools/install-stockfish.ps1" >> "$LOG" 2>&1 \
+	|| echo "[session-start] chess engine NOT installed; the real Stockfish tests will skip, so say so if the change touches chess bots (see $LOG)"
+
+# ── 8. Warm the .NET build ──────────────────────────────────────────────────────────────────
 # Restores the NuGet packages and compiles the server once. Never fatal: a warm-up is a
 # convenience, and failing the whole start-up over one would throw away everything above.
 echo "[session-start] warming the server build"

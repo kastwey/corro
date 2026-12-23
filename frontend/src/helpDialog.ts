@@ -23,6 +23,7 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 			// entirely; their S key carries this, so they never reach here.)
 			if (family === 'race') return tSync('game.help_cmd_my_status_race');
 			if (family === 'track') return tSync('game.help_cmd_my_status_track');
+			if (family === 'chess') return tSync('game.help_cmd_chess_my_colour');
 			return tSync('game.help_cmd_my_status_property');
 		case 'AnnounceGroup': return tSync('game.help_cmd_group');
 		case 'AnnouncePrice': return tSync('game.help_cmd_price');
@@ -34,6 +35,7 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 		case 'OpenTradeBuilder': return tSync('game.help_cmd_open_trade');
 		case 'ReenterAuction': return tSync('game.help_cmd_reenter_auction');
 		case 'GoToMe':
+			if (family === 'chess') return tSync('game.help_cmd_chess_my_king');
 			// Single-piece families (property, track): M simply jumps to YOUR token, so the
 			// multi-piece "next/previous piece" phrasing must not appear — it read as if M
 			// cycled your properties (live-play confusion; that cycle lives on H/Shift+H).
@@ -42,7 +44,8 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 			return args?.forward === false
 				? tSync('game.help_cmd_go_to_me_prev')
 				: tSync('game.help_cmd_go_to_me');
-		case 'GoToStart': return tSync('game.help_cmd_go_start');
+		case 'GoToStart':
+			return tSync(family === 'chess' ? 'game.help_cmd_chess_row_start' : 'game.help_cmd_go_start');
 		case 'GoToMyStart':
 			return args?.forward === false
 				? tSync('game.help_cmd_go_my_start_prev')
@@ -54,6 +57,11 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 		case 'RollDice': return tSync('game.help_cmd_roll');
 		case 'EndTurn': return tSync('game.help_cmd_end_turn');
 		case 'NextOccupied':
+			if (family === 'chess') {
+				return args?.forward === false
+					? tSync('game.help_cmd_chess_prev_piece')
+					: tSync('game.help_cmd_chess_next_piece');
+			}
 			return args?.forward === false
 				? tSync('game.help_cmd_prev_occupied')
 				: tSync('game.help_cmd_next_occupied');
@@ -94,7 +102,8 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 		case 'ShowBoardHelp': return tSync('game.help_cmd_board_help');
 		case 'ShowGameRules': return tSync('game.help_cmd_game_rules');
 		case 'ToggleSound': return tSync('game.help_cmd_toggle_sound');
-		case 'LeaveGame': return tSync('game.help_cmd_leave_game');
+		case 'LeaveGame':
+			return tSync(family === 'chess' ? 'game.help_cmd_chess_resign' : 'game.help_cmd_leave_game');
 		case 'HistoryPrev': return tSync('game.help_cmd_history_prev');
 		case 'HistoryNext': return tSync('game.help_cmd_history_next');
 		case 'HistoryFirst': return tSync('game.help_cmd_history_first');

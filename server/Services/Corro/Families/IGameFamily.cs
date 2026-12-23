@@ -187,6 +187,10 @@ public sealed record FamilyStartContext
 	public required List<Player> Players { get; init; }
 	public required GameDefinition Definition { get; init; }
 
+	/// <summary>The table's host, for a family that seats them by role (chess: who plays White).
+	/// Null when the game did not start from a lobby.</summary>
+	public string? HostId { get; init; }
+
 	/// <summary>Language used to resolve server-side square names (property family).</summary>
 	public string Lang { get; init; } = "en";
 

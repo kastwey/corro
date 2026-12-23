@@ -173,6 +173,27 @@ public static class HouseRuleCatalog
 	public static CategoriesRulesConfig ApplyCategories(CategoriesRulesConfig rules, string id, JsonElement value)
 		=> CategoriesAppliers.TryGetValue(id, out var apply) ? apply(rules, value) : rules;
 
+	// ── Chess family ──────────────────────────────────────────────────────────
+
+	/// <summary>What the "chessWhite" choice rule accepts: who takes the white pieces, and with
+	/// them the first move.</summary>
+	public static readonly IReadOnlySet<string> ChessWhiteChoices =
+		new HashSet<string> { "random", "host", "guest" };
+
+	private static readonly Dictionary<string, Func<ChessRulesConfig, JsonElement, ChessRulesConfig>> ChessAppliers = new()
+	{
+		["chessWhite"] = (r, v) => v.ValueKind == JsonValueKind.String && ChessWhiteChoices.Contains(v.GetString()!)
+			? r with { White = v.GetString()! }
+			: r,
+	};
+
+	/// <summary>Whether the engine knows this CHESS rule code.</summary>
+	public static bool IsKnownChess(string id) => ChessAppliers.ContainsKey(id);
+
+	/// <summary>Returns chess rules with the rule applied; unknown ids are left unchanged.</summary>
+	public static ChessRulesConfig ApplyChess(ChessRulesConfig rules, string id, JsonElement value)
+		=> ChessAppliers.TryGetValue(id, out var apply) ? apply(rules, value) : rules;
+
 	// ── Choice rules: the values the engine actually accepts ──────────────────
 
 	/// <summary>The value set each CHOICE rule code accepts. A package declares its own options
@@ -188,6 +209,7 @@ public static class HouseRuleCatalog
 			["forbiddenEndMode"] = ForbiddenEndModes,
 			[ForbiddenModeRule] = ForbiddenModes,
 			["categoriesEndMode"] = CategoriesEndModes,
+			["chessWhite"] = ChessWhiteChoices,
 		};
 
 	/// <summary>

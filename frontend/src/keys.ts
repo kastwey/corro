@@ -29,7 +29,7 @@ export interface BoardNavigator {
 }
 import { GameCommands } from './gameCommands.js';
 import type { GameManager } from './gameManager.js';
-import { isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
+import { familyHomeSurface, isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
 
 export interface KeyHandlersOptions {
 	board: HTMLElement;
@@ -152,6 +152,21 @@ export const CARD_FAMILY_HIDDEN_COMMANDS = new Set<string>([
 	'NextOccupied', 'RollDice', 'AnnounceMyStatus',
 ]);
 
+/** What the shortcuts help leaves out of this family's table: commands that do nothing there. */
+export function hiddenHelpCommands(family: string): Set<string> {
+	if (family === 'property') return new Set();
+	if (familyHomeSurface(family) !== 'board') return new Set(CARD_FAMILY_HIDDEN_COMMANDS);
+	const hidden = new Set(PROPERTY_ONLY_COMMANDS);
+	// A board played piece by piece has no dice to roll.
+	if (isToolbarlessFamily(family)) hidden.add('RollDice');
+	return hidden;
+}
+
+/** Whether typing a number jumps to a square: only boards whose squares are numbered. */
+export function hasNumberedSquares(family: string): boolean {
+	return familyHomeSurface(family) === 'board' && !isToolbarlessFamily(family);
+}
+
 /** Read-only "announce" commands that merely speak the current state (money, release-pass
  *  cards, the Free Parking pot, the turn, the auction status, announcement history). They
  *  mutate nothing, so they stay available even while a modal dialog owns focus — a blind
@@ -212,7 +227,7 @@ function createCommandExecutor(opts: KeyHandlersOptions) {
 					// the board is free to bind it (Four Colours: the card on the table).
 					// Routing it anyway made C answer two different questions depending on
 					// where focus was, and the shortcuts help could only describe one.
-					if (isToolbarlessFamily(familyOf(opts))) return false;
+					if (familyHomeSurface(familyOf(opts)) !== 'board') return false;
 					return familyOf(opts) === 'property'
 						? opts.gameCommands.announceCurrentPlayerMoney()
 						: opts.onAnnounceIdentity?.() ?? false;

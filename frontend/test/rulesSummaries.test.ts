@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	buildPropertyRulesLines, buildRaceRulesLines, buildTrackRulesLines,
 	buildJourneyRulesLines, buildAssemblyRulesLines, buildDraftRulesLines,
-	buildSheddingRulesLines, buildForbiddenRulesLines, buildCategoriesRulesLines,
+	buildSheddingRulesLines, buildForbiddenRulesLines, buildCategoriesRulesLines, buildChessRulesLines,
 } from '../src/rulesSummaries.js';
 import type {
 	GameSettings, RaceRulesConfig, RaceBoardDef, TrackRulesConfig, TrackBoardDef,
@@ -221,4 +221,12 @@ test('categories: the clock, the sheet size and whichever ending is in force', (
 
 test('categories: with no rules at all the package defaults still read', () => {
 	assert.equal(buildCategoriesRulesLines(null, t)[0], 'game.categories_rules_time(120)');
+});
+
+test('chess: who plays White, the automatic draws, the offers and the missing clock', () => {
+	const rest = ['game.chess_rules_draws', 'game.chess_rules_offer', 'game.chess_rules_clock'];
+	assert.deepEqual(buildChessRulesLines({ white: 'host' }, t), ['game.chess_rules_white_host', ...rest]);
+	assert.deepEqual(buildChessRulesLines({ white: 'guest' }, t), ['game.chess_rules_white_guest', ...rest]);
+	assert.deepEqual(buildChessRulesLines({ white: 'random' }, t), ['game.chess_rules_white_random', ...rest]);
+	assert.deepEqual(buildChessRulesLines(null, t), ['game.chess_rules_white_random', ...rest]);
 });

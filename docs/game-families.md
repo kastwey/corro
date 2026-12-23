@@ -19,6 +19,7 @@ and sounds. Different packages can therefore share mechanics without sharing nam
 | `shedding` | Match the discard or draw | yes | hand and discard pile | yes |
 | `exploding` | Play actions, then draw against elimination risk | yes | hand and draw pile | yes |
 | `categories` | Everyone writes to shared prompts at once; a rotating judge rules | yes, until the review | round card, sheet and answer list | — |
+| `chess` | Pick one of many pieces, then one of its destinations; no luck at all | no | 8×8 board | — |
 
 The server registry in `server/Services/Corro/Families/GameFamilies.cs` is authoritative.
 The format details for each family live in [`../CORRO_FORMAT.md`](../CORRO_FORMAT.md).
@@ -43,7 +44,10 @@ Add a family only for a genuinely different interaction model. A new family must
 - command handlers and a pure rulebook;
 - per-player state projection when information is hidden;
 - retirement behavior so a disconnected or departing seat cannot block play;
-- bot policy, or an explicit decision that bots are unsupported;
+- bot policy, or an explicit decision that bots are unsupported. A policy is a pure decision
+  over the bot's own view; one that needs an outside engine and real time, as chess does, also
+  implements the asynchronous half and keeps the pure one as its fallback. A family whose bots
+  play at a chosen strength declares that range on the policy;
 - a client surface, keyboard interaction, announcements, translations and earcons;
 - unit, integration and browser coverage;
 - a corresponding section in the package-format specification.
@@ -114,6 +118,15 @@ different projection and tables built from those would disagree with each other.
 carries a team index only where the match ALREADY speaks in team colours: a side of one is a
 person, so it passes null and the row simply reads their name. The forbidden family is both,
 depending on its seating, which is why it asks the rules rather than the state.
+
+## A match nobody wins
+
+Most families always end with a winner. Chess is the one where the match itself can be DRAWN:
+`IsGameOver` is true, `WinnerId` is null and every seat shares `FinishPlace` 1. Anything that
+reads the end of a match must therefore ask whether there is a winner instead of taking the first
+place for one. `ChessState.Outcome` says how the match ended. A resignation has no outcome of its
+own, because leaving the match IS resigning it: that is the shared retirement flow, which only
+borrows the family's `LeaveAnnouncementKey` to say so in chess words.
 
 ## Movement pacing
 

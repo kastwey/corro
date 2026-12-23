@@ -207,6 +207,10 @@ public class MyHandler : ICommandHandler<MyCommand>
   when the emulators are down.
 - **[PowerShell 7+](https://learn.microsoft.com/powershell/scripting/install/installing-powershell)**
   — required only for the cross-platform development, emulator and hook-installation scripts.
+- **[Stockfish](https://stockfishchess.org/)** — *optional*, nothing to install by hand. Only the
+  chess bots need it. `tools/dev.ps1` downloads the pinned release into `.stockfish/` (ignored by
+  git); with another startup path, run `pwsh ./tools/install-stockfish.ps1` once. The tests that
+  talk to the real engine **skip** when it is missing.
 
 ### Before pushing: enable the local test gate
 
@@ -433,15 +437,15 @@ production deployment fetch them.
 
 The format is designed for **game families**: every package declares a `gameType`, and
 each family plugs its own rulebook and board topology under the same package envelope.
-This engine version implements eleven: `property` (roll-and-move property trading),
+This engine version implements twelve: `property` (roll-and-move property trading),
 `race` (cross-and-circle races), `track` (shared-path race games), `journey`
 (distance-and-hazard card games), `assembly` (set-building card games), `draft`
 (simultaneous card drafting), `shedding` (match-and-discard card games), `exploding`
 (push-your-luck elimination card games), `trivia` (category quiz games), `forbidden`
 (spoken clue games with private role cards and an authoritative clock, in two teams or everyone
-for themselves), and
-`categories` (simultaneous written games where everyone answers the same prompts under one
-letter and a rotating judge rules). See
+for themselves), `categories` (simultaneous written games where everyone answers the same
+prompts under one letter and a rotating judge rules) and `chess` (standard chess between two
+people, or against a bot of the strength you choose). See
 [`CORRO_FORMAT.md`](CORRO_FORMAT.md)
 for the package specification and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the rules on
 which games can be bundled into this repository (original or freely licensed content

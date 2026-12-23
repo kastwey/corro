@@ -627,3 +627,15 @@ test('playEventOverlap plays a loaded event and is a no-op when muted or unloade
 		assert.equal(plays.length, 1, 'muted: no play');
 	} finally { restore(); }
 });
+
+test('chess: captures, check and draws have a sound; a quiet move is the board\'s own hop', () => {
+	for (const key of ['chess_captured', 'chess_captured_self', 'chess_captured_en_passant', 'chess_captured_and_promoted']) {
+		assert.equal(soundEventForAnnouncement(`game.${key}`), 'piece.captured', key);
+	}
+	for (const reason of ['stalemate', 'repetition', 'fifty_moves', 'insufficient_material', 'agreement']) {
+		assert.equal(soundEventForAnnouncement(`game.chess_draw_${reason}`), 'game.over', reason);
+	}
+	assert.equal(soundEventForAnnouncement('game.chess_check_self'), 'chess.check');
+	assert.equal(soundEventForAnnouncement('game.chess_moved'), null, 'the board would hop twice');
+	assert.equal(soundEventForAnnouncement('game.chess_draw_offered'), null, 'an offer ends nothing');
+});

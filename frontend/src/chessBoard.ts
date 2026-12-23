@@ -1,0 +1,794 @@
+// chessBoard.ts — the 8×8 chess board: a grid of real buttons with one exploration cursor.
+//
+// Two ways in, one behaviour. On a keyboard the focus stays on the board container and a cursor
+// (.focused) walks the squares, each one spoken; on a touch screen every square is a button with
+// its whole description as its name, so a swipe reads it and a double tap activates it. Both end
+// in activate(): the first activation picks a piece up, the second puts it on a square.
+//
+// The board never says what a move did. That sentence is the server's, and it reaches everyone.
+// What is spoken here is what the player is looking at and why a choice was refused.
+
+import type { BoardNavigator } from './keys.js';
+import type { ChessState, GameState } from './models.js';
+import type { HelpShortcut } from './shortcuts.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import { registerStatusKeys, playerName } from './cardBoardShell.js';
+import { chessPieceSvg } from './chessPieceArt.js';
+import {
+	afterMove, attackersOf, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, isLightSquare, kingSquare,
+	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
+	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
+	rankOf, reaches, safetySentence, slideAlong, squareIndex, squareName, targetsSentence, visualOrder, visualStep, type ChessPosition,
+} from './chessRules.js';
+import { dialogManager } from './dialogManager.js';
+import { escapeHtml } from './escapeHtml.js';
+import { makeInFlightGuard } from './inFlightGuard.js';
+import { joinList } from './listFormat.js';
+
+export interface ChessBoardDeps {
+	getGameState: () => GameState | null;
+	getMyPlayerId: () => string | null;
+	announce: (text: string) => void;
+	tSync: (key: string, vars?: Record<string, unknown>) => string;
+	/** The piece-landing earcon, once per quiet move (a capture has a sound of its own). */
+	onStep: () => void;
+	motionDisabled: () => boolean;
+	commands: {
+		/** Send a move chosen when `ply` moves had been played; settles once it was answered. */
+		move: (uci: string, ply: number) => Promise<void>;
+	};
+}
+
+/** Past this many, a list of destinations is longer than walking them with D. */
+const SPOKEN_DESTINATIONS = 8;
+
+/** How long a closing dialog may take to hand the focus back. */
+const QUIET_FOCUS_MS = 500;
+
+const SHORTCUTS: readonly HelpShortcut[] = [
+	{ keys: 'enter', descKey: 'game.help_cmd_chess_activate' },
+	{ keys: 'space', descKey: 'game.help_cmd_chess_activate' },
+	{ keys: 'd', descKey: 'game.help_cmd_chess_next_choice' },
+	{ keys: 'shift+d', descKey: 'game.help_cmd_chess_prev_choice' },
+	{ keys: 'escape', descKey: 'game.help_cmd_chess_put_back' },
+	{ keys: 'g', descKey: 'game.help_cmd_chess_type_move' },
+	{ keys: 'l', descKey: 'game.help_cmd_chess_last_move' },
+	{ keys: 'h', descKey: 'game.help_cmd_chess_move_list' },
+	{ keys: 's', descKey: 'game.help_cmd_chess_status_mine' },
+	{ keys: 'shift+s', descKey: 'game.help_cmd_chess_status_rival' },
+	{ keys: 'p', descKey: 'game.help_cmd_chess_pieces_mine' },
+	{ keys: 'shift+p', descKey: 'game.help_cmd_chess_pieces_rival' },
+	{ keys: 'x', descKey: 'game.help_cmd_chess_attackers' },
+	{ keys: 'shift+x', descKey: 'game.help_cmd_chess_targets' },
+	{ keys: 'b', descKey: 'game.help_cmd_chess_square_colour' },
+	{ keys: 'end', descKey: 'game.help_cmd_chess_row_end' },
+	{ keys: 'u', descKey: 'game.help_cmd_chess_up_left' },
+	{ keys: 'i', descKey: 'game.help_cmd_chess_up_right' },
+	{ keys: 'j', descKey: 'game.help_cmd_chess_down_left' },
+	{ keys: 'k', descKey: 'game.help_cmd_chess_down_right' },
+	{ keys: 'shift+directions', descKey: 'game.help_cmd_chess_slide' },
+];
+
+type Directions = Readonly<Record<string, readonly [right: number, down: number]>>;
+/** Only with Shift: the plain arrows are the engine's, which owns them on every board. */
+const ARROWS: Directions = {
+	arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1],
+};
+/** Four letters in a square, each on its own corner. The number pad belongs to the screen reader. */
+const DIAGONALS: Directions = {
+	u: [-1, -1], i: [1, -1], j: [-1, 1], k: [1, 1],
+};
+
+export class ChessBoard implements BoardNavigator {
+	private cursor = -1;
+	/** The square of the piece in hand, or null. */
+	private held: number | null = null;
+	/** Which side sits at the bottom; null until the squares exist. */
+	private whiteAtBottom: boolean | null = null;
+	/** The squares in reading order for that side. */
+	private order: number[] = [];
+	private readonly cells = new Map<number, HTMLButtonElement>();
+	private lastPly = 0;
+	private startFen = '';
+	/** The colour I play is part of the first thing heard on the board, once per match. */
+	private introduced = false;
+	/** Until this moment, focus landing on the board follows a move, whose sentence must not be
+	 *  talked over. A moment rather than a flag: a dialog may give focus back somewhere else. */
+	private quietUntil = 0;
+	private readonly sending = makeInFlightGuard();
+
+	constructor(private readonly element: HTMLElement, private readonly deps: ChessBoardDeps) {
+		element.addEventListener('keydown', event => this.handleKey(event));
+		// Browsers click a focused button when Space is RELEASED, after the press was handled.
+		element.addEventListener('keyup', event => {
+			if (event.key === ' ' && this.squareOf(event.target) !== null) event.preventDefault();
+		});
+		element.addEventListener('click', event => this.handleClick(event));
+		registerStatusKeys(element, {
+			getGameState: deps.getGameState,
+			getMyPlayerId: deps.getMyPlayerId,
+			announce: deps.announce,
+			mine: (state, myId) => this.statusOf(state, myId, true),
+			rivals: (state, myId) => {
+				const rival = state.players.find(player => player.id !== myId);
+				return rival ? this.statusOf(state, rival.id, false) : null;
+			},
+		});
+	}
+
+	/** Repaint from an authoritative state. Never speaks and never moves the cursor or the focus. */
+	update(state: GameState): void {
+		const chess = state.chess;
+		if (!chess) return;
+		const white = playsWhite(chess, this.deps.getMyPlayerId());
+		const ply = chess.moves.length;
+		// A shorter history is the next match at the same table, possibly with the colours swapped.
+		if (white !== this.whiteAtBottom || chess.startFen !== this.startFen || ply < this.lastPly) {
+			this.startFen = chess.startFen;
+			this.buildSquares(white);
+			this.cursor = kingSquare(parseFen(chess.fen), white);
+			this.held = null;
+			this.introduced = false;
+			this.lastPly = ply;
+		}
+		// A piece in hand belongs to the position it was picked up in.
+		if (ply !== this.lastPly || !this.isMyTurn(chess)) this.held = null;
+
+		const fresh = chess.moves.slice(this.lastPly);
+		this.lastPly = ply;
+		this.paint();
+		for (const move of fresh.slice(-2)) this.slide(move.uci, move.castling ?? null);
+		if (fresh.length > 0 && !fresh[fresh.length - 1].captured) this.deps.onStep();
+	}
+
+	// ── BoardNavigator ───────────────────────────────────────────────────────
+
+	moveLeft(): boolean { return this.step(-1, 0); }
+	moveRight(): boolean { return this.step(1, 0); }
+	moveUp(): boolean { return this.step(0, -1); }
+	moveDown(): boolean { return this.step(0, 1); }
+
+	/** M: my king. */
+	goToMe(): boolean {
+		const position = this.position();
+		return position ? this.moveCursor(kingSquare(position, this.playingWhite())) : false;
+	}
+
+	goToNextPiece(): boolean { return this.stepAmong(this.occupied(), 1); }
+	goToPrevPiece(): boolean { return this.stepAmong(this.occupied(), -1); }
+	/** Home: the first square of the row, as drawn. */
+	goToStart(): boolean { return this.toRowEdge(-1); }
+	goToMyStart(): boolean { return this.goToMe(); }
+	getActiveIndex(): number { return this.cursor; }
+	setActiveIndex(index: number, _triggerEvents?: boolean, announceMove = true): void {
+		if (index < 0 || index > 63) return;
+		this.cursor = index;
+		this.paintCursor();
+		if (announceMove) this.speakCursor();
+	}
+
+	/** Focus arrived on the board itself: say where the cursor is. */
+	announceFocus(): boolean {
+		if (!this.chess()) return false;
+		const quiet = Date.now() < this.quietUntil;
+		this.quietUntil = 0;
+		if (quiet) return true;
+		const here = this.describe(this.cursor);
+		this.deps.announce(this.introduced ? here : `${this.identity()} ${here}`);
+		this.introduced = true;
+		return true;
+	}
+
+	helpShortcuts(): HelpShortcut[] {
+		return [...SHORTCUTS];
+	}
+
+	/** "You play White." */
+	private identity(): string {
+		return this.t(this.playingWhite() ? 'game.chess_identity_white' : 'game.chess_identity_black');
+	}
+
+	// ── Keys and pointer ─────────────────────────────────────────────────────
+
+	private handleKey(event: KeyboardEvent): void {
+		this.quietUntil = 0;
+		if (event.ctrlKey || event.altKey || event.metaKey || !this.chess()) return;
+		const key = event.key.toLowerCase();
+		const back = event.shiftKey ? -1 : 1;
+		switch (key) {
+			case 'enter':
+			case ' ': {
+				// Always ours: a bare Space means "roll the dice" to the layer behind this one.
+				if (!event.repeat) {
+					const target = this.squareOf(event.target);
+					if (target !== null) this.setActiveIndex(target, false, false);
+					this.activate(this.cursor);
+				}
+				break;
+			}
+			case 'escape':
+				if (this.held === null) return;
+				this.putBack();
+				break;
+			case 'd': this.cycleChoices(back); break;
+			case 'g': this.openTypedMove(); break;
+			case 'l': this.speakLastMove(); break;
+			case 'h': this.openMoveList(); break;
+			case 'p': this.speakPieces(!event.shiftKey); break;
+			case 'x': if (event.shiftKey) this.speakTargets(); else this.speakAttackers(); break;
+			case 'b': this.speakSquareColour(); break;
+			case 'end': this.toRowEdge(1); break;
+			default: {
+				const direction = DIAGONALS[key] ?? (event.shiftKey ? ARROWS[key] : undefined);
+				if (!direction) return;
+				if (event.shiftKey) this.slideTo(...direction);
+				else this.step(...direction);
+			}
+		}
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	private handleClick(event: Event): void {
+		const square = this.squareOf(event.target);
+		if (square === null) return;
+		event.preventDefault();
+		this.setActiveIndex(square, false, false);
+		// A mouse click parks the browser's focus on the square; the keyboard's home is the board.
+		// On a touch screen the focus is the reader's own and must stay where the finger is.
+		if (!prefersTouchInteraction(document)) this.focusQuietly();
+		this.activate(square);
+	}
+
+	private squareOf(target: EventTarget | null): number | null {
+		const cell = (target as HTMLElement | null)?.closest?.<HTMLElement>('.chess-square');
+		return cell ? squareIndex(cell.dataset.square ?? '') : null;
+	}
+
+	/** A dialog is about to hand the focus back, and something more important is being said. */
+	expectQuietFocus(): void {
+		this.quietUntil = Date.now() + QUIET_FOCUS_MS;
+	}
+
+	private focusQuietly(): void {
+		if (document.activeElement === this.element) return;
+		this.expectQuietFocus();
+		this.element.focus({ preventScroll: true });
+	}
+
+	// ── Playing ──────────────────────────────────────────────────────────────
+
+	/** Enter, Space, a click or a double tap on a square. */
+	private activate(square: number): void {
+		const chess = this.chess();
+		const position = this.position();
+		if (!chess || !position || this.sending.busy('move')) return;
+		const refusal = this.cannotPlay(chess);
+		if (refusal) { this.deps.announce(refusal); return; }
+
+		const piece = position.squares[square];
+		const mine = piece?.white === position.whiteToMove;
+		if (this.held === null) {
+			if (!piece) this.deps.announce(this.t('game.chess_refuse_empty', { square: squareName(square) }));
+			else if (!mine) this.deps.announce(this.t('game.chess_refuse_rival_piece', { piece: pieceLabel(piece, this.t), square: squareName(square) }));
+			else this.pickUp(square, chess, position);
+			return;
+		}
+		if (square === this.held) { this.putBack(); return; }
+
+		const moves = movesBetween(chess.legalMoves, this.held, square);
+		if (moves.length === 1) this.play(moves[0].uci);
+		else if (moves.length > 1) this.choosePromotion(square, moves.map(move => move.uci));
+		else if (mine) this.pickUp(square, chess, position);
+		else this.deps.announce(this.explainRefusal(this.held, square, chess, position));
+	}
+
+	/** Why nothing can be played now, or null when I am on turn. */
+	private cannotPlay(chess: ChessState): string | null {
+		if (chess.outcome || this.deps.getGameState()?.isGameOver) return this.t('game.chess_over');
+		return this.isMyTurn(chess) ? null : this.t('game.not_your_turn');
+	}
+
+	private pickUp(square: number, chess: ChessState, position: ChessPosition): void {
+		const piece = pieceLabel(position.squares[square]!, this.t);
+		const vars = { piece, square: squareName(square) };
+		const destinations = destinationsFrom(chess.legalMoves, square, this.order);
+		if (destinations.length === 0) {
+			this.say(chess.inCheck ? 'game.chess_refuse_piece_in_check' : 'game.chess_refuse_no_moves', vars);
+			return;
+		}
+		this.held = square;
+		this.paint();
+		const list = joinList(destinations.map(to => position.squares[to]
+			? this.t('game.chess_destination_capturing', { square: squareName(to) }) : squareName(to)));
+		this.say(destinations.length === 1 ? 'game.chess_picked_up_one'
+			: destinations.length <= SPOKEN_DESTINATIONS ? 'game.chess_picked_up' : 'game.chess_picked_up_many',
+			{ ...vars, count: destinations.length, list });
+	}
+
+	private putBack(): void {
+		const square = this.held;
+		const piece = square === null ? null : this.position()?.squares[square];
+		if (square === null || !piece) return;
+		this.held = null;
+		this.paint();
+		this.say('game.chess_put_back', { piece: pieceLabel(piece, this.t), square: squareName(square) });
+	}
+
+	private explainRefusal(from: number, to: number, chess: ChessState, position: ChessPosition): string {
+		const castling = this.explainCastling(from, to, chess, position);
+		if (castling) return this.t(castling);
+		if (reaches(position, from, to) || capturesEnPassant(position, chess.moves, from, to)) {
+			return this.t(chess.inCheck ? 'game.chess_refuse_answer_check' : 'game.chess_refuse_exposes_king');
+		}
+		return capitalize(this.t('game.chess_refuse_not_destination', {
+			piece: pieceLabel(position.squares[from]!, this.t), from: squareName(from), to: squareName(to),
+		}));
+	}
+
+	/** Why the king may not castle, when that is what these two squares ask for. */
+	private explainCastling(from: number, to: number, chess: ChessState, position: ChessPosition): string | null {
+		const side = castlingSide(position, from, to);
+		if (!side) return null;
+		if (chess.inCheck) return 'game.chess_refuse_castle_in_check';
+		if (!chess.fen.split(' ')[2]?.includes(side.right)) return 'game.chess_refuse_castle_moved';
+		if (side.between.some(square => position.squares[square])) return 'game.chess_refuse_castle_blocked';
+		return 'game.chess_refuse_castle_attacked';
+	}
+
+	private play(uci: string): void {
+		const chess = this.chess();
+		if (!chess) return;
+		this.held = null;
+		this.paint();
+		void this.sending.run('move', () => this.deps.commands.move(uci, chess.moves.length));
+	}
+
+	private choosePromotion(square: number, moves: string[]): void {
+		const touch = prefersTouchInteraction(document);
+		dialogManager.show({
+			title: this.t('game.chess_promotion_title', { square: squareName(square) }),
+			className: 'dialog-chess-promotion',
+			plainButtons: true,
+			describeContent: false,
+			// Backing out keeps the pawn in hand: the way back is the square just chosen.
+			returnFocusTo: touch ? this.cells.get(square) : this.element,
+			buttons: [
+				...PROMOTION_LETTERS.map(letter => ({
+					label: capitalize(pieceNoun(letter, this.t)),
+					variant: 'primary' as const,
+					action: () => {
+						this.expectQuietFocus();
+						dialogManager.close();
+						const uci = moves.find(move => moveSquares(move).promotion === letter);
+						if (uci) this.play(uci);
+					},
+				})),
+				{ label: this.t('game.chess_cancel'), variant: 'secondary' as const, action: () => dialogManager.close() },
+			],
+		});
+	}
+
+	/** G and the toolbar button: write the move instead of walking to it. */
+	openTypedMove(): void {
+		const chess = this.chess();
+		if (!chess || this.sending.busy('move')) return;
+		const refusal = this.cannotPlay(chess);
+		if (refusal) { this.deps.announce(refusal); return; }
+
+		const letters = Object.fromEntries((['k', 'q', 'r', 'b', 'n'] as const)
+			.map(letter => [letter, pieceLetter(letter, this.t)]));
+		const form = document.createElement('form');
+		form.className = 'chess-typed-move';
+		form.noValidate = true;
+		form.innerHTML = `
+			<label for="chess-typed-move">${escapeHtml(this.t('game.chess_typed_label'))}</label>
+			<input type="text" id="chess-typed-move" autocomplete="off" autocapitalize="none" spellcheck="false"
+				aria-describedby="chess-typed-move-hint chess-typed-move-error">
+			<p id="chess-typed-move-hint" class="chess-typed-move__hint">${escapeHtml(this.t('game.chess_typed_hint', letters))}</p>
+			<p id="chess-typed-move-error" class="chess-typed-move__error" hidden></p>`;
+		const input = form.querySelector('input')!;
+		const error = form.querySelector<HTMLElement>('#chess-typed-move-error')!;
+
+		const submit = () => {
+			const current = this.chess();
+			const position = this.position();
+			if (!current || !position) return;
+			// A read-only query that outlived its turn: the match may have ended meanwhile.
+			const problem = this.cannotPlay(current) ?? this.playTyped(input.value, current, position, letters);
+			if (!problem) return;
+			error.textContent = problem;
+			error.hidden = false;
+			input.setAttribute('aria-invalid', 'true');
+			this.deps.announce(problem);
+			input.focus();
+			input.select();
+		};
+		form.addEventListener('submit', event => { event.preventDefault(); submit(); });
+
+		dialogManager.show({
+			title: this.t('game.chess_typed_title'),
+			contentElement: form,
+			className: 'dialog-chess-typed-move',
+			describeContent: false,
+			plainButtons: true,
+			initialFocus: input,
+			buttons: [
+				{ label: this.t('game.chess_typed_play'), variant: 'primary', action: submit },
+				{ label: this.t('game.chess_cancel'), variant: 'secondary', action: () => dialogManager.close() },
+			],
+		});
+	}
+
+	/** Play what was typed, or explain what is wrong with it. */
+	private playTyped(text: string, chess: ChessState, position: ChessPosition, letters: Record<string, string>): string | null {
+		const typed = text.trim();
+		if (!typed) return this.t('game.chess_typed_empty');
+		const result = parseTypedMove(typed, chess.legalMoves, position, this.t);
+		switch (result.kind) {
+			case 'move':
+				this.expectQuietFocus();
+				dialogManager.close();
+				this.play(result.move.uci);
+				return null;
+			case 'unreadable': return this.t('game.chess_typed_unreadable', { move: typed });
+			case 'illegal': return this.t(chess.inCheck ? 'game.chess_typed_illegal_in_check' : 'game.chess_typed_illegal', { move: typed });
+			case 'promotion': return this.t('game.chess_typed_promotion', letters);
+			case 'ambiguous': return this.t('game.chess_typed_ambiguous',
+				{ move: typed, squares: joinList(result.from.map(squareName)) });
+		}
+	}
+
+	// ── Reading the board ────────────────────────────────────────────────────
+
+	/** H and the toolbar button: every move so far, as a table to browse. */
+	openMoveList(): void {
+		const moves = this.chess()?.moves ?? [];
+		if (moves.length === 0) { this.deps.announce(this.t('game.chess_no_moves')); return; }
+		const cell = (index: number) => {
+			const move = moves[index];
+			return move ? `<td><strong>${escapeHtml(localizedSan(move.san, this.t))}</strong>: `
+				+ `${escapeHtml(moveInWords(move, this.t))}.</td>` : '<td></td>';
+		};
+		const rows = Array.from({ length: Math.ceil(moves.length / 2) }, (_, row) =>
+			`<tr><th scope="row">${row + 1}</th>${cell(row * 2)}${cell(row * 2 + 1)}</tr>`).join('');
+		const heading = (key: string) => `<th scope="col">${escapeHtml(this.t(key))}</th>`;
+		dialogManager.show({
+			title: this.t('game.chess_move_list_title'),
+			content: `<table class="chess-move-list"><thead><tr>${heading('game.chess_move_number')}`
+				+ `${heading('game.chess_side_white')}${heading('game.chess_side_black')}</tr></thead><tbody>${rows}</tbody></table>`,
+			// The help dialogs' scroll container, a keyboard stop of its own.
+			className: 'dialog-help',
+			documentMode: true,
+			buttons: [{ label: this.t('game.help_close'), variant: 'primary', action: () => dialogManager.close() }],
+		});
+	}
+
+	private speakLastMove(): void {
+		const state = this.deps.getGameState();
+		const move = state?.chess?.moves[state.chess.moves.length - 1];
+		if (!state?.chess || !move) { this.deps.announce(this.t('game.chess_no_moves')); return; }
+		const mover = move.white ? state.chess.whitePlayerId : state.chess.blackPlayerId;
+		const { key, vars } = moveAnnouncement(move, playerName(state, mover), mover === this.deps.getMyPlayerId());
+		this.deps.announce([this.t(key, vars), this.checkSentence(state, state.chess)].filter(Boolean).join(' '));
+	}
+
+	/** "You are in check." / "Ana is in check.", or nothing. */
+	private checkSentence(state: GameState, chess: ChessState): string {
+		if (chess.outcome) return chess.outcome === 'checkmate' ? this.t('game.chess_checkmate') : '';
+		if (!chess.inCheck) return '';
+		const checked = parseFen(chess.fen).whiteToMove ? chess.whitePlayerId : chess.blackPlayerId;
+		return checked === this.deps.getMyPlayerId() ? this.t('game.chess_check_self')
+			: this.t('game.chess_check', { player: playerName(state, checked) });
+	}
+
+	/** S / Shift+S: colour, material, whose turn it is, check and a waiting draw offer. */
+	private statusOf(state: GameState, playerId: string, mine: boolean): string | null {
+		const chess = state.chess;
+		if (!chess) return null;
+		const position = parseFen(chess.fen);
+		const white = playsWhite(chess, playerId);
+		const player = playerName(state, playerId);
+		const material = materialLabel(position, white, this.t);
+		const side = white ? 'white' : 'black';
+		const strength = botStrengthLabel(state.players.find(item => item.id === playerId)?.botElo, this.t);
+		const parts = [this.t(`game.chess_status_${side}${mine ? '_self' : ''}`, { player, material })];
+		if (strength) parts.push(`${strength}.`);
+		if (!chess.outcome && !state.isGameOver) {
+			const onTurn = position.whiteToMove ? chess.whitePlayerId : chess.blackPlayerId;
+			parts.push(onTurn === this.deps.getMyPlayerId() ? this.t('game.chess_turn_self')
+				: this.t('game.chess_turn', { player: playerName(state, onTurn) }));
+			parts.push(this.checkSentence(state, chess));
+			if (chess.drawOfferedBy) {
+				parts.push(chess.drawOfferedBy === this.deps.getMyPlayerId() ? this.t('game.chess_draw_pending_self')
+					: this.t('game.chess_draw_pending', { player: playerName(state, chess.drawOfferedBy) }));
+			}
+		}
+		return parts.filter(Boolean).join(' ');
+	}
+
+	private speakPieces(mine: boolean): void {
+		const position = this.position();
+		if (!position) return;
+		const white = this.playingWhite() === mine;
+		const squares = position.squares.flatMap((piece, square) => piece?.white === white ? [square] : []);
+		this.deps.announce(this.t(white ? 'game.chess_pieces_white' : 'game.chess_pieces_black',
+			{ pieces: pieceListing(position, squares, this.t) }));
+	}
+
+	/** X: who attacks and defends the piece under the cursor, or the piece in hand if it were put
+	 *  down here; on an empty square, every piece that attacks it, mine first. */
+	speakAttackers(): void {
+		const position = this.position();
+		if (!position) return;
+		const asked = this.askedAbout();
+		if (asked) {
+			this.deps.announce(safetySentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+			return;
+		}
+		const square = squareName(this.cursor);
+		const mineFirst = [this.playingWhite(), !this.playingWhite()];
+		const lines = mineFirst.flatMap(white => {
+			const attackers = attackersOf(position, this.cursor, white);
+			return attackers.length === 0 ? []
+				: [this.t(white ? 'game.chess_attacked_by_white' : 'game.chess_attacked_by_black',
+					{ square, pieces: pieceListing(position, attackers, this.t) })];
+		});
+		this.deps.announce(lines.join(' ') || this.t('game.chess_attacked_by_nobody', { square }));
+	}
+
+	/** Shift+X: the question the other way round, what that piece attacks and defends. */
+	speakTargets(): void {
+		const asked = this.askedAbout();
+		this.deps.announce(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
+			: asked.promotes ? this.t('game.chess_targets_promotion', { square: squareName(this.cursor) })
+			: targetsSentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+	}
+
+	/** The piece a question at the cursor is about, on the board it has to be answered on: the piece
+	 *  in hand as if already played, where it may go; otherwise the one standing there. */
+	private askedAbout(): { position: ChessPosition; passed: number | null; subject: string; promotes: boolean } | null {
+		const chess = this.chess();
+		const position = this.position();
+		if (!chess || !position) return null;
+		const square = squareName(this.cursor);
+		const [move] = this.held === null ? [] : movesBetween(chess.legalMoves, this.held, this.cursor);
+		if (move) {
+			const piece = position.squares[this.held!]!;
+			return {
+				position: afterMove(position, move.uci), passed: passedPawn(piece.letter, move.uci),
+				subject: this.t('game.chess_piece_if_moved', { piece: pieceLabel(piece, this.t), square }),
+				promotes: moveSquares(move.uci).promotion !== null,
+			};
+		}
+		const piece = position.squares[this.cursor];
+		const last = chess.moves[chess.moves.length - 1];
+		return piece && {
+			position, passed: last ? passedPawn(last.piece, last.uci) : null,
+			subject: this.t('game.chess_piece_on', { piece: pieceLabel(piece, this.t), square }), promotes: false,
+		};
+	}
+
+	private speakSquareColour(): void {
+		this.deps.announce(this.t(isLightSquare(this.cursor) ? 'game.chess_square_light' : 'game.chess_square_dark',
+			{ square: squareName(this.cursor) }));
+	}
+
+	/** One square as one sentence, the square first: "e5, black pawn, legal capture." */
+	describe(square: number): string {
+		const chess = this.chess();
+		const position = this.position();
+		if (!chess || !position) return '';
+		const piece = position.squares[square];
+		const parts = [squareName(square), piece ? pieceLabel(piece, this.t) : this.t('game.chess_empty')];
+		if (piece?.letter === 'k' && chess.inCheck && piece.white === position.whiteToMove) {
+			parts.push(this.t('game.chess_in_check'));
+		}
+		if (this.held === square) parts.push(this.t('game.chess_held'));
+		else if (this.held !== null) parts.push(...this.describeDestination(this.held, square, chess, position));
+		return `${parts.join(', ')}.`;
+	}
+
+	private describeDestination(from: number, to: number, chess: ChessState, position: ChessPosition): string[] {
+		const [move] = movesBetween(chess.legalMoves, from, to);
+		if (!move) return [];
+		const letter = position.squares[from]?.letter;
+		const files = fileOf(to) - fileOf(from);
+		const special = letter === 'k' && Math.abs(files) === 2
+			? [this.t(files > 0 ? 'game.chess_words_castled_short' : 'game.chess_words_castled_long')]
+			: letter === 'p' && files !== 0 && !position.squares[to] ? [this.t('game.chess_captures_en_passant')]
+			: moveSquares(move.uci).promotion ? [this.t('game.chess_promotes')]
+			: [];
+		return [this.t(position.squares[to] ? 'game.chess_legal_capture' : 'game.chess_legal_destination'), ...special];
+	}
+
+	// ── The cursor ───────────────────────────────────────────────────────────
+
+	private step(dx: number, dy: number): boolean {
+		if (this.whiteAtBottom === null) return false;
+		const next = visualStep(this.cursor, dx, dy, this.whiteAtBottom);
+		if (next !== null) return this.moveCursor(next);
+		this.deps.announce(this.t('game.chess_board_edge'));
+		return true;
+	}
+
+	/** Shift and a direction: run along the line to the next piece, as a finger would. */
+	private slideTo(dx: number, dy: number): void {
+		const position = this.position();
+		if (!position || this.whiteAtBottom === null) return;
+		const reached = slideAlong(position, this.cursor, dx, dy, this.whiteAtBottom);
+		if (!reached) { this.deps.announce(this.t('game.chess_board_edge')); return; }
+		this.setActiveIndex(reached.square, false, false);
+		const there = this.describe(reached.square);
+		const key = `game.chess_slide_${position.squares[reached.square] ? 'piece' : 'edge'}${reached.empty === 1 ? '_one' : ''}`;
+		this.deps.announce(reached.empty === 0 ? there : this.t(key, { count: reached.empty, there }));
+	}
+
+	private toRowEdge(direction: 1 | -1): boolean {
+		if (this.whiteAtBottom === null) return false;
+		const rightmostFile = (direction === 1) === this.whiteAtBottom ? 7 : 0;
+		return this.moveCursor(rankOf(this.cursor) * 8 + rightmostFile);
+	}
+
+	private moveCursor(square: number): boolean {
+		if (square < 0) return false;
+		this.setActiveIndex(square);
+		return true;
+	}
+
+	private speakCursor(): void {
+		this.deps.announce(this.describe(this.cursor));
+	}
+
+	private occupied(): number[] {
+		const position = this.position();
+		return position ? this.order.filter(square => position.squares[square]) : [];
+	}
+
+	private stepAmong(squares: number[], direction: 1 | -1): boolean {
+		if (squares.length === 0) return false;
+		// From wherever the cursor stands: the next one in reading order, wrapping around.
+		const here = this.order.indexOf(this.cursor);
+		const ahead = direction === 1
+			? squares.find(square => this.order.indexOf(square) > here)
+			: [...squares].reverse().find(square => this.order.indexOf(square) < here);
+		return this.moveCursor(ahead ?? squares[direction === 1 ? 0 : squares.length - 1]);
+	}
+
+	/** D: the destinations of the piece in hand, or the pieces that can move when it is empty. */
+	private cycleChoices(direction: 1 | -1): void {
+		const chess = this.chess();
+		if (!chess) return;
+		const refusal = this.cannotPlay(chess);
+		if (refusal) { this.deps.announce(refusal); return; }
+		this.stepAmong(this.held === null
+			? movableSquares(chess.legalMoves, this.order)
+			: destinationsFrom(chess.legalMoves, this.held, this.order), direction);
+	}
+
+	// ── Painting ─────────────────────────────────────────────────────────────
+
+	private buildSquares(whiteAtBottom: boolean): void {
+		const { element } = this;
+		this.whiteAtBottom = whiteAtBottom;
+		this.order = visualOrder(whiteAtBottom);
+		element.classList.add('chess-board');
+		// app.ts sizes the shared container inline for the property grid.
+		for (const property of ['display', 'grid-template-columns', 'grid-auto-rows']) element.style.removeProperty(property);
+		element.setAttribute('data-i18n-attr:aria-label', 'game.chess_board_label');
+		this.cells.clear();
+		element.replaceChildren(...this.order.map((square, cell) => {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.tabIndex = -1;
+			button.id = `chess-square-${squareName(square)}`;
+			button.dataset.square = squareName(square);
+			button.className = `chess-square chess-square--${isLightSquare(square) ? 'light' : 'dark'}`;
+			if (cell % 8 === 0) button.append(coordinate('rank', String(rankOf(square) + 1)));
+			if (cell >= 56) button.append(coordinate('file', squareName(square)[0]));
+			this.cells.set(square, button);
+			return button;
+		}));
+	}
+
+	private paint(): void {
+		const chess = this.chess();
+		const position = this.position();
+		if (!chess || !position) return;
+		this.element.setAttribute('aria-label', this.t('game.chess_board_label'));
+		const last = chess.moves[chess.moves.length - 1];
+		const lastSquares = last ? moveSquares(last.uci) : null;
+		const targets = new Set(this.held === null ? []
+			: destinationsFrom(chess.legalMoves, this.held, this.order));
+		const checked = chess.inCheck ? kingSquare(position, position.whiteToMove) : -1;
+
+		for (const [square, cell] of this.cells) {
+			const piece = position.squares[square];
+			const symbol = piece ? (piece.white ? piece.letter.toUpperCase() : piece.letter) : '';
+			if ((cell.dataset.piece ?? '') !== symbol) {
+				cell.dataset.piece = symbol;
+				cell.querySelector('.chess-piece')?.remove();
+				if (piece) cell.append(pieceElement(piece.letter, piece.white));
+			}
+			const legal = targets.has(square);
+			cell.classList.toggle('chess-square--held', square === this.held);
+			cell.classList.toggle('chess-square--legal', legal);
+			cell.classList.toggle('chess-square--capture', legal && !!piece);
+			cell.classList.toggle('chess-square--last', square === lastSquares?.from || square === lastSquares?.to);
+			cell.classList.toggle('chess-square--check', square === checked);
+			const label = this.describe(square);
+			if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+		}
+		this.paintCursor();
+	}
+
+	private paintCursor(): void {
+		this.element.querySelector('.chess-square.focused')?.classList.remove('focused');
+		this.cells.get(this.cursor)?.classList.add('focused');
+	}
+
+	/** Slide the piece into the square it has already reached. Purely visual: the state, the
+	 *  voice and the keyboard are all there before it starts. */
+	private slide(uci: string, castling: string | null): void {
+		if (this.deps.motionDisabled()) return;
+		const { from, to } = moveSquares(uci);
+		this.slidePiece(from, to);
+		if (castling) {
+			const short = castling === 'short';
+			this.slidePiece(rankOf(to) * 8 + (short ? 7 : 0), to + (short ? -1 : 1));
+		}
+	}
+
+	private slidePiece(from: number, to: number): void {
+		const piece = this.cells.get(to)?.querySelector<HTMLElement>('.chess-piece');
+		if (!piece) return;
+		const sign = this.whiteAtBottom ? 1 : -1;
+		piece.style.setProperty('--from-x', String((fileOf(from) - fileOf(to)) * sign));
+		piece.style.setProperty('--from-y', String((rankOf(to) - rankOf(from)) * sign));
+		piece.classList.add('chess-piece--arriving');
+		piece.addEventListener('animationend', () => piece.classList.remove('chess-piece--arriving'), { once: true });
+	}
+
+	// ── State ────────────────────────────────────────────────────────────────
+
+	private chess(): ChessState | null {
+		return this.deps.getGameState()?.chess ?? null;
+	}
+
+	private position(): ChessPosition | null {
+		const chess = this.chess();
+		return chess ? parseFen(chess.fen) : null;
+	}
+
+	private playingWhite(): boolean {
+		const chess = this.chess();
+		return !chess || playsWhite(chess, this.deps.getMyPlayerId());
+	}
+
+	private isMyTurn(chess: ChessState): boolean {
+		const onTurn = parseFen(chess.fen).whiteToMove ? chess.whitePlayerId : chess.blackPlayerId;
+		return onTurn === this.deps.getMyPlayerId();
+	}
+
+	private readonly t = (key: string, vars?: Record<string, unknown>): string => this.deps.tSync(key, vars);
+
+	private say(key: string, vars: Record<string, unknown>): void {
+		this.deps.announce(capitalize(this.t(key, vars)));
+	}
+}
+
+function coordinate(axis: 'rank' | 'file', text: string): HTMLElement {
+	const label = document.createElement('span');
+	label.className = `chess-square__${axis}`;
+	label.setAttribute('aria-hidden', 'true');
+	label.textContent = text;
+	return label;
+}
+
+function pieceElement(letter: string, white: boolean): HTMLElement {
+	const piece = document.createElement('span');
+	piece.className = `chess-piece chess-piece--${white ? 'light' : 'dark'}`;
+	piece.setAttribute('aria-hidden', 'true');
+	piece.innerHTML = chessPieceSvg(letter);
+	return piece;
+}

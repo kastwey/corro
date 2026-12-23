@@ -20,6 +20,7 @@
  */
 
 import { dialogManager } from './dialogManager.js';
+import { chessDrawReason, chessWinReason } from './chessRules.js';
 import { teamDisplayName } from './enginePalette.js';
 import { tSync } from './i18nBinder.js';
 import { joinList } from './listFormat.js';
@@ -52,6 +53,15 @@ export function winningSide(state: GameState): { ids: Set<string>; teamName: str
 	if (!seat || (seat.members?.length ?? 0) < 2) return { ids, teamName: null };
 	for (const member of seat.members) ids.add(member.playerId);
 	return { ids, teamName: teamDisplayName(seats.indexOf(seat), (k, v) => tSync(k, v)) };
+}
+
+/**
+ * A match nobody won: the server names no winner and several players share the first place. The
+ * second half matters, because a state with no winner named has other explanations.
+ */
+export function isDraw(state: GameState): boolean {
+	return !state.winnerId && !state.winnerName
+		&& (state.players ?? []).filter(player => player.finishPlace === 1).length > 1;
 }
 
 export interface StandingRow {
@@ -166,10 +176,16 @@ export function showEndScreen(
 	const winnerName = side.teamName ?? state.winnerName ?? standings[0]?.name ?? '';
 
 	// Team games: the banner names the team and celebrates every member.
-	const bannerText = iWon
+	const bannerText = isDraw(state)
+		? (chessDrawReason(state, (key, vars) => tSync(key, vars)) ?? t('end_draw'))
+		: iWon
 		? (side.teamName ? t('end_winner_team_you', { team: side.teamName }) : t('end_winner_you'))
 		: (side.teamName ? t('end_winner_team_other', { team: side.teamName }) : t('end_winner_other', { player: winnerName }));
 	const banner = `<p class="end-screen__banner${iWon ? ' end-screen__banner--win' : ''}">${escapeHtml(bannerText)}</p>`;
+	// Focus moving here may cut the server's last sentences short, so a match that can be won in
+	// more than one way repeats how it was.
+	const reason = chessWinReason(state, myPlayerId, (key, vars) => tSync(key, vars));
+	const reasonLine = reason ? `<p class="end-screen__reason">${escapeHtml(reason)}</p>` : '';
 
 	// The measure column only exists when the family sealed a table; its heading is the family's
 	// own word for what it counts, resolved in THIS player's language (and overridable by a
@@ -207,6 +223,7 @@ export function showEndScreen(
 
 	const content = `<div class="end-screen">`
 		+ banner
+		+ reasonLine
 		+ `<h3 class="end-screen__standings-heading">${escapeHtml(t('end_standings_heading'))}</h3>`
 		+ table
 		+ `</div>`;

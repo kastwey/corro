@@ -1,0 +1,275 @@
+/* chess-board.css — the 8×8 board (chessBoard.ts).
+ *
+ * Every mark differs in SHAPE as well as in colour: the cursor is a double frame, the piece in
+ * hand sits on a dashed frame, a legal square has a dot, a capture has cut corners, the last move
+ * a wedge in the corner and a king in check a thick frame with a sign. The two square colours are
+ * fixed per theme and mid-toned, so an outlined piece of either side reads on both. */
+
+.chess-board {
+	--chess-light: #f1ead9;
+	--chess-dark: #a9835f;
+	--chess-ink-on-light: #6b4a2b;
+	--chess-ink-on-dark: #24160a;
+	--chess-cursor: #1d3fd1;
+	--chess-last: #d9b32c;
+	--chess-mark: #14532d;
+	--chess-alert: #b01030;
+}
+
+[data-theme="dark"] .chess-board {
+	--chess-light: #c9ccd8;
+	--chess-dark: #737c99;
+	--chess-ink-on-light: #3a4058;
+	--chess-ink-on-dark: #0c101d;
+	--chess-cursor: #1230b0;
+	--chess-last: #e8b933;
+	--chess-mark: #0c3b20;
+	--chess-alert: #8f0a24;
+}
+
+#board.chess-board {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	grid-auto-rows: auto;
+	gap: 0;
+	/* As large as the window allows without scrolling to see the far side. */
+	width: min(100%, 86vh, 760px);
+	margin: 0 auto;
+	border: 2px solid var(--border-strong);
+	border-radius: 4px;
+	overflow: hidden;
+}
+
+/* The shared frame shrinks to its content; a board sized in percentages needs one to fill. */
+.board-frame:has(> .chess-board) {
+	width: 100%;
+}
+
+.chess-board .chess-square {
+	position: relative;
+	display: block;
+	width: 100%;
+	min-width: 0;
+	aspect-ratio: 1;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: var(--square);
+	color: var(--ink);
+	box-shadow: none;
+	font: inherit;
+	cursor: pointer;
+	transform: none;
+	transition: none;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.chess-board .chess-square--light { --square: var(--chess-light); --ink: var(--chess-ink-on-light); }
+.chess-board .chess-square--dark { --square: var(--chess-dark); --ink: var(--chess-ink-on-dark); }
+
+/* ---- Coordinates, inside the squares of the left column and the bottom row ---- */
+
+.chess-square__rank,
+.chess-square__file {
+	position: absolute;
+	z-index: 1;
+	font-size: clamp(0.62rem, 1.6vmin, 0.85rem);
+	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
+}
+
+.chess-square__rank { top: 5%; left: 6%; }
+.chess-square__file { right: 6%; bottom: 5%; }
+
+/* A mark repaints the square or frames it: there the label brings its plain square along, the
+   only surface its ink was chosen for. */
+:is(.chess-square--held, .chess-square--check, .chess-square.focused, .chess-square:focus-visible)
+	> :is(.chess-square__rank, .chess-square__file) {
+	/* The margin gives back what the padding takes: the letter itself does not move. */
+	margin: -1px -2px;
+	padding: 1px 2px;
+	border-radius: 2px;
+	background: var(--square);
+}
+
+/* ---- Pieces ---- */
+
+.chess-piece {
+	position: absolute;
+	inset: 5%;
+	z-index: 2;
+	pointer-events: none;
+}
+
+.chess-piece svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.chess-piece--light { --fill: #ffffff; --line: #14161f; --detail: #14161f; }
+.chess-piece--dark { --fill: #1d212e; --line: #05070c; --detail: #e9e4d8; }
+
+.chess-piece__shape {
+	fill: var(--fill);
+	stroke: var(--line);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+
+/* A pale halo under the dark outline: a dark piece keeps its silhouette on a dark square. */
+.chess-piece--dark svg { filter: drop-shadow(0 0 0.8px #ffffff) drop-shadow(0 0 0.8px #ffffff); }
+
+.chess-piece__lines {
+	fill: none;
+	stroke: var(--detail);
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.chess-piece__dot { fill: var(--detail); stroke: none; }
+
+/* ---- Marks ---- */
+
+/* The last move: a tint and a corner wedge on the square left and the square reached. */
+.chess-board .chess-square--last {
+	background:
+		linear-gradient(225deg, var(--ink) 0 9%, transparent 9.5%),
+		color-mix(in srgb, var(--chess-last) 62%, var(--square));
+}
+
+.chess-square::before,
+.chess-square::after {
+	content: none;
+	position: absolute;
+	pointer-events: none;
+}
+
+.chess-board .chess-square--legal::before {
+	content: "";
+	inset: 34%;
+	z-index: 1;
+	border: 2px solid #ffffff;
+	border-radius: 50%;
+	background: var(--chess-mark);
+}
+
+/* A capture frames the piece with cut corners instead of hiding a dot behind it. */
+.chess-board .chess-square--capture::before {
+	inset: 0;
+	border: 0;
+	border-radius: 0;
+	background:
+		linear-gradient(45deg, var(--chess-mark) 0 14%, transparent 14.5% 85.5%, var(--chess-mark) 86%),
+		linear-gradient(135deg, var(--chess-mark) 0 14%, transparent 14.5% 85.5%, var(--chess-mark) 86%);
+}
+
+.chess-board .chess-square--capture.focused::before { inset: 6px; }
+
+.chess-board .chess-square--held {
+	background: color-mix(in srgb, var(--chess-mark) 38%, var(--square));
+	outline: 3px dashed #ffffff;
+	outline-offset: -5px;
+}
+
+.chess-square--held .chess-piece { transform: translateY(-5%) scale(1.06); }
+
+.chess-board .chess-square--check {
+	background: color-mix(in srgb, var(--chess-alert) 45%, var(--square));
+	box-shadow: inset 0 0 0 5px var(--chess-alert), inset 0 0 0 7px #ffffff;
+}
+
+.chess-board .chess-square--check::after {
+	content: "!";
+	top: 0;
+	right: 0;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	/* Small enough to leave the cross of the king beside it whole. */
+	width: 26%;
+	height: 26%;
+	background: var(--chess-alert);
+	color: #ffffff;
+	font-size: clamp(0.7rem, 2vmin, 1.1rem);
+	font-weight: 800;
+	line-height: 1;
+}
+
+/* The cursor goes over everything else, in two tones so one of them always contrasts. */
+.chess-board .chess-square.focused {
+	z-index: 1;
+	outline: 4px solid var(--chess-cursor);
+	outline-offset: -4px;
+	box-shadow: inset 0 0 0 6px #ffffff;
+}
+
+.chess-board .chess-square--held.focused { outline-style: dashed; }
+
+.chess-board .chess-square:focus-visible {
+	z-index: 2;
+	outline: 4px solid var(--chess-cursor);
+	outline-offset: -4px;
+	box-shadow: inset 0 0 0 6px #ffffff;
+}
+
+.chess-board .chess-square:hover { background-blend-mode: normal; filter: brightness(1.04); transform: none; }
+
+@media (hover: none) {
+	.chess-board .chess-square:hover { filter: none; }
+}
+
+/* ---- Motion: the piece is already on its square; this only shows where it came from. ---- */
+
+.chess-piece--arriving { z-index: 4; animation: chess-arrive 0.18s ease-out; }
+
+@keyframes chess-arrive {
+	from { transform: translate(calc(var(--from-x) * 111%), calc(var(--from-y) * 111%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chess-piece--arriving { animation: none; }
+}
+
+/* On a phone the board takes the frame's own padding: 44 pixels a square or better. */
+@media (max-width: 480px) {
+	.board-frame:has(> .chess-board) { padding: 0; border: 0; background: none; box-shadow: none; }
+	#board.chess-board { width: 100%; border-width: 1px; }
+	/* The labels keep their corners: at this size a full piece would stand on them. */
+	.chess-square__rank { top: 3%; left: 3%; }
+	.chess-square__file { right: 3%; bottom: 3%; }
+	/* Room for the widest digit of the wider system fonts, too. */
+	.chess-piece { inset: 2% 13% 25% 18%; }
+}
+
+/* ---- Dialogs ---- */
+
+/* The hint would stretch the dialog, and a box for five letters with it, across the whole page. */
+.game-dialog.dialog-chess-typed-move { max-width: min(90%, 34rem); }
+
+/* A phone on its side, or large text, leaves less height than they need: scroll to the buttons. */
+.game-dialog.dialog-chess-typed-move,
+.game-dialog.dialog-chess-promotion { overflow-y: auto; }
+
+.chess-typed-move { display: grid; gap: 0.5rem; }
+.chess-typed-move label { font-weight: 600; }
+.chess-typed-move input {
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-sm);
+	font: inherit;
+}
+.chess-typed-move input[aria-invalid="true"] { border: 2px solid var(--danger); }
+.chess-typed-move__hint { margin: 0; color: var(--text-muted); }
+.chess-typed-move__error { margin: 0; color: var(--danger); font-weight: 600; }
+
+.chess-move-list { width: 100%; border-collapse: collapse; }
+.chess-move-list th,
+.chess-move-list td {
+	padding: 0.4rem 0.6rem;
+	border-bottom: 1px solid var(--border);
+	text-align: left;
+	vertical-align: top;
+}

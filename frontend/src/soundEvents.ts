@@ -228,6 +228,19 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	'game.exploding_exploded': 'exploding.boom',
 	'game.exploding_stole': 'exploding.steal',
 
+	// Chess: a capture is the shared chess-piece foley. A quiet move is not here: the board plays
+	// the token hop itself (ChessBoard.update), because the hop falls back to the engine's own
+	// sound when a package ships none. A draw has no game_over line, so it carries that cue.
+	'game.chess_captured': 'piece.captured',
+	'game.chess_captured_en_passant': 'piece.captured',
+	'game.chess_captured_and_promoted': 'piece.captured',
+	'game.chess_check': 'chess.check',
+	'game.chess_draw_stalemate': 'game.over',
+	'game.chess_draw_repetition': 'game.over',
+	'game.chess_draw_fifty_moves': 'game.over',
+	'game.chess_draw_insufficient_material': 'game.over',
+	'game.chess_draw_agreement': 'game.over',
+
 	'game.property_purchased': 'property.buy',
 	'game.auction_won': 'property.buy',
 

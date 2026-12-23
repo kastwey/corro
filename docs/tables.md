@@ -95,6 +95,11 @@ The memory belongs here for the same reason the chat does: it is about the group
 game. It never reaches a client — no client reads it, it grows with every match, and this document
 is broadcast on every lobby update — and a family that answers no `CardsDealt` never creates it.
 
+A bot keeps its **strength** the way it keeps its name: on a family whose bots have one, the ELO the
+host chose is part of the seat, shown in the roster and carried into every match played there. To
+change it, send the bot away and seat another; the form starts from the last strength chosen on
+that page.
+
 ## The end-of-match dialog
 
 It is already a dialog — winner, standings, `documentMode`, focus at the title. Two things

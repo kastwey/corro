@@ -63,6 +63,14 @@ public partial class GameHub
 			var stagedDefinition = request.PackageToken is { } stagedToken
 				? _packageStore.GetDefinition(stagedToken)
 				: null;
+			// The lobby only offers sizes the board supports; a client that asks for another would
+			// open a table that can never start.
+			if (stagedDefinition is { Manifest.Players: { } seats }
+				&& (request.MaxPlayers < seats.Min || request.MaxPlayers > seats.Max))
+			{
+				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
+				return;
+			}
 			// A family whose content is language-split (forbidden's words, trivia's questions) makes
 			// the host pick ONE deck for the whole table; everyone else keeps their own UI locale.
 			var contentLanguages = stagedDefinition is null
@@ -984,39 +992,75 @@ public partial class GameHub
 				await Clients.Caller.SendAsync("Error", "BOTS_UNSUPPORTED");
 				return;
 			}
-
-			// Identity: the host's chosen name (unique at the table, length-capped) or a
-			// plain numbered fallback — and the first free package token.
-			var number = game.Players.Count(p => p.IsBot) + 1;
-			var baseName = string.IsNullOrWhiteSpace(request.Name) ? $"Bot {number}" : request.Name.Trim();
-			if (baseName.Length > 24)
+			var strength = Services.Bots.BotPolicies.StrengthFor(definition!.Manifest.GameType);
+			if (strength != null && request.Elo is { } elo && !strength.Accepts(elo))
 			{
-				baseName = baseName[..24];
+				await Clients.Caller.SendAsync("Error", "BAD_BOT_STRENGTH");
+				return;
+			}
+			// A brain that lives in an engine this server lacks could only pretend to have the
+			// strength just asked for, so it is refused here rather than discovered in play.
+			var brain = _botDriver?.PolicyFor(definition.Manifest.GameType)
+				?? Services.Bots.BotPolicies.For(definition.Manifest.GameType)!;
+			if (!await brain.IsReadyAsync(CancellationToken.None))
+			{
+				await Clients.Caller.SendAsync("Error", "BOT_ENGINE_UNAVAILABLE");
+				return;
 			}
 
-			var botName = baseName;
-			for (var n = 2; game.Players.Any(p => p.Name.Equals(botName, StringComparison.OrdinalIgnoreCase)); n++)
+			// Starting the engine can take seconds, and people join meanwhile: the seat is added to
+			// the table as it is NOW, never to the copy read before the wait.
+			string? refusal = null;
+			var savedGame = await _registry.MutateDocumentAsync(game.GameId, current =>
 			{
-				botName = $"{baseName} {n}";
+				refusal = current.HostId != request.HostId ? "HOST_ONLY"
+					: current.Status != GameStatus.WaitingForPlayers ? "GAME_ALREADY_STARTED"
+					: current.Players.Count >= current.MaxPlayers ? "GAME_FULL"
+					: null;
+				if (refusal != null)
+				{
+					return null;
+				}
+
+				// Identity: the host's chosen name (unique at the table, length-capped) or a
+				// plain numbered fallback — and the first free package token.
+				var number = current.Players.Count(p => p.IsBot) + 1;
+				var baseName = string.IsNullOrWhiteSpace(request.Name) ? $"Bot {number}" : request.Name.Trim();
+				if (baseName.Length > 24)
+				{
+					baseName = baseName[..24];
+				}
+
+				var botName = baseName;
+				for (var n = 2; current.Players.Any(p => p.Name.Equals(botName, StringComparison.OrdinalIgnoreCase)); n++)
+				{
+					botName = $"{baseName} {n}";
+				}
+
+				var usedTokens = current.Players.Select(p => p.Token).ToHashSet();
+				var freeToken = definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
+					?? definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault()
+					?? "disc";
+
+				var bot = new LobbyPlayer
+				{
+					Id = IdGenerator.PlayerId(),
+					Name = botName,
+					Token = freeToken,
+					IsBot = true,
+					BotElo = strength is null ? null : request.Elo ?? strength.Default,
+					IsReady = true,
+					PlayerSecretId = string.Empty, // never authenticates
+					RejoinCode = null,             // nothing to reclaim
+				};
+				return current with { Players = current.Players.Append(bot).ToList() };
+			});
+			if (savedGame == null || refusal != null)
+			{
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
+				return;
 			}
 
-			var usedTokens = game.Players.Select(p => p.Token).ToHashSet();
-			var freeToken = definition!.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
-				?? definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault()
-				?? "disc";
-
-			var bot = new LobbyPlayer
-			{
-				Id = IdGenerator.PlayerId(),
-				Name = botName,
-				Token = freeToken,
-				IsBot = true,
-				IsReady = true,
-				PlayerSecretId = string.Empty, // never authenticates
-				RejoinCode = null,             // nothing to reclaim
-			};
-			var updatedGame = game with { Players = game.Players.Append(bot).ToList() };
-			var savedGame = await _gameRepository.UpdateGameAsync(updatedGame);
 			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
 		catch (Exception ex)
@@ -1223,6 +1267,7 @@ public partial class GameHub
 				Token = p.Token,
 				SeatId = p.SeatId,
 				IsBot = p.IsBot,
+				BotElo = p.BotElo,
 				Position = 0,
 				Money = game.Settings.StartingMoney
 			}).ToList();
@@ -1296,7 +1341,8 @@ public partial class GameHub
 				teams: arrangedTeams,
 				// What this table has already been dealt from this deck, so a group playing several
 				// matches in a row is dealt what it has not seen before it meets a repeat.
-				alreadyDealt: game.DealtFrom(definition.Manifest.GameType, game.Language));
+				alreadyDealt: game.DealtFrom(definition.Manifest.GameType, game.Language),
+				hostId: game.HostId);
 			if (gameService.GameState is { } packageState)
 			{
 				packageState.PackageToken = packageToken; // released with the table; the client's sound pack id

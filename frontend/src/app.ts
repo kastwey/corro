@@ -14,7 +14,7 @@ import {
 	announceHistoryLast,
 	recordAnnouncementHistory,
 } from './announcer.js';
-import { attachKeyHandlers, PROPERTY_ONLY_COMMANDS, CARD_FAMILY_HIDDEN_COMMANDS } from './keys.js';
+import { attachKeyHandlers, hasNumberedSquares, hiddenHelpCommands } from './keys.js';
 import { attachCommandPrefix } from './commandPrefix.js';
 import { buildGroupKeyMap, buildGroupSquareIndex } from './groupKeys.js';
 import { AUDIO_UNLOCK_EVENTS, shouldResumeAudioContext, tokenHopCue } from './audioGating.js';
@@ -40,6 +40,7 @@ import { resetEndScreen, showEndScreen } from './endScreen.js';
 import { tableView } from './tableView.js';
 import { teamPanel } from './teamPanel.js';
 import { promptForBotName } from './lobby/botNameForm.js';
+import { TableBotSetup } from './lobby/botSetup.js';
 import { randomBotName } from './botNames.js';
 import { teamDisplayName } from './enginePalette.js';
 import { contentLanguageName } from './lobby/contentLanguage.js';
@@ -100,9 +101,9 @@ import { ShakeRoll } from './shakeRoll.js';
 import { FocusTrap } from './focusTrap.js';
 import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
 import type { RaceBoard } from './raceBoard.js';
-import { familyFor, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
+import { familyFor, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
 import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionTitle } from './triviaDialogText.js';
-import { familyHasTrades, isToolbarlessFamily } from './familyTraits.js';
+import { familyBotsHaveStrength, familyHasTrades, isToolbarlessFamily } from './familyTraits.js';
 import { describeMoveOption, describePieceOrigin, seatDisplayName, type RaceCursor } from './raceGeometry.js';
 import { busDestinationLabel } from './busChoice.js';
 import type { BoardNavigator } from './keys.js';
@@ -388,11 +389,10 @@ async function initBoard() {
 	const useReleasePassSettled = guardSettled(() => gameManager.useReleasePass());
 
 	/**
-	 * This board's own names for its bots, as i18n keys into the package's bundle (see
-	 * botNames.ts). Filled when the table's package arrives; empty until then, and empty for a
-	 * board that declares none, which leaves the host with the engine's list.
+	 * What this table's package says about its bots: the board's own names for them, and the
+	 * strengths they can play at. Filled when the package arrives.
 	 */
-	let tableBotNameKeys: string[] = [];
+	const tableBots = new TableBotSetup(() => gameClient.getTablePackage());
 
 	const appControls = document.getElementById('app-controls');
 	if (appControls) {
@@ -532,15 +532,27 @@ async function initBoard() {
 		saveRules: ruleValues => gameClient.setTableRules({
 			gameId, hostId: playerSession.playerId, ruleValues,
 		}),
-		addBot: () => promptForBotName({
-			t: key => tSync(key),
-			// This board's own names when it declares any; the engine's theme-less list otherwise.
-			rollName: current => randomBotName(key => tSync(key), current, tableBotNameKeys),
-			returnFocusTo: 'table-add-bot',
-			show: options => dialogManager.show(options),
-			close: () => dialogManager.close(),
-			onSubmit: name => void gameClient.addBot({
-				gameId, hostId: playerSession.playerId, name,
+		addBot: () => void tableBots.open({
+			needsStrength: familyBotsHaveStrength(currentTable?.gameType),
+			stillOffered: () => {
+				const chair = document.getElementById('table-add-bot');
+				return !!chair && !chair.closest('[hidden]') && !document.querySelector('dialog[open]');
+			},
+			onSlow: () => globalAnnounce(createAnnouncement('lobby.botOptionsLoading', {}), { instant: true }),
+			onFailed: () => globalAnnounce(createAnnouncement('lobby.botOptionsFailed', {}), { instant: true }),
+			show: strength => promptForBotName({
+				t: (key, vars) => tSync(key, vars),
+				// This board's own names when it declares any; the engine's theme-less list otherwise.
+				rollName: current => randomBotName(key => tSync(key), current, tableBots.nameKeys),
+				strength,
+				initialStrength: tableBots.initialStrength,
+				returnFocusTo: 'table-add-bot',
+				show: options => dialogManager.show(options),
+				close: () => dialogManager.close(),
+				onSubmit: (name, elo) => {
+					tableBots.rememberStrength(elo);
+					void gameClient.addBot({ gameId, hostId: playerSession.playerId, name, elo });
+				},
 			}),
 		}),
 		removeBot: botId => gameClient.removeBot({
@@ -1095,31 +1107,23 @@ async function initBoard() {
 	// The consequences are the PROPERTY family's only in the property family: everywhere
 	// else there is no estate to forfeit — leaving is a plain retirement, and the dialog
 	// must not threaten a bankruptcy that doesn't exist (live-play report).
-	const retire = !!familyFor(gameManager.getCurrentGameState()?.gameType);
-	dialogManager.show({
-		title: tSync('game.conn_leave_confirm_title'),
-		content: `<p>${tSync(retire ? 'game.conn_leave_confirm_message_retire' : 'game.conn_leave_confirm_message')}</p>`,
-		buttons: [
-		{
-			label: 'Leave',
-			i18nKey: 'game.conn_leave_confirm_yes',
-			variant: 'danger',
-			action: async () => {
-			dialogManager.close();
-			// Forfeiting is about THIS match, not about the group: the player stays at their
-			// table and plays the next one. (It used to send them home, back when a finished
-			// game was the end of everything — there was nowhere else to be.) Whoever does
-			// want out has "leave the table" beside this, and the lobby is a click away.
-			await gameManager.declareBankruptcy();
-			},
+	const family = familyFor(gameManager.getCurrentGameState()?.gameType);
+	const wording = family?.leaveConfirmation ?? {
+		titleKey: 'game.conn_leave_confirm_title',
+		messageKey: family ? 'game.conn_leave_confirm_message_retire' : 'game.conn_leave_confirm_message',
+		confirmKey: 'game.conn_leave_confirm_yes',
+	};
+	dialogManager.showForfeitConfirm({
+		...wording,
+		onConfirm: async () => {
+		if (family) familyViews.get(family.gameType)?.onForfeit?.();
+		dialogManager.close();
+		// Forfeiting is about THIS match, not about the group: the player stays at their
+		// table and plays the next one. (It used to send them home, back when a finished
+		// game was the end of everything — there was nowhere else to be.) Whoever does
+		// want out has "leave the table" beside this, and the lobby is a click away.
+		await gameManager.declareBankruptcy();
 		},
-		{
-			label: 'Cancel',
-			i18nKey: 'game.conn_leave_confirm_no',
-			variant: 'secondary',
-			action: () => dialogManager.close(),
-		},
-		],
 	});
 	}
 
@@ -1183,6 +1187,8 @@ async function initBoard() {
 	});
 	}
 
+	const chessBoard = () => (familyViews.get('chess') as ChessFamilyView | undefined)?.chessBoard;
+
 	// Map an action-bar id to the matching gameManager call / dialog.
 	function activateAction(id: ActionId, opener = board): void {
 	// Turn-flow actions go through the settle guard: the bar already withholds them while
@@ -1197,6 +1203,14 @@ async function initBoard() {
 		case 'manageProperties': openManageProperties(opener); break;
 		case 'proposeTrade': openTradeBuilder(); break;
 		case 'reenterAuction': reenterAuction(); break;
+		case 'chessTypeMove': chessBoard()?.openTypedMove(); break;
+		case 'chessMoveList': chessBoard()?.openMoveList(); break;
+		case 'chessAttackers': chessBoard()?.speakAttackers(); break;
+		case 'chessTargets': chessBoard()?.speakTargets(); break;
+		case 'chessOfferDraw': void gameManager.chessOfferDraw(); break;
+		case 'chessAcceptDraw': void gameManager.chessAnswerDraw(true); break;
+		case 'chessDeclineDraw': void gameManager.chessAnswerDraw(false); break;
+		case 'chessResign': confirmLeaveGame(); break;
 	}
 	}
 
@@ -2397,19 +2411,24 @@ async function initBoard() {
 	 * the game's voice is ready before the game is.
 	 */
 	const preloadTablePackage = (packageToken: string | null | undefined): void => {
-		if (!packageToken || packageI18nLoaded) return;
+		if (!packageToken) return;
+		if (packageI18nLoaded) {
+			// A page that began inside a match took the board's words from the game state and never
+			// asked for its package, but the table is about to need what it says about its bots.
+			if (!tableBots.ready) {
+				void tableBots.load().catch(error => console.error('Could not load the bot options:', error));
+			}
+			return;
+		}
 		packageI18nLoaded = true;
 		// The package FIRST, and through the hub: it carries the board's pieces (which only the
 		// package knows, and which a table cannot read off a game state it does not have), and
 		// asking re-stages the package when the process no longer holds it. Its translations and
 		// guide are served by token, so they can only be fetched once that has happened — after a
 		// server restart the table otherwise named every piece by its raw id.
-		void gameClient.getTablePackage()
+		void tableBots.load()
 			.then(pkg => {
 				if (pkg?.tokens) setPackageTokens(pkg.tokens);
-				// The board's own names for its bots. Kept as KEYS: they resolve a moment later,
-				// once this package's translations are merged just below.
-				tableBotNameKeys = pkg?.botNames ?? [];
 				return loadPackageAssets(packageToken);
 			})
 			.then(() => {
@@ -2637,11 +2656,8 @@ async function initBoard() {
 		const family = gameManager.getCurrentGameState()?.gameType ?? 'property';
 		// Card families have no spatial board: they hide the movement/dice/economy keymap
 		// rows and the "0–9 jump to a square" row, and add their own hand/status keys (which
-		// live outside keymap.json). Board families keep the keymap as their whole story.
-		const isCard = isToolbarlessFamily(family);
-		const familyHidden = family === 'property' ? undefined
-		: isCard ? CARD_FAMILY_HIDDEN_COMMANDS : PROPERTY_ONLY_COMMANDS;
-		const hiddenCommands = new Set(familyHidden ?? []);
+		// live outside keymap.json). A board family's own keys, if any, are added the same way.
+		const hiddenCommands = hiddenHelpCommands(family);
 		if (!voicePanel.isAvailable()) {
 		hiddenCommands.add('ToggleVoicePanel');
 		hiddenCommands.add('ToggleVoiceMute');
@@ -2656,7 +2672,7 @@ async function initBoard() {
 		// The card families' hand/status keys live outside keymap.json; the active board
 		// is their single source of truth (it declares them where it routes them).
 		extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
-		showNumberNav: !isCard,
+		showNumberNav: hasNumberedSquares(family),
 		});
 	},
 	showBoardHelp: () => showBoardHelpDialog(),

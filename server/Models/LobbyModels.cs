@@ -16,6 +16,9 @@ public record LobbyPlayer
 	/// <summary>A machine-driven seat the HOST added while waiting (see Services/Bots). Bots
 	/// never connect or authenticate: no secret, no re-entry code.</summary>
 	public bool IsBot { get; init; }
+	/// <summary>The strength the host chose for this bot, in ELO points; null for a person and for
+	/// families whose bots have no adjustable strength.</summary>
+	public int? BotElo { get; init; }
 	/// <summary>Journey team mode: the team (0-based) the HOST placed this player in while
 	/// waiting; null = still in the unassigned pool. Public — the whole room watches the
 	/// arrangement.</summary>
@@ -145,6 +148,9 @@ public record AddBotRequest
 	/// <summary>The bot's name, chosen (or rolled from the silly-name hat) by the host;
 	/// null/blank falls back to the plain "Bot N".</summary>
 	public string? Name { get; init; }
+	/// <summary>The bot's strength in ELO points, within the range its family offers; null takes
+	/// that family's default. Ignored by families whose bots have no adjustable strength.</summary>
+	public int? Elo { get; init; }
 }
 
 /// <summary>Host request: remove a previously added bot from the waiting room.</summary>

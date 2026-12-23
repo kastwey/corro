@@ -326,7 +326,13 @@ public sealed class GameSessionRegistry
 				return document;
 			}
 			var saved = await _repository.UpdateGameAsync(mutated);
-			_persistedDocuments[gameId] = saved;
+			// Refreshed, never seeded: joining a waiting room saves without the cache, so a copy left
+			// here would go stale and the next write through the cache would erase whoever joined.
+			if (_persistedDocuments.ContainsKey(gameId))
+			{
+				_persistedDocuments[gameId] = saved;
+			}
+
 			return saved;
 		}
 		finally

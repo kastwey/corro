@@ -13,6 +13,9 @@ public record Player : IJsonOnDeserialized
 	/// <summary>A machine-driven seat (see Services/Bots): flagged so the BotDriver knows whom
 	/// to drive; the engine itself treats bots exactly like any player.</summary>
 	public bool IsBot { get; init; }
+	/// <summary>The playing strength the host gave this bot, in ELO points. Null for a person and
+	/// for the bots of families whose policy has no adjustable strength.</summary>
+	public int? BotElo { get; init; }
 	public string? Color { get; init; }
 	public int Money { get; set; } = 1500; // Starting money
 	public List<int> Properties { get; set; } = new();
@@ -358,6 +361,10 @@ public record GameState
 	/// <summary>The categories-family rules in effect, persisted for restore and shown in the
 	/// active-rules dialog.</summary>
 	public Corro.CategoriesRulesConfig? CategoriesRules { get; set; }
+	/// <summary>Chess-family position, history and draw offers. Null outside chess.</summary>
+	public ChessState? Chess { get; set; }
+	/// <summary>The chess-family rules in effect, persisted for restore. Null outside chess.</summary>
+	public Corro.ChessRulesConfig? ChessRules { get; set; }
 	/// <summary>The property rules in effect (economy, holding, buildings) — public config the
 	/// client shows in the active-rules dialog. Null outside the property family.</summary>
 	public GameSettings? Settings { get; set; }

@@ -1,11 +1,13 @@
-# Keep the Docker build context small and reproducible. Only frontend/ and server/ are COPYed by
-# server/Dockerfile; everything below is either a build output, IDE/VCS noise, or not needed in the image.
+# Keep the Docker build context small and reproducible. Only frontend/, server/ and the chess engine
+# installer are COPYed by server/Dockerfile; everything below is either a build output, IDE/VCS
+# noise, or not needed in the image.
 **/node_modules
 **/bin
 **/obj
 **/dist
 server/wwwroot
 .azurite
+.stockfish
 publish
 
 .git
@@ -20,5 +22,6 @@ server.tests
 e2e
 docs
 sound-commons
-tools
+tools/*
+!tools/install-stockfish.ps1
 .claude

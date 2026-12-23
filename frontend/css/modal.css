@@ -158,6 +158,7 @@
 
 .game-dialog .dialog-buttons .btn {
 	flex: 1;
+	min-height: 44px; /* a finger's target, whatever the font makes of the text */
 	padding: 12px 20px;
 	font-size: 1rem;
 	border-radius: 8px;
@@ -372,7 +373,8 @@
    ========================================== */
 
 .game-dialog.dialog-help {
-	min-width: 380px;
+	/* Never wider than the window: a phone of 360 pixels would lose the right edge. */
+	min-width: min(380px, 90%);
 	max-width: 560px;
 }
 

@@ -1,4 +1,5 @@
 import type { GameState, Player } from '../models.js';
+import { canOfferDraw } from '../chessRules.js';
 import { isRollOnlyFamily, isToolbarlessFamily } from '../familyTraits.js';
 
 // availableActions.ts — Pure, testable computation of the context-sensitive
@@ -25,7 +26,15 @@ export type ActionId =
 	| 'endTurn'
 	| 'manageProperties'
 	| 'proposeTrade'
-	| 'reenterAuction';
+	| 'reenterAuction'
+	| 'chessTypeMove'
+	| 'chessMoveList'
+	| 'chessAttackers'
+	| 'chessTargets'
+	| 'chessOfferDraw'
+	| 'chessAcceptDraw'
+	| 'chessDeclineDraw'
+	| 'chessResign';
 
 /**
  * Snapshot of everything the action computation needs. All flags are already
@@ -76,6 +85,17 @@ export interface ActionContext {
 	 *  action bar offers nothing at all. */
 	toolbarlessFamily?: boolean;
 	racePendingChoice?: boolean;
+	/** A chess match in play; null in every other family and once the match is over. */
+	chess?: ChessActionContext | null;
+}
+
+/** What the chess actions depend on. None of them is a turn action but typing a move. */
+export interface ChessActionContext {
+	anyMoves: boolean;
+	/** A draw offer is waiting: mine, my opponent's, or none. */
+	drawOffer: 'mine' | 'rival' | null;
+	/** Nothing pending and I have moved since my last offer. */
+	canOfferDraw: boolean;
 }
 
 /** A renderable action. `labelKey` is an i18n key. */
@@ -101,6 +121,14 @@ const DESCRIPTORS: Record<ActionId, ActionDescriptor> = {
 	manageProperties: { id: 'manageProperties', labelKey: 'game.actions.manage_properties', shortcut: 'Control+Shift+M' },
 	proposeTrade: { id: 'proposeTrade', labelKey: 'game.actions.propose_trade', shortcut: 'Control+T' },
 	reenterAuction: { id: 'reenterAuction', labelKey: 'game.actions.reenter_auction', shortcut: 'Control+Shift+B' },
+	chessTypeMove: { id: 'chessTypeMove', labelKey: 'game.actions.chess_type_move', shortcut: 'G' },
+	chessMoveList: { id: 'chessMoveList', labelKey: 'game.actions.chess_move_list', shortcut: 'H' },
+	chessAttackers: { id: 'chessAttackers', labelKey: 'game.actions.chess_attackers', shortcut: 'X' },
+	chessTargets: { id: 'chessTargets', labelKey: 'game.actions.chess_targets', shortcut: 'Shift+X' },
+	chessOfferDraw: { id: 'chessOfferDraw', labelKey: 'game.actions.chess_offer_draw' },
+	chessAcceptDraw: { id: 'chessAcceptDraw', labelKey: 'game.actions.chess_accept_draw' },
+	chessDeclineDraw: { id: 'chessDeclineDraw', labelKey: 'game.actions.chess_decline_draw' },
+	chessResign: { id: 'chessResign', labelKey: 'game.actions.chess_resign', shortcut: 'Q' },
 };
 
 /**
@@ -139,7 +167,40 @@ export function deriveActionContext(
 		rollOnlyFamily: isRollOnlyFamily(gs?.gameType),
 		toolbarlessFamily: isToolbarlessFamily(gs?.gameType),
 		racePendingChoice: !!gs?.race?.pendingMove && gs?.race?.pendingMove?.playerId === myId,
+		chess: deriveChessContext(gs, myId),
 	};
+}
+
+function deriveChessContext(gs: GameState | null, myId: string | null): ChessActionContext | null {
+	const chess = gs?.chess;
+	if (!chess || !myId || chess.outcome || gs.isGameOver) return null;
+	return {
+		anyMoves: chess.moves.length > 0,
+		drawOffer: !chess.drawOfferedBy ? null : chess.drawOfferedBy === myId ? 'mine' : 'rival',
+		canOfferDraw: canOfferDraw(chess, myId),
+	};
+}
+
+/** Chess is played on the squares; the bar holds what is not a square, and doubles as the way to
+ *  all of it on a touch screen. An offer to answer comes first, since it is what has changed. */
+function chessActions(chess: ChessActionContext, isMyTurn: boolean): ActionDescriptor[] {
+	const refused = (id: ActionId, disabledReasonKey: string | false): ActionDescriptor =>
+		disabledReasonKey ? { ...DESCRIPTORS[id], disabledReasonKey } : { ...DESCRIPTORS[id] };
+	const draw = chess.drawOffer === 'rival'
+		? [refused('chessAcceptDraw', false), refused('chessDeclineDraw', false)]
+		: [];
+	const offer = chess.drawOffer === 'rival' ? [] : [refused('chessOfferDraw',
+		chess.drawOffer === 'mine' ? 'game.actions.chess_draw_waiting'
+			: !chess.canOfferDraw && 'game.actions.chess_draw_after_move')];
+	return [
+		...draw,
+		refused('chessTypeMove', !isMyTurn && 'game.actions.chess_wait_turn'),
+		refused('chessMoveList', !chess.anyMoves && 'game.actions.chess_no_moves'),
+		refused('chessAttackers', false),
+		refused('chessTargets', false),
+		...offer,
+		refused('chessResign', false),
+	];
 }
 
 /**
@@ -149,6 +210,10 @@ export function deriveActionContext(
  * disabled (carrying a spoken reason) instead of hidden.
  */
 export function computeAvailableActions(ctx: ActionContext): ActionDescriptor[] {
+	if (ctx.chess) {
+		return chessActions(ctx.chess, ctx.isMyTurn);
+	}
+
 	// Toolbar-less families (journey): draw/play/discard all live in the hand panel — an
 	// action bar would only duplicate (and fight for focus with) the hand's own keys.
 	if (ctx.toolbarlessFamily) {

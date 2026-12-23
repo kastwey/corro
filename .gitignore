@@ -624,9 +624,13 @@ frontend/sound-test.html
 !/server/Packages/forbidden-words/
 !/server/Packages/letter-rush/
 !/server/Packages/barrier-town/
+!/server/Packages/classic-chess/
 
 # Local Azure Storage emulator (Azurite) data
 /.azurite/
+
+# The chess engine for the bots, downloaded by tools/install-stockfish.ps1. Never committed.
+/.stockfish/
 
 # Claude Code: personal permission grants stay local.
 /.claude/settings.local.json
