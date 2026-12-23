@@ -18,6 +18,20 @@ public class GameHubBotTests
 	private sealed record Lobby(GameHub Hub, FakeClients Clients, InMemoryGameRepository Repository, string Token) : IDisposable
 	{
 		public required CorroPackageStore Store { get; init; }
+		public required GameSessionRegistry Registry { get; init; }
+
+		/// <summary>Somebody else's connection to the same server.</summary>
+		public required Func<string, (GameHub Hub, FakeClients Clients)> Connect { get; init; }
+
+		public async Task<string> SeatedAsync()
+			=> string.Join(',', (await Repository.LoadGameAsync("g1"))!.Players.Select(player => player.Name));
+
+		public async Task JoinAsync(string name, string token)
+		{
+			var (hub, clients) = Connect(name);
+			await hub.JoinGameLobby(new JoinGameRequest { GameId = "g1", PlayerName = name, PlayerToken = token });
+			Assert.Null(clients.Caller.LastError());
+		}
 
 		public async Task<LobbyPlayer?> BotAsync()
 			=> (await Repository.LoadGameAsync("g1"))!.Players.SingleOrDefault(player => player.IsBot);
@@ -28,7 +42,7 @@ public class GameHubBotTests
 		public void Dispose() => Store.Release(Token);
 	}
 
-	private static async Task<Lobby> LobbyAsync(string board, IChessEngine? engine)
+	private static async Task<Lobby> LobbyAsync(string board, IChessEngine? engine, int seats = 2)
 	{
 		var store = new CorroPackageStore(new CompositeSoundPackProvider(new DefaultSoundPackProvider()),
 			Path.Combine(Path.GetTempPath(), "corro_bots_" + Guid.NewGuid().ToString("N")));
@@ -39,24 +53,28 @@ public class GameHubBotTests
 		await repository.CreateGameAsync(new GameDocument
 		{
 			Id = "game-g1", GameId = "g1", Status = GameStatus.WaitingForPlayers, HostId = "host",
-			InviteCode = "INV", MaxPlayers = 2, PackageToken = token,
+			InviteCode = "INV", MaxPlayers = seats, PackageToken = token,
 			Players = new List<LobbyPlayer>
 			{
 				new() { Id = "host", Name = "Ana", Token = "none", IsHost = true, PlayerSecretId = "secret" },
 			},
 		});
-		var clients = new FakeClients();
-		var hub = new GameHub(repository, new FakeGameServiceFactory(), new FakeAuctionTimer(), store,
-			TestFixtures.NewPackageRestorer(),
-			new GameSessionRegistry(new FakeHubContext(), repository, new FakeAuctionTimer(), TestFixtures.NewPackageRestorer()),
-			NullLogger<GameHub>.Instance,
-			botDriver: new BotDriver(overrides: new[] { new ChessBotPolicy(engine) }))
+		var registry = new GameSessionRegistry(new FakeHubContext(), repository, new FakeAuctionTimer(), TestFixtures.NewPackageRestorer());
+		var driver = new BotDriver(overrides: new[] { new ChessBotPolicy(engine) });
+		(GameHub Hub, FakeClients Clients) Connect(string connection)
 		{
-			Clients = clients,
-			Context = new FakeCallerContext("c1"),
-			Groups = new FakeGroupManager(),
-		};
-		return new Lobby(hub, clients, repository, token) { Store = store };
+			var clients = new FakeClients();
+			return (new GameHub(repository, new FakeGameServiceFactory(), new FakeAuctionTimer(), store,
+				TestFixtures.NewPackageRestorer(), registry, NullLogger<GameHub>.Instance, botDriver: driver)
+			{
+				Clients = clients,
+				Context = new FakeCallerContext(connection),
+				Groups = new FakeGroupManager(),
+			}, clients);
+		}
+
+		var host = Connect("c1");
+		return new Lobby(host.Hub, host.Clients, repository, token) { Store = store, Registry = registry, Connect = Connect };
 	}
 
 	[Theory]
@@ -97,6 +115,111 @@ public class GameHubBotTests
 
 		Assert.Equal("BOT_ENGINE_UNAVAILABLE", lobby.Clients.Caller.LastError());
 		Assert.Null(await lobby.BotAsync());
+	}
+
+	// docs/deployment.md recommends this to turn the engine off without a deployment.
+	[Fact]
+	public async Task A_program_that_is_no_engine_turns_chess_bots_off()
+	{
+		if (!File.Exists("/bin/false"))
+		{
+			return; // Windows
+		}
+
+		var options = new ChessEngineOptions { Path = "/bin/false" };
+		await using var engine = new UciChessEngine(options, () => ChessEngineLocator.Find(options, development: true));
+		using var lobby = await LobbyAsync("classic-chess", engine);
+		for (var attempt = 0; attempt < 2; attempt++)
+		{
+			await lobby.AddAsync(1500);
+			Assert.Equal("BOT_ENGINE_UNAVAILABLE", lobby.Clients.Caller.LastError());
+		}
+
+		Assert.Null(await lobby.BotAsync());
+	}
+
+	/// <summary>An engine that takes as long to start as the test wants.</summary>
+	private sealed class SlowToStart : IChessEngine
+	{
+		public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		public TaskCompletionSource<bool> Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		public Task<bool> IsReadyAsync(CancellationToken ct)
+		{
+			Asked.TrySetResult();
+			return Ready.Task;
+		}
+
+		public Task<ChessEngineResult> SearchAsync(ChessEngineRequest request, CancellationToken ct)
+			=> throw new NotSupportedException();
+	}
+
+	/// <summary>Adds a bot, with <paramref name="meanwhile"/> happening while its engine starts.</summary>
+	private static async Task AddSlowlyAsync(Lobby lobby, SlowToStart engine, Func<Task> meanwhile)
+	{
+		var adding = lobby.AddAsync(1500);
+		await engine.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+		await meanwhile();
+		engine.Ready.SetResult(true);
+		await adding;
+	}
+
+	[Fact]
+	public async Task Whoever_takes_the_last_seat_while_the_engine_starts_keeps_it()
+	{
+		var engine = new SlowToStart();
+		using var lobby = await LobbyAsync("classic-chess", engine);
+		await AddSlowlyAsync(lobby, engine, () => lobby.JoinAsync("Berta", "two"));
+
+		Assert.Equal("GAME_FULL", lobby.Clients.Caller.LastError());
+		Assert.Equal("Ana,Berta", await lobby.SeatedAsync());
+	}
+
+	[Fact]
+	public async Task What_changes_at_the_table_while_the_engine_starts_is_kept()
+	{
+		var engine = new SlowToStart();
+		using var lobby = await LobbyAsync("classic-chess", engine);
+		await AddSlowlyAsync(lobby, engine, async () =>
+			await lobby.Repository.UpdateGameAsync((await lobby.Repository.LoadGameAsync("g1"))! with { Language = "es" }));
+
+		Assert.Null(lobby.Clients.Caller.LastError());
+		Assert.Equal("Ana,Marvin", await lobby.SeatedAsync());
+		Assert.Equal("es", (await lobby.Repository.LoadGameAsync("g1"))!.Language);
+	}
+
+	[Theory]
+	[InlineData("HOST_ONLY")]
+	[InlineData("GAME_ALREADY_STARTED")]
+	[InlineData("GAME_NOT_FOUND")]
+	public async Task A_table_that_stopped_being_the_hosts_to_change_gets_no_bot(string error)
+	{
+		var engine = new SlowToStart();
+		using var lobby = await LobbyAsync("classic-chess", engine);
+		await AddSlowlyAsync(lobby, engine, async () =>
+		{
+			var game = (await lobby.Repository.LoadGameAsync("g1"))!;
+			await (error switch
+			{
+				"HOST_ONLY" => lobby.Repository.UpdateGameAsync(game with { HostId = "somebody" }),
+				"GAME_ALREADY_STARTED" => lobby.Repository.UpdateGameAsync(game with { Status = GameStatus.Active }),
+				_ => (Task)lobby.Repository.DeleteGameAsync("g1"),
+			});
+		});
+
+		Assert.Equal(error, lobby.Clients.Caller.LastError());
+	}
+
+	[Fact]
+	public async Task Whoever_joins_after_a_bot_survives_the_next_change_to_the_table()
+	{
+		using var lobby = await LobbyAsync("great-route", engine: null, seats: 4);
+		await lobby.AddAsync();
+		await lobby.JoinAsync("Berta", "berta-token");
+
+		await lobby.Registry.SetVoiceChatEnabledAsync("g1", true);
+
+		Assert.Equal("Ana,Marvin,Berta", await lobby.SeatedAsync());
 	}
 
 	[Fact]

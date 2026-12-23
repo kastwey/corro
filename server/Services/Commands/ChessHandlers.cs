@@ -183,6 +183,13 @@ public sealed class ChessOfferDrawHandler : PlayerCommandHandler<ChessOfferDrawC
 			return refusal;
 		}
 
+		// Two offers that crossed on the wire: both players have asked for the draw, so it is agreed.
+		if (chess.DrawOfferedBy is { } offerer && offerer != player.Id)
+		{
+			await ChessTurnFlow.FinishAsync(ChessOutcome.Agreement, context);
+			return new ChessActionResponse { Action = "offer_draw", GameEnded = true };
+		}
+
 		if (!ChessRulebook.CanOfferDraw(chess, player.Id))
 		{
 			return new ErrorResponse { Message = "A draw cannot be offered again yet", Code = "CHESS_DRAW_ALREADY_OFFERED" };

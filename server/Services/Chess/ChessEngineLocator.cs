@@ -69,13 +69,22 @@ public static class ChessEngineLocator
 	internal static (string Path, string? TemporaryFolder) CopyExecutable(string path)
 	{
 		var folder = Directory.CreateTempSubdirectory("corro-chess-engine-").FullName;
-		var copy = Path.Combine(folder, Path.GetFileName(path));
-		File.Copy(path, copy);
-		if (!OperatingSystem.IsWindows())
+		try
 		{
-			File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-		}
+			var copy = Path.Combine(folder, Path.GetFileName(path));
+			File.Copy(path, copy);
+			if (!OperatingSystem.IsWindows())
+			{
+				File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			}
 
-		return (copy, folder);
+			return (copy, folder);
+		}
+		catch
+		{
+			// Every start of the engine copies again: a full disk must not fill up with half copies.
+			Directory.Delete(folder, recursive: true);
+			throw;
+		}
 	}
 }

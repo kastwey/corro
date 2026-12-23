@@ -5,7 +5,7 @@ import { dialogManager } from '../src/dialogManager.js';
 import { resetEndScreen, showEndScreen } from '../src/endScreen.js';
 import type { GameState } from '../src/models.js';
 
-/** The end screen of a match nobody won, as it is read. */
+/** What the end screen says above its table: a match nobody won, and how a chess match ended. */
 
 setupDom();
 
@@ -21,6 +21,26 @@ function banner(partial: Partial<GameState>): string {
 	dialogManager.close();
 	return text;
 }
+
+test('a chess match that was won repeats how, under the banner', () => {
+	const read = (partial: object): string[] => {
+		installFakeI18next('en');
+		resetEndScreen();
+		showEndScreen({
+			winnerId: 'b', winnerName: 'Berto',
+			players: [{ id: 'a', name: 'Ana', finishPlace: 2 }, { id: 'b', name: 'Berto', finishPlace: 1 }], ...partial,
+		} as unknown as GameState, 'a', { onDismissed: () => undefined });
+		const lines = [...document.querySelectorAll('.end-screen > p')].map(line => line.textContent ?? '');
+		dialogManager.close();
+		return lines;
+	};
+	const chess = { whitePlayerId: 'a', blackPlayerId: 'b', startFen: '', fen: '', legalMoves: [], inCheck: false };
+	assert.deepEqual(read({ chess: { ...chess, outcome: 'checkmate',
+		moves: [{ uci: 'd8h4', san: 'Qh4#', white: false, piece: 'q' }] } }),
+	['🏆 Berto won the game!', 'Berto moves $t(game.chess_the_queen) from d8 to h4. Checkmate.']);
+	assert.deepEqual(read({ chess: { ...chess, moves: [] } }), ['🏆 Berto won the game!', 'You resign the match.']);
+	assert.deepEqual(read({}), ['🏆 Berto won the game!'], 'no other family says anything more');
+});
 
 test('a draw names no winner', () => {
 	assert.equal(banner({}), 'The match ends in a draw.');

@@ -79,6 +79,9 @@ export interface FamilyView {
 	*  it (journey's hand) forwards the focus and returns true; others leave the default
 	*  cursor narration alone. */
 	onBoardFocus?(): boolean;
+	/** The player has just confirmed giving up the match: closing that dialog returns the focus,
+	 *  and a family that reads its board on focus keeps quiet for once. */
+	onForfeit?(): void;
 	/** The family's own shortcuts for the help dialog — its keys that live OUTSIDE the shared
 	*  keymap.json (the card families' hand and status keys). Absent for board families,
 	*  whose keys all come from keymap.json. */
@@ -571,6 +574,7 @@ const chessFamily: GameFamily = {
 			isAnimating: () => false,
 			goToPlayer: () => true, // the panel hides the action: a side has many pieces
 			onBoardFocus: () => chessBoard.announceFocus(),
+			onForfeit: () => chessBoard.expectQuietFocus(),
 			helpShortcuts: () => chessBoard.helpShortcuts(),
 			rulesSummary: () => buildChessRulesLines(deps.getGameState()?.chessRules, deps.tSync),
 		};

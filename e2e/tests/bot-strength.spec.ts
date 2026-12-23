@@ -68,6 +68,20 @@ test('the host seats a bot at the strength they typed, and a wrong one is explai
 	await expect(chair).toBeVisible();
 	await chair.press('Enter');
 	await expect(strength).toHaveValue('1860');
+
+	// Below what the engine measures, the roster calls the number what it is: approximate.
+	await strength.fill('1310');
+	await ana.keyboard.press('Enter');
+	await expect(dialog).toBeHidden();
+	const approximate = worded(labels.playerBotEloApproximate, { elo: 1310 });
+	const weak = ana.locator('#table-players .player-item').nth(1);
+	await expect(weak).toContainText(approximate);
+	await expect(weak).toHaveAttribute('aria-label', new RegExp(`${approximate.replace(/[()]/g, '\\$&')}\\.$`));
+	await flushAxeAudit(ana);
+	await weak.locator('.player-item__remove-bot').dispatchEvent('click');
+	await expect(chair).toBeVisible();
+	await chair.press('Enter');
+	await expect(strength).toHaveValue('1310');
 	await ana.keyboard.press('Escape');
 	await expect(chair).toBeFocused();
 });

@@ -124,6 +124,18 @@
 	font-size: 0.85rem;
 }
 
+/* A finger needs more than the line of text these controls are as tall as. */
+@media (hover: none) {
+	.table-view :is(button, select, summary, input[type="text"]) {
+		min-height: 44px;
+	}
+
+	/* A summary is a list item, not a button: its padding is what centres the words. */
+	.table-view summary {
+		padding-block: 0.65rem;
+	}
+}
+
 /* The name-your-bot dialog: label, box and the random-name hat, stacked, plus the strength of a
    bot that has one. It lives with the table because the table's page is the only one that opens
    it. The dialog itself scrolls, so a short window (a phone lying on its side, or one with its

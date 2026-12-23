@@ -280,6 +280,44 @@ test('a pinned piece is told why it may not go there', () => {
 	assert.equal(h.last(), 'That move would leave your king in check.');
 });
 
+test('a castling refused says which of its conditions fails', () => {
+	const refusal = (fen: string, to: string, options: { inCheck?: boolean; me?: string } = {}) => {
+		const king = options.me === 'b' ? 'e8' : 'e1';
+		const h = make({ fen, legal: `${king}f${king[1]}`, ...options });
+		enter(h, king);
+		enter(h, to);
+		assert.equal(h.sent.length, 0);
+		return h.last();
+	};
+	const attacked = 'You cannot castle: the king would cross or land on an attacked square.';
+	const moved = 'You can no longer castle on that side: the king or that rook has already moved, or the rook was captured.';
+	assert.equal(refusal('4k3/8/8/4r3/8/8/8/R3K2R w KQ - 0 1', 'g1', { inCheck: true }), 'You cannot castle while you are in check.');
+	assert.equal(refusal('4k3/8/8/8/8/8/8/R3K2R w Q - 0 1', 'g1'), moved);
+	assert.equal(refusal('4k3/8/8/8/8/8/8/RN2K2R w KQ - 0 1', 'c1'),
+		'You cannot castle: there are pieces between the king and the rook.', 'the knight on b1 is in the way of the rook');
+	assert.equal(refusal('3rk3/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'c1'), attacked);
+	assert.equal(refusal('r3k2r/8/8/8/8/8/8/3RK3 b q - 0 1', 'c8', { me: 'b' }), attacked);
+	assert.equal(refusal('r3k2r/8/8/8/8/8/8/3RK3 b q - 0 1', 'g8', { me: 'b' }), moved, 'White\'s rights are not Black\'s');
+	assert.equal(refusal('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'e3'), 'White king on e1 cannot move to e3.');
+});
+
+test('an en passant capture that exposes the king says so, though the FEN no longer names it', () => {
+	const fen = '4k3/8/8/K2pP2r/8/8/8/8 w - - 0 2';
+	const h = make({ fen, legal: 'e5e6', moves: [record('d7d5', 'd5', 'p', false)] });
+	enter(h, 'e5');
+	enter(h, 'd6');
+	assert.equal(h.last(), 'That move would leave your king in check.');
+	enter(h, 'f6');
+	assert.equal(h.last(), 'White pawn on e5 cannot move to f6.');
+	// A single step, or any other last move, leaves nothing to capture in passing.
+	for (const last of [record('d6d5', 'd5', 'p', false), record('d8d5', 'Qd5', 'q', false)]) {
+		const other = make({ fen, legal: 'e5e6', moves: [last] });
+		enter(other, 'e5');
+		enter(other, 'd6');
+		assert.equal(other.last(), 'White pawn on e5 cannot move to d6.');
+	}
+});
+
 test('captures, en passant and castling are told apart on their squares', () => {
 	const h = make({
 		fen: '4k3/8/8/3pP2p/8/8/8/4K2R w K d6 0 1', legal: 'e5d6:exd6 e5e6:e6 h1h5:Rxh5+ e1g1:O-O e1f1:Kf1',
@@ -393,6 +431,22 @@ test('backing out of the promotion keeps the pawn in hand', () => {
 	assert.equal(document.activeElement, h.el);
 	assert.equal(label(h, 'b7'), 'b7, white pawn, picked up.');
 	assert.equal(h.last(), 'c8, black rook, legal capture, the pawn promotes.');
+});
+
+test('a resignation is confirmed without the board reading its square again', () => {
+	const h = make();
+	h.el.focus();
+	h.board.moveUp();
+	const button = document.body.appendChild(document.createElement('button'));
+	button.focus();
+	const spoken = h.spoken.length;
+	h.board.expectQuietFocus();
+	h.el.focus();
+	assert.equal(h.spoken.length, spoken, 'the dialog handed the focus back in silence');
+	button.focus();
+	h.el.focus();
+	assert.equal(h.last(), 'e2, white pawn.', 'only that once');
+	button.remove();
 });
 
 async function typeMove(h: Harness, text: string): Promise<HTMLInputElement> {

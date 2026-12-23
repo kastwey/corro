@@ -135,19 +135,23 @@ test('the roster names everyone, their piece, and who is the host', () => {
 
 test('a bot with a strength says it, on screen and in the name of its row', () => {
 	const view = newView({
-		t: (key, vars) => (key === 'lobby.playerBotElo' ? `(bot, ${vars?.elo} ELO)` : key),
+		t: (key, vars) => (key === 'lobby.playerBotElo' ? `(bot, ${vars?.elo} ELO)`
+			: key === 'lobby.playerBotEloApproximate' ? `(bot, approximate ELO ${vars?.elo})` : key),
 	});
 	view.setTable(table({
 		players: [
-			{ id: 'b', name: 'Berto', token: 'star', isBot: true, botElo: 1200 },
+			{ id: 'b', name: 'Berto', token: 'star', isBot: true, botElo: 1320 },
 			{ id: 'c', name: 'Clara', token: 'disc', isBot: true, botElo: null },
+			{ id: 'd', name: 'Dora', token: 'moon', isBot: true, botElo: 1310 },
 		],
 	}));
 
-	const [rated, plain] = document.querySelectorAll('#table-players .player-item');
-	assert.match(rated.textContent ?? '', /\(bot, 1200 ELO\)/);
-	assert.match(rated.getAttribute('aria-label') ?? '', /, \(bot, 1200 ELO\)\.$/);
+	const [rated, plain, weak] = document.querySelectorAll('#table-players .player-item');
+	assert.match(rated.textContent ?? '', /\(bot, 1320 ELO\)/);
+	assert.match(rated.getAttribute('aria-label') ?? '', /, \(bot, 1320 ELO\)\.$/);
 	assert.match(plain.getAttribute('aria-label') ?? '', /, lobby\.playerBot\.$/);
+	assert.match(weak.textContent ?? '', /\(bot, approximate ELO 1310\)/);
+	assert.match(weak.getAttribute('aria-label') ?? '', /, \(bot, approximate ELO 1310\)\.$/);
 });
 
 // Reported from a real session: the roster read "Kastwey, game.token_stout_pint, (anfitrión)".

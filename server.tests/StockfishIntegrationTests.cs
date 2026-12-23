@@ -137,6 +137,25 @@ public class StockfishIntegrationTests
 		Assert.NotEmpty((await engine.SearchAsync(Ask(400), CancellationToken.None)).BestMove);
 	}
 
+	[StockfishFact]
+	public async Task A_private_copy_plays_and_goes_away_with_its_process()
+	{
+		string? folder = null;
+		await using (var engine = new UciChessEngine(StockfishFactAttribute.Options, () => StockfishFactAttribute.EnginePath,
+			makeExecutable: path =>
+			{
+				var copy = ChessEngineLocator.CopyExecutable(path);
+				folder = copy.TemporaryFolder;
+				return copy;
+			}))
+		{
+			Assert.NotEmpty((await engine.SearchAsync(Ask(2000), CancellationToken.None)).BestMove);
+			Assert.True(Directory.Exists(folder));
+		}
+
+		Assert.False(Directory.Exists(folder));
+	}
+
 	private static void Kill(int processId)
 	{
 		using var process = Process.GetProcessById(processId);

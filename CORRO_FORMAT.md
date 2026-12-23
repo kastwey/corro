@@ -1623,8 +1623,9 @@ any other player range, an unknown rule code and an unknown `white` value.
 - Checkmate wins. Stalemate, insufficient material, the third appearance of a position and fifty
   moves each with no capture and no pawn move end the match as a draw **by themselves**: nobody has
   to claim them.
-- Either player may offer a draw. The rival accepts it, declines it, or declines it by moving. The
-  same player cannot offer again until they have made another move.
+- Either player may offer a draw. The rival accepts it, declines it, or declines it by moving; two
+  offers that cross agree the draw. The same player cannot offer again until they have made
+  another move.
 - Leaving the match is resigning it: the shared retirement flow gives the opponent the win.
 - There is no clock.
 

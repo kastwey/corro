@@ -71,7 +71,7 @@ No hay reloj: tómate todo el tiempo que necesites.
 
 ## Ofrecer tablas y abandonar
 
-Para ofrecer tablas, usa **Ofrecer tablas** en las acciones disponibles, adonde llegas con **Ctrl+Shift+A**. Tu rival puede aceptarlas o rechazarlas desde allí, y si mueve sin contestar también las rechaza. Después de ofrecerlas, tienes que hacer una jugada antes de poder ofrecerlas otra vez.
+Para ofrecer tablas, usa **Ofrecer tablas** en las acciones disponibles, adonde llegas con **Ctrl+Shift+A**. Tu rival puede aceptarlas o rechazarlas desde allí, y si mueve sin contestar también las rechaza. Si las ofrecéis los dos a la vez, quedan acordadas. Después de ofrecerlas, tienes que hacer una jugada antes de poder ofrecerlas otra vez.
 
 Para rendirte, pulsa **Q** o el botón **Abandonar**. Corro te pide confirmación, y gana tu rival. Sigues en la mesa, así que podéis jugar otra partida.
 
@@ -105,10 +105,10 @@ Al levantar una pieza oyes adónde puede ir. Si eliges una casilla a la que no p
 
 ### Escribir una jugada
 
-Pulsa **G**, escribe la jugada y pulsa **Intro**. Hay dos maneras de escribirla, y las mayúsculas son opcionales:
+Pulsa **G**, escribe la jugada y pulsa **Intro**. Hay dos maneras de escribirla:
 
 - **Con las dos casillas**: e2e4 lleva a e4 lo que haya en e2.
-- **Con la notación del ajedrez**: R es el rey, D la dama, T una torre, A un alfil y C un caballo; el peón no lleva letra. Por ejemplo, Cf3 lleva un caballo a f3, exd5 captura en d5 con el peón de la columna e, O-O es el enroque corto y O-O-O, el largo.
+- **Con la notación del ajedrez**: R es el rey, D la dama, T una torre, A un alfil y C un caballo; el peón no lleva letra. Por ejemplo, Cf3 lleva un caballo a f3, exd5 captura en d5 con el peón de la columna e, O-O es el enroque corto y O-O-O, el largo. Puedes escribir la letra de la pieza en minúscula, salvo cuando también es la letra de una columna: a, c y d minúsculas se leen primero como el peón de esa columna, así que escribe en mayúscula la A del alfil, la C del caballo y la D de la dama.
 
 Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus piezas pueden hacer la jugada que has escrito, Corro te pide que digas cuál.
 

@@ -1113,30 +1113,17 @@ async function initBoard() {
 		messageKey: family ? 'game.conn_leave_confirm_message_retire' : 'game.conn_leave_confirm_message',
 		confirmKey: 'game.conn_leave_confirm_yes',
 	};
-	dialogManager.show({
-		title: tSync(wording.titleKey),
-		content: `<p>${tSync(wording.messageKey)}</p>`,
-		buttons: [
-		{
-			label: 'Leave',
-			i18nKey: wording.confirmKey,
-			variant: 'danger',
-			action: async () => {
-			dialogManager.close();
-			// Forfeiting is about THIS match, not about the group: the player stays at their
-			// table and plays the next one. (It used to send them home, back when a finished
-			// game was the end of everything — there was nowhere else to be.) Whoever does
-			// want out has "leave the table" beside this, and the lobby is a click away.
-			await gameManager.declareBankruptcy();
-			},
+	dialogManager.showForfeitConfirm({
+		...wording,
+		onConfirm: async () => {
+		if (family) familyViews.get(family.gameType)?.onForfeit?.();
+		dialogManager.close();
+		// Forfeiting is about THIS match, not about the group: the player stays at their
+		// table and plays the next one. (It used to send them home, back when a finished
+		// game was the end of everything — there was nowhere else to be.) Whoever does
+		// want out has "leave the table" beside this, and the lobby is a click away.
+		await gameManager.declareBankruptcy();
 		},
-		{
-			label: 'Cancel',
-			i18nKey: 'game.conn_leave_confirm_no',
-			variant: 'secondary',
-			action: () => dialogManager.close(),
-		},
-		],
 	});
 	}
 

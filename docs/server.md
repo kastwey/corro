@@ -145,8 +145,8 @@ A policy may also need an outside program and real time, as chess does. It then 
 `DecideAsync` and keeps the pure `Decide` as its fallback. The driver guarantees the rest:
 **one decision in flight per game** (an event that arrives meanwhile only causes one more look
 afterwards), thinking time counted as part of the bot's pause, a decision dropped when the
-position moved on (`StillApplies`), the search cancelled when the match ends, and two retries
-after a failure before waiting for the next event.
+position moved on (`StillApplies`) and taken again within the same pause, the search cancelled
+when the match ends, and two retries after a failure before waiting for the next event.
 
 `IBotPolicy.Strength` is the ELO range a family's bots can be given. It travels to the lobby as
 `PackageUploadResponse.botStrength`; `AddBot` checks the host's choice against it and stores it in
@@ -166,7 +166,7 @@ measured and how uncertain it is.
 The binary is looked for in the configured path, in `Engines/stockfish/` beside the application,
 in `.stockfish/` at the repository root (development only) and in the `PATH`. The `ChessEngine`
 configuration section holds `Path`, `MoveTimeMs` (700), `SearchTimeoutMs`, `StartTimeoutMs` and
-`IdleMinutes`. The E2E environment replaces the engine with `ScriptedChessEngine`: queue its
+`IdleMinutes` (negative never stops it). The E2E environment replaces the engine with `ScriptedChessEngine`: queue its
 replies with `POST /e2e/chess/moves`, read the last question from `GET /e2e/chess/last-request`,
 and set up a position with `POST /e2e/games/{id}/chess/position`.
 

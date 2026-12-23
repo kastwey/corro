@@ -154,6 +154,34 @@ export function reaches(position: ChessPosition, from: number, to: number): bool
 	return steps === 1 || (steps === 2 && fromHome && !position.squares[from + 8 * forward]);
 }
 
+/** Whether these squares ask for an en passant capture of the pawn that has just passed. Read from
+ *  the last move, because a FEN names the square only when the capture is legal. */
+export function capturesEnPassant(
+	position: ChessPosition, moves: readonly ChessMoveRecord[], from: number, to: number,
+): boolean {
+	const last = moves[moves.length - 1];
+	if (last?.piece !== 'p' || position.squares[from]?.letter !== 'p' || position.squares[to]) return false;
+	const passed = moveSquares(last.uci);
+	return Math.abs(passed.to - passed.from) === 16 && (passed.to + passed.from) / 2 === to
+		&& attacks(position, from, to);
+}
+
+/** When these squares are a king's castling step: the FEN letter of that right and the squares
+ *  between the king and the rook. */
+export function castlingSide(
+	position: ChessPosition, from: number, to: number,
+): { right: string; between: number[] } | null {
+	const king = position.squares[from];
+	if (king?.letter !== 'k' || from !== squareIndex(king.white ? 'e1' : 'e8')) return null;
+	const short = to === from + 2;
+	if (!short && to !== from - 2) return null;
+	const right = short ? 'k' : 'q';
+	return {
+		right: king.white ? right.toUpperCase() : right,
+		between: short ? [from + 1, from + 2] : [from - 1, from - 2, from - 3],
+	};
+}
+
 // ── Legal moves ──────────────────────────────────────────────────────────────
 
 /** A UCI move taken apart. */
@@ -215,7 +243,8 @@ export function parseTypedMove(
 	position: ChessPosition,
 	t: Translate,
 ): TypedMove {
-	const compact = text.trim().replace(/\be\.?\s?p\.?$/i, '').replace(/[\s.,;:x×=+#!?()-]/gi, '');
+	const compact = text.trim().replace(/[\s.,;:x×=+#!?()-]/gi, '')
+		.replace(/([1-8])ep$/i, '$1'); // "exd6 e.p.", however it is spaced
 	if (/^[o0]{2,3}$/i.test(compact)) {
 		const san = compact.length === 2 ? 'O-O' : 'O-O-O';
 		const move = legal.find(option => option.san.replace(/[+#]/g, '') === san);
@@ -233,8 +262,9 @@ export function parseTypedMove(
 	}
 
 	// A leading letter may be a file or a piece ("b" is both a file and the bishop). Capitals
-	// name pieces and lowercase names files, as in print; the other reading is tried only when
-	// the first one gives nothing, so somebody who never touches Shift can still play.
+	// name pieces and lowercase names files, as in print. A lowercase letter that no pawn can
+	// answer is tried as the piece, so somebody who never touches Shift can still play; a capital
+	// is tried as a file only when it cannot be read as a piece at all ("B4").
 	const readings: { letter: string; rest: string }[] = [];
 	const asPiece = letters.get(compact[0]?.toUpperCase() ?? '');
 	const piece = asPiece ? { letter: asPiece, rest: compact.slice(1) } : null;
@@ -255,7 +285,11 @@ export function parseTypedMove(
 				&& (!file || FILES[fileOf(move.from)] === file.toLowerCase())
 				&& (!rank || rankOf(move.from) + 1 === Number(rank));
 		});
-		if (found.length === 0) continue;
+		if (found.length === 0) {
+			// The player named a piece: a pawn must never quietly move in its place.
+			if (reading === piece && readings[0] === piece) return { kind: 'illegal' };
+			continue;
+		}
 		const origins = [...new Set(found.map(option => moveSquares(option.uci).from))];
 		if (origins.length > 1) return { kind: 'ambiguous', from: origins };
 		return choose(found, promotion, promotionOf(promotion));
@@ -382,14 +416,37 @@ export function chessDrawReason(state: GameState, t: Translate): string | null {
 	return t(key, { player: state.players.find(player => player.id === stuck)?.name ?? '' });
 }
 
-/** Bots below this strength are weakened past what the engine measures, so their number is only
- *  a guide and is said to be one. */
+/** How a chess match was won, in the sentences the server announced: the mating move and
+ *  "Checkmate.", or who resigned. Null when nobody has won. */
+export function chessWinReason(state: GameState, myPlayerId: string | null, t: Translate): string | null {
+	const chess = state.chess;
+	if (!chess || !state.winnerId) return null;
+	const nameOf = (id: string) => state.players.find(player => player.id === id)?.name ?? '';
+	if (chess.outcome === 'checkmate') {
+		const mate = chess.moves[chess.moves.length - 1];
+		if (!mate) return t('game.chess_checkmate');
+		const mover = mate.white ? chess.whitePlayerId : chess.blackPlayerId;
+		const { key, vars } = moveAnnouncement(mate, nameOf(mover), mover === myPlayerId);
+		return `${t(key, vars)} ${t('game.chess_checkmate')}`;
+	}
+	// The server gives a resignation no outcome of its own: it is the only other way to lose.
+	if (chess.outcome) return null;
+	const loser = state.winnerId === chess.whitePlayerId ? chess.blackPlayerId : chess.whitePlayerId;
+	return t(loser === myPlayerId ? 'game.chess_resigned_self' : 'game.chess_resigned', { player: nameOf(loser) });
+}
+
+/** Bots below this strength are weakened past what the engine measures. */
 const MEASURED_ELO_FROM = 1320;
+
+/** Whether a bot's strength is only a guide, and so has to be said to be one. */
+export function isApproximateElo(elo: number): boolean {
+	return elo < MEASURED_ELO_FROM;
+}
 
 /** The strength of a bot in words, or null for a person. */
 export function botStrengthLabel(elo: number | null | undefined, t: Translate): string | null {
 	if (elo === null || elo === undefined) return null;
-	return t(elo < MEASURED_ELO_FROM ? 'game.chess_bot_elo_approximate' : 'game.chess_bot_elo', { elo });
+	return t(isApproximateElo(elo) ? 'game.chess_bot_elo_approximate' : 'game.chess_bot_elo', { elo });
 }
 
 /** How a side stands on material: "3 points of material ahead". */

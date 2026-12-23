@@ -37,6 +37,10 @@ public sealed class BotDriver
 {
 	private const int MaxRetries = 2;
 
+	/// <summary>Times one pass decides again because its decision went stale, before it leaves the
+	/// game to a new pass with its own pause.</summary>
+	private const int MaxFreshDecisions = 3;
+
 	private sealed class Attachment
 	{
 		public required IGameService Service { get; init; }
@@ -263,18 +267,39 @@ public sealed class BotDriver
 
 			if (policy.ThinksDuringPause)
 			{
-				var pause = _options.ActionDelay - thinking.Elapsed;
-				if (pause > TimeSpan.Zero)
+				// A stale decision is taken again HERE, against the same clock: whoever outdated it (a
+				// draw offer, say) has waited for this pause already and must not wait for another.
+				for (var decided = 1; ; decided++)
 				{
-					await Task.Delay(pause, stop);
+					var pause = _options.ActionDelay - thinking.Elapsed;
+					if (pause > TimeSpan.Zero)
+					{
+						await Task.Delay(pause, stop);
+					}
+
+					stop.ThrowIfCancellationRequested();
+					if (policy.StillApplies(command, ViewOf(botId), botId))
+					{
+						break;
+					}
+
+					if (decided > MaxFreshDecisions)
+					{
+						// The event that outdated it may have come before the flag was cleared.
+						Schedule(gameId, attachment);
+						return true;
+					}
+
+					command = await policy.DecideAsync(ViewOf(botId), botId, stop);
+					if (command == null)
+					{
+						break;
+					}
 				}
 
-				stop.ThrowIfCancellationRequested();
-				if (!policy.StillApplies(command, ViewOf(botId), botId))
+				if (command == null)
 				{
-					// The event that outdated it may have come before the flag was cleared.
-					Schedule(gameId, attachment);
-					return true;
+					continue; // what happened meanwhile left this bot nothing to do
 				}
 			}
 

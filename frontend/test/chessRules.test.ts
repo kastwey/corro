@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState } from '../src/models.js';
 import {
-	attackersOf, botStrengthLabel, canOfferDraw, capturedListing, chessDrawReason, chessIdentity, destinationsFrom,
+	attackersOf, botStrengthLabel, canOfferDraw, capturedListing, chessDrawReason, chessIdentity, chessWinReason, destinationsFrom,
 	isLightSquare, kingSquare, localizedSan, materialBalance, materialLabel, movableSquares, moveAnnouncement,
 	moveInWords, parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, reaches, squareIndex,
 	squareName, visualOrder, visualStep,
@@ -140,7 +140,25 @@ test('a "b" is the file first and the bishop when no pawn can do it', () => {
 	const both = parseFen('4k3/8/8/8/8/2n5/1P6/B3K3 w - - 0 1');
 	const moves = legal('b2c3:bxc3 b2b3:b3');
 	assert.equal(typed('bxc3', moves, both), 'b2c3');
-	assert.equal(typed('Bxc3', moves, both), 'b2c3', 'the bishop is behind its pawn');
+	assert.equal(typed('Bxc3', moves, both), 'illegal', 'the bishop is behind its pawn');
+});
+
+test('a capital names a piece and never plays the pawn instead', () => {
+	const position = parseFen('4k3/8/8/8/8/8/1P6/2B1K3 w - - 0 1');
+	const moves = legal('b2b3:b3 b2b4:b4 c1d2:Bd2');
+	assert.equal(typed('Bb4', moves, position), 'illegal', 'no bishop reaches b4');
+	assert.equal(typed('B4', moves, position), 'b2b4', 'not a piece move at all, so it can only be the file');
+	assert.equal(typed('Bd2', moves, position), 'c1d2');
+	inSpanish(() => {
+		const pinned = parseFen('rnbqk1nr/ppp2ppp/4p3/3p4/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 0 1');
+		const captures = legal('c4d5:cxd5 c4c5:c5');
+		for (const text of ['Cxd5', 'Cd5', 'CXD5']) assert.equal(typed(text, captures, pinned), 'illegal', text);
+		assert.equal(typed('C5', captures, pinned), 'c4c5');
+		// With both captures legal, the case of the letter is what tells them apart.
+		const both = legal('c4d5:cxd5 c3d5:Nxd5');
+		assert.equal(typed('cxd5', both, pinned), 'c4d5');
+		assert.equal(typed('Cxd5', both, pinned), 'c3d5');
+	});
 });
 
 test('an ambiguous move names its pieces, and one more letter settles it', () => {
@@ -162,7 +180,9 @@ test('a promotion asks for its piece, in either notation', () => {
 	assert.equal(typed('b7b8n', moves, position), 'b7b8n');
 	assert.equal(typed('bxc8=N', moves, position), 'b7c8n');
 	assert.equal(typed('b8=K', moves, position), 'promotion');
-	assert.equal(typed('exd6 e.p.', moves, position), 'e5d6');
+	for (const text of ['exd6 e.p.', 'exd6 ep', 'exd6ep', 'exd6e.p.', 'exd6+ e.p.', 'EXD6EP']) {
+		assert.equal(typed(text, moves, position), 'e5d6', text);
+	}
 });
 
 test('Spanish letters: C, A, T, D and R, without R ever playing the rook', () => {
@@ -249,6 +269,24 @@ test('every kind of draw has its reason, and a win has none', () => {
 	}
 	assert.equal(chessDrawReason(state('checkmate'), t), null);
 	assert.equal(chessDrawReason(state(null), t), null);
+});
+
+test('a won match says how: the mating move, or who resigned', () => {
+	const ended = (winnerId: string | null, partial: Partial<ChessState>) => ({
+		players: [{ id: 'w', name: 'Ana' }, { id: 'b', name: 'Berto' }], winnerId, chess: chess(partial),
+	}) as unknown as GameState;
+	const mate = ended('b', { outcome: 'checkmate', moves: [record({ uci: 'd8h4', san: 'Qh4#', piece: 'q', white: false })] });
+	assert.equal(chessWinReason(mate, 'w', t), 'Berto moves $t(game.chess_the_queen) from d8 to h4. Checkmate.');
+	assert.equal(chessWinReason(mate, 'b', t), 'You move $t(game.chess_the_queen) from d8 to h4. Checkmate.');
+	const resigned = ended('w', {});
+	assert.equal(chessWinReason(resigned, 'w', t), 'Berto resigns the match.');
+	assert.equal(chessWinReason(resigned, 'b', t), 'You resign the match.');
+	inSpanish(() => {
+		assert.equal(chessWinReason(mate, 'w', t), 'Berto mueve $t(game.chess_the_queen) de d8 a h4. Jaque mate.');
+		assert.equal(chessWinReason(resigned, 'w', t), 'Berto abandona la partida.');
+	});
+	assert.equal(chessWinReason(ended(null, { outcome: 'stalemate' }), 'w', t), null);
+	assert.equal(chessWinReason({ players: [], winnerId: 'w' } as unknown as GameState, 'w', t), null);
 });
 
 test('a refused draw offer waits for that side\'s next move, as on the server', () => {

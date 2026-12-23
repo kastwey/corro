@@ -71,7 +71,7 @@ There is no clock: take all the time you need.
 
 ## Offering a draw and resigning
 
-To offer a draw, use **Offer a draw** in the available actions, which **Ctrl+Shift+A** takes you to. Your opponent can accept it or decline it there, and making a move without answering also declines it. After an offer you must make a move before you can offer again.
+To offer a draw, use **Offer a draw** in the available actions, which **Ctrl+Shift+A** takes you to. Your opponent can accept it or decline it there, and making a move without answering also declines it. If you both offer at the same moment, the draw is agreed. After an offer you must make a move before you can offer again.
 
 To resign, press **Q** or the **Resign** button. Corro asks you to confirm first, and your opponent wins. You stay at the table, so you can play another match.
 
@@ -105,10 +105,10 @@ When you pick up a piece you hear where it can go. If you choose a square it can
 
 ### Typing a move
 
-Press **G**, type the move and press **Enter**. There are two ways to write it, and capital letters are optional:
+Press **G**, type the move and press **Enter**. There are two ways to write it:
 
 - **By its two squares**: e2e4 moves whatever is on e2 to e4.
-- **In chess notation**: K is the king, Q the queen, R a rook, B a bishop and N a knight; a pawn has no letter. For example, Nf3 moves a knight to f3, exd5 captures on d5 with the pawn on file e, O-O castles short and O-O-O castles long.
+- **In chess notation**: K is the king, Q the queen, R a rook, B a bishop and N a knight; a pawn has no letter. For example, Nf3 moves a knight to f3, exd5 captures on d5 with the pawn on file e, O-O castles short and O-O-O castles long. You can type the piece letter in lower case, except when it is also the letter of a file: a small b is read as the pawn on file b first, so write a capital B for the bishop.
 
 For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your pieces could make the move you typed, Corro asks you to say which one.
 

@@ -63,6 +63,36 @@ async function expectTappable(page: Page, controls: Locator, smallest = 24): Pro
 	}
 }
 
+/** The labels of the edge squares and the check badge stay clear of the drawings beside them. */
+async function expectPiecesClear(page: Page): Promise<void> {
+	const overlaps = await page.locator('.chess-square').evaluateAll(cells => {
+		const halfStroke = 0.7; // 1.5 of the drawing's 38 units, at this size
+		const textBox = (label: Element) => {
+			const range = document.createRange();
+			range.selectNodeContents(label);
+			return range.getBoundingClientRect();
+		};
+		const covers = (a: { left: number; right: number; top: number; bottom: number }, b: DOMRect) =>
+			a.left < b.right + halfStroke && a.right > b.left - halfStroke
+			&& a.top < b.bottom + halfStroke && a.bottom > b.top - halfStroke;
+		return cells.flatMap(cell => {
+			const name = (cell as HTMLElement).dataset.square;
+			const shapes = [...cell.querySelectorAll('.chess-piece__shape > *')].map(shape => shape.getBoundingClientRect());
+			const found = [...cell.querySelectorAll('.chess-square__rank, .chess-square__file')]
+				.filter(label => shapes.some(shape => covers(textBox(label), shape)))
+				.map(label => `${name}: "${label.textContent}"`);
+			if (cell.classList.contains('chess-square--check')) {
+				const { right, top } = cell.getBoundingClientRect();
+				const badge = getComputedStyle(cell, '::after');
+				const box = { left: right - parseFloat(badge.width), right, top, bottom: top + parseFloat(badge.height) };
+				if (covers(box, shapes[0])) found.push(`${name}: the badge covers the cross of the king`); // drawn first
+			}
+			return found;
+		});
+	});
+	expect(overlaps).toEqual([]);
+}
+
 /** Nothing inside the open dialog is cut off at its sides. */
 async function expectDialogFits(dialog: Locator): Promise<void> {
 	const cut = await dialog.evaluate(el => {
@@ -89,6 +119,7 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await expectNoSidewaysScroll(ana, 'the chess board on a phone');
 	await expectTappable(ana, ana.locator('.chess-square'), MIN_SQUARE);
 	await expectTappable(ana, ana.locator('.action-bar-button:visible'), 24);
+	await expectPiecesClear(ana);
 	// Neighbouring squares never overlap, so a tap means one square.
 	const boxes = await ana.locator('.chess-square').evaluateAll(cells => cells.map(cell => {
 		const { left, right, top, bottom } = cell.getBoundingClientRect();
@@ -198,5 +229,35 @@ test('promotion by touch, and an end screen that is all on the phone', async ({ 
 	await end.getByRole('button', { name: es('end_back_to_table') }).tap();
 	await expect(ana.locator('#table-view')).toBeVisible();
 	await expect(berto.locator('.end-screen')).toBeVisible();
+	await flushAxeAudit(berto);
+});
+
+test('a check on a phone leaves the king, its badge and its letter apart, in both themes', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser);
+	await setChessPosition(gameIdOf(ana), 'q3k3/8/8/8/8/8/3P4/Q2QK2r w - - 0 1');
+	await expect(chessSquare(ana, 'h1')).toHaveAttribute('data-piece', 'r');
+	await expect(chessSquare(ana, 'e1')).toHaveClass(/chess-square--check/);
+	await expectPiecesClear(ana);
+	await reviewThemes(ana, testInfo, 'touch-check');
+	await flushAxeAudit(berto);
+});
+
+test('the table between two matches is worked with a finger: every control on it takes one', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser);
+	await actionButton(berto, 'chessResign').click();
+	await berto.getByRole('button', { name: spoken('en', 'chess_resign_confirm_yes'), exact: true }).last().click();
+	await ana.locator('.dialog-end-screen').getByRole('button', { name: es('end_back_to_table') }).tap();
+	await expect(ana.locator('#table-view')).toBeVisible();
+	await expect(ana.locator('#table-standings')).toBeVisible();
+	await expect(ana.locator('#table-start-btn')).toBeVisible();
+
+	// Measured before any full-page screenshot: taking one makes Chromium forget the touch screen.
+	const controls = ana.locator('#table-view :is(button, select, summary):visible');
+	await expectTappable(ana, controls, 44);
+	await expectNoSidewaysScroll(ana, 'the table on a phone');
+	expect(await ana.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+	await flushAxeAudit(ana);
+	await ana.locator('#table-start-btn').tap();
+	await expect(ana.locator('#table-view')).toBeHidden();
 	await flushAxeAudit(berto);
 });

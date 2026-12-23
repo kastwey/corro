@@ -46,7 +46,7 @@ public interface IBotPolicy
 
 	/// <summary>Whether a decision taken a moment ago still answers the current view. The driver
 	/// asks after a policy that <see cref="ThinksDuringPause"/>; a stale decision is dropped and
-	/// taken again.</summary>
+	/// taken again within the same pause.</summary>
 	bool StillApplies(GameCommand command, GameState view, string botId) => true;
 
 	/// <summary>The strengths the host can choose from, or null when this bot has only one.</summary>

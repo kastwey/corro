@@ -15,7 +15,7 @@ import { prefersTouchInteraction } from './browserCapabilities.js';
 import { registerStatusKeys, playerName } from './cardBoardShell.js';
 import { chessPieceSvg } from './chessPieceArt.js';
 import {
-	attackersOf, botStrengthLabel, capitalize, destinationsFrom, fileOf, isLightSquare, kingSquare,
+	attackersOf, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, isLightSquare, kingSquare,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
 	parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
 	rankOf, reaches, squareIndex, squareName, visualOrder, visualStep, type ChessPosition,
@@ -224,9 +224,14 @@ export class ChessBoard implements BoardNavigator {
 		return cell ? squareIndex(cell.dataset.square ?? '') : null;
 	}
 
+	/** A dialog is about to hand the focus back, and something more important is being said. */
+	expectQuietFocus(): void {
+		this.quietUntil = Date.now() + QUIET_FOCUS_MS;
+	}
+
 	private focusQuietly(): void {
 		if (document.activeElement === this.element) return;
-		this.quietUntil = Date.now() + QUIET_FOCUS_MS;
+		this.expectQuietFocus();
 		this.element.focus({ preventScroll: true });
 	}
 
@@ -290,12 +295,24 @@ export class ChessBoard implements BoardNavigator {
 	}
 
 	private explainRefusal(from: number, to: number, chess: ChessState, position: ChessPosition): string {
-		if (reaches(position, from, to)) {
+		const castling = this.explainCastling(from, to, chess, position);
+		if (castling) return this.t(castling);
+		if (reaches(position, from, to) || capturesEnPassant(position, chess.moves, from, to)) {
 			return this.t(chess.inCheck ? 'game.chess_refuse_answer_check' : 'game.chess_refuse_exposes_king');
 		}
 		return capitalize(this.t('game.chess_refuse_not_destination', {
 			piece: pieceLabel(position.squares[from]!, this.t), from: squareName(from), to: squareName(to),
 		}));
+	}
+
+	/** Why the king may not castle, when that is what these two squares ask for. */
+	private explainCastling(from: number, to: number, chess: ChessState, position: ChessPosition): string | null {
+		const side = castlingSide(position, from, to);
+		if (!side) return null;
+		if (chess.inCheck) return 'game.chess_refuse_castle_in_check';
+		if (!chess.fen.split(' ')[2]?.includes(side.right)) return 'game.chess_refuse_castle_moved';
+		if (side.between.some(square => position.squares[square])) return 'game.chess_refuse_castle_blocked';
+		return 'game.chess_refuse_castle_attacked';
 	}
 
 	private play(uci: string): void {
@@ -320,7 +337,7 @@ export class ChessBoard implements BoardNavigator {
 					label: capitalize(pieceNoun(letter, this.t)),
 					variant: 'primary' as const,
 					action: () => {
-						this.quietUntil = Date.now() + QUIET_FOCUS_MS;
+						this.expectQuietFocus();
 						dialogManager.close();
 						const uci = moves.find(move => moveSquares(move).promotion === letter);
 						if (uci) this.play(uci);
@@ -389,7 +406,7 @@ export class ChessBoard implements BoardNavigator {
 		const result = parseTypedMove(typed, chess.legalMoves, position, this.t);
 		switch (result.kind) {
 			case 'move':
-				this.quietUntil = Date.now() + QUIET_FOCUS_MS;
+				this.expectQuietFocus();
 				dialogManager.close();
 				this.play(result.move.uci);
 				return null;

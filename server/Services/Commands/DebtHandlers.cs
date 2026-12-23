@@ -20,6 +20,13 @@ public class DeclareBankruptcyHandler : PlayerCommandHandler<DeclareBankruptcyCo
 	{
 		context.Logger?.LogDebug("DeclareBankruptcyHandler: {PlayerId}", command.PlayerId);
 
+		// A resignation that was waiting for the command lock while the match ended must not rewrite
+		// its result, nor may somebody already out fall a second time.
+		if (context.GameState.IsGameOver || player.IsBankrupt)
+		{
+			return new ErrorResponse { Message = "The game is already over for this player", Code = "GAME_OVER" };
+		}
+
 		var outcome = await _rulebook.DeclareBankruptcyAsync(player, context);
 
 		context.Logger?.LogInformation("{PlayerName} declared bankruptcy. {Count} properties transferred.", player.Name, outcome.PropertiesTransferred.Count + outcome.PropertiesToAuction.Count);

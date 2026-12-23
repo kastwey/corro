@@ -265,6 +265,17 @@ public class ChessTurnFlowTests
 		Assert.Null(context.GameState.Chess!.DrawOfferedBy);
 	}
 
+	[Theory]
+	[InlineData("ana", "berto")]
+	[InlineData("berto", "ana")]
+	public async Task Two_offers_that_cross_agree_the_draw(string first, string second)
+	{
+		var context = Match();
+		await Offer(context, first);
+		Assert.True(Assert.IsType<ChessActionResponse>(await Offer(context, second)).GameEnded);
+		AssertDrawn(context, ChessOutcome.Agreement, "game.chess_draw_agreement");
+	}
+
 	[Fact]
 	public async Task A_declined_offer_cannot_be_repeated_until_that_player_moves()
 	{
@@ -302,6 +313,51 @@ public class ChessTurnFlowTests
 		Assert.Equal("berto", context.GameState.WinnerId);
 		Assert.True(Heard(context, "ana", "game.chess_resigned_self"));
 		Assert.Equal("CHESS_NOT_PLAYING", CodeOf(await Move(context, "e2e4")));
+	}
+
+	/// <summary>A resignation sent while the match was ending arrives once it has: it changes
+	/// nothing and nobody hears anything.</summary>
+	private static async Task AssertTooLateToResign(GameContext context, string who)
+	{
+		static string Snapshot(GameContext context) => JsonSerializer.Serialize(context.GameState);
+		var before = Snapshot(context);
+		var spoken = TestFixtures.Announcer(context).Sent.Count;
+
+		Assert.Equal("GAME_OVER", CodeOf(await Send(context, new DeclareBankruptcyCommand { PlayerId = who })));
+
+		Assert.Equal(before, Snapshot(context));
+		Assert.Equal(spoken, TestFixtures.Announcer(context).Sent.Count);
+	}
+
+	[Fact]
+	public async Task A_resignation_after_the_agreement_leaves_the_draw_alone()
+	{
+		var context = Match();
+		await Offer(context, "berto");
+		await Answer(context, "ana", accept: true);
+		await AssertTooLateToResign(context, "berto");
+		AssertDrawn(context, ChessOutcome.Agreement, "game.chess_draw_agreement");
+	}
+
+	[Fact]
+	public async Task A_resignation_after_the_mate_changes_no_place()
+	{
+		var context = Match();
+		await Play(context, "f2f3", "e7e5", "g2g4", "d8h4");
+		await AssertTooLateToResign(context, "ana");
+		Assert.Equal(new[] { 2, 1 }, context.GameState.Players.Select(player => player.FinishPlace));
+	}
+
+	[Theory]
+	[InlineData("berto")] // both resigned at once
+	[InlineData("ana")]   // or one of them twice
+	public async Task Only_the_first_resignation_counts(string second)
+	{
+		var context = Match();
+		await Send(context, new DeclareBankruptcyCommand { PlayerId = "ana" });
+		await AssertTooLateToResign(context, second);
+		Assert.Equal("berto", context.GameState.WinnerId);
+		Assert.False(context.GameState.Players[1].IsBankrupt);
 	}
 
 	[Fact]

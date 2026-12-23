@@ -181,7 +181,15 @@ public class ChessEngineTests
 
 		""";
 
-	private static async Task WithEngineAsync(string script, Func<UciChessEngine, Func<string[]>, Task> test)
+	/// <summary>An engine that answers every search at once.</summary>
+	private const string Answers = Handshake + """
+				go*) echo "bestmove e2e4" ;;
+			esac
+		done
+		""";
+
+	private static async Task WithEngineAsync(string script, Func<UciChessEngine, Func<string[]>, Task> test,
+		double idleMinutes = 10, Func<string, (string Path, string? TemporaryFolder)>? makeExecutable = null)
 	{
 		if (OperatingSystem.IsWindows())
 		{
@@ -194,10 +202,18 @@ public class ChessEngineTests
 		{
 			// No executable bit: the engine is expected to deal with that itself.
 			File.WriteAllText(file, script.Replace("\r", ""));
-			await using var engine = new UciChessEngine(
-				new ChessEngineOptions { SearchTimeoutMs = 300, StartTimeoutMs = 5_000, MoveTimeMs = 42 },
-				() => file, () => 0.999999);
-			await test(engine, () => File.ReadAllLines(file + ".log"));
+			var engine = new UciChessEngine(
+				new ChessEngineOptions { SearchTimeoutMs = 300, StartTimeoutMs = 5_000, MoveTimeMs = 42, IdleMinutes = idleMinutes },
+				() => file, () => 0.999999, makeExecutable: makeExecutable);
+			try
+			{
+				await test(engine, () => File.ReadAllLines(file + ".log"));
+			}
+			finally
+			{
+				// Bounded: an engine left locked has to fail its test, not hang the whole run.
+				await engine.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+			}
 		}
 		finally
 		{
@@ -277,6 +293,108 @@ public class ChessEngineTests
 	public Task An_engine_that_does_not_start_is_not_ready()
 		=> WithEngineAsync("#!/bin/sh\nexit 127\n", async (engine, _) =>
 			Assert.False(await engine.IsReadyAsync(CancellationToken.None)));
+
+	private static async Task UntilStoppedAsync(UciChessEngine engine)
+	{
+		var deadline = DateTime.UtcNow.AddSeconds(20);
+		while (engine.ProcessId != null && DateTime.UtcNow < deadline)
+		{
+			await Task.Delay(20);
+		}
+
+		Assert.Null(engine.ProcessId);
+	}
+
+	// Reported by review: the timer refused these values, and the refusal kept the engine locked
+	// for every table until the server was restarted.
+	[Theory]
+	[InlineData(-1)]
+	[InlineData(100_000)]
+	[InlineData(double.NaN)]
+	public Task An_idle_time_no_timer_can_wait_means_never_stopping(double idleMinutes)
+		=> WithEngineAsync(Answers, async (engine, _) =>
+		{
+			var patience = TimeSpan.FromSeconds(10);
+			Assert.True(await engine.IsReadyAsync(CancellationToken.None).WaitAsync(patience));
+			Assert.Equal("e2e4", (await Ask(engine, 1500).WaitAsync(patience)).BestMove);
+			Assert.Equal("e2e4", (await Ask(engine, 1500).WaitAsync(patience)).BestMove);
+			Assert.NotNull(engine.ProcessId);
+		}, idleMinutes);
+
+	private const double AMoment = 0.002; // 120 ms
+
+	[Fact]
+	public async Task An_engine_that_worked_once_is_not_ready_when_it_no_longer_starts()
+	{
+		string? file = null;
+		await WithEngineAsync(Answers, async (engine, _) =>
+		{
+			await Ask(engine, 1500);
+			Assert.True(await engine.IsReadyAsync(CancellationToken.None));
+			await UntilStoppedAsync(engine);
+
+			File.WriteAllText(file!, "#!/bin/sh\nexit 127\n");
+
+			await Assert.ThrowsAsync<ChessEngineException>(() => Ask(engine, 1500));
+			Assert.False(await engine.IsReadyAsync(CancellationToken.None));
+		}, AMoment, path => ChessEngineLocator.MakeExecutable(file = path));
+	}
+
+	[Fact]
+	public async Task A_private_copy_lives_only_as_long_as_the_process_it_runs()
+	{
+		var folders = new List<string>();
+		await WithEngineAsync(Answers, async (engine, _) =>
+		{
+			await Ask(engine, 1500);
+			await UntilStoppedAsync(engine);
+			// The process goes a moment before its folder; the next question waits for both.
+			await Ask(engine, 1500);
+
+			Assert.Equal(2, folders.Count);
+			Assert.NotEqual(folders[0], folders[1]);
+			Assert.False(Directory.Exists(folders[0]));
+		}, AMoment, path =>
+		{
+			var copy = ChessEngineLocator.CopyExecutable(path);
+			folders.Add(copy.TemporaryFolder!);
+			return copy;
+		});
+
+		Assert.All(folders, folder => Assert.False(Directory.Exists(folder)));
+	}
+
+	[Fact]
+	public Task A_private_copy_somebody_cleaned_away_is_made_again()
+	{
+		string? folder = null;
+		return WithEngineAsync(Answers, async (engine, _) =>
+		{
+			await Ask(engine, 1500);
+			Directory.Delete(folder!, recursive: true);
+			await UntilStoppedAsync(engine);
+
+			Assert.Equal("e2e4", (await Ask(engine, 1500)).BestMove);
+			Assert.True(await engine.IsReadyAsync(CancellationToken.None));
+		}, AMoment, path =>
+		{
+			var copy = ChessEngineLocator.CopyExecutable(path);
+			folder = copy.TemporaryFolder;
+			return copy;
+		});
+	}
+
+	[Fact]
+	public void A_copy_that_fails_leaves_nothing_behind()
+	{
+		static string[] Copies() => Directory.GetDirectories(Path.GetTempPath(), "corro-chess-engine-*")
+			.Where(folder => !Directory.EnumerateFileSystemEntries(folder).Any()).ToArray();
+		var before = Copies();
+
+		Assert.Throws<FileNotFoundException>(() => ChessEngineLocator.CopyExecutable(Path.Combine(Path.GetTempPath(), "corro-no-such-engine")));
+
+		Assert.Empty(Copies().Except(before));
+	}
 
 	[Fact]
 	public async Task Without_a_binary_nothing_is_ready_and_a_question_says_why()

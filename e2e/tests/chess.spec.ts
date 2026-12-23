@@ -186,6 +186,12 @@ test('checkmate ends the match on both screens, and the table plays another', as
 	const won = berto.getByRole('dialog', { name: en('end_title') });
 	await expect(lost.locator('.end-screen__banner')).toHaveText(es('end_winner_other', { player: 'Berto' }));
 	await expect(won.locator('.end-screen__banner')).toHaveText(en('end_winner_you'));
+	// How it ended is on the screen too: the focus arriving here may cut the voice short.
+	const mate = { piece: queen, from: 'd8', to: 'h4' };
+	await expect(lost.locator('.end-screen__reason')).toHaveText(
+		`${es('chess_moved', { player: 'Berto', ...mate })} ${es('chess_checkmate')}`);
+	await expect(won.locator('.end-screen__reason')).toHaveText(
+		`${en('chess_moved_self', mate)} ${en('chess_checkmate')}`);
 	await expect(lost.locator('tbody td:first-child')).toHaveText(['1', '2']);
 	await expect(lost.locator('tbody th')).toHaveText(['Berto', `Ana ${es('end_you')}`]);
 	await reviewThemes(ana, testInfo, 'end-checkmate');
@@ -289,9 +295,33 @@ test('resigning asks first, gives the match to the opponent and keeps the seat',
 	await expect(board).toBeFocused();
 	await expect(berto.locator('.chess-square').first()).toBeVisible();
 
-	await actionButton(berto, 'chessResign').click();
+	// "Qh5" and Enter typed on the board itself: Q asks, and Enter answers that they play on.
+	await berto.keyboard.press('q');
+	await expect(confirm.getByRole('button')).toHaveText([en('conn_leave_confirm_no'), en('chess_resign_confirm_yes')]);
+	await expect(confirm.getByRole('button', { name: en('conn_leave_confirm_no') })).toBeFocused();
+	await flushAxeAudit(berto);
+	await berto.keyboard.press('h');
+	await berto.keyboard.press('5');
+	await berto.keyboard.press('Enter');
+	await expect(confirm).toBeHidden();
+	await expect(board).toBeFocused();
+	await typeChessMove(ana, 'e2e4');
+	await expectOn([ana, berto], 'e4', 'P');
+	await expect(berto.locator('.end-screen')).toBeHidden();
+
+	// From the board, so that the closing question hands the focus back to it.
+	await berto.keyboard.press('ArrowUp');
+	await expectSpoken(berto, `e7, ${en('chess_black_pawn')}.`);
+	await berto.keyboard.press('q');
+	await expect(confirm).toBeVisible();
+	await forgetAnnouncements(berto);
 	await confirm.getByRole('button', { name: en('chess_resign_confirm_yes') }).click();
+	await expectSpoken(berto, en('chess_resigned_self'));
+	const heard = await berto.evaluate(() => (window as unknown as { __announcements: string[] }).__announcements);
+	expect(heard.filter(line => line.startsWith('e7')), 'the square is not read over the resignation').toEqual([]);
+	await expect(berto.locator('.end-screen__reason')).toHaveText(en('chess_resigned_self'));
 	await expectSpoken(ana, es('chess_resigned', { player: 'Berto' }));
+	await expect(ana.locator('.end-screen__reason')).toHaveText(es('chess_resigned', { player: 'Berto' }));
 	await expectSpoken(ana, es('game_over_self'));
 	await expect(ana.locator('.end-screen__banner')).toHaveText(es('end_winner_you'));
 	await flushAxeAudit(ana);

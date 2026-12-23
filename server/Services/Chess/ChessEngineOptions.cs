@@ -19,6 +19,7 @@ public sealed class ChessEngineOptions
 	/// <summary>Generous: a cold disk has some 100 MB to read before the first answer.</summary>
 	public int StartTimeoutMs { get; set; } = 20_000;
 
-	/// <summary>An idle engine is stopped after this long, to give back its ~260 MB.</summary>
+	/// <summary>An idle engine is stopped after this long, to give back its ~260 MB. A negative
+	/// value, or one longer than a timer can wait (some 49 days), never stops it.</summary>
 	public double IdleMinutes { get; set; } = 10;
 }

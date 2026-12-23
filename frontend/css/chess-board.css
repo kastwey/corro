@@ -18,7 +18,7 @@
 
 [data-theme="dark"] .chess-board {
 	--chess-light: #c9ccd8;
-	--chess-dark: #6d7693;
+	--chess-dark: #737c99;
 	--chess-ink-on-light: #3a4058;
 	--chess-ink-on-dark: #0c101d;
 	--chess-cursor: #1230b0;
@@ -85,6 +85,17 @@
 
 .chess-square__rank { top: 5%; left: 6%; }
 .chess-square__file { right: 6%; bottom: 5%; }
+
+/* A mark repaints the square or frames it: there the label brings its plain square along, the
+   only surface its ink was chosen for. */
+:is(.chess-square--held, .chess-square--check, .chess-square.focused, .chess-square:focus-visible)
+	> :is(.chess-square__rank, .chess-square__file) {
+	/* The margin gives back what the padding takes: the letter itself does not move. */
+	margin: -1px -2px;
+	padding: 1px 2px;
+	border-radius: 2px;
+	background: var(--square);
+}
 
 /* ---- Pieces ---- */
 
@@ -177,8 +188,9 @@
 	z-index: 3;
 	display: grid;
 	place-items: center;
-	width: 32%;
-	height: 32%;
+	/* Small enough to leave the cross of the king beside it whole. */
+	width: 26%;
+	height: 26%;
 	background: var(--chess-alert);
 	color: #ffffff;
 	font-size: clamp(0.7rem, 2vmin, 1.1rem);
@@ -225,8 +237,10 @@
 @media (max-width: 480px) {
 	.board-frame:has(> .chess-board) { padding: 0; border: 0; background: none; box-shadow: none; }
 	#board.chess-board { width: 100%; border-width: 1px; }
-	/* The letters keep their corner: at this size a full piece would stand on them. */
-	.chess-piece { inset: 3% 12% 15% 6%; }
+	/* The labels keep their corners: at this size a full piece would stand on them. */
+	.chess-square__rank { top: 3%; left: 3%; }
+	.chess-square__file { right: 3%; bottom: 3%; }
+	.chess-piece { inset: 3% 10% 20% 14%; }
 }
 
 /* ---- Dialogs ---- */

@@ -317,6 +317,87 @@ public class ChessBotMatchTests
 		Assert.True(clock.ElapsedMilliseconds >= 380, $"the bot answered after {clock.ElapsedMilliseconds} ms");
 	}
 
+	// Reported from play: a draw offered while the bot was thinking cost the bot's pause three times.
+	[Fact]
+	public async Task An_offer_during_the_pause_is_answered_in_that_same_pause()
+	{
+		var pause = TimeSpan.FromSeconds(2);
+		var engine = new ScriptedChessEngine();
+		engine.Enqueue(new[] { "e7e5", "e7e5" });
+		var service = await StartAsync();
+		Driver(engine, new BotOptions { ActionDelay = pause }).Attach("g", service);
+		var clock = System.Diagnostics.Stopwatch.StartNew();
+		await PlayAsync(service, "e2e4");
+		await UntilAsync(() => engine.Snapshot().Pending == 1, "the search");
+
+		await service.ExecuteCommandAsync(new ChessOfferDrawCommand { PlayerId = "ana" });
+
+		await UntilAsync(() => service.GameState!.Chess!.DrawOfferedBy == null, "the answer");
+		var answered = clock.Elapsed;
+		Assert.InRange(answered, pause * 0.95, pause * 1.9);
+		// The move still waits for the pause that lets the refusal be heard.
+		Assert.Equal(1, Played(service));
+		await UntilAsync(() => Played(service) == 2, "the bot's reply");
+		Assert.True(clock.Elapsed - answered >= pause * 0.9, $"the move came {clock.Elapsed - answered} after the answer");
+	}
+
+	/// <summary>Finds its own decisions stale as often as it is told to.</summary>
+	private sealed class FicklePolicy : IBotPolicy
+	{
+		private int _decisions;
+		public int Decisions => Volatile.Read(ref _decisions);
+		public required int StaleDecisions { get; init; }
+		public string GameType => "chess";
+		public bool ThinksDuringPause => true;
+
+		public GameCommand? Decide(GameState view, string botId)
+		{
+			if (view.CurrentTurn != botId)
+			{
+				return null;
+			}
+
+			// Only the decision that is not stale is a move the server would accept.
+			var stale = Interlocked.Increment(ref _decisions) <= StaleDecisions;
+			return new ChessMoveCommand { PlayerId = botId, Move = stale ? "a7a6" : "e7e5", Ply = 1 };
+		}
+
+		public bool StillApplies(GameCommand command, GameState view, string botId)
+			=> ((ChessMoveCommand)command).Move != "a7a6";
+	}
+
+	[Theory]
+	[InlineData(1)]
+	[InlineData(2)]
+	[InlineData(6)] // more than one pass decides again by itself
+	public async Task A_decision_taken_again_is_checked_like_the_first(int stale)
+	{
+		var policy = new FicklePolicy { StaleDecisions = stale };
+		var service = await StartAsync();
+		new BotDriver(NoPause, overrides: new[] { policy }).Attach("g", service);
+		await PlayAsync(service, "e2e4");
+
+		await UntilAsync(() => Played(service) == 2, "the bot's reply");
+		Assert.Equal("e7e5", service.GameState!.Chess!.Moves[1].Uci);
+		Assert.Equal(stale + 1, policy.Decisions);
+	}
+
+	[Fact]
+	public async Task Decisions_that_never_apply_do_not_become_a_hot_loop()
+	{
+		var policy = new FicklePolicy { StaleDecisions = int.MaxValue };
+		var service = await StartAsync();
+		new BotDriver(new BotOptions { ActionDelay = TimeSpan.FromMilliseconds(300) }, overrides: new[] { policy })
+			.Attach("g", service);
+		await PlayAsync(service, "e2e4");
+
+		await Task.Delay(1_000);
+		await service.EndGameAsync();
+		// Four decisions a pass, and a pause in every pass.
+		Assert.InRange(policy.Decisions, 1, 20);
+		Assert.Equal(1, Played(service));
+	}
+
 	[StockfishFact]
 	public async Task Two_real_engine_bots_play_a_whole_opening_through_the_command_pipeline()
 	{

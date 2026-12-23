@@ -140,7 +140,8 @@ which the .NET 10 images (Ubuntu 24.04) have. It chooses its code path from the 
   the search stops there, and it never answers as an engine. A path that does not exist would not
   do, because the search goes on to the shipped one. Two people can still play each other.
 - `ChessEngine__MoveTimeMs` (700) and `ChessEngine__IdleMinutes` (10) trade strength and start-up
-  delays for processor time and memory.
+  delays for processor time and memory. A negative `ChessEngine__IdleMinutes` never stops the
+  engine once it has started.
 
 **A new version** means editing the release, the network name, the archive checksums and the
 engine checksums together in the script, and the version in [NOTICE.md](../NOTICE.md). The CI

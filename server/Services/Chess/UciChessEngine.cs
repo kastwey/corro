@@ -8,24 +8,37 @@ namespace CorroServer.Services.Chess;
 /// </summary>
 public sealed class UciChessEngine : IChessEngine, IAsyncDisposable, IDisposable
 {
+	/// <summary>The longest wait a <see cref="Timer"/> accepts.</summary>
+	private static readonly TimeSpan LongestTimer = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
 	private readonly ChessEngineOptions _options;
+	private readonly TimeSpan _idleTime;
 	private readonly Func<string?> _locate;
+	private readonly Func<string, (string Path, string? TemporaryFolder)> _makeExecutable;
 	private readonly Func<double> _random;
 	private readonly ILogger<UciChessEngine>? _logger;
 	private readonly SemaphoreSlim _gate = new(1, 1);
 	private readonly CancellationTokenSource _disposing = new();
 	private readonly Timer _idle;
 	private UciSession? _session;
-	private (string Path, string? TemporaryFolder)? _executable;
+	/// <summary>Holds the private copy the running session was started from, when it needed one.</summary>
+	private string? _temporaryFolder;
 	private bool _provenToStart;
 	private long _lastUsed;
 
 	/// <param name="locate">Finds the binary, or null when none is installed.</param>
 	/// <param name="random">Uniform in [0, 1); draws the move of the approximated strengths.</param>
+	/// <param name="makeExecutable">Replaces <see cref="ChessEngineLocator.MakeExecutable"/> in tests.</param>
 	public UciChessEngine(ChessEngineOptions options, Func<string?> locate, Func<double>? random = null,
-		ILogger<UciChessEngine>? logger = null)
+		ILogger<UciChessEngine>? logger = null,
+		Func<string, (string Path, string? TemporaryFolder)>? makeExecutable = null)
 	{
 		_options = options;
+		// Negative, not a number or beyond what a timer can wait: never stop.
+		_idleTime = options.IdleMinutes >= 0 && options.IdleMinutes <= LongestTimer.TotalMinutes
+			? TimeSpan.FromMinutes(options.IdleMinutes)
+			: Timeout.InfiniteTimeSpan;
+		_makeExecutable = makeExecutable ?? ChessEngineLocator.MakeExecutable;
 		_locate = locate;
 		_random = random ?? Random.Shared.NextDouble;
 		_logger = logger;
@@ -99,17 +112,21 @@ public sealed class UciChessEngine : IChessEngine, IAsyncDisposable, IDisposable
 		}
 		finally
 		{
-			_lastUsed = Environment.TickCount64;
-			if (!_disposing.IsCancellationRequested)
+			try
 			{
-				_idle.Change(IdleTime, Timeout.InfiniteTimeSpan);
+				_lastUsed = Environment.TickCount64;
+				if (!_disposing.IsCancellationRequested)
+				{
+					_idle.Change(_idleTime, Timeout.InfiniteTimeSpan);
+				}
 			}
-
-			_gate.Release();
+			finally
+			{
+				// Whatever happens above: a gate left closed would silence every chess bot for good.
+				_gate.Release();
+			}
 		}
 	}
-
-	private TimeSpan IdleTime => TimeSpan.FromMinutes(_options.IdleMinutes);
 
 	private async Task<UciSession> RunningSessionAsync(CancellationToken ct)
 	{
@@ -119,9 +136,12 @@ public sealed class UciChessEngine : IChessEngine, IAsyncDisposable, IDisposable
 		}
 
 		await StopSessionAsync();
+		_provenToStart = false; // proven again below, or not at all
 		var path = _locate() ?? throw new ChessEngineException("No chess engine is installed.");
-		_executable ??= ChessEngineLocator.MakeExecutable(path);
-		_session = await UciSession.StartAsync(_executable.Value.Path, _options, ct);
+		// A copy lives only as long as its session: one kept for later could be cleaned out of the
+		// temporary folder, or replaced there, while the engine is stopped.
+		(var executable, _temporaryFolder) = _makeExecutable(path);
+		_session = await UciSession.StartAsync(executable, _options, ct);
 		_provenToStart = true;
 		_logger?.LogInformation("Chess engine started from {Path}", path);
 		return _session;
@@ -133,6 +153,24 @@ public sealed class UciChessEngine : IChessEngine, IAsyncDisposable, IDisposable
 		{
 			_session = null;
 			await session.DisposeAsync();
+		}
+
+		// Also without a session: a start that failed leaves its copy behind.
+		if (_temporaryFolder is { } folder)
+		{
+			_temporaryFolder = null;
+			try
+			{
+				Directory.Delete(folder, recursive: true);
+			}
+			catch (DirectoryNotFoundException)
+			{
+				// Somebody cleaned the temporary folder first.
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				_logger?.LogWarning(ex, "The temporary copy of the chess engine could not be deleted");
+			}
 		}
 	}
 
@@ -146,7 +184,7 @@ public sealed class UciChessEngine : IChessEngine, IAsyncDisposable, IDisposable
 		try
 		{
 			// A little slack: the timer and the tick count are different clocks.
-			if (Environment.TickCount64 - _lastUsed >= (IdleTime * 0.9).TotalMilliseconds)
+			if (Environment.TickCount64 - _lastUsed >= (_idleTime * 0.9).TotalMilliseconds)
 			{
 				await StopSessionAsync();
 			}
@@ -174,14 +212,6 @@ public sealed class UciChessEngine : IChessEngine, IAsyncDisposable, IDisposable
 		{
 			await _idle.DisposeAsync();
 			await StopSessionAsync();
-			if (_executable?.TemporaryFolder is { } folder)
-			{
-				Directory.Delete(folder, recursive: true);
-			}
-		}
-		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-		{
-			_logger?.LogWarning(ex, "The temporary copy of the chess engine could not be deleted");
 		}
 		finally
 		{

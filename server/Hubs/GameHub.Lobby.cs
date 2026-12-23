@@ -1008,39 +1008,59 @@ public partial class GameHub
 				return;
 			}
 
-			// Identity: the host's chosen name (unique at the table, length-capped) or a
-			// plain numbered fallback — and the first free package token.
-			var number = game.Players.Count(p => p.IsBot) + 1;
-			var baseName = string.IsNullOrWhiteSpace(request.Name) ? $"Bot {number}" : request.Name.Trim();
-			if (baseName.Length > 24)
+			// Starting the engine can take seconds, and people join meanwhile: the seat is added to
+			// the table as it is NOW, never to the copy read before the wait.
+			string? refusal = null;
+			var savedGame = await _registry.MutateDocumentAsync(game.GameId, current =>
 			{
-				baseName = baseName[..24];
+				refusal = current.HostId != request.HostId ? "HOST_ONLY"
+					: current.Status != GameStatus.WaitingForPlayers ? "GAME_ALREADY_STARTED"
+					: current.Players.Count >= current.MaxPlayers ? "GAME_FULL"
+					: null;
+				if (refusal != null)
+				{
+					return null;
+				}
+
+				// Identity: the host's chosen name (unique at the table, length-capped) or a
+				// plain numbered fallback — and the first free package token.
+				var number = current.Players.Count(p => p.IsBot) + 1;
+				var baseName = string.IsNullOrWhiteSpace(request.Name) ? $"Bot {number}" : request.Name.Trim();
+				if (baseName.Length > 24)
+				{
+					baseName = baseName[..24];
+				}
+
+				var botName = baseName;
+				for (var n = 2; current.Players.Any(p => p.Name.Equals(botName, StringComparison.OrdinalIgnoreCase)); n++)
+				{
+					botName = $"{baseName} {n}";
+				}
+
+				var usedTokens = current.Players.Select(p => p.Token).ToHashSet();
+				var freeToken = definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
+					?? definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault()
+					?? "disc";
+
+				var bot = new LobbyPlayer
+				{
+					Id = IdGenerator.PlayerId(),
+					Name = botName,
+					Token = freeToken,
+					IsBot = true,
+					BotElo = strength is null ? null : request.Elo ?? strength.Default,
+					IsReady = true,
+					PlayerSecretId = string.Empty, // never authenticates
+					RejoinCode = null,             // nothing to reclaim
+				};
+				return current with { Players = current.Players.Append(bot).ToList() };
+			});
+			if (savedGame == null || refusal != null)
+			{
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
+				return;
 			}
 
-			var botName = baseName;
-			for (var n = 2; game.Players.Any(p => p.Name.Equals(botName, StringComparison.OrdinalIgnoreCase)); n++)
-			{
-				botName = $"{baseName} {n}";
-			}
-
-			var usedTokens = game.Players.Select(p => p.Token).ToHashSet();
-			var freeToken = definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault(id => !usedTokens.Contains(id))
-				?? definition.Manifest.Tokens.Select(t => t.Id).FirstOrDefault()
-				?? "disc";
-
-			var bot = new LobbyPlayer
-			{
-				Id = IdGenerator.PlayerId(),
-				Name = botName,
-				Token = freeToken,
-				IsBot = true,
-				BotElo = strength is null ? null : request.Elo ?? strength.Default,
-				IsReady = true,
-				PlayerSecretId = string.Empty, // never authenticates
-				RejoinCode = null,             // nothing to reclaim
-			};
-			var updatedGame = game with { Players = game.Players.Append(bot).ToList() };
-			var savedGame = await _gameRepository.UpdateGameAsync(updatedGame);
 			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
 		catch (Exception ex)

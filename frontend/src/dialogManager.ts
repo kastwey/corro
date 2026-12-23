@@ -515,6 +515,36 @@ class DialogManagerClass {
 	}
 
 	/**
+	 * Confirmation of giving up the match. Cancel comes first and takes the focus: one stray key
+	 * opens this dialog and nothing undoes it, so Enter straight afterwards must keep playing.
+	 */
+	showForfeitConfirm(options: {
+		titleKey: string;
+		messageKey: string;
+		confirmKey: string;
+		onConfirm: () => void | Promise<void>;
+	}): void {
+		this.show({
+			title: tSync(options.titleKey),
+			content: `<p>${escapeHtml(tSync(options.messageKey))}</p>`,
+			buttons: [
+				{
+					label: 'Cancel',
+					i18nKey: 'game.conn_leave_confirm_no',
+					variant: 'secondary',
+					action: () => this.close(),
+				},
+				{
+					label: 'Leave',
+					i18nKey: options.confirmKey,
+					variant: 'danger',
+					action: () => options.onConfirm(),
+				},
+			],
+		});
+	}
+
+	/**
 	 * Generic confirmation dialog
 	 */
 	showConfirm(options: {

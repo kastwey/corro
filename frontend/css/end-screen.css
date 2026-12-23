@@ -24,6 +24,11 @@
   color: var(--good);
 }
 
+.end-screen__reason {
+  margin: 0;
+  text-align: center;
+}
+
 .end-screen__standings-heading,
 .end-screen__awards-heading {
   margin: 0.25rem 0 0;
