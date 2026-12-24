@@ -94,6 +94,11 @@ public record UserDocument
 	[JsonIgnore]
 	public MessagePolicy EffectiveMessagePolicy => MessagePolicy ?? Models.MessagePolicy.Friends;
 
+	/// <summary>How this player wants the game read to them. NULL while they were never asked, which
+	/// is what lets an account take on the choice its browser already holds.</summary>
+	[JsonPropertyName("accessibility")]
+	public AccessibilitySettings? Accessibility { get; init; }
+
 	/// <summary>Contact address, for display only. Deliberately NOT an identity key: providers
 	/// hand out unverified and reassignable addresses, so matching accounts on it would be an
 	/// account-takeover vector. See <see cref="LinkedIdentity"/>.</summary>
@@ -242,6 +247,24 @@ public enum MessagePolicy
 
 	/// <summary>Anybody who can see them.</summary>
 	Anyone,
+}
+
+/// <summary>How a player wants the game read to them, on every device they sign in on.</summary>
+public sealed record AccessibilitySettings
+{
+	[JsonPropertyName("squareReading")]
+	public SquareReading SquareReading { get; init; }
+}
+
+/// <summary>What is read first when moving through a board's squares.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SquareReading
+{
+	/// <summary>What is on the square, and its name last.</summary>
+	Content,
+
+	/// <summary>The name of the square, and then what is on it.</summary>
+	Square,
 }
 
 /// <summary>Where a friendship stands. There is no "nobody asked" value: that is the absence of

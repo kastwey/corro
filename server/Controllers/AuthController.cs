@@ -91,6 +91,7 @@ public class AuthController : ControllerBase
 				Visibility = user.EffectiveVisibility.ToString(),
 				MessagePolicy = user.EffectiveMessagePolicy.ToString(),
 				user.HandleChangedAtUtc,
+				user.Accessibility,
 				// The hidden boards this account carries. Sent with the session so the very first
 				// board request from a fresh device already asks for the right ones.
 				user.UnlockCodes,
@@ -361,6 +362,9 @@ public class AuthController : ControllerBase
 	/// <summary>Who may write to this player, by name: Nobody, Friends or Anyone.</summary>
 	public sealed record MessagePolicyRequest(string? Policy);
 
+	/// <summary>What to read first on a square, by name: Content or Square.</summary>
+	public sealed record AccessibilityRequest(string? SquareReading);
+
 	/// <summary>Codes typed on some device, in whatever shape they were typed.</summary>
 	public sealed record UnlockCodesRequest(IReadOnlyList<string>? Codes);
 
@@ -447,6 +451,31 @@ public class AuthController : ControllerBase
 		return user is null
 			? Unauthorized()
 			: Ok(new { policy = user.EffectiveMessagePolicy.ToString() });
+	}
+
+	/// <summary>
+	/// How the game is read to this player. An unrecognised value is refused, like the other
+	/// settings here.
+	/// </summary>
+	[HttpPatch("accessibility")]
+	public async Task<ActionResult<object>> SetAccessibility(
+		[FromBody] AccessibilityRequest request, CancellationToken ct)
+	{
+		var userId = SessionPrincipal.UserId(User);
+		if (userId is null)
+		{
+			return Unauthorized();
+		}
+
+		if (!Enum.TryParse<SquareReading>(request?.SquareReading, ignoreCase: true, out var reading)
+			|| !Enum.IsDefined(reading))
+		{
+			return BadRequest(new { code = "UNKNOWN_SQUARE_READING" });
+		}
+
+		var user = await _accounts.SetAccessibilityAsync(
+			userId, new AccessibilitySettings { SquareReading = reading }, ct);
+		return user is null ? Unauthorized() : Ok(user.Accessibility);
 	}
 
 	/// <summary>

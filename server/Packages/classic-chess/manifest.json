@@ -5,7 +5,7 @@
   "id": "classic-chess",
   "name": { "en": "Classic Chess", "es": "Ajedrez clásico" },
   "author": "Corro contributors",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "locales": ["en", "es"],
   "players": { "min": 2, "max": 2 },
   "chessRules": { "white": "random" },

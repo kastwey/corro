@@ -93,7 +93,7 @@ If you offer a draw, the bot always declines it during the first twenty moves. A
 
 ## Playing with a screen reader
 
-The board is a grid of 64 squares and one of them always has the focus. As you move, you hear the square and what is on it. Every move is announced in one sentence, with the piece and both squares, so you can follow the match without exploring the board.
+The board is a grid of 64 squares and one of them always has the focus. As you move, you hear what is on the square and then its name: "Black pawn, e5". If you prefer the name of the square first, choose it in **Accessibility settings**, the button at the top of the lobby and of the game; if you are signed in, the choice goes with you to every device. Every move is announced in one sentence, with the piece and both squares, so you can follow the match without exploring the board.
 
 To move a piece in the usual way:
 
@@ -126,7 +126,7 @@ For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your 
 
 The keys **U**, **I**, **J** and **K** form a square on the keyboard, and each one moves you towards its corner: U up and to the left, I up and to the right, J down and to the left, and K down and to the right.
 
-Add **Shift** to one of them, or to an arrow key, to run along the line to the next piece, as if you were sliding a finger. You hear how many empty squares are in between: "3 empty squares, then g7, black bishop". If there is no piece, you reach the edge.
+Add **Shift** to one of them, or to an arrow key, to run along the line to the next piece, as if you were sliding a finger. You hear how many empty squares are in between: "3 empty squares, then black bishop, g7". If there is no piece, you reach the edge.
 
 ### Moving around the game
 
@@ -162,7 +162,7 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 
 You need no keyboard for anything. Tap a piece to pick it up and its legal destinations are marked; tap one of them to move there. Tap the piece again to put it back, or tap another of your pieces to pick that one up instead.
 
-With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says its name, the piece on it and whether the piece you are holding can go there.
+With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says whether the piece you are holding can go there, the piece on it and its name.
 
 The available actions are buttons: type a move, the list of moves, who attacks the chosen square, what the chosen piece attacks, offer a draw and resign. The chosen square is the last one you tapped. The players panel says each player's colour, who is ahead and what they have captured.
 

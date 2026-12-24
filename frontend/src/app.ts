@@ -62,6 +62,9 @@ import { diceControl } from './diceControl.js';
 import { playerPanel } from './playerPanel.js';
 import { connectionPanel } from './connectionPanel.js';
 import { initThemeToggle } from './themeToggle.js';
+import { fetchSession } from './account.js';
+import { initAccessibilityButton } from './accessibilityDialog.js';
+import { accessibility } from './accessibilitySettings.js';
 import { initSoundToggle, type SoundToggleController } from './soundToggle.js';
 import { groupStatusMessage } from './groupStatus.js';
 import {
@@ -399,6 +402,10 @@ async function initBoard() {
 	diceControl.init(appControls); // the visible dice; ROLLING lives in the action bar
 	initHelpButton(appControls); // opens the board guide (F1 / click); shortcuts live on Ctrl+F1
 	initThemeToggle(appControls);
+	initAccessibilityButton(appControls, {
+		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
+	});
+	void accessibility.sync(fetch, fetchSession(fetch));
 	soundToggleController = initSoundToggle(appControls, {
 		initialMuted: soundEvents.isMuted(),
 		initialBlocked: audioBlocked(),

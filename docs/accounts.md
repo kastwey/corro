@@ -172,6 +172,10 @@ corollary is a rule for this codebase: an endpoint that changes account state mu
 `/api/auth/signout` is a POST and `/api/auth/me` deletion is a DELETE for that reason, not for REST
 tidiness.
 
+Settings that should follow a player live on the account document, each with a PATCH of its own:
+`/visibility`, `/message-policy` and `/accessibility`. The last one is null until the player has
+chosen, which is what lets the browser's own choice be adopted (see `accessibilitySettings.ts`).
+
 The principal carries **only** the account id. Everything else — display name, address, linked
 providers — is read from the account document per request, so a renamed account is correct
 immediately instead of after the session expires.

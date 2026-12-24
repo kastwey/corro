@@ -57,6 +57,20 @@ export function asMessagePolicy(value: unknown): MessagePolicy {
 		: 'Friends';
 }
 
+/** What is read first when moving through a board's squares: what is on them, or their name. */
+export type SquareReading = 'Content' | 'Square';
+
+/** How a player wants the game read to them (see accessibilitySettings.ts). */
+export interface AccessibilitySettings {
+	squareReading: SquareReading;
+}
+
+/** Stored or sent settings, or null when there are none that can be understood. */
+export function asAccessibilitySettings(value: unknown): AccessibilitySettings | null {
+	const reading = (value as { squareReading?: unknown } | null | undefined)?.squareReading;
+	return reading === 'Content' || reading === 'Square' ? { squareReading: reading } : null;
+}
+
 export interface AccountUser {
 	userId: string;
 	/** Null when the provider supplied no name; the caller renders a localized placeholder. */
@@ -72,6 +86,8 @@ export interface AccountUser {
 	unlockCodes: string[];
 	/** Who may send this player a private message. */
 	messagePolicy: MessagePolicy;
+	/** How the game is read to them, or null while this account was never told. */
+	accessibility: AccessibilitySettings | null;
 	identities: LinkedIdentityView[];
 }
 
@@ -107,6 +123,7 @@ export function parseSession(raw: unknown): AccountSession {
 			handle: typeof user.handle === 'string' && user.handle ? user.handle : null,
 			visibility: asVisibility(user.visibility),
 			messagePolicy: asMessagePolicy(user.messagePolicy),
+			accessibility: asAccessibilitySettings(user.accessibility),
 			unlockCodes: Array.isArray(user.unlockCodes)
 				? user.unlockCodes.filter((code: unknown): code is string => typeof code === 'string')
 				: [],
@@ -378,6 +395,22 @@ export async function saveVisibility(
 		return response.ok;
 	} catch {
 		return false;
+	}
+}
+
+/** How the game is read to this player, on every device they sign in on. */
+export async function saveAccessibility(
+	fetchImpl: typeof fetch, settings: AccessibilitySettings,
+): Promise<'ok' | 'signed_out' | 'failed'> {
+	try {
+		const response = await fetchImpl('/api/auth/accessibility', {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(settings),
+		});
+		return response.ok ? 'ok' : response.status === 401 ? 'signed_out' : 'failed';
+	} catch {
+		return 'failed';
 	}
 }
 

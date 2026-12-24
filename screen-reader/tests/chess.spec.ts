@@ -44,11 +44,11 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('ArrowUp');
-	expect(await heard(nvda), 'the cursor starts on the king').toContain('e2, empty');
+	expect(await heard(nvda), 'the cursor starts on the king').toContain('empty, e2');
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('ArrowLeft');
-	expect(await heard(nvda)).toContain('d2, white pawn');
+	expect(await heard(nvda)).toContain('white pawn, d2');
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
@@ -58,7 +58,7 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('d');
-	expect(await heard(nvda), 'D visits a destination').toContain('d4, empty, legal destination');
+	expect(await heard(nvda), 'D visits a destination').toContain('legal destination, empty, d4');
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Escape');
@@ -67,12 +67,12 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	// From d4: a diagonal, the run to the next piece, and who attacks whom.
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('i');
-	expect(await heard(nvda), 'I goes up and to the right').toContain('e5, black pawn');
+	expect(await heard(nvda), 'I goes up and to the right').toContain('black pawn, e5');
 
 	await nvda.press('j');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Shift+ArrowDown');
-	expect(await heard(nvda), 'Shift runs to the next piece').toContain('1 empty square, then d2, white pawn');
+	expect(await heard(nvda), 'Shift runs to the next piece').toContain('1 empty square, then white pawn, d2');
 
 	await nvda.press('ArrowRight');
 	await nvda.press('i');
@@ -136,6 +136,48 @@ test('chess lobby: NVDA hears the colour to choose, and the one that is left for
 	expect(await heard(nvda)).toContain('you will play white and move first');
 });
 
+test('accessibility settings: NVDA hears the question, both answers and that the choice was saved', async ({ page, nvda }) => {
+	await page.goto('/');
+	await expect(page.locator('#your-games-empty, #your-games-list li').first()).toBeVisible();
+	await page.bringToFront();
+	await bringWindowToFront(await page.title());
+	await nvda.navigateToWebContent();
+
+	const opener = page.locator('#accessibility-settings-btn');
+	await opener.focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	const answers = page.locator('dialog[open] input[name="square-reading"]');
+	await expect(answers.first()).toBeFocused();
+	const opened = await heard(nvda);
+	expect(opened).toMatch(NVDA.dialog);
+	expect(opened).toContain('accessibility settings');
+	expect(opened, 'the question').toContain('read first');
+	expect(opened, 'the answer in force').toContain('what is on the square');
+	expect(opened, 'and what it adds').toContain('whether it can go there');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowDown');
+	expect(await heard(nvda)).toContain('the name of the square');
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(opener).toBeFocused();
+	expect(await heard(nvda), 'the outcome is not lost to the closing dialog').toContain('settings saved in this browser');
+
+	// The board is read that way from its first word.
+	await openChessTable(page);
+	await page.locator('#table-add-bot').click();
+	await page.locator('#bot-name-input').fill('Berto');
+	await page.locator('#bot-name-input').press('Enter');
+	await expect(page.locator('#table-players')).toContainText('Berto');
+	await page.locator('#table-start-btn').focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('#board')).toBeFocused();
+	expect(await heard(nvda)).toContain('e1, white king');
+});
+
 test('chess match: NVDA hears the bot strength, my move, the reply after it and the status', async ({ page, nvda }) => {
 	await openChessTable(page);
 	await scriptBotMoves(page, ['e7e5', 'b8c6']);
@@ -172,17 +214,17 @@ test('chess match: NVDA hears the bot strength, my move, the reply after it and 
 	await expect(board).toBeFocused();
 	const started = await heard(nvda);
 	expect(started, 'the colour is the first thing the board says').toContain('you play white');
-	expect(started).toContain('e1, white king');
+	expect(started).toContain('white king, e1');
 
 	await nvda.press('ArrowUp');
 	await nvda.press('Enter');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('d');
-	expect(await heard(nvda)).toContain('e4, empty, legal destination');
+	expect(await heard(nvda)).toContain('legal destination, empty, e4');
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
-	await expect(page.locator('#chess-square-e5')).toHaveAttribute('aria-label', 'e5, black pawn.');
+	await expect(page.locator('#chess-square-e5')).toHaveAttribute('aria-label', 'Black pawn, e5.');
 	const exchange = await heard(nvda);
 	const mine = exchange.indexOf('you move the pawn from e2 to e4');
 	const reply = exchange.indexOf('berto moves the pawn from e7 to e5');
@@ -217,7 +259,7 @@ test('chess match: NVDA hears the bot strength, my move, the reply after it and 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
 	await expect(board).toBeFocused();
-	await expect(page.locator('#chess-square-c6')).toHaveAttribute('aria-label', 'c6, black knight.');
+	await expect(page.locator('#chess-square-c6')).toHaveAttribute('aria-label', 'Black knight, c6.');
 	const typed = await heard(nvda);
 	const typedMine = typed.indexOf('you move the knight from g1 to f3');
 	expect(typedMine, `the typed move is spoken: ${typed}`).toBeGreaterThanOrEqual(0);

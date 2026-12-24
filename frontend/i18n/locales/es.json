@@ -42,6 +42,17 @@
     "english": "Inglés",
     "spanish": "Español"
   },
+  "accessibility": {
+    "title": "Ajustes de accesibilidad",
+    "squareReading": "En el tablero de ajedrez, al recorrer las casillas, leer primero:",
+    "squareReadingContent": "Lo que hay en la casilla, como en «peón negro, e5»",
+    "squareReadingContentHint": "Con una pieza en la mano, lo primero que oyes es si puede ir allí.",
+    "squareReadingSquare": "El nombre de la casilla, como en «e5, peón negro»",
+    "save": "Guardar",
+    "savedAccount": "Ajustes guardados en tu cuenta.",
+    "savedBrowser": "Ajustes guardados en este navegador.",
+    "saveFailed": "El cambio se aplica aquí, pero no se ha podido guardar en tu cuenta. Vuelve a intentarlo más tarde."
+  },
   "account": {
     "signInPrompt": "Inicia sesión para conservar tus partidas, tus códigos de desbloqueo y tus amistades en cualquier dispositivo.",
     "signInWith": "Iniciar sesión con {{provider}}",

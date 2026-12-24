@@ -1,6 +1,6 @@
 # Aviso de privacidad
 
-_Última actualización: 3 de agosto de 2026._
+_Última actualización: 23 de diciembre de 2026._
 
 Este servicio de Corro lo gestiona **{{controller}}**, con sede o residencia en {{jurisdiction}}.
 Puedes contactar con {{controller}} en **{{contact}}**.
@@ -104,6 +104,11 @@ escriben, normalizados; no son credenciales: el código es la misma cadena que v
 tenerlo no revela más que un tablero en una lista. Tu navegador conserva además su propia copia, así
 que desbloquear sigue funcionando sin cuenta ninguna.
 
+Tu cuenta guarda también tus **ajustes de accesibilidad**, para que el juego se te lea igual en todos
+tus dispositivos. Si elegiste algo en este navegador antes de iniciar sesión y la cuenta no tenía
+ninguno, se copia a ella. Es una preferencia sobre cómo habla el juego:
+nadie más en la mesa la ve, y no te pregunta nada sobre ti. Sin cuenta, se queda en tu navegador.
+
 ## Solicitudes de amistad
 
 Desde la lista de jugadores conectados puedes pedir amistad a alguien. Pedirla guarda un único
@@ -181,8 +186,8 @@ El almacenamiento local del navegador conserva:
   jugador elegidos. Las entradas de más de siete días se eliminan la próxima vez que se consulta la
   lista.
 - Preferencias locales como el tema, los ajustes de sonido, el volumen de cada participante en el
-  chat de voz, los dispositivos de audio seleccionados, la disposición de la mano, los avisos ya
-  descartados y los códigos de desbloqueo de paquetes.
+  chat de voz, los dispositivos de audio seleccionados, la disposición de la mano, los
+  ajustes de accesibilidad, los avisos ya descartados y los códigos de desbloqueo de paquetes.
 
 La aplicación envía al servidor los identificadores de las mesas guardadas para actualizar la
 lista. También envía la credencial de una plaza al volver a conectarse o, después de iniciar sesión,

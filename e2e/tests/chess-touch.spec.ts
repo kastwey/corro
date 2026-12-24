@@ -159,10 +159,10 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	}
 
 	// Tap the piece, then the square. The reader's own place stays on what was tapped.
-	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('e2, peón blanco.');
+	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('Peón blanco, e2.');
 	await chessSquare(ana, 'e2').tap();
 	await expectSpoken(ana, 'Peón blanco de e2 en la mano, 2 destinos: e4 y e3.');
-	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('e2, peón blanco, en la mano.');
+	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('Peón blanco, en la mano, e2.');
 	await reviewThemes(ana, testInfo, 'touch-held');
 	await chessSquare(ana, 'e5').tap();
 	await expectSpoken(ana, 'Peón blanco de e2 no puede moverse a e5.');

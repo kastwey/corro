@@ -181,6 +181,10 @@ context menu, the checkbox list, the dialog manager, the chess board — also ha
 `e2e/tests/gallery.spec.ts` audits state by state and `screen-reader/` listens to with a real NVDA.
 See [accessibility.md](accessibility.md#hearing-it-the-component-gallery-and-the-screen-reader-suite).
 
+`accessibilitySettings.ts` keeps how this player wants the game read, in the browser and on their
+account, and tells what is on screen when it changes. A board asks it through a dependency
+(`squareFirst`), so the board itself knows nothing about accounts or storage.
+
 ## Local session recovery
 
 Corro requires no account. The browser stores the games this player may resume under the

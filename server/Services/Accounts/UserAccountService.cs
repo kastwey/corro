@@ -272,7 +272,12 @@ public sealed class UserAccountService
 		}
 
 		var merged = await _repository.UpsertUserAsync(
-			survivor with { Identities = identities, LastSignInUtc = utcNow },
+			survivor with
+			{
+				Identities = identities,
+				LastSignInUtc = utcNow,
+				Accessibility = survivor.Accessibility ?? absorbed.Accessibility,
+			},
 			ct);
 
 		await _repository.DeleteUserAsync(absorbed.UserId, ct);
@@ -646,6 +651,16 @@ public sealed class UserAccountService
 		}
 
 		return await _repository.UpsertUserAsync(user with { MessagePolicy = policy }, ct);
+	}
+
+	/// <summary>How the game is read to this player, wherever they sign in.</summary>
+	public async Task<UserDocument?> SetAccessibilityAsync(
+		string userId, AccessibilitySettings settings, CancellationToken ct = default)
+	{
+		var user = await _repository.GetUserAsync(userId, ct);
+		return user is null
+			? null
+			: await _repository.UpsertUserAsync(user with { Accessibility = settings }, ct);
 	}
 
 	/// <summary>Far above any real use; a bound rather than a limit anybody will meet.</summary>

@@ -1,6 +1,6 @@
 # Privacy notice
 
-_Last updated: 3 August 2026._
+_Last updated: 23 December 2026._
 
 This deployment of Corro is operated by **{{controller}}**, based in {{jurisdiction}}. You can
 contact the operator at **{{contact}}**.
@@ -97,6 +97,11 @@ on one device is there on the next. They are stored as typed, normalized; they a
 the code is the same string you would type again, and holding it reveals nothing but a board in a
 list. Your browser keeps its own copy as well, so unlocking still works with no account at all.
 
+Your account also keeps your **accessibility settings**, so the game is read to you the same way on
+every device. A choice you made in this browser before signing in is copied to an account that has
+none. It is a preference about how the game speaks: nobody
+else at a table sees it, and it asks nothing about you. Without an account it stays in your browser.
+
 ## Friend requests
 
 From the list of players connected you can ask somebody to be friends. Asking stores one record of
@@ -173,7 +178,7 @@ The browser's local storage keeps:
   credentials, re-entry codes and chosen player names. Entries older than seven days are removed
   when the list is next read.
 - Local preferences such as the theme, sound settings, per-player voice volumes, selected audio
-  devices, hand layout, dismissed notices and package unlock codes.
+  devices, hand layout, accessibility settings, dismissed notices and package unlock codes.
 
 The app sends saved table identifiers to the server to refresh the list. It sends a seat credential
 when reconnecting or, after you sign in, when associating that seat with your account. The other
