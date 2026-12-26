@@ -241,6 +241,47 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await flushAxeAudit(berto);
 });
 
+test('the whole board in words: ranks and files from any square, and the overview', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	await setChessPosition(gameIdOf(ana), 'r4rk1/ppp2ppp/8/3qp3/3P4/5N2/PP3PPP/R4RK1 w - - 0 1');
+	await expectOn([ana, berto], 'd5', 'q');
+	await ana.locator('#board').focus();
+	await ana.keyboard.press('r');
+	await expectSpoken(ana, 'Fila 1: torre blanca a1, vacías de b1 a e1, torre blanca f1, rey blanco g1, vacía h1.');
+	await ana.keyboard.press('4');
+	await expectSpoken(ana, 'Fila 4: vacías de a4 a c4, peón blanco d4, vacías de e4 a h4.');
+	await ana.keyboard.press('Shift+Digit3');
+	await expectSpoken(ana, 'Columna c: vacías de c1 a c6, peón negro c7, vacía c8.');
+	await ana.keyboard.press('Shift+R');
+	await expectSpoken(ana, 'Columna g: rey blanco g1, peón blanco g2, ');
+	// The other player hears the same rank from the other side, in their language.
+	await berto.locator('#board').focus();
+	await berto.keyboard.press('4');
+	await expectSpoken(berto, 'Rank 4: empty h4 to e4, white pawn d4, empty c4 to a4.');
+
+	await ana.keyboard.press('v');
+	const overview = ana.getByRole('dialog', { name: es('chess_overview_title') });
+	await expect(overview.getByRole('heading', { level: 3 })).toHaveCount(5);
+	await expect(overview).toContainText('Rey blanco en g1, junto a torre f1 y peones f2, g2 y h2.');
+	await expect(overview).toContainText('Dama negra d5, peón negro e5.');
+	await expect(overview).toContainText('Fila 8: torre negra a8, ');
+	await reviewThemes(ana, testInfo, 'overview');
+	await ana.keyboard.press('Escape');
+	await expect(overview).toBeHidden();
+	await expect(ana.locator('#board')).toBeFocused();
+	await actionButton(ana, 'chessOverview').click();
+	await expect(overview).toBeVisible();
+	await flushAxeAudit(ana);
+	await ana.keyboard.press('Escape');
+	await expect(actionButton(ana, 'chessOverview')).toBeFocused();
+
+	// Both are in the list of shortcuts, which names the keys in words.
+	await ana.keyboard.press('Control+F1');
+	await expect(ana.locator('.help-shortcuts')).toContainText('Mayús + 1 a 8');
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
 test('checkmate ends the match on both screens, and the table plays another', async ({ browser }, testInfo) => {
 	const { ana, berto } = await startChess(browser);
 	await typeChessMove(ana, 'f3');

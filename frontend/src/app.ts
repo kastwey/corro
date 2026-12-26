@@ -1214,6 +1214,7 @@ async function initBoard() {
 		case 'reenterAuction': reenterAuction(); break;
 		case 'chessTypeMove': chessBoard()?.openTypedMove(); break;
 		case 'chessMoveList': chessBoard()?.openMoveList(); break;
+		case 'chessOverview': chessBoard()?.openOverview(); break;
 		case 'chessAttackers': chessBoard()?.speakAttackers(); break;
 		case 'chessTargets': chessBoard()?.speakTargets(); break;
 		case 'chessOfferDraw': void gameManager.chessOfferDraw(); break;

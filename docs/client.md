@@ -133,7 +133,8 @@ is split accordingly:
   and every phrase built from a piece. It never decides what is legal. The server sends the legal
   moves of the side to move, and the client only asks which of them join two squares; its own
   knowledge of how a piece moves serves the *reason* of a refusal and the answers to a question the
-  player asks (X, Shift+X: attackers, defenders, pins). It never volunteers a danger.
+  player asks (X, Shift+X: attackers, defenders, pins). It also puts the whole position into words
+  (`rankSentence`, `fileSentence`, `boardOverview`). It never volunteers a danger.
 - **`chessBoard.ts`** draws 64 real buttons and owns the board's keys. A move is sent with the
   number of moves already played, so an answer to a position that has gone is refused by the
   server instead of being played in the next one.

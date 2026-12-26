@@ -122,6 +122,14 @@ Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus pie
 - **Shift+X** es la pregunta inversa: qué ataca y qué defiende la pieza de la casilla. Con una pieza en la mano, qué atacaría desde ese destino.
 - **H** abre las jugadas de la partida en una tabla, cada una en notación y con palabras.
 
+### Hacerte una idea del tablero
+
+- **V** abre un resumen que lees a tu ritmo, por zonas: cada rey y las piezas que tiene al lado, los peones, las cuatro casillas del centro, las columnas abiertas (las que no tienen peones) y, al final, las ocho filas una a una. Muestra la posición del momento en que lo abres.
+- **R** lee la fila entera de la casilla en la que estás, y **Shift+R**, su columna. Las casillas vacías se dicen juntas: «Fila 4: vacías de a4 a c4, peón blanco d4, vacías de e4 a h4».
+- **Los números del 1 al 8** que hay encima de las letras leen esa fila desde cualquier sitio, y con **Shift** leen las columnas, desde el 1 para la a hasta el 8 para la h. El teclado numérico queda para tu lector de pantalla.
+
+Ninguna de estas teclas te mueve de tu casilla. Las filas se leen de izquierda a derecha tal como tienes el tablero delante, y las columnas, desde tu lado hacia el de tu rival.
+
 ### Seguir líneas y diagonales
 
 Las teclas **U**, **I**, **J** y **K** forman un cuadrado en el teclado, y cada una te mueve hacia su esquina: U arriba a la izquierda, I arriba a la derecha, J abajo a la izquierda y K abajo a la derecha.
@@ -149,6 +157,9 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 - **M**: va a tu rey.
 - **X**: quién ataca y quién defiende la pieza de esta casilla, o la que tienes en la mano si la sueltas aquí.
 - **Shift+X**: qué ataca y qué defiende la pieza de esta casilla.
+- **R** y **Shift+R**: la fila entera y la columna entera de esta casilla.
+- **1** a **8**: esa fila. Con **Shift**, esa columna, de la a a la h.
+- **V**: el resumen del tablero.
 - **B**: si esta casilla es blanca o negra.
 - **S** y **Shift+S**: el estado de tu bando y el del rival.
 - **L**: la última jugada.
@@ -164,11 +175,12 @@ No necesitas teclado para nada. Toca una pieza para levantarla y se marcarán su
 
 Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice si la pieza que tienes en la mano puede ir allí, la pieza que hay y su nombre.
 
-Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, quién ataca la casilla elegida, qué ataca la pieza elegida, ofrecer tablas y abandonar. La casilla elegida es la última que has tocado. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
+Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, el resumen del tablero, quién ataca la casilla elegida, qué ataca la pieza elegida, ofrecer tablas y abandonar. La casilla elegida es la última que has tocado. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
 
 ## Consejos para tus primeras partidas
 
 - Empieza por los peones de las columnas d y e, que dejan sitio a las demás piezas.
 - Saca pronto los caballos y los alfiles, y enroca cuanto antes para proteger al rey.
 - Antes de cada jugada, pregúntate qué amenaza la última de tu rival.
+- Si pierdes el hilo de la posición, abre el resumen con **V** o lee las filas con los números, del 8 al 1.
 - Antes de soltar una pieza en una casilla, pulsa **X** en ella para saber quién podría capturarla.

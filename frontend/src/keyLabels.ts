@@ -23,6 +23,7 @@ function humanizeKeyPart(part: string): string {
 		case 'arrowleft': return tSync('game.key_arrowleft');
 		case 'arrowright': return tSync('game.key_arrowright');
 		case 'directions': return tSync('game.key_directions');
+		case 'ranks': return tSync('game.key_ranks');
 		case 'end': return tSync('game.key_end');
 		default:
 			if (/^f\d+$/.test(part)) return part.toUpperCase(); // F1, F2...

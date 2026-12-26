@@ -29,6 +29,7 @@ export type ActionId =
 	| 'reenterAuction'
 	| 'chessTypeMove'
 	| 'chessMoveList'
+	| 'chessOverview'
 	| 'chessAttackers'
 	| 'chessTargets'
 	| 'chessOfferDraw'
@@ -123,6 +124,7 @@ const DESCRIPTORS: Record<ActionId, ActionDescriptor> = {
 	reenterAuction: { id: 'reenterAuction', labelKey: 'game.actions.reenter_auction', shortcut: 'Control+Shift+B' },
 	chessTypeMove: { id: 'chessTypeMove', labelKey: 'game.actions.chess_type_move', shortcut: 'G' },
 	chessMoveList: { id: 'chessMoveList', labelKey: 'game.actions.chess_move_list', shortcut: 'H' },
+	chessOverview: { id: 'chessOverview', labelKey: 'game.actions.chess_overview', shortcut: 'V' },
 	chessAttackers: { id: 'chessAttackers', labelKey: 'game.actions.chess_attackers', shortcut: 'X' },
 	chessTargets: { id: 'chessTargets', labelKey: 'game.actions.chess_targets', shortcut: 'Shift+X' },
 	chessOfferDraw: { id: 'chessOfferDraw', labelKey: 'game.actions.chess_offer_draw' },
@@ -196,6 +198,7 @@ function chessActions(chess: ChessActionContext, isMyTurn: boolean): ActionDescr
 		...draw,
 		refused('chessTypeMove', !isMyTurn && 'game.actions.chess_wait_turn'),
 		refused('chessMoveList', !chess.anyMoves && 'game.actions.chess_no_moves'),
+		refused('chessOverview', false),
 		refused('chessAttackers', false),
 		refused('chessTargets', false),
 		...offer,

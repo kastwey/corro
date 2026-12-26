@@ -40,8 +40,10 @@ const STANDALONE_MODIFIERS = new Set([
 	'Dead', 'Process', 'Unidentified',
 ]);
 
-export function isStandaloneModifier(key: string): boolean {
-	return STANDALONE_MODIFIERS.has(key);
+/** An accent waiting for its letter is a modifier too, unless it sits on a number: some layouts put
+ *  one on Shift+6, and a board that reads its numbers by position answers there. */
+export function isStandaloneModifier(key: string, code = ''): boolean {
+	return STANDALONE_MODIFIERS.has(key) && !(key === 'Dead' && code.startsWith('Digit'));
 }
 
 /** Whether an event is the prefix itself. Space reports as " "; older engines say "Spacebar". */
@@ -106,7 +108,7 @@ export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
 
 		if (armedIn) {
 			// Reaching for a modifier is not the command yet.
-			if (isStandaloneModifier(event.key)) return;
+			if (isStandaloneModifier(event.key, event.code)) return;
 			// Whatever this key is, it never reaches the field: the point of the prefix is
 			// that it does not type.
 			event.preventDefault();

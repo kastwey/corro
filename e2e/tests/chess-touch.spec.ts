@@ -219,6 +219,15 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await reviewThemes(ana, testInfo, 'touch-move-list');
 	await list.getByRole('button', { name: es('help_close') }).tap();
 
+	await actionButton(ana, 'chessOverview').tap();
+	const overview = ana.getByRole('dialog', { name: es('chess_overview_title') });
+	await expect(overview).toContainText('Fila 4: ');
+	await expectDialogFits(overview);
+	await expectTappable(ana, overview.getByRole('button'));
+	await reviewThemes(ana, testInfo, 'touch-overview');
+	await overview.getByRole('button', { name: es('help_close') }).tap();
+	await expect(overview).toBeHidden();
+
 	// The draw is answered from the same row of buttons.
 	await actionButton(berto, 'chessOfferDraw').click();
 	await expect(actionButton(ana, 'chessAcceptDraw')).toBeVisible();
