@@ -108,9 +108,8 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Shift+F10');
 	await expect(page.getByRole('menuitem').first()).toBeFocused();
-	const menu = await heard(nvda);
-	expect(menu, 'the menu says which square it is about').toContain('actions for white knight, f3');
-	expect(menu).toContain('who attacks it and who defends it');
+	// NVDA reads the item and not the name of the menu; e2e/ checks that the name says which square it is.
+	expect(await heard(nvda)).toContain('who attacks it and who defends it, 1 of 5');
 	await nvda.press('Escape');
 	await expect(page.locator('#board')).toBeFocused();
 
