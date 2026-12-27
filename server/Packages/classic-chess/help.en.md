@@ -122,6 +122,14 @@ For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your 
 - **Shift+X** asks the opposite: what the piece on the square attacks and defends. With a piece in hand, what it would attack from that destination.
 - **H** opens the moves of the match as a table, with each move in notation and in words.
 
+### Building a picture of the board
+
+- **V** opens an overview you can read at your own pace, area by area: each king and the pieces next to it, the pawns, the four centre squares, the open files (those without pawns) and, at the end, the eight ranks one by one. It shows the position at the moment you open it.
+- **R** reads the whole rank of the square you are on, and **Shift+R** its file. Empty squares are said together: "Rank 4: empty a4 to c4, white pawn d4, empty e4 to h4".
+- **The numbers 1 to 8** above the letters read that rank from anywhere, and with **Shift** they read the files, from 1 for file a to 8 for file h. The number pad is left to your screen reader.
+
+None of these keys moves you from your square. Ranks are read from left to right as you have the board in front of you, and files from your side to your opponent's.
+
 ### Following lines and diagonals
 
 The keys **U**, **I**, **J** and **K** form a square on the keyboard, and each one moves you towards its corner: U up and to the left, I up and to the right, J down and to the left, and K down and to the right.
@@ -149,6 +157,9 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 - **M**: go to your king.
 - **X**: who attacks and defends the piece on this square, or the one in your hand if you put it down here.
 - **Shift+X**: what the piece on this square attacks and defends.
+- **R** and **Shift+R**: the whole rank and the whole file of this square.
+- **1** to **8**: that rank. With **Shift**, that file, from a to h.
+- **V**: the board overview.
 - **B**: whether this square is light or dark.
 - **S** and **Shift+S**: the state of your side, and of your opponent's side.
 - **L**: the last move.
@@ -164,11 +175,12 @@ You need no keyboard for anything. Tap a piece to pick it up and its legal desti
 
 With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says whether the piece you are holding can go there, the piece on it and its name.
 
-The available actions are buttons: type a move, the list of moves, who attacks the chosen square, what the chosen piece attacks, offer a draw and resign. The chosen square is the last one you tapped. The players panel says each player's colour, who is ahead and what they have captured.
+The available actions are buttons: type a move, the list of moves, the board overview, who attacks the chosen square, what the chosen piece attacks, offer a draw and resign. The chosen square is the last one you tapped. The players panel says each player's colour, who is ahead and what they have captured.
 
 ## Advice for your first matches
 
 - Start by moving the pawns on files d and e, which gives your other pieces room.
 - Bring out knights and bishops early, and castle soon to keep your king safe.
 - Before each move, ask yourself what your opponent's last move threatens.
+- If you lose track of the position, open the overview with **V**, or read the ranks with the numbers from 8 to 1.
 - Before you put a piece down on a square, press **X** there to find out who could capture it.

@@ -235,6 +235,11 @@ test('the modifier keys an armed prefix has to survive', () => {
 	}
 });
 
+test('an accent on a number is a command, for the boards that read numbers by position', () => {
+	assert.equal(isStandaloneModifier('Dead', 'Digit6'), false);
+	assert.equal(isStandaloneModifier('Dead', 'Quote'), true);
+});
+
 test('a key is spoken with the same name the shortcuts table gives it', () => {
 	assert.equal(spokenKeyName('s'), 'S');
 	// Not the raw event key: " " would be announced as a blank, and "ArrowUp" as one word.

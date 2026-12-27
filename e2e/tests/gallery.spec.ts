@@ -577,6 +577,18 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await flushAxeAudit(page);
 	await page.keyboard.press('Escape');
 
+	// A whole line without leaving the square, and the overview as a document of its own.
+	await page.keyboard.press('r');
+	await expect(log(page).last()).toHaveText('Rank 4: empty a4 to d4, white pawn e4, empty f4 to h4.');
+	await page.keyboard.press('Shift+Digit5');
+	await expect(log(page).last()).toHaveText('File e: white king e1, empty e2 and e3, white pawn e4, black pawn e5, empty e6 and e7, black king e8.');
+	await page.keyboard.press('v');
+	const overview = page.getByRole('dialog', { name: 'Board overview' });
+	await expect(overview).toContainText('White king on e1, next to queen d1 and pawns d2 and f2.');
+	await flushAxeAudit(page);
+	await page.keyboard.press('Escape');
+	await expect(board).toBeFocused();
+
 	// Typed: a move that cannot be played keeps the dialog open and says why.
 	await page.keyboard.press('g');
 	const input = page.getByRole('textbox', { name: 'Your move' });

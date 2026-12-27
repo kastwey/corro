@@ -681,9 +681,10 @@ test('Shift and a direction runs to the next piece, or to the edge', () => {
 
 test('modified chords are left to the browser and the engine', () => {
 	const h = make();
-	for (const key of ['d', 'h', 'l', 's', 'p', 'g', 'x', 'u', 'i', 'j', 'k', 'ArrowUp']) {
+	for (const key of ['d', 'h', 'l', 's', 'p', 'g', 'x', 'u', 'i', 'j', 'k', 'ArrowUp', 'r', 'v']) {
 		assert.equal(press(h.el, key, { ctrlKey: true }), false, key);
 	}
+	assert.equal(press(h.el, '4', { code: 'Digit4', ctrlKey: true }), false, 'a browser tab');
 	assert.equal(h.spoken.length, 0);
 });
 
@@ -697,7 +698,7 @@ test('every key the board answers is in the shortcuts help, in both languages', 
 	}
 	const documented = new Set(h.board.helpShortcuts().map(s => s.keys));
 	for (const key of ['enter', 'space', 'd', 'shift+d', 'escape', 'g', 'l', 'h', 's', 'shift+s', 'p', 'shift+p', 'x', 'shift+x', 'b', 'end',
-		'u', 'i', 'j', 'k', 'shift+directions']) {
+		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v']) {
 		assert.ok(documented.has(key), key);
 	}
 });
@@ -717,4 +718,80 @@ test('a player who asks for the square first hears it first, everywhere', () => 
 	h.update();
 	assert.equal(label(h, 'f3'), 'Legal destination, empty, f3.');
 	assert.equal(label(h, 'g1'), 'White knight, picked up, g1.');
+});
+
+const MIDDLEGAME = 'r4rk1/ppp2ppp/8/3qp3/3P4/5N2/PP3PPP/R4RK1 w - - 0 1';
+
+test('R and Shift+R read a whole line as drawn, and the numbers read any of them', () => {
+	const h = make({ fen: MIDDLEGAME });
+	const asks = (key: string, init: KeyboardEventInit = {}) => { assert.ok(press(h.el, key, init)); return h.last(); };
+	const number = (digit: number, shiftKey = false) => asks(shiftKey ? '!' : '&', { code: `Digit${digit}`, shiftKey });
+	go(h, 'f4');
+	assert.equal(asks('r'), 'Rank 4: empty a4 to c4, white pawn d4, empty e4 to h4.');
+	assert.equal(asks('R', { shiftKey: true }), 'File f: white rook f1, white pawn f2, white knight f3, empty f4 to f6, black pawn f7, black rook f8.');
+	assert.equal(number(6), 'Rank 6, empty.');
+	assert.equal(number(7), 'Rank 7: black pawns a7 to c7, empty d7 and e7, black pawns f7 to h7.');
+	assert.equal(number(2), 'Rank 2: white pawn a2, white pawn b2, empty c2 to e2, white pawns f2 to h2.');
+	assert.equal(number(3, true), 'File c: empty c1 to c6, black pawn c7, empty c8.');
+	assert.equal(cursor(h), 'f4', 'asking never moves the cursor');
+	const before = h.spoken.length;
+	press(h.el, '4', { code: 'Numpad4' });
+	press(h.el, '9', { code: 'Digit9' });
+	assert.equal(h.spoken.length, before, 'the number pad belongs to the screen reader');
+
+	const empty = make({ fen: '4k3/8/8/8/8/8/8/4K3 w - - 0 1' });
+	press(empty.el, '!', { code: 'Digit1', shiftKey: true });
+	assert.equal(empty.last(), 'File a, empty.');
+});
+
+test('Black hears each line from their own side of the board, and Spanish has its own words', () => {
+	installFakeI18next('es');
+	const h = make({ fen: MIDDLEGAME, me: 'b' });
+	press(h.el, '4', { code: 'Digit4' });
+	assert.equal(h.last(), 'Fila 4: vacías de h4 a e4, peón blanco d4, vacías de c4 a a4.');
+	press(h.el, '!', { code: 'Digit4', shiftKey: true });
+	assert.equal(h.last(), 'Columna d: vacías de d8 a d6, dama negra d5, peón blanco d4, vacías de d3 a d1.');
+});
+
+const overview = () => {
+	const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+	const sections: Record<string, string[]> = {};
+	let current: string[] = [];
+	dialog.querySelectorAll('.chess-overview > *').forEach(node => {
+		if (node.tagName === 'H3') sections[node.textContent!] = current = [];
+		else current.push(node.textContent!);
+	});
+	return sections;
+};
+
+test('V opens the position by areas, my side first and every rank at the end', () => {
+	const h = make({ fen: MIDDLEGAME });
+	assert.ok(press(h.el, 'v'));
+	const sections = overview();
+	assert.deepEqual(Object.keys(sections), ['Kings', 'Pawns', 'Centre', 'Open files', 'Rank by rank']);
+	assert.deepEqual(sections.Kings, [
+		'White king on g1, next to rook f1 and pawns f2, g2, and h2.',
+		'Black king on g8, next to rook f8 and pawns f7, g7, and h7.',
+	]);
+	assert.deepEqual(sections.Pawns, ['White: a2, b2, d4, f2, g2, and h2.', 'Black: a7, b7, c7, e5, f7, g7, and h7.']);
+	assert.deepEqual(sections.Centre, ['Black queen d5, black pawn e5.', 'White pawn d4, empty e4.']);
+	assert.deepEqual(sections['Open files'], ['None, there are pawns on every file.']);
+	assert.equal(sections['Rank by rank'].length, 8);
+	assert.match(sections['Rank by rank'][0], /^Rank 8: black rook a8, /);
+	assert.equal(h.sent.length, 0);
+});
+
+test('the overview: bare kings, a rival at the king’s side, open files and the board from Black', () => {
+	installFakeI18next('es');
+	const h = make({ fen: '8/8/8/3p4/8/4k3/4R3/4K3 b - - 0 1', me: 'b' });
+	h.board.openOverview();
+	const sections = overview();
+	assert.deepEqual(sections['Los reyes'], [
+		'Rey negro en e3, sin piezas de su color al lado. A su lado, del bando blanco: torre e2.',
+		'Rey blanco en e1, junto a torre e2.',
+	]);
+	assert.deepEqual(sections['Los peones'], ['Negras: d5.', 'Blancas, sin peones.']);
+	assert.deepEqual(sections['El centro'], ['Vacías e4 y d4.', 'Vacía e5, peón negro d5.']);
+	assert.match(sections['Columnas abiertas'][0], /^Sin ningún peón: a, b, c, e, f, g\b.* h\.$/, 'the joining word follows the page, not this fake');
+	assert.equal(sections['Fila a fila'][0], 'Fila 1: vacías de h1 a f1, rey blanco e1, vacías de d1 a a1.');
 });

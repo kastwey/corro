@@ -414,6 +414,105 @@ export function pieceListing(position: ChessPosition, squares: readonly number[]
 	}));
 }
 
+// ── The board in words ───────────────────────────────────────────────────────
+
+/** How many like squares in a row are worth saying as a stretch, "a2 to d2". */
+const STRETCH = 3;
+
+/** A run of squares in the order given, empty ones and rows of pawns said together:
+ *  "empty a4 to c4, white pawn d4, black pawn e4". */
+function contentsOf(position: ChessPosition, squares: readonly number[], t: Translate): string {
+	const kindOf = (square: number) => {
+		const piece = position.squares[square];
+		return piece ? pieceLabel(piece, t) : '';
+	};
+	const runs: number[][] = [];
+	for (const square of squares) {
+		const run = runs[runs.length - 1];
+		if (run && kindOf(run[0]) === kindOf(square)) run.push(square);
+		else runs.push([square]);
+	}
+	return runs.flatMap(run => {
+		const piece = position.squares[run[0]];
+		const ends = { from: squareName(run[0]), to: squareName(run[run.length - 1]) };
+		if (!piece) {
+			return [t(run.length === 1 ? 'game.chess_line_empty_one'
+				: run.length < STRETCH ? 'game.chess_line_empty_two' : 'game.chess_line_empty', ends)];
+		}
+		if (piece.letter === 'p' && run.length >= STRETCH) {
+			return [t(piece.white ? 'game.chess_line_white_pawns' : 'game.chess_line_black_pawns', ends)];
+		}
+		return run.map(square => `${pieceLabel(piece, t)} ${squareName(square)}`);
+	}).join(', ');
+}
+
+/** One rank as drawn, left to right: "Rank 4: empty a4 to c4, white pawn d4, empty e4 to h4." */
+export function rankSentence(position: ChessPosition, rank: number, whiteAtBottom: boolean, t: Translate): string {
+	const squares = visualOrder(whiteAtBottom).filter(square => rankOf(square) === rank);
+	const name = String(rank + 1);
+	return squares.some(square => position.squares[square])
+		? t('game.chess_rank', { rank: name, contents: contentsOf(position, squares, t) })
+		: t('game.chess_rank_empty', { rank: name });
+}
+
+/** One file from the player's own side of the board to the far one. */
+export function fileSentence(position: ChessPosition, file: number, whiteAtBottom: boolean, t: Translate): string {
+	const squares = visualOrder(whiteAtBottom).filter(square => fileOf(square) === file).reverse();
+	return squares.some(square => position.squares[square])
+		? t('game.chess_file', { file: FILES[file], contents: contentsOf(position, squares, t) })
+		: t('game.chess_file_empty', { file: FILES[file] });
+}
+
+/** The position by areas, what holds it together first and every rank last. Facts only: it never
+ *  says what is good, weak or in danger. The side at the bottom goes first. */
+export function boardOverview(
+	position: ChessPosition, whiteAtBottom: boolean, t: Translate,
+): { heading: string; lines: string[] }[] {
+	const sides = [whiteAtBottom, !whiteAtBottom];
+	const occupied = position.squares.flatMap((piece, square) => piece ? [square] : []);
+	const pawns = occupied.filter(square => position.squares[square]!.letter === 'p');
+	const isWhite = (square: number) => position.squares[square]!.white;
+
+	const kings = sides.map(white => {
+		const king = kingSquare(position, white);
+		const beside = occupied.filter(square => attacks(position, king, square));
+		const own = beside.filter(square => isWhite(square) === white);
+		const rivals = beside.filter(square => isWhite(square) !== white);
+		return [
+			capitalize(t(own.length > 0 ? 'game.chess_overview_king' : 'game.chess_overview_king_alone', {
+				king: pieceLabel({ letter: 'k', white }, t), square: squareName(king), pieces: pieceListing(position, own, t),
+			})),
+			...(rivals.length > 0 ? [t(white ? 'game.chess_overview_black_beside' : 'game.chess_overview_white_beside',
+				{ pieces: pieceListing(position, rivals, t) })] : []),
+		].join(' ');
+	});
+	const pawnLines = sides.map(white => {
+		const names = pawns.filter(square => isWhite(square) === white).map(squareName).sort();
+		return t(names.length > 0 ? 'game.chess_overview_pawns' : 'game.chess_overview_no_pawns',
+			{ side: t(white ? 'game.chess_side_white' : 'game.chess_side_black'), squares: joinList(names) });
+	});
+	const order = visualOrder(whiteAtBottom);
+	const centre = order.filter(square => [3, 4].includes(fileOf(square)) && [3, 4].includes(rankOf(square)));
+	const open = [...FILES].filter((_, file) => !pawns.some(square => fileOf(square) === file));
+	return [
+		{ heading: t('game.chess_overview_kings'), lines: kings },
+		{ heading: t('game.chess_overview_pawns_title'), lines: pawnLines },
+		{
+			heading: t('game.chess_overview_centre'),
+			lines: [centre.slice(0, 2), centre.slice(2)].map(row => `${capitalize(contentsOf(position, row, t))}.`),
+		},
+		{
+			heading: t('game.chess_overview_open_files'),
+			lines: [open.length > 0 ? t('game.chess_overview_files_without_pawns', { files: joinList(open) })
+				: t('game.chess_overview_no_open_files')],
+		},
+		{
+			heading: t('game.chess_overview_ranks'),
+			lines: order.filter((_, cell) => cell % 8 === 0).map(square => rankSentence(position, rankOf(square), whiteAtBottom, t)),
+		},
+	];
+}
+
 /** Who attacks and who defends a piece, and whether it is pinned. `subject` names the piece. */
 export function safetySentence(
 	position: ChessPosition, square: number, passed: number | null, subject: string, t: Translate,

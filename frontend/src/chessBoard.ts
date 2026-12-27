@@ -15,10 +15,10 @@ import { prefersTouchInteraction } from './browserCapabilities.js';
 import { registerStatusKeys, playerName } from './cardBoardShell.js';
 import { chessPieceSvg } from './chessPieceArt.js';
 import {
-	afterMove, attackersOf, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, isLightSquare, kingSquare,
+	afterMove, attackersOf, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
 	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
-	rankOf, reaches, safetySentence, slideAlong, squareIndex, squareName, targetsSentence, visualOrder, visualStep, type ChessPosition,
+	rankOf, rankSentence, reaches, safetySentence, slideAlong, squareIndex, squareName, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -62,6 +62,11 @@ const SHORTCUTS: readonly HelpShortcut[] = [
 	{ keys: 'shift+p', descKey: 'game.help_cmd_chess_pieces_rival' },
 	{ keys: 'x', descKey: 'game.help_cmd_chess_attackers' },
 	{ keys: 'shift+x', descKey: 'game.help_cmd_chess_targets' },
+	{ keys: 'r', descKey: 'game.help_cmd_chess_rank' },
+	{ keys: 'shift+r', descKey: 'game.help_cmd_chess_file' },
+	{ keys: 'ranks', descKey: 'game.help_cmd_chess_any_rank' },
+	{ keys: 'shift+ranks', descKey: 'game.help_cmd_chess_any_file' },
+	{ keys: 'v', descKey: 'game.help_cmd_chess_overview' },
 	{ keys: 'b', descKey: 'game.help_cmd_chess_square_colour' },
 	{ keys: 'end', descKey: 'game.help_cmd_chess_row_end' },
 	{ keys: 'u', descKey: 'game.help_cmd_chess_up_left' },
@@ -197,6 +202,9 @@ export class ChessBoard implements BoardNavigator {
 		if (event.ctrlKey || event.altKey || event.metaKey || !this.chess()) return;
 		const key = event.key.toLowerCase();
 		const back = event.shiftKey ? -1 : 1;
+		// By position, since Shift turns a number into a symbol that depends on the keyboard. The
+		// number pad has codes of its own, and stays with the screen reader.
+		const line = /^Digit([1-8])$/.exec(event.code);
 		switch (key) {
 			case 'enter':
 			case ' ': {
@@ -220,7 +228,10 @@ export class ChessBoard implements BoardNavigator {
 			case 'x': if (event.shiftKey) this.speakTargets(); else this.speakAttackers(); break;
 			case 'b': this.speakSquareColour(); break;
 			case 'end': this.toRowEdge(1); break;
+			case 'r': this.speakLine(event.shiftKey, event.shiftKey ? fileOf(this.cursor) : rankOf(this.cursor)); break;
+			case 'v': this.openOverview(); break;
 			default: {
+				if (line) { this.speakLine(event.shiftKey, Number(line[1]) - 1); break; }
 				const direction = DIAGONALS[key] ?? (event.shiftKey ? ARROWS[key] : undefined);
 				if (!direction) return;
 				if (event.shiftKey) this.slideTo(...direction);
@@ -464,6 +475,27 @@ export class ChessBoard implements BoardNavigator {
 			documentMode: true,
 			buttons: [{ label: this.t('game.help_close'), variant: 'primary', action: () => dialogManager.close() }],
 		});
+	}
+
+	/** V and the toolbar button: the position by areas, to read at one's own pace. */
+	openOverview(): void {
+		const position = this.position();
+		if (!position || this.whiteAtBottom === null) return;
+		dialogManager.show({
+			title: this.t('game.chess_overview_title'),
+			content: `<div class="chess-overview">${boardOverview(position, this.whiteAtBottom, this.t).map(({ heading, lines }) =>
+				`<h3>${escapeHtml(heading)}</h3>${lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}`).join('')}</div>`,
+			className: 'dialog-help',
+			documentMode: true,
+			buttons: [{ label: this.t('game.help_close'), variant: 'primary', action: () => dialogManager.close() }],
+		});
+	}
+
+	/** R, Shift+R and the numbers: a whole rank or file, without moving the cursor. */
+	private speakLine(file: boolean, index: number): void {
+		const position = this.position();
+		if (!position || this.whiteAtBottom === null) return;
+		this.deps.announce((file ? fileSentence : rankSentence)(position, index, this.whiteAtBottom, this.t));
 	}
 
 	private speakLastMove(): void {

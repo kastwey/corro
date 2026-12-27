@@ -124,6 +124,10 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
   a key of its own.
 - Picking up a piece says where it can go. D and Shift+D walk those squares, so no player has to
   search 64 of them for the few that matter.
+- Walking square by square gives facts, not a picture. R, Shift+R and the numbers say a whole rank or
+  file with its empty squares together, and V opens an overview by areas (kings, pawns, centre, open
+  files, every rank) as a document to read at one's own pace. Both follow the board as that player
+  has it, neither moves the cursor, and neither gives an opinion on the position.
 - Every refused choice says its own reason: an empty square, the opponent's piece, a piece that
   cannot answer the check, a move that would expose the king.
 - Moves are the server's to tell. The board repaints in silence, leaves the cursor and the focus

@@ -84,6 +84,30 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	await nvda.press('Shift+X');
 	expect(await heard(nvda)).toContain('attacking pawn e5, defending pawns d2 and h2');
 
+	// The whole rank, any other by its number, and the file, all without leaving f3.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('r');
+	expect(await heard(nvda)).toContain('rank 3: empty a3 to e3, white knight f3, empty g3 and h3');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('4');
+	expect(await heard(nvda)).toContain('rank 4: empty a4 to d4, white pawn e4, empty f4 to h4');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+R');
+	expect(await heard(nvda)).toContain('file f: empty f1, white pawn f2, white knight f3');
+
+	// The overview is a document: its title comes first, and the arrows read it line by line.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('v');
+	await expect(page.locator('dialog[open] .chess-overview')).toBeVisible();
+	expect(await heard(nvda)).toContain('board overview');
+	await nvda.clearSpokenPhraseLog();
+	for (let line = 0; line < 3; line++) await nvda.press('ArrowDown');
+	const read = await heard(nvda);
+	expect(read, 'the first area').toContain('kings');
+	expect(read, 'the own king first').toContain('white king on e1, next to');
+	await nvda.press('Escape');
+	await expect(page.locator('#board')).toBeFocused();
+
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('g');
 	await expect(page.locator('#chess-typed-move')).toBeFocused();
