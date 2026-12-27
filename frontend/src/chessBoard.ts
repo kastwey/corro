@@ -253,13 +253,12 @@ export class ChessBoard implements BoardNavigator {
 			case 'x': if (event.shiftKey) this.speakTargets(); else this.speakAttackers(); break;
 			case 'a': this.speakReach(); break;
 			case 'e': if (event.shiftKey) this.goBack(); else this.goToMentioned(); break;
-			case 'contextmenu': this.openMenuAt(event.target); break;
-			case 'f10': if (!event.shiftKey) return; this.openMenuAt(event.target); break;
 			case 'b': this.speakSquareColour(); break;
 			case 'end': this.toRowEdge(1); break;
 			case 'r': this.speakLine(event.shiftKey, event.shiftKey ? fileOf(this.cursor) : rankOf(this.cursor)); break;
 			case 'v': this.openOverview(); break;
 			default: {
+				if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { this.openMenuAt(event.target); break; }
 				if (line) { this.speakLine(event.shiftKey, Number(line[1]) - 1); break; }
 				const direction = DIAGONALS[key] ?? (event.shiftKey ? ARROWS[key] : undefined);
 				if (!direction) return;
