@@ -147,7 +147,7 @@ test('property square context menu opens on release and shares the game actions 
 	const { page, other } = await startProperty(browser);
 	const square = page.locator('#property-square-0');
 	const menu = page.locator('.popup-menu[role="menu"]');
-	const gameButton = page.locator('#property-game-actions');
+	const gameButton = page.locator('#more-game-actions');
 	const details = page.locator('#property-info-dialog');
 	await expect(gameButton).toBeVisible();
 	await expect(square).toBeVisible();
@@ -159,7 +159,7 @@ test('property square context menu opens on release and shares the game actions 
 	for (const heading of headings) await expect(other.locator('#game-layout').getByRole('heading', { name: heading, exact: true })).toHaveCount(1);
 	// An off-turn player still has More game actions, even without a contextual toolbar.
 	await expect(other.locator('#action-bar')).toBeHidden();
-	await expect(other.locator('#property-game-actions')).toBeVisible();
+	await expect(other.locator('#more-game-actions')).toBeVisible();
 	await expect(layout.getByRole('toolbar', { name: labels.conn_panel_title })).toHaveAccessibleDescription(labels.conn_status_connected);
 	await expect(square).toHaveRole('button');
 	await expect(square).not.toHaveAttribute('aria-haspopup');
@@ -235,7 +235,7 @@ test('property square context menu opens on release and shares the game actions 
 
 test('a mobile landing updates the board cursor without taking focus from an open dialog', async ({ browser }) => {
 	const { page } = await startProperty(browser, { animate: true });
-	const opener = page.locator('#property-game-actions');
+	const opener = page.locator('#more-game-actions');
 	const explored = page.locator('#property-square-0');
 	const landing = page.locator('#property-square-10');
 	await scriptDice(4, 6);
@@ -279,7 +279,7 @@ function shake(page: Page) {
 
 test('shake opts in, rolls, and asks before ending a turn with a pending purchase', async ({ browser }) => {
 	const { page, other } = await startProperty(browser, { shakeDebug: true });
-	const game = page.locator('#property-game-actions');
+	const game = page.locator('#more-game-actions');
 	const menu = page.locator('.popup-menu[role="menu"]');
 	const toggle = menu.getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await scriptDice(1, 2);
@@ -328,7 +328,7 @@ test('shake opts in, rolls, and asks before ending a turn with a pending purchas
 
 test('shake ends the turn without confirmation when there is no purchase to forfeit', async ({ browser }) => {
 	const { page, other } = await startProperty(browser);
-	const game = page.locator('#property-game-actions');
+	const game = page.locator('#more-game-actions');
 	const toggle = page.locator('.popup-menu').getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await scriptDice(1, 2);
 	await game.tap();
@@ -385,7 +385,7 @@ test('an existing motion grant restores the shake setting, but not after an expl
 			} });
 		}),
 	});
-	const opener = page.locator('#property-game-actions');
+	const opener = page.locator('#more-game-actions');
 	const toggle = page.getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await expect(page.locator('html')).not.toHaveAttribute('data-motion-requested');
 	await page.evaluate(() => window.dispatchEvent(new Event('test-motion-idle')));

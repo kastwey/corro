@@ -239,7 +239,7 @@ export class Board {
 		// The touch context gesture is secondary to activation. Don't make every square
 		// sound like a disclosure; describe how to ask for its additional actions instead.
 		if (this.touch) {
-			el.setAttribute('aria-describedby', 'property-square-touch-hint');
+			el.setAttribute('aria-describedby', 'square-touch-hint');
 		} else {
 			el.setAttribute('aria-haspopup', 'menu');
 			el.setAttribute('aria-expanded', 'false');

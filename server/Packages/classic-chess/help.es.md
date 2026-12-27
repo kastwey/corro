@@ -120,6 +120,9 @@ Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus pie
 - **X** responde a si una pieza está en peligro: dice quién la ataca, quién la defiende y si está clavada, es decir, si al apartarla dejaría a su rey en jaque. En una casilla vacía, dice qué piezas de los dos bandos la atacan.
 - **X** con una pieza en la mano, sobre un destino legal, te dice quién podría capturarla y quién la defendería si la sueltas ahí.
 - **Shift+X** es la pregunta inversa: qué ataca y qué defiende la pieza de la casilla. Con una pieza en la mano, qué atacaría desde ese destino.
+- **A** dice hasta dónde llega la pieza de la casilla: si es una dama, una torre o un alfil, dirección por dirección y con la pieza que se encuentra («Arriba, hasta a8, donde hay una torre blanca»); si es otra, qué puede capturar y a qué casillas puede ir. No tiene en cuenta los jaques, pero avisa si la pieza está clavada.
+- **Shift+L** dice qué líneas ha abierto o cerrado la última jugada a las damas, torres y alfiles que no se han movido, primero los tuyos: «Alfil blanco de b2 ahora llega hasta g7, donde hay un peón negro».
+- **E** te lleva a la pieza que acabas de oír, en cualquiera de estas respuestas o en una jugada. Si eran varias, un menú las enumera en el orden en que las has oído. **Shift+E** te devuelve a donde estabas antes de empezar. Si tienes una pieza en la mano, sigue ahí.
 - **H** abre las jugadas de la partida en una tabla, cada una en notación y con palabras.
 
 ### Hacerte una idea del tablero
@@ -157,12 +160,15 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 - **M**: va a tu rey.
 - **X**: quién ataca y quién defiende la pieza de esta casilla, o la que tienes en la mano si la sueltas aquí.
 - **Shift+X**: qué ataca y qué defiende la pieza de esta casilla.
+- **A**: hasta dónde llega la pieza de esta casilla.
+- **E**: va a la pieza que acabas de oír, o te deja elegirla si son varias. **Shift+E**: vuelve a donde estabas.
+- **Shift+F10** o la tecla de menú: el menú de esta casilla.
 - **R** y **Shift+R**: la fila entera y la columna entera de esta casilla.
 - **1** a **8**: esa fila. Con **Shift**, esa columna, de la a a la h.
 - **V**: el resumen del tablero.
 - **B**: si esta casilla es blanca o negra.
 - **S** y **Shift+S**: el estado de tu bando y el del rival.
-- **L**: la última jugada.
+- **L**: la última jugada. **Shift+L**: las líneas que ha abierto o cerrado.
 - **H**: la lista de jugadas.
 - **C**: con qué color juegas.
 - **T**: de quién es el turno.
@@ -175,7 +181,9 @@ No necesitas teclado para nada. Toca una pieza para levantarla y se marcarán su
 
 Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice si la pieza que tienes en la mano puede ir allí, la pieza que hay y su nombre.
 
-Las acciones disponibles son botones: escribir una jugada, la lista de jugadas, el resumen del tablero, quién ataca la casilla elegida, qué ataca la pieza elegida, ofrecer tablas y abandonar. La casilla elegida es la última que has tocado. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
+Mantén pulsada una casilla para abrir su menú; con VoiceOver o TalkBack, toca dos veces y mantén el segundo toque. Dice quién ataca y quién defiende la pieza que hay, qué ataca ella y hasta dónde llega, y te lleva a la pieza que acabas de oír y de vuelta. Si el navegador lo permite, VoiceOver ofrece lo mismo en las acciones del rotor.
+
+Los botones que hay antes del tablero sirven para escribir una jugada, ofrecer tablas y abandonar. **Más acciones del juego** abre todo lo demás: el menú de la última casilla visitada, la lista de jugadas, el resumen del tablero y las líneas que cambia la última jugada. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
 
 ## Consejos para tus primeras partidas
 

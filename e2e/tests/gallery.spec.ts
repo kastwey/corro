@@ -566,14 +566,14 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await expect(log(page).last()).toHaveText('3 empty squares, then black pawn, f7.');
 	await page.keyboard.press('Shift+ArrowDown');
 	await page.keyboard.press('x');
-	await expect(log(page).last()).toHaveText('White knight on f3, not attacked, defended by queen d1 and pawn g2.');
+	await expect(log(page).last()).toHaveText('White knight on f3, nobody attacks this piece, defended by queen d1 and pawn g2.');
 	await page.keyboard.press('Shift+X');
 	await expect(log(page).last()).toHaveText('White knight on f3, attacking pawn e5, defending pawns d2 and h2.');
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('Shift+D');
 	await page.keyboard.press('Shift+D');
 	await page.keyboard.press('x');
-	await expect(log(page).last()).toHaveText('White knight, if moved to d4, attacked by knight c6 and pawn e5, undefended.');
+	await expect(log(page).last()).toHaveText('White knight, if moved to d4, attacked by knight c6 and pawn e5, nobody defends it.');
 	await flushAxeAudit(page);
 	await page.keyboard.press('Escape');
 
@@ -588,6 +588,28 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await flushAxeAudit(page);
 	await page.keyboard.press('Escape');
 	await expect(board).toBeFocused();
+
+	// How far a piece gets, and from there to the pieces it named and back.
+	await square('b5').click({ button: 'right' });
+	const menu = page.getByRole('menu', { name: 'Actions for White bishop, b5' });
+	await expect(menu.getByRole('menuitem')).toHaveCount(5);
+	await expect(menu.getByRole('menuitem', { name: 'Go back to where you were' })).toHaveAttribute('aria-disabled', 'true');
+	await flushAxeAudit(page);
+	await menu.getByRole('menuitem', { name: 'How far it gets' }).click();
+	await expect(board).toBeFocused();
+	await expect(log(page).last()).toHaveText('White bishop on b5. Up and to the right, as far as c6, where there is a black knight. '
+		+ 'Up and to the left, as far as a6, where there is a black pawn. Down and to the right, as far as f1. Down and to the left, as far as a4.');
+	await page.keyboard.press('e');
+	const mentioned = page.getByRole('menu', { name: 'Pieces mentioned' });
+	await expect(mentioned.getByRole('menuitem')).toHaveText(['Black knight, c6', 'Black pawn, a6']);
+	await flushAxeAudit(page);
+	await page.keyboard.press('Enter');
+	await expect(log(page).last()).toHaveText('Black knight, c6.');
+	await expect(board).toBeFocused();
+	await page.keyboard.press('Shift+E');
+	await expect(log(page).last()).toHaveText('White bishop, b5.');
+	await page.keyboard.press('Shift+L');
+	await expect(log(page).last()).toHaveText('Black rook on a8 now gets as far as a7, because there is a black pawn on a6.');
 
 	// Typed: a move that cannot be played keeps the dialog open and says why.
 	await page.keyboard.press('g');

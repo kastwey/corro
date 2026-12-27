@@ -520,9 +520,13 @@ export function safetySentence(
 	const { letter, white } = position.squares[square]!;
 	const listed = (squares: number[], some: string, none: string) => squares.length === 0 ? t(none)
 		: t(some, { pieces: pieceListing(position, squares, t) });
-	const parts = [subject, listed(capturersOf(position, square, passed), 'game.chess_attacked_by', 'game.chess_not_attacked')];
-	if (letter !== 'k') {
-		parts.push(listed(attackersOf(position, square, white), 'game.chess_defended_by', 'game.chess_undefended'));
+	const attackers = capturersOf(position, square, passed);
+	const defenders = letter === 'k' ? null : attackersOf(position, square, white); // a king needs none
+	const parts = [subject];
+	if (attackers.length === 0 && defenders?.length === 0) parts.push(t('game.chess_left_alone'));
+	else {
+		parts.push(listed(attackers, 'game.chess_attacked_by', 'game.chess_not_attacked'));
+		if (defenders) parts.push(listed(defenders, 'game.chess_defended_by', 'game.chess_undefended'));
 	}
 	const pinner = pinnerOf(position, square);
 	const pin = pinner === null ? '' : ` ${t('game.chess_pinned', { piece: pieceListing(position, [pinner], t) })}`;
@@ -539,6 +543,140 @@ export function targetsSentence(
 		defended.length > 0 && t('game.chess_defending', { pieces: pieceListing(position, defended, t) }),
 	].filter(Boolean);
 	return `${capitalize([subject, ...(parts.length > 0 ? parts : [t('game.chess_no_targets')])].join(', '))}.`;
+}
+
+// ── Lines ────────────────────────────────────────────────────────────────────
+
+/** The eight directions as drawn, clockwise from straight up. */
+const DIRECTIONS = [
+	{ name: 'up', dx: 0, dy: -1 }, { name: 'up_right', dx: 1, dy: -1 },
+	{ name: 'right', dx: 1, dy: 0 }, { name: 'down_right', dx: 1, dy: 1 },
+	{ name: 'down', dx: 0, dy: 1 }, { name: 'down_left', dx: -1, dy: 1 },
+	{ name: 'left', dx: -1, dy: 0 }, { name: 'up_left', dx: -1, dy: -1 },
+] as const;
+
+/** One line of a queen, rook or bishop: the last square it gets to (null when it is shut at once)
+ *  and the piece the line runs into, which it can capture when that is also the last square. */
+interface PieceLine {
+	readonly direction: string;
+	readonly end: number | null;
+	readonly blocker: number | null;
+}
+
+const slides = (letter: string): boolean => letter === 'q' || letter === 'r' || letter === 'b';
+
+/** The lines of the piece on `square`, leaving out those that start at the edge of the board. */
+function linesFrom(position: ChessPosition, square: number, whiteAtBottom: boolean): PieceLine[] {
+	const { letter, white } = position.squares[square]!;
+	return DIRECTIONS.flatMap(({ name, dx, dy }): PieceLine[] => {
+		if (letter === 'r' && dx && dy || letter === 'b' && !(dx && dy)) return [];
+		const reached = slideAlong(position, square, dx, dy, whiteAtBottom);
+		if (!reached) return [];
+		const there = position.squares[reached.square];
+		if (there?.white !== white) return [{ direction: name, end: reached.square, blocker: there ? reached.square : null }];
+		const end = reached.empty > 0 ? visualStep(reached.square, -dx, -dy, whiteAtBottom) : null;
+		return [{ direction: name, end, blocker: reached.square }];
+	});
+}
+
+/** "there is a white rook", for a sentence that finds it somewhere. */
+function thereIs(position: ChessPosition, square: number, t: Translate): string {
+	const { letter, white } = position.squares[square]!;
+	return t(`game.chess_there_is_${white ? 'white' : 'black'}${KEY_SUFFIX[letter]}`);
+}
+
+/** "to a8, where there is a white rook", "to c5, because there is a black pawn on d5", "to a8". */
+function runTo(position: ChessPosition, line: PieceLine & { end: number }, t: Translate): string {
+	const to = squareName(line.end);
+	if (line.blocker === null) return t('game.chess_run_edge', { to });
+	const vars = { to, at: squareName(line.blocker), found: thereIs(position, line.blocker, t) };
+	return t(line.blocker === line.end ? 'game.chess_run_capture' : 'game.chess_run_stopped', vars);
+}
+
+/** How far a piece gets: line by line for a queen, a rook or a bishop, square by square for the
+ *  others. What it can capture comes first and the lines that are shut last. Like every question
+ *  about the picture it leaves checks aside, but says when the piece is pinned. `castles` are the
+ *  squares a king may castle to now, which the picture alone does not tell. */
+export function reachSentence(
+	position: ChessPosition, square: number, passed: number | null, subject: string,
+	castles: readonly number[], whiteAtBottom: boolean, t: Translate,
+): string {
+	const { letter, white } = position.squares[square]!;
+	const pinner = pinnerOf(position, square);
+	const parts = [`${capitalize(subject)}.`,
+		...(pinner === null ? [] : [t('game.chess_pinned', { piece: pieceListing(position, [pinner], t) })])];
+	if (slides(letter)) {
+		const order = ({ end, blocker }: PieceLine) => end === null ? 2 : end === blocker ? 0 : 1;
+		parts.push(...linesFrom(position, square, whiteAtBottom).sort((a, b) => order(a) - order(b)).map(line => {
+			const run = line.end === null
+				? t('game.chess_run_shut', { at: squareName(line.blocker!), found: thereIs(position, line.blocker!, t) })
+				: runTo(position, { ...line, end: line.end }, t);
+			return `${capitalize(t(`game.chess_direction_${line.direction}`))}, ${run}.`;
+		}));
+		return parts.join(' ');
+	}
+	const { attacked } = targetsOf(position, square, passed);
+	const rivalKing = attacked.find(to => position.squares[to]!.letter === 'k');
+	const captures = safeFor(position, square, attacked.filter(to => to !== rivalKing));
+	const free = safeFor(position, square, visualOrder(whiteAtBottom)
+		.filter(to => !position.squares[to] && reaches(position, square, to)));
+	if (rivalKing !== undefined) {
+		parts.push(t(white ? 'game.chess_reach_checks_black' : 'game.chess_reach_checks_white', { square: squareName(rivalKing) }));
+	}
+	if (captures.length > 0) parts.push(t('game.chess_reach_captures', { pieces: pieceListing(position, captures, t) }));
+	if (free.length > 0) parts.push(t('game.chess_reach_squares', { squares: joinList(free.map(squareName)) }));
+	if (castles.length > 0) parts.push(t('game.chess_reach_castles', { squares: joinList(castles.map(squareName)) }));
+	if (captures.length + free.length === 0) parts.push(t('game.chess_reach_nowhere'));
+	return parts.join(' ');
+}
+
+/** A king never steps where it could be captured; no other piece is held back by that. */
+function safeFor(position: ChessPosition, from: number, squares: number[]): number[] {
+	const piece = position.squares[from]!;
+	if (piece.letter !== 'k') return squares;
+	return squares.filter(to => {
+		const moved = { ...position, squares: position.squares.map((there, at) => at === to ? piece : at === from ? null : there) };
+		return attackersOf(moved, to, !piece.white).length === 0;
+	});
+}
+
+/** The board as it was before the last move, or null when none has been played. */
+export function beforeLastMove(chess: ChessState): ChessPosition | null {
+	return chess.moves.length === 0 ? null
+		: chess.moves.slice(0, -1).reduce((position, move) => afterMove(position, move.uci), parseFen(chess.startFen));
+}
+
+/** Every line of a queen, rook or bishop that a move made longer or shorter, except those of the
+ *  pieces that moved. The side at the bottom goes first, and longer lines before shorter ones. */
+export function lineChanges(before: ChessPosition, after: ChessPosition, whiteAtBottom: boolean, t: Translate): string[] {
+	const changes = visualOrder(whiteAtBottom).flatMap(square => {
+		const piece = after.squares[square];
+		const old = before.squares[square];
+		if (!piece || !slides(piece.letter) || old?.letter !== piece.letter || old.white !== piece.white) return [];
+		const lengthTo = (end: number | null) => end === null ? 0
+			: Math.max(Math.abs(fileOf(end) - fileOf(square)), Math.abs(rankOf(end) - rankOf(square)));
+		const previous = linesFrom(before, square, whiteAtBottom);
+		return linesFrom(after, square, whiteAtBottom).flatMap((line, index) => {
+			const grown = lengthTo(line.end) - lengthTo(previous[index].end);
+			if (grown === 0) return [];
+			const vars = { piece: pieceLabel(piece, t), square: squareName(square) };
+			const text = line.end === null
+				? t('game.chess_line_now_shut', {
+					...vars, direction: t(`game.chess_direction_${line.direction}`),
+					at: squareName(line.blocker!), found: thereIs(after, line.blocker!, t),
+				})
+				: t(grown > 0 ? 'game.chess_line_now_longer' : 'game.chess_line_now_shorter',
+					{ ...vars, run: runTo(after, { ...line, end: line.end }, t) });
+			return [{ text: capitalize(text), rank: (piece.white === whiteAtBottom ? 0 : 2) + (grown > 0 ? 0 : 1) }];
+		});
+	});
+	return changes.sort((a, b) => a.rank - b.rank).map(change => change.text);
+}
+
+/** The squares a sentence names, in the order they are heard. Their names are the same in every
+ *  language, and nothing else the board says looks like one. */
+export function squaresNamedIn(text: string): number[] {
+	return [...new Set([...text.matchAll(/\b[a-h][1-8]\b/g)].map(match => squareIndex(match[0])))];
 }
 
 /** What a side has captured so far: "a knight and 2 pawns", or null when nothing yet. */

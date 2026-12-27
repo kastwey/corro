@@ -63,6 +63,8 @@ export interface FamilyDeps {
 	motionDisabled: () => boolean;
 	/** Move keyboard focus to the board container (after a cursor jump). */
 	focusBoard: () => void;
+	/** Open the context menu of a chess square; the focus goes back to `opener`. */
+	openChessSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 }
 
 /** A family's live surfaces: its navigation board and its animation pacing. */
@@ -566,6 +568,7 @@ const chessFamily: GameFamily = {
 			onStep: deps.onStep,
 			motionDisabled: deps.motionDisabled,
 			squareFirst: () => accessibility.settings.squareReading === 'Square',
+			openSquareMenu: deps.openChessSquareMenu,
 			commands: { move: (uci, ply) => gameManager.chessMove(uci, ply) },
 		});
 		// On a touch screen the reading is the name of every square already drawn.

@@ -366,3 +366,36 @@ test('a pointerdown outside the open menu closes it', async () => {
 	document.body.dispatchEvent(new (globalThis as any).window.MouseEvent('pointerdown', { bubbles: true }));
 	assert.equal(popupMenu.isOpen(), false);
 });
+
+test('an open board menu follows the game: a refusal lifts, and losing its square cancels nothing', async () => {
+	const { popupMenu } = await import('../src/popupMenu.js');
+	const { BoardActionMenus } = await import('../src/boardActionMenus.js');
+	const anchor = document.createElement('button');
+	document.body.append(anchor);
+	let waiting = true;
+	const log: string[] = [];
+	const menus = new BoardActionMenus(
+		() => [{ actionKey: 'move', label: 'Move', disabled: waiting, reason: waiting ? 'Wait' : undefined, onSelect: () => log.push('moved') }],
+		() => undefined, text => log.push(text));
+	const open = () => menus.open(anchor, anchor, 'Actions', undefined, () => log.push('cancelled'));
+	const item = () => document.querySelector<HTMLElement>('.popup-menu [role="menuitem"]')!;
+	menus.sync([anchor]);
+	open();
+	item().click();
+	assert.deepEqual(log, ['Wait']);
+	assert.ok(document.querySelector('.popup-menu__hint'));
+	waiting = false;
+	menus.sync([anchor]);
+	assert.equal(item().hasAttribute('aria-disabled'), false);
+	assert.equal(document.querySelector('.popup-menu__hint'), null);
+	item().click();
+	assert.deepEqual(log, ['Wait', 'moved']);
+	open();
+	menus.sync([]);
+	assert.equal(popupMenu.isOpen(), false);
+	assert.deepEqual(log, ['Wait', 'moved']);
+	open();
+	popupMenu.close();
+	assert.equal(log.at(-1), 'cancelled');
+	anchor.remove();
+});

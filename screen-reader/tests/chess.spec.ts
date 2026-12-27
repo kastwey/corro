@@ -78,7 +78,7 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	await nvda.press('i');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('x');
-	expect(await heard(nvda)).toContain('white knight on f3, not attacked, defended by queen d1 and pawn g2');
+	expect(await heard(nvda)).toContain('white knight on f3, nobody attacks this piece, defended by queen d1 and pawn g2');
 
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Shift+X');
@@ -94,6 +94,24 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Shift+R');
 	expect(await heard(nvda)).toContain('file f: empty f1, white pawn f2, white knight f3');
+
+	// How far it gets, over to the piece it can capture, and back. Then the menu of the square.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('a');
+	expect(await heard(nvda)).toContain('white knight on f3. it can capture pawn e5. it can go to g5, d4, h4, and g1');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('e');
+	expect(await heard(nvda), 'E goes to the piece mentioned').toContain('black pawn, e5');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+E');
+	expect(await heard(nvda), 'and Shift+E comes back').toContain('white knight, f3');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+F10');
+	await expect(page.getByRole('menuitem').first()).toBeFocused();
+	// NVDA reads the item and not the name of the menu; e2e/ checks that the name says which square it is.
+	expect(await heard(nvda)).toContain('who attacks it and who defends it, 1 of 5');
+	await nvda.press('Escape');
+	await expect(page.locator('#board')).toBeFocused();
 
 	// The overview is a document: its title comes first, and the arrows read it line by line.
 	await nvda.clearSpokenPhraseLog();
@@ -289,4 +307,17 @@ test('chess match: NVDA hears the bot strength, my move, the reply after it and 
 	expect(typedMine, `the typed move is spoken: ${typed}`).toBeGreaterThanOrEqual(0);
 	expect(typed.indexOf('berto moves the knight from b8 to c6'), `the reply is spoken after it: ${typed}`)
 		.toBeGreaterThan(typedMine);
+
+	// What that reply opened, and the pieces it names in a menu.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+L');
+	expect(await heard(nvda)).toContain('black rook on a8 now gets as far as b8, because there is a black bishop on c8');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('e');
+	await expect(page.getByRole('menuitem', { name: 'Black rook, a8' })).toBeFocused();
+	expect(await heard(nvda)).toContain('black rook, a8');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(board).toBeFocused();
+	expect(await heard(nvda)).toContain('black rook, a8');
 });

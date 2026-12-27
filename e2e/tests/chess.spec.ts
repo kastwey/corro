@@ -159,7 +159,7 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await ana.keyboard.press('Shift+ArrowDown');
 	await expectSpoken(ana, '4 casillas vacías, luego peón blanco, e2.');
 	await ana.keyboard.press('x');
-	await expectSpoken(ana, 'Peón blanco de e2, sin ataques, con defensa de rey e1, dama d1, alfil f1 y caballo g1.');
+	await expectSpoken(ana, 'Peón blanco de e2, nadie ataca esta pieza, con defensa de rey e1, dama d1, alfil f1 y caballo g1.');
 	await ana.keyboard.press('Shift+X');
 	await expectSpoken(ana, 'Peón blanco de e2, no ataca ni defiende ninguna otra pieza.');
 	await ana.keyboard.press('Shift+ArrowUp');
@@ -228,8 +228,10 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await typeChessMove(ana, 'De2');
 	await expectOn([ana, berto], 'e2', 'Q');
 
-	// The whole game again as a table to read, from the toolbar.
-	await actionButton(ana, 'chessMoveList').click();
+	// The whole game again as a table to read, from the menu beside the toolbar.
+	const more = ana.locator('#more-game-actions');
+	await more.click();
+	await ana.getByRole('menuitem', { name: spoken('es', 'actions.chess_move_list') }).click();
 	const list = ana.getByRole('dialog', { name: es('chess_move_list_title') });
 	await expect(list.locator('tbody tr')).toHaveCount(4);
 	await expect(list).toContainText('exd5');
@@ -237,7 +239,7 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await reviewThemes(ana, testInfo, 'move-list');
 	await ana.keyboard.press('Escape');
 	await expect(list).toBeHidden();
-	await expect(actionButton(ana, 'chessMoveList')).toBeFocused();
+	await expect(more).toBeFocused();
 	await flushAxeAudit(berto);
 });
 
@@ -269,15 +271,72 @@ test('the whole board in words: ranks and files from any square, and the overvie
 	await ana.keyboard.press('Escape');
 	await expect(overview).toBeHidden();
 	await expect(ana.locator('#board')).toBeFocused();
-	await actionButton(ana, 'chessOverview').click();
+	const more = ana.locator('#more-game-actions');
+	await more.click();
+	await ana.getByRole('menuitem', { name: spoken('es', 'actions.chess_overview') }).click();
 	await expect(overview).toBeVisible();
 	await flushAxeAudit(ana);
 	await ana.keyboard.press('Escape');
-	await expect(actionButton(ana, 'chessOverview')).toBeFocused();
+	await expect(more).toBeFocused();
 
 	// Both are in the list of shortcuts, which names the keys in words.
 	await ana.keyboard.press('Control+F1');
 	await expect(ana.locator('.help-shortcuts')).toContainText('Mayús + 1 a 8');
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
+test('how far a piece gets, going to the pieces mentioned, and what a move opened', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	await setChessPosition(gameIdOf(ana), 'R7/5k2/8/q2p4/p7/2N5/1B6/3R2K1 w - - 0 1');
+	await expectOn([ana, berto], 'a5', 'q');
+	const board = ana.locator('#board');
+	await board.focus();
+	await ana.keyboard.press('x'); // my king, held by nobody
+	await expectSpoken(ana, 'Rey blanco de g1, nadie ataca esta pieza.');
+	await ana.keyboard.press('e');
+	await expectSpoken(ana, es('chess_nothing_mentioned'));
+
+	// The menu of a square with the keyboard, in both themes, and closed without choosing.
+	await ana.keyboard.press('Home');
+	for (let i = 0; i < 4; i++) await ana.keyboard.press('ArrowUp');
+	await expectSpoken(ana, 'Dama negra, a5.');
+	await ana.keyboard.press('Shift+F10');
+	const menu = ana.getByRole('menu', { name: 'Acciones para Dama negra, a5' });
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await reviewThemes(ana, testInfo, 'square-menu');
+	await forgetAnnouncements(ana);
+	await ana.keyboard.press('Escape');
+	await expect(menu).toHaveCount(0);
+	await expect(board).toBeFocused();
+	await expectSpoken(ana, 'Dama negra, a5.');
+
+	await ana.keyboard.press('a');
+	await expectSpoken(ana, 'Dama negra de a5. Arriba, hasta a8, donde hay una torre blanca. '
+		+ 'Abajo a la derecha, hasta c3, donde hay un caballo blanco. Arriba a la derecha, hasta d8. '
+		+ 'A la derecha, hasta c5, porque en d5 hay un peón negro. Abajo, sin paso, porque en a4 hay un peón negro.');
+	await ana.keyboard.press('e');
+	const mentioned = ana.getByRole('menu', { name: es('chess_mentioned_title') });
+	await expect(mentioned.getByRole('menuitem')).toHaveText(['Torre blanca, a8', 'Caballo blanco, c3', 'Peón negro, d5', 'Peón negro, a4']);
+	await reviewThemes(ana, testInfo, 'mentioned');
+	await ana.keyboard.press('Enter');
+	await expectSpoken(ana, 'Torre blanca, a8.');
+	await expect(board).toBeFocused();
+	await forgetAnnouncements(ana);
+	await ana.keyboard.press('Shift+E');
+	await expectSpoken(ana, 'Dama negra, a5.');
+
+	// What the opponent has just played is the piece mentioned, without looking for its square.
+	await typeChessMove(ana, 'Cxd5');
+	await expectOn([berto], 'd5', 'N');
+	await berto.locator('#board').focus();
+	await berto.keyboard.press('e');
+	await expectSpoken(berto, 'White knight, d5.');
+	await berto.keyboard.press('Shift+L');
+	await expectSpoken(berto, 'Black queen on a5 now gets as far as d5, where there is a white knight. '
+		+ 'Black queen on a5 now gets as far as e1. White bishop on b2 now gets as far as h8. White rook on d1 now only gets as far as d4, because there is a white knight on d5.');
+	await ana.keyboard.press('Control+F1');
+	await expect(ana.locator('.help-shortcuts')).toContainText(spoken('es', 'help_cmd_chess_go_to_mentioned'));
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 });

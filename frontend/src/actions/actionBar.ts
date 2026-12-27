@@ -37,10 +37,11 @@ class ActionBar {
 		this.mounted = true;
 	}
 
-	/** Replace the rendered actions. Hides the toolbar when the list is empty. */
+	/** Replace the rendered actions, leaving out those that live in the menu beside the bar. Hides
+	 *  the toolbar when nothing is left. */
 	render(actions: ActionDescriptor[]): void {
 		this.toolbar.setLabel(t('game.actions.toolbar_label'));
-		this.toolbar.render(actions.map<ToolbarItem>(action => ({
+		this.toolbar.render(actions.filter(action => !action.menuOnly).map<ToolbarItem>(action => ({
 			id: action.id,
 			label: t(action.labelKey),
 			shortcut: action.shortcut,

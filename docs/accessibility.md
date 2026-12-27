@@ -95,7 +95,7 @@ On a touch device, the search field is followed directly by a list of buttons fo
 
 Use `prefersTouchInteraction()` from [the browser capabilities helper](../frontend/src/browserCapabilities.ts) to choose touch-first guidance. It checks the primary pointer, not the screen width or browser name. Touch hints point to available controls without requiring keyboard shortcuts; the keyboard shortcuts themselves remain available and documented.
 
-### Property board: menus and touch
+### Property and chess boards: menus and touch
 
 The match page has real headings for **Available actions**, **Board** (or **Your hand**), **Players** and **Connection**. Use heading navigation, including VoiceOver's Headings rotor, to skip between them. The added headings are visually hidden and do not change focus or Tab order. When no action controls are shown, their heading is hidden too.
 
@@ -128,6 +128,12 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
   file with its empty squares together, and V opens an overview by areas (kings, pawns, centre, open
   files, every rank) as a document to read at one's own pace. Both follow the board as that player
   has it, neither moves the cursor, and neither gives an opinion on the position.
+- What is heard can be walked to. E goes to the piece the last answer or move named, or lists them in a
+  menu in the order they were heard, and Shift+E goes back to where that visit began. A says how far a
+  piece gets, line by line, and Shift+L which lines the last move opened or closed.
+- The questions about a square live in its menu: Shift+F10, the Menu key or a right click, a long press
+  on a touch screen, and the actions rotor where the browser has one. **More game actions** holds the
+  same menu for the last square visited, so nothing depends on a gesture, and the toolbar stays short.
 - Every refused choice says its own reason: an empty square, the opponent's piece, a piece that
   cannot answer the check, a move that would expose the king.
 - Moves are the server's to tell. The board repaints in silence, leaves the cursor and the focus

@@ -105,7 +105,8 @@
 .square:hover { border-color: var(--border-strong); }
 
 #board .square,
-.property-game-actions {
+#board .chess-square,
+.more-game-actions {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
