@@ -985,3 +985,43 @@ test('on a touch screen the reader’s focus goes to the piece and reads it, wit
 	assert.equal(document.activeElement, cell(h, 'a1'));
 	assert.equal(h.spoken.length, said);
 });
+
+test('A on a king adds where it may castle, and a check is not a capture', () => {
+	const h = make({ fen: 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', legal: 'e1g1 e1c1 e1e2' });
+	go(h, 'e1');
+	press(h.el, 'a');
+	assert.match(h.last()!, /It can castle by going to c1 and g1\.$/);
+	const check = make({ fen: '4k3/8/3N4/8/8/8/8/4K3 b - - 0 1' });
+	go(check, 'd6');
+	press(check.el, 'a');
+	assert.match(check.last()!, /^White knight on d6\. It gives check to the black king on e8\. It can go to /);
+	installFakeI18next('es');
+	const met = make({ fen: '4k3/8/8/8/8/8/8/4RK2 b - - 0 1' });
+	go(met, 'e1');
+	press(met.el, 'a');
+	assert.match(met.last()!, /Arriba, hasta e8, donde está el rey negro\..*porque en f1 está el rey blanco\.$/);
+});
+
+test('a king in hand over its castling square names a rook that is still in its corner', () => {
+	const h = make({ fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', legal: 'e1g1' });
+	enter(h, 'e1');
+	go(h, 'g1');
+	press(h.el, 'X', { shiftKey: true });
+	assert.equal(h.last(), 'White king, if moved to g1, defending rook f1.');
+	press(h.el, 'e');
+	assert.equal(h.last(), 'White rook, h1.');
+	go(h, 'g1');
+	press(h.el, 'a'); // names h1 as a free square
+	press(h.el, 'e');
+	assert.match(h.last()!, /mentions no other piece/);
+});
+
+test('a refusal in an open menu follows the game', () => {
+	const h = make();
+	const back = h.board.squareMenuItems().find(item => item.actionKey === 'mentioned')!;
+	assert.equal(back.disabled, true);
+	play(h, record('e2e4', 'e4', 'p'), 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+	h.update();
+	assert.equal(back.disabled, false);
+	assert.equal(back.reason, undefined);
+});

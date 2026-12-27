@@ -579,27 +579,29 @@ function linesFrom(position: ChessPosition, square: number, whiteAtBottom: boole
 	});
 }
 
-/** "a white rook", for a sentence that finds it somewhere. */
-function aPiece(position: ChessPosition, square: number, t: Translate): string {
+/** "there is a white rook", for a sentence that finds it somewhere. */
+function thereIs(position: ChessPosition, square: number, t: Translate): string {
 	const { letter, white } = position.squares[square]!;
-	return t(`game.chess_a_${white ? 'white' : 'black'}${KEY_SUFFIX[letter]}`);
+	return t(`game.chess_there_is_${white ? 'white' : 'black'}${KEY_SUFFIX[letter]}`);
 }
 
 /** "to a8, where there is a white rook", "to c5, because there is a black pawn on d5", "to a8". */
 function runTo(position: ChessPosition, line: PieceLine & { end: number }, t: Translate): string {
 	const to = squareName(line.end);
 	if (line.blocker === null) return t('game.chess_run_edge', { to });
-	const vars = { to, at: squareName(line.blocker), piece: aPiece(position, line.blocker, t) };
+	const vars = { to, at: squareName(line.blocker), found: thereIs(position, line.blocker, t) };
 	return t(line.blocker === line.end ? 'game.chess_run_capture' : 'game.chess_run_stopped', vars);
 }
 
 /** How far a piece gets: line by line for a queen, a rook or a bishop, square by square for the
  *  others. What it can capture comes first and the lines that are shut last. Like every question
- *  about the picture it leaves checks aside, but says when the piece is pinned. */
+ *  about the picture it leaves checks aside, but says when the piece is pinned. `castles` are the
+ *  squares a king may castle to now, which the picture alone does not tell. */
 export function reachSentence(
-	position: ChessPosition, square: number, passed: number | null, subject: string, whiteAtBottom: boolean, t: Translate,
+	position: ChessPosition, square: number, passed: number | null, subject: string,
+	castles: readonly number[], whiteAtBottom: boolean, t: Translate,
 ): string {
-	const { letter } = position.squares[square]!;
+	const { letter, white } = position.squares[square]!;
 	const pinner = pinnerOf(position, square);
 	const parts = [`${capitalize(subject)}.`,
 		...(pinner === null ? [] : [t('game.chess_pinned', { piece: pieceListing(position, [pinner], t) })])];
@@ -607,17 +609,23 @@ export function reachSentence(
 		const order = ({ end, blocker }: PieceLine) => end === null ? 2 : end === blocker ? 0 : 1;
 		parts.push(...linesFrom(position, square, whiteAtBottom).sort((a, b) => order(a) - order(b)).map(line => {
 			const run = line.end === null
-				? t('game.chess_run_shut', { at: squareName(line.blocker!), piece: aPiece(position, line.blocker!, t) })
+				? t('game.chess_run_shut', { at: squareName(line.blocker!), found: thereIs(position, line.blocker!, t) })
 				: runTo(position, { ...line, end: line.end }, t);
 			return `${capitalize(t(`game.chess_direction_${line.direction}`))}, ${run}.`;
 		}));
 		return parts.join(' ');
 	}
-	const captures = safeFor(position, square, targetsOf(position, square, passed).attacked);
+	const { attacked } = targetsOf(position, square, passed);
+	const rivalKing = attacked.find(to => position.squares[to]!.letter === 'k');
+	const captures = safeFor(position, square, attacked.filter(to => to !== rivalKing));
 	const free = safeFor(position, square, visualOrder(whiteAtBottom)
 		.filter(to => !position.squares[to] && reaches(position, square, to)));
+	if (rivalKing !== undefined) {
+		parts.push(t(white ? 'game.chess_reach_checks_black' : 'game.chess_reach_checks_white', { square: squareName(rivalKing) }));
+	}
 	if (captures.length > 0) parts.push(t('game.chess_reach_captures', { pieces: pieceListing(position, captures, t) }));
 	if (free.length > 0) parts.push(t('game.chess_reach_squares', { squares: joinList(free.map(squareName)) }));
+	if (castles.length > 0) parts.push(t('game.chess_reach_castles', { squares: joinList(castles.map(squareName)) }));
 	if (captures.length + free.length === 0) parts.push(t('game.chess_reach_nowhere'));
 	return parts.join(' ');
 }
@@ -655,7 +663,7 @@ export function lineChanges(before: ChessPosition, after: ChessPosition, whiteAt
 			const text = line.end === null
 				? t('game.chess_line_now_shut', {
 					...vars, direction: t(`game.chess_direction_${line.direction}`),
-					at: squareName(line.blocker!), blocker: aPiece(after, line.blocker!, t),
+					at: squareName(line.blocker!), found: thereIs(after, line.blocker!, t),
 				})
 				: t(grown > 0 ? 'game.chess_line_now_longer' : 'game.chess_line_now_shorter',
 					{ ...vars, run: runTo(after, { ...line, end: line.end }, t) });

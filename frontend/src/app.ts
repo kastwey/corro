@@ -1363,7 +1363,7 @@ async function initBoard() {
 			{ label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
 			...actionItems(computeAvailableActions(buildActionContext()), opener),
 			playersItem(),
-			closeActionsItem(),
+			{ label: tSync('game.actions.close_menu'), onSelect: () => { if (opener === board) chess.menuDismissed(); } },
 		];
 	}
 
@@ -1385,7 +1385,8 @@ async function initBoard() {
 
 	function openGameActions(opener: HTMLElement = gameActionsButton): void {
 		if (gameActionsButton.hidden) return;
-		boardMenus.open(gameActionsButton, opener, tSync('game.actions.more'));
+		boardMenus.open(gameActionsButton, opener, tSync('game.actions.more'), undefined,
+			() => { if (opener === board) chessBoard()?.menuDismissed(); });
 	}
 
 	panelNavigator.init((labelKey, vars) => globalAnnounce(createAnnouncement(labelKey, vars ?? {}), { instant: true }));

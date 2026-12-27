@@ -254,6 +254,15 @@ class PopupMenu {
 		});
 	}
 
+	/** Say again which items can be chosen, after the game moved on under an open menu. */
+	refreshAvailability(anchor: HTMLElement): void {
+		if (!this.isOpenFor(anchor)) return;
+		this.items.forEach((item, index) => {
+			const button = this.buttons[index];
+			if (button) this.showAvailability(button, item, index);
+		});
+	}
+
 	selectLinked(button: HTMLButtonElement): boolean {
 		const index = this.buttons.indexOf(button);
 		if (index < 0) return false;
@@ -261,7 +270,8 @@ class PopupMenu {
 		return true;
 	}
 
-	close(): void {
+	/** `dismissed` is false when the game takes the menu away: nobody cancelled anything then. */
+	close(dismissed = true): void {
 		if (!this.menu) return;
 		document.removeEventListener('pointerdown', this.outsideHandler, true);
 		this.menu.remove();
@@ -275,7 +285,7 @@ class PopupMenu {
 		this.anchor = null;
 		this.linkedActions = undefined;
 		const onClose = this.onClose;
-		const onCancel = this.selecting ? undefined : this.onCancel;
+		const onCancel = this.selecting || !dismissed ? undefined : this.onCancel;
 		this.onClose = undefined;
 		this.onCancel = undefined;
 		this.announce = undefined;
@@ -303,19 +313,27 @@ class PopupMenu {
 		if (!linked) btn.addEventListener('click', () => this.activate(idx));
 		menu.appendChild(btn);
 
-		if (item.disabled) {
-			btn.setAttribute('aria-disabled', 'true');
-			if (item.reason) {
-				const hintId = `popup-menu-hint-${idx}`;
-				btn.setAttribute('aria-describedby', hintId);
-				const hint = document.createElement('span');
-				hint.id = hintId;
-				hint.className = 'popup-menu__hint';
-				hint.textContent = item.reason;
-				menu.appendChild(hint);
-			}
-		}
+		this.showAvailability(btn, item, idx);
 		return btn;
+	}
+
+	private showAvailability(btn: HTMLButtonElement, item: PopupMenuItem, idx: number): void {
+		const hintId = `popup-menu-hint-${idx}`;
+		const { disabled, reason } = item;
+		const shown = btn.nextElementSibling?.id === hintId ? btn.nextElementSibling : null;
+		if (btn.hasAttribute('aria-disabled') === !!disabled && (shown?.textContent ?? '') === (disabled && reason || '')) return;
+		shown?.remove();
+		btn.removeAttribute('aria-disabled');
+		btn.removeAttribute('aria-describedby');
+		if (!disabled) return;
+		btn.setAttribute('aria-disabled', 'true');
+		if (!reason) return;
+		btn.setAttribute('aria-describedby', hintId);
+		const hint = document.createElement('span');
+		hint.id = hintId;
+		hint.className = 'popup-menu__hint';
+		hint.textContent = reason;
+		btn.after(hint);
 	}
 
 	private parkLinkedButtons(): void {

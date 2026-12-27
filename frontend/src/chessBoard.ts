@@ -308,9 +308,10 @@ export class ChessBoard implements BoardNavigator {
 	/** The questions about a square, for its own menu, the actions rotor and the game's menu. What
 	 *  cannot be answered stays in its place and says why. */
 	squareMenuItems(square = this.cursor): PopupMenuItem[] {
-		const nothing = this.askedAbout(square) ? undefined : this.t('game.chess_no_piece_here', { square: squareName(square) });
-		const item = (actionKey: string, key: string, act: () => void, reason?: string): PopupMenuItem => ({
-			actionKey, label: this.t(key), disabled: !!reason, reason,
+		const nothing = () => this.askedAbout(square) ? undefined : this.t('game.chess_no_piece_here', { square: squareName(square) });
+		// Asked again each time: a move may arrive while the menu is open.
+		const item = (actionKey: string, key: string, act: () => void, reason: () => string | undefined = () => undefined): PopupMenuItem => ({
+			actionKey, label: this.t(key), get disabled() { return !!reason(); }, get reason() { return reason(); },
 			onSelect: () => { this.setActiveIndex(square, false, false); act(); },
 		});
 		return [
@@ -318,9 +319,9 @@ export class ChessBoard implements BoardNavigator {
 			item('targets', 'game.chess_menu_targets', () => this.speakTargets(), nothing),
 			item('reach', 'game.chess_menu_reach', () => this.speakReach(), nothing),
 			item('mentioned', 'game.chess_menu_go_to_mentioned', () => this.goToMentioned(),
-				this.mentioned.length === 0 ? this.t('game.chess_nothing_mentioned') : undefined),
+				() => this.mentioned.length === 0 ? this.t('game.chess_nothing_mentioned') : undefined),
 			item('back', 'game.chess_menu_go_back', () => this.goBack(),
-				this.wayBack() === null ? this.t('game.chess_no_way_back') : undefined),
+				() => this.wayBack() === null ? this.t('game.chess_no_way_back') : undefined),
 		];
 	}
 
@@ -337,9 +338,21 @@ export class ChessBoard implements BoardNavigator {
 	// ── The pieces mentioned ─────────────────────────────────────────────────
 
 	/** Say something about the board and remember the pieces it names, to be able to go to them. */
-	private tell(text: string, squares = squaresNamedIn(text).filter(square => square !== this.cursor)): void {
+	private tell(text: string, squares = squaresNamedIn(text)): void {
 		this.mention(squares);
 		this.deps.announce(text);
+	}
+
+	/** The same for an answer about the cursor, which may be about the board with the piece in hand
+	 *  already played. Castling is the only move that takes another piece along: until it is played,
+	 *  that rook is still in its corner. */
+	private answer(text: string, position = this.position()): void {
+		this.tell(text, squaresNamedIn(text).flatMap(square => {
+			const piece = position?.squares[square];
+			if (!piece || square === this.cursor) return [];
+			if (this.cells.get(square)?.dataset.piece || this.held === null) return [square];
+			return [this.cursor > this.held ? this.held + 3 : this.held - 4];
+		}));
 	}
 
 	private mention(squares: readonly number[]): void {
@@ -453,7 +466,7 @@ export class ChessBoard implements BoardNavigator {
 		this.paint();
 		const list = joinList(destinations.map(to => position.squares[to]
 			? this.t('game.chess_destination_capturing', { square: squareName(to) }) : squareName(to)));
-		this.tell(capitalize(this.t(destinations.length === 1 ? 'game.chess_picked_up_one'
+		this.answer(capitalize(this.t(destinations.length === 1 ? 'game.chess_picked_up_one'
 			: destinations.length <= SPOKEN_DESTINATIONS ? 'game.chess_picked_up' : 'game.chess_picked_up_many',
 			{ ...vars, count: destinations.length, list })));
 	}
@@ -593,7 +606,7 @@ export class ChessBoard implements BoardNavigator {
 
 	// ── Reading the board ────────────────────────────────────────────────────
 
-	/** H and the toolbar button: every move so far, as a table to browse. */
+	/** H and the game's menu: every move so far, as a table to browse. */
 	openMoveList(): void {
 		const moves = this.chess()?.moves ?? [];
 		if (moves.length === 0) { this.deps.announce(this.t('game.chess_no_moves')); return; }
@@ -616,7 +629,7 @@ export class ChessBoard implements BoardNavigator {
 		});
 	}
 
-	/** V and the toolbar button: the position by areas, to read at one's own pace. */
+	/** V and the game's menu: the position by areas, to read at one's own pace. */
 	openOverview(): void {
 		const position = this.position();
 		if (!position || this.whiteAtBottom === null) return;
@@ -657,15 +670,23 @@ export class ChessBoard implements BoardNavigator {
 		const before = beforeLastMove(chess);
 		if (!before) { this.deps.announce(this.t('game.chess_no_moves')); return; }
 		const text = lineChanges(before, position, this.whiteAtBottom, this.t).join(' ') || this.t('game.chess_no_line_changes');
-		this.tell(text, squaresNamedIn(text));
+		this.tell(text);
+	}
+
+	/** The squares the king on `square` may castle to now; none for a king in hand or off turn. */
+	private castlesFrom(square: number): number[] {
+		const chess = this.chess();
+		if (!chess || this.held !== null || this.position()?.squares[square]?.letter !== 'k') return [];
+		return destinationsFrom(chess.legalMoves, square, this.order).filter(to => Math.abs(to - square) === 2);
 	}
 
 	/** A: how far the piece here gets, in each direction. */
 	private speakReach(): void {
 		const asked = this.askedAbout();
-		this.tell(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
+		this.answer(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
 			: asked.promotes ? this.t('game.chess_reach_promotion', { square: squareName(this.cursor) })
-			: reachSentence(asked.position, this.cursor, asked.passed, asked.subject, this.whiteAtBottom!, this.t));
+			: reachSentence(asked.position, this.cursor, asked.passed, asked.subject, this.castlesFrom(this.cursor), this.whiteAtBottom!, this.t),
+			asked?.position);
 	}
 
 	/** "You are in check." / "Ana is in check.", or nothing. */
@@ -709,7 +730,7 @@ export class ChessBoard implements BoardNavigator {
 		const squares = position.squares.flatMap((piece, square) => piece?.white === white ? [square] : []);
 		const text = this.t(white ? 'game.chess_pieces_white' : 'game.chess_pieces_black',
 			{ pieces: pieceListing(position, squares, this.t) });
-		this.tell(text, squaresNamedIn(text));
+		this.tell(text);
 	}
 
 	/** X: who attacks and defends the piece under the cursor, or the piece in hand if it were put
@@ -719,7 +740,7 @@ export class ChessBoard implements BoardNavigator {
 		if (!position) return;
 		const asked = this.askedAbout();
 		if (asked) {
-			this.tell(safetySentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+			this.answer(safetySentence(asked.position, this.cursor, asked.passed, asked.subject, this.t), asked.position);
 			return;
 		}
 		const square = squareName(this.cursor);
@@ -730,15 +751,15 @@ export class ChessBoard implements BoardNavigator {
 				: [this.t(white ? 'game.chess_attacked_by_white' : 'game.chess_attacked_by_black',
 					{ square, pieces: pieceListing(position, attackers, this.t) })];
 		});
-		this.tell(lines.join(' ') || this.t('game.chess_attacked_by_nobody', { square }));
+		this.answer(lines.join(' ') || this.t('game.chess_attacked_by_nobody', { square }));
 	}
 
 	/** Shift+X: the question the other way round, what that piece attacks and defends. */
 	private speakTargets(): void {
 		const asked = this.askedAbout();
-		this.tell(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
+		this.answer(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
 			: asked.promotes ? this.t('game.chess_targets_promotion', { square: squareName(this.cursor) })
-			: targetsSentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+			: targetsSentence(asked.position, this.cursor, asked.passed, asked.subject, this.t), asked?.position);
 	}
 
 	/** The piece a question at the cursor is about, on the board it has to be answered on: the piece
