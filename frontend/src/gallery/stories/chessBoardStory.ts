@@ -7,6 +7,7 @@
 import { ChessBoard } from '../../chessBoard.js';
 import { afterMove, moveAnnouncement, moveSquares, parseFen, squareName, type ChessPiece } from '../../chessRules.js';
 import type { ChessMoveRecord, GameState } from '../../models.js';
+import { popupMenu } from '../../popupMenu.js';
 import type { Story } from '../stories.js';
 
 interface Setup {
@@ -56,13 +57,16 @@ const SETUPS: readonly Setup[] = [
 const ME = 'ana';
 const RIVAL = 'berto';
 
+/** Where every match begins; a position with no moves behind it begins at itself. */
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
 function stateFor(setup: Setup): GameState {
 	return {
 		gameType: 'chess',
 		players: [{ id: ME, name: 'Ana' }, { id: RIVAL, name: 'Berto', botElo: 1200 }],
 		currentTurn: ME,
 		chess: {
-			whitePlayerId: ME, blackPlayerId: RIVAL, startFen: setup.fen, fen: setup.fen, inCheck: setup.inCheck,
+			whitePlayerId: ME, blackPlayerId: RIVAL, startFen: setup.moves.length > 0 ? START : setup.fen, fen: setup.fen, inCheck: setup.inCheck,
 			legalMoves: setup.legal.split(' ').map(entry => ({ uci: entry.split(':')[0], san: entry.split(':')[1] })),
 			moves: setup.moves,
 		},
@@ -103,7 +107,8 @@ export const chessBoardStory: Story = {
 	description: 'The arrows walk the squares and each one is spoken. Enter picks a piece up, D visits where '
 		+ 'it can go, Enter plays and Escape puts it back. G types a move, H lists them, S reads the status, P '
 		+ 'the pieces, X what attacks a square and Shift+X what its piece attacks. U, I, J and K are the diagonals, and '
-		+ 'Shift with any direction runs to the next piece. A position is played once: choose it again to start over.',
+		+ 'Shift with any direction runs to the next piece. A says how far a piece gets, Shift+L what the last move opened, '
+		+ 'E goes to the piece just mentioned and Shift+E back, and the menu key opens the menu of the square. A position is played once: choose it again to start over.',
 	mount(host, context) {
 		const positions = document.createElement('div');
 		positions.className = 'gallery-list__sort';
@@ -127,6 +132,15 @@ export const chessBoardStory: Story = {
 			onStep: () => undefined,
 			motionDisabled: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true,
 			squareFirst: () => false,
+			openSquareMenu: (cell, opener) => popupMenu.open({
+				ariaLabel: context.t('game.actions_for', { name: board.squareTitle() }),
+				anchor: cell,
+				reflectAnchorExpansion: false,
+				items: board.squareMenuItems(),
+				announce: context.announce,
+				onClose: () => { board.expectQuietFocus(); opener.focus(); },
+				onCancel: () => board.menuDismissed(),
+			}),
 			commands: {
 				move: uci => {
 					const record = answer(state, uci);

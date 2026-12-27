@@ -341,7 +341,7 @@ const MOVE = { uci: 'e2e4', san: 'e4', white: true, piece: 'p' };
 
 test('chess: the bar holds what is not a square, and nothing of the shared turn', () => {
 	assert.deepEqual(chessBar(chessState({ moves: [MOVE] })),
-		['chessTypeMove', 'chessMoveList', 'chessOverview', 'chessAttackers', 'chessTargets', 'chessOfferDraw', 'chessResign']);
+		['chessTypeMove', 'chessMoveList', 'chessOverview', 'chessLineChanges', 'chessOfferDraw', 'chessResign']);
 });
 
 test('chess: what cannot be done stays in its place with a reason', () => {
@@ -349,8 +349,7 @@ test('chess: what cannot be done stays in its place with a reason', () => {
 		'chessTypeMove: game.actions.chess_wait_turn',
 		'chessMoveList: game.actions.chess_no_moves',
 		'chessOverview',
-		'chessAttackers',
-		'chessTargets',
+		'chessLineChanges: game.actions.chess_no_moves',
 		'chessOfferDraw: game.actions.chess_draw_waiting',
 		'chessResign',
 	]);

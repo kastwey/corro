@@ -27,6 +27,7 @@ interface Harness extends Game {
 	el: HTMLElement;
 	spoken: string[];
 	sent: [string, number][];
+	menus: { square: string; opener: HTMLElement }[];
 	steps: () => number;
 	last: () => string | undefined;
 	/** Let the pending command settle, as the server's answer does. */
@@ -44,6 +45,7 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 	const spoken: string[] = [];
 	const sent: [string, number][] = [];
 	const release: (() => void)[] = [];
+	const menus: Harness['menus'] = [];
 	let steps = 0;
 	const board = new ChessBoard(el, {
 		getGameState: () => g.state,
@@ -53,12 +55,13 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 		onStep: () => { steps++; },
 		motionDisabled: () => true,
 		squareFirst: () => squareFirst,
+		openSquareMenu: (at, opener) => { menus.push({ square: at.dataset.square!, opener }); },
 		commands: { move: (uci, ply) => { sent.push([uci, ply]); return new Promise<void>(resolve => release.push(resolve)); } },
 	});
 	el.addEventListener('focus', () => board.announceFocus());
 	board.update(g.state);
 	return Object.assign(g, {
-		board, el, spoken, sent, steps: () => steps, last: () => spoken[spoken.length - 1],
+		board, el, spoken, sent, menus, steps: () => steps, last: () => spoken[spoken.length - 1],
 		settle: async () => { release.splice(0).forEach(done => done()); await new Promise(resolve => setTimeout(resolve)); },
 		update: () => board.update(g.state),
 	});
@@ -105,7 +108,8 @@ test('the property grid\'s inline columns are dropped', () => {
 	document.body.appendChild(el);
 	new ChessBoard(el, {
 		getGameState: () => g.state, getMyPlayerId: () => g.me, announce: () => undefined, tSync: key => key,
-		onStep: () => undefined, motionDisabled: () => true, squareFirst: () => false, commands: { move: () => Promise.resolve() },
+		onStep: () => undefined, motionDisabled: () => true, squareFirst: () => false, openSquareMenu: () => undefined,
+		commands: { move: () => Promise.resolve() },
 	}).update(g.state);
 	assert.equal(el.style.gridTemplateColumns, '');
 	assert.equal(el.style.display, '');
@@ -575,13 +579,13 @@ const go = (h: Harness, name: string) => h.board.setActiveIndex('abcdefgh'.index
 test('X on a piece: attackers, defenders and a pin; on an empty square, both sides', () => {
 	const h = make({ fen: '4r1k1/8/8/8/6b1/5N2/4N3/3QK3 w - - 0 1' });
 	const asks = (name: string) => { go(h, name); press(h.el, 'x'); return h.last(); };
-	assert.equal(asks('f3'), 'White knight on f3, attacked by bishop g4, undefended.');
+	assert.equal(asks('f3'), 'White knight on f3, attacked by bishop g4, nobody defends it.');
 	assert.equal(asks('e2'), 'White knight on e2, attacked by rook e8, defended by king e1 and queen d1. It is pinned by rook e8, because it shields its king.');
-	assert.equal(asks('g4'), 'Black bishop on g4, not attacked, undefended.');
-	assert.equal(asks('e1'), 'White king on e1, not attacked.', 'nothing defends a king');
+	assert.equal(asks('g4'), 'Black bishop on g4, nobody attacks or defends this piece.');
+	assert.equal(asks('e1'), 'White king on e1, nobody attacks this piece.', 'nothing defends a king');
 	assert.equal(asks('d4'), 'White attacks d4 with queen d1 and knights e2 and f3.');
 	installFakeI18next('es');
-	assert.equal(asks('f3'), 'Caballo blanco de f3, bajo ataque de alfil g4, sin defensa.');
+	assert.equal(asks('f3'), 'Caballo blanco de f3, bajo ataque de alfil g4, nadie la defiende.');
 	assert.match(asks('e2')!, /^Caballo blanco de e2, .*\. La pieza está clavada por torre e8, porque cubre a su propio rey\.$/);
 });
 
@@ -590,7 +594,7 @@ test('X with a piece in hand answers for the square it would land on, only where
 	enter(h, 'f3');
 	go(h, 'e5');
 	press(h.el, 'x');
-	assert.equal(h.last(), 'White knight, if moved to e5, attacked by pawn d6, undefended.');
+	assert.equal(h.last(), 'White knight, if moved to e5, attacked by pawn d6, nobody defends it.');
 	press(h.el, 'X', { shiftKey: true });
 	assert.equal(h.last(), 'White knight, if moved to e5, defending pawn d3.');
 	go(h, 'c5');
@@ -611,7 +615,7 @@ test('a line opened by the piece in hand counts against it', () => {
 	enter(king, 'd3');
 	go(king, 'd2');
 	press(king.el, 'x');
-	assert.equal(king.last(), 'White king, if moved to d2, not attacked.');
+	assert.equal(king.last(), 'White king, if moved to d2, nobody attacks this piece.');
 });
 
 test('X knows a pawn that advances two squares can be taken en passant', () => {
@@ -619,7 +623,7 @@ test('X knows a pawn that advances two squares can be taken en passant', () => {
 	enter(h, 'e2');
 	go(h, 'e4');
 	press(h.el, 'x');
-	assert.equal(h.last(), 'White pawn, if moved to e4, attacked by pawn d4, undefended.');
+	assert.equal(h.last(), 'White pawn, if moved to e4, attacked by pawn d4, nobody defends it.');
 	const passed = make({ fen: '4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1', moves: [record('e7e5', 'e5', 'p', false)] });
 	go(passed, 'd5');
 	press(passed.el, 'X', { shiftKey: true });
@@ -635,7 +639,7 @@ test('Shift+X: what a piece attacks and defends, nothing at all, an empty square
 	enter(h, 'b7');
 	assert.equal(asks('c8'), 'The pawn promotes on c8, so what it attacks depends on the piece you choose.');
 	press(h.el, 'x');
-	assert.equal(h.last(), 'White pawn, if moved to c8, not attacked, undefended.');
+	assert.equal(h.last(), 'White pawn, if moved to c8, nobody attacks or defends this piece.');
 });
 
 test('U, I, J and K walk the diagonals as drawn, for either side', () => {
@@ -681,7 +685,7 @@ test('Shift and a direction runs to the next piece, or to the edge', () => {
 
 test('modified chords are left to the browser and the engine', () => {
 	const h = make();
-	for (const key of ['d', 'h', 'l', 's', 'p', 'g', 'x', 'u', 'i', 'j', 'k', 'ArrowUp', 'r', 'v']) {
+	for (const key of ['d', 'h', 'l', 's', 'p', 'g', 'x', 'u', 'i', 'j', 'k', 'ArrowUp', 'r', 'v', 'a', 'e', 'l']) {
 		assert.equal(press(h.el, key, { ctrlKey: true }), false, key);
 	}
 	assert.equal(press(h.el, '4', { code: 'Digit4', ctrlKey: true }), false, 'a browser tab');
@@ -698,7 +702,7 @@ test('every key the board answers is in the shortcuts help, in both languages', 
 	}
 	const documented = new Set(h.board.helpShortcuts().map(s => s.keys));
 	for (const key of ['enter', 'space', 'd', 'shift+d', 'escape', 'g', 'l', 'h', 's', 'shift+s', 'p', 'shift+p', 'x', 'shift+x', 'b', 'end',
-		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v']) {
+		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v', 'a', 'e', 'shift+e', 'shift+l', 'shift+f10']) {
 		assert.ok(documented.has(key), key);
 	}
 });
@@ -794,4 +798,190 @@ test('the overview: bare kings, a rival at the king’s side, open files and the
 	assert.deepEqual(sections['El centro'], ['Vacías e4 y d4.', 'Vacía e5, peón negro d5.']);
 	assert.match(sections['Columnas abiertas'][0], /^Sin ningún peón: a, b, c, e, f, g\b.* h\.$/, 'the joining word follows the page, not this fake');
 	assert.equal(sections['Fila a fila'][0], 'Fila 1: vacías de h1 a f1, rey blanco e1, vacías de d1 a a1.');
+});
+
+// ── How far a piece gets, and going to the pieces mentioned ─────────────────
+
+/** A black queen on a5 with a rook to take above, its own pieces beside it and a free diagonal. */
+const QUEEN = 'R3k3/8/8/q2p4/p7/8/8/4K3 b - - 0 1';
+const menuLabels = () => [...document.querySelectorAll('.popup-menu [role^="menuitem"]')].map(item => item.textContent);
+
+test('A says how far a queen gets, line by line: captures first, shut lines last', () => {
+	const h = make({ fen: QUEEN });
+	go(h, 'a5');
+	press(h.el, 'a');
+	assert.equal(h.last(), 'Black queen on a5. Up, as far as a8, where there is a white rook. '
+		+ 'Down and to the right, as far as e1, where there is the white king. Up and to the right, as far as d8. '
+		+ 'Right, as far as c5, because there is a black pawn on d5. '
+		+ 'Down, no way through, because there is a black pawn on a4.');
+	installFakeI18next('es');
+	press(h.el, 'a');
+	assert.match(h.last()!, /Arriba, hasta a8, donde hay una torre blanca\. .*Abajo, sin paso, porque en a4 hay un peón negro\.$/);
+});
+
+test('A follows the picture for Black, and answers for the piece in hand where it would land', () => {
+	const black = make({ fen: QUEEN, me: 'b' });
+	go(black, 'a5');
+	press(black.el, 'a');
+	assert.match(black.last()!, /^Black queen on a5\. Down, as far as a8, where/);
+	const h = make({ fen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1', legal: 'a1a3' });
+	enter(h, 'a1');
+	go(h, 'a3');
+	press(h.el, 'a');
+	assert.match(h.last()!, /^White rook, if moved to a3\. Up, as far as a8\./);
+});
+
+test('A for the pieces that do not run along lines', () => {
+	const h = make({ fen: '4k3/8/8/3p4/4P3/6n1/4r3/4K2R w - - 0 1' });
+	const asks = (name: string) => { go(h, name); press(h.el, 'a'); return h.last(); };
+	assert.equal(asks('g3'), 'Black knight on g3. It can capture rook h1 and pawn e4. It can go to f5, h5, and f1.');
+	assert.equal(asks('e4'), 'White pawn on e4. It can capture pawn d5. It can go to e5.');
+	assert.equal(asks('e1'), 'White king on e1. It can go to d1.', 'the knight guards the rook on e2 and f1');
+	assert.equal(asks('b6'), 'There is no piece on b6.');
+	const corner = make({ fen: '4k3/8/8/8/8/1p6/1P6/K7 w - - 0 1' });
+	go(corner, 'b2');
+	press(corner.el, 'a');
+	assert.equal(corner.last(), 'White pawn on b2. It cannot go anywhere.');
+	const pinned = make({ fen: '4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1' });
+	go(pinned, 'e2');
+	press(pinned.el, 'a');
+	assert.match(pinned.last()!, /^White knight on e2\. It is pinned by rook e8/);
+	const promoting = make(PROMOTION);
+	enter(promoting, 'b7');
+	go(promoting, 'c8');
+	press(promoting.el, 'a');
+	assert.equal(promoting.last(), 'The pawn promotes on c8, so how far it gets depends on the piece you choose.');
+});
+
+test('E goes to the only piece mentioned, and Shift+E back to where the visit began', () => {
+	const h = make({ fen: '4k3/8/8/8/r7/8/8/R3K3 w - - 0 1' });
+	press(h.el, 'e');
+	assert.equal(h.last(), 'The last thing you heard about the board mentions no other piece.');
+	press(h.el, 'E', { shiftKey: true });
+	assert.equal(h.last(), 'You have not jumped to a piece mentioned, so there is nowhere to go back to.');
+	go(h, 'a4');
+	press(h.el, 'x');
+	press(h.el, 'e');
+	assert.equal(h.last(), 'White rook, a1.');
+	assert.equal(cursor(h), 'a1');
+	press(h.el, 'x'); // attacked by the rook on a4, defended by nobody
+	press(h.el, 'e');
+	assert.equal(cursor(h), 'a4');
+	press(h.el, 'E', { shiftKey: true });
+	assert.equal(cursor(h), 'a4', 'the visit began here');
+	assert.match(h.last()!, /^You have not jumped/);
+	go(h, 'e1');
+	press(h.el, 'p');
+	press(h.el, 'l', { shiftKey: true });
+	assert.equal(h.last(), 'No moves have been played yet.');
+});
+
+test('E with several pieces opens a menu in the order they were heard', () => {
+	const h = make({ fen: QUEEN });
+	go(h, 'a5');
+	press(h.el, 'a');
+	press(h.el, 'e');
+	assert.deepEqual(menuLabels(), ['White rook, a8', 'White king, e1', 'Black pawn, d5', 'Black pawn, a4']);
+	press(document.activeElement!, 'Escape');
+	assert.equal(document.querySelector('.popup-menu'), null);
+	assert.equal(h.last(), 'Black queen, a5.', 'dismissed: where the cursor still is');
+	press(h.el, 'e');
+	press(document.activeElement!, 'End');
+	press(document.activeElement!, 'Enter');
+	assert.equal(h.last(), 'Black pawn, a4.');
+	assert.equal(document.activeElement, h.el);
+	press(h.el, 'e');
+	press(document.activeElement!, 'Enter');
+	assert.equal(cursor(h), 'a8', 'from one to the next without asking again');
+	press(h.el, 'E', { shiftKey: true });
+	assert.equal(h.last(), 'Black queen, a5.');
+});
+
+test('a whole rank mentions every piece on it, even a row of pawns said by its ends', () => {
+	const h = make();
+	press(h.el, '2', { code: 'Digit2' });
+	press(h.el, 'e');
+	assert.equal(menuLabels().length, 8);
+	press(document.activeElement!, 'Escape');
+});
+
+test('a move just played is what was mentioned; a piece gone from under the menu is not visited', () => {
+	const h = make();
+	go(h, 'e1');
+	press(h.el, 'p');
+	press(h.el, 'e');
+	const pawn = [...document.querySelectorAll<HTMLElement>('.popup-menu button')].find(item => item.textContent === 'White pawn, e2')!;
+	play(h, record('e2e4', 'e4', 'p'), 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+	h.update();
+	pawn.click();
+	assert.equal(h.last(), 'The piece that was on e2 is no longer there.');
+	press(h.el, 'e');
+	assert.equal(h.last(), 'White pawn, e4.');
+});
+
+test('a piece in hand stays there while it goes to what it can capture', () => {
+	const h = make({ fen: '4k3/8/8/8/p7/8/8/R3K3 w - - 0 1', legal: 'a1a2 a1a3 a1a4' });
+	enter(h, 'a1');
+	press(h.el, 'e');
+	assert.equal(h.last(), 'Legal capture, black pawn, a4.');
+	press(h.el, 'Enter');
+	assert.deepEqual(h.sent, [['a1a4', 0]]);
+});
+
+test('Shift+L: the lines a move opened and closed, mine first, and the pieces to go to', () => {
+	const h = make({ fen: '4k3/6p1/8/8/8/2N5/1B6/3RK3 w - - 0 1' });
+	const lines = () => { press(h.el, 'L', { shiftKey: true }); return h.last(); };
+	play(h, record('c3d5', 'Nd5', 'n'), '4k3/6p1/8/3N4/8/8/1B6/3RK3 b - - 1 1');
+	h.update();
+	assert.equal(lines(), 'White bishop on b2 now gets as far as g7, where there is a black pawn. '
+		+ 'White rook on d1 now only gets as far as d4, because there is a white knight on d5.');
+	press(h.el, 'e');
+	assert.deepEqual(menuLabels(), ['White bishop, b2', 'Black pawn, g7', 'White rook, d1', 'White knight, d5']);
+	press(document.activeElement!, 'Escape');
+	play(h, record('e8f8', 'Kf8', 'k', false), '5k2/6p1/8/3N4/8/8/1B6/3RK3 w - - 2 2');
+	h.update();
+	assert.equal(lines(), 'The last move opens or closes no line for the other pieces.');
+	play(h, record('e1d2', 'Kd2', 'k'), '5k2/6p1/8/3N4/8/8/1B1K4/3R4 b - - 3 2');
+	h.update();
+	assert.match(lines()!, /White rook on d1 now gets as far as h1\..*White rook on d1 no longer has a way up, because there is the white king on d2\./);
+});
+
+test('the menu key, Shift+F10 and a right click open the menu of a square', () => {
+	const h = make();
+	press(h.el, 'ContextMenu');
+	press(h.el, 'F10', { shiftKey: true });
+	assert.equal(press(h.el, 'F10'), false, 'on its own it belongs to the browser');
+	const click = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+	cell(h, 'g1').dispatchEvent(click);
+	assert.equal(click.defaultPrevented, true);
+	assert.deepEqual(h.menus.map(menu => menu.square), ['e1', 'e1', 'g1']);
+	assert.ok(h.menus.every(menu => menu.opener === h.el), 'the keyboard’s home is the board');
+	assert.equal(cursor(h), 'g1');
+	(globalThis as any).window.matchMedia = () => ({ matches: true });
+	cell(h, 'b1').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+	assert.equal(h.menus[3].opener, cell(h, 'b1'), 'on a touch screen the focus is the finger’s');
+});
+
+test('the items of a square: always the same five, refusing with a reason', () => {
+	const h = make();
+	const reasons = (name: string) => h.board.squareMenuItems(h.board.squareOf(cell(h, name))!).map(item => item.reason);
+	assert.deepEqual(reasons('e4'), [undefined, 'There is no piece on e4.', 'There is no piece on e4.',
+		'The last thing you heard about the board mentions no other piece.',
+		'You have not jumped to a piece mentioned, so there is nowhere to go back to.']);
+	const items = h.board.squareMenuItems(h.board.squareOf(cell(h, 'g1'))!);
+	items.find(item => item.actionKey === 'reach')!.onSelect!();
+	assert.equal(h.last(), 'White knight on g1. It can go to f3 and h3.');
+	assert.equal(cursor(h), 'g1', 'the square asked about is the one the cursor stays on');
+});
+
+test('on a touch screen the reader’s focus goes to the piece and reads it, with nothing said twice', () => {
+	(globalThis as any).window.matchMedia = () => ({ matches: true });
+	const h = make({ fen: '4k3/8/8/8/r7/8/8/R3K3 w - - 0 1' });
+	assert.equal(cell(h, 'a4').getAttribute('aria-describedby'), 'square-touch-hint');
+	const items = () => h.board.squareMenuItems(h.board.squareOf(cell(h, 'a4'))!);
+	items().find(item => item.actionKey === 'attackers')!.onSelect!();
+	const said = h.spoken.length;
+	items().find(item => item.actionKey === 'mentioned')!.onSelect!();
+	assert.equal(document.activeElement, cell(h, 'a1'));
+	assert.equal(h.spoken.length, said);
 });

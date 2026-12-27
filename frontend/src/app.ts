@@ -87,7 +87,7 @@ import { loadLiveKitClient } from './liveKitLoader.js';
 import { GameSessionStore } from './sessionUtils.js';
 import { actionBar } from './actions/actionBar.js';
 import { computeAvailableActions, deriveActionContext, rollForfeitGuard, endTurnForfeitGuard, shakeTurnAction } from './actions/availableActions.js';
-import type { ActionContext, ActionId } from './actions/availableActions.js';
+import type { ActionContext, ActionDescriptor, ActionId } from './actions/availableActions.js';
 import { decideBuyConfirm } from './actions/buyConfirm.js';
 import { getTokenName } from './lobby/tokens.js';
 import { panelNavigator } from './panelNavigator.js';
@@ -99,7 +99,7 @@ import { squareMenuActions } from './squareMenu.js';
 import type { SquareMenuAction } from './squareMenu.js';
 import { popupMenu } from './popupMenu.js';
 import type { PopupMenuItem } from './popupMenu.js';
-import { PropertyActionMenus } from './propertyActionMenus.js';
+import { BoardActionMenus } from './boardActionMenus.js';
 import { ShakeRoll } from './shakeRoll.js';
 import { FocusTrap } from './focusTrap.js';
 import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
@@ -691,6 +691,7 @@ async function initBoard() {
 	},
 	motionDisabled: () => isTokenMotionDisabled(),
 	focusBoard: () => board.focus(),
+	openChessSquareMenu: (cell, opener) => openChessSquareMenu(cell, opener),
 	};
 	function ensureFamilyView(gameType: string | undefined): FamilyView | null {
 	const family = familyFor(gameType);
@@ -939,7 +940,7 @@ async function initBoard() {
 
 	function refreshActionBar(): void {
 	actionBar.render(computeAvailableActions(buildActionContext()));
-	refreshPropertyMenus();
+	refreshBoardMenus();
 	if (managePropertiesDialog.isOpen()) managePropertiesDialog.refresh();
 	}
 
@@ -1108,7 +1109,7 @@ async function initBoard() {
 	const items = squareItems(index, opener);
 	// Keep the existing primary activation: info for a square with no management actions.
 	if (!contextual && items.length === 3) { openPropertyInfo(index, opener); return; }
-	propertyMenus.open(anchor, opener, t('actions_for', { name: square.name }), items);
+	boardMenus.open(anchor, opener, t('actions_for', { name: square.name }), items);
 	}
 
 	// bank, like a bankruptcy), so confirm before doing it.
@@ -1215,8 +1216,7 @@ async function initBoard() {
 		case 'chessTypeMove': chessBoard()?.openTypedMove(); break;
 		case 'chessMoveList': chessBoard()?.openMoveList(); break;
 		case 'chessOverview': chessBoard()?.openOverview(); break;
-		case 'chessAttackers': chessBoard()?.speakAttackers(); break;
-		case 'chessTargets': chessBoard()?.speakTargets(); break;
+		case 'chessLineChanges': chessBoard()?.speakLineChanges(); break;
 		case 'chessOfferDraw': void gameManager.chessOfferDraw(); break;
 		case 'chessAcceptDraw': void gameManager.chessAnswerDraw(true); break;
 		case 'chessDeclineDraw': void gameManager.chessAnswerDraw(false); break;
@@ -1227,7 +1227,7 @@ async function initBoard() {
 	// Mount the action bar and wire up Ctrl+F6/Ctrl+Shift+F6 panel navigation across the
 	// board's landmark regions (announcing each region's name on entry). The action
 	// bar speaks a disabled action's reason (e.g. "roll again first") when activated.
-	const gameActionsButton = document.getElementById('property-game-actions') as HTMLButtonElement;
+	const gameActionsButton = document.getElementById('more-game-actions') as HTMLButtonElement;
 	actionBar.init(document.getElementById('game-actions-mount')!, activateAction,
 		(text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }));
 	gameActionsButton.addEventListener('click', () => openGameActions());
@@ -1242,8 +1242,11 @@ async function initBoard() {
 		openGameActions();
 	});
 
-	const propertyMenus = new PropertyActionMenus(
-		(anchor, opener) => anchor === gameActionsButton ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener),
+	const boardMenus = new BoardActionMenus(
+		(anchor, opener) => {
+			if (chessMatchActive()) return anchor === gameActionsButton ? chessGameItems(opener) : chessSquareItems(anchor, opener);
+			return anchor === gameActionsButton ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener);
+		},
 		restoreActionFocus,
 		text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
 	);
@@ -1265,8 +1268,15 @@ async function initBoard() {
 		return !!state && !state.isGameOver && (!state.gameType || state.gameType === 'property');
 	}
 
+	function chessMatchActive(): boolean {
+		const state = gameManager.getCurrentGameState();
+		return !!state?.chess && !state.isGameOver;
+	}
+
 	function restoreActionFocus(opener: HTMLElement): void {
 		const target = opener.isConnected && !opener.closest('[hidden]') ? opener : board;
+		// What was chosen in the menu has something to say; the square under the cursor must not.
+		if (target === board) chessBoard()?.expectQuietFocus();
 		if (document.activeElement !== target) target.focus({ preventScroll: true });
 	}
 
@@ -1274,33 +1284,42 @@ async function initBoard() {
 		return { label: tSync('game.actions.close_menu'), onSelect: () => {} };
 	}
 
-	function refreshPropertyMenus(): void {
-		const active = propertyMatchActive();
+	function refreshBoardMenus(): void {
+		const property = propertyMatchActive();
+		const active = property || chessMatchActive();
 		gameActionsButton.hidden = !active;
 		gameActionsHeading.hidden = !active && !actionBar.hasActions;
-		if (active && !motionUnavailable && !shakeRestoreStarted) {
+		if (property && !motionUnavailable && !shakeRestoreStarted) {
 			shakeRestoreStarted = true;
 			void shakeRoll.restore().then(() => popupMenu.refreshChecks(gameActionsButton));
 		}
-		propertyMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index]'))] : []);
+		boardMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index], .chess-square'))] : []);
+	}
+
+	function actionItems(actions: ActionDescriptor[], opener: HTMLElement): PopupMenuItem[] {
+		return actions.map<PopupMenuItem>(action => ({
+			actionKey: action.id,
+			label: tSync(action.labelKey),
+			disabled: !!action.disabledReasonKey,
+			reason: action.disabledReasonKey ? tSync(action.disabledReasonKey) : undefined,
+			onSelect: () => activateAction(action.id, opener),
+		}));
+	}
+
+	function playersItem(): PopupMenuItem {
+		return { actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } };
 	}
 
 	function gameActionItems(opener: HTMLElement): PopupMenuItem[] {
 		const actions = computeAvailableActions(buildActionContext());
 		return [
-			...actions.map<PopupMenuItem>(action => ({
-				actionKey: action.id,
-				label: tSync(action.labelKey),
-				disabled: !!action.disabledReasonKey,
-				reason: action.disabledReasonKey ? tSync(action.disabledReasonKey) : undefined,
-				onSelect: () => activateAction(action.id, opener),
-			})),
+			...actionItems(actions, opener),
 			{ actionKey: 'focusMySquare', label: tSync('game.actions.focus_my_square'), onSelect: () => {
 				const me = gameManager.getMyPlayer();
 				// As with keyboard navigation, don't reveal a destination the token hasn't reached.
 				if (me) gameBoard.focusSquare(tokenAnimator.displayPosition(me.id, me.position));
 			} },
-			{ actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } },
+			playersItem(),
 			...(!actions.some(action => action.id === 'manageProperties') ? [{
 				actionKey: 'manageProperties', label: tSync('game.actions.manage_properties'), onSelect: () => openManageProperties(opener),
 			}] : []),
@@ -1315,6 +1334,35 @@ async function initBoard() {
 				},
 			},
 			...(shakeDebug ? [{ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) }] : []),
+			closeActionsItem(),
+		];
+	}
+
+	function chessSquareItems(cell: HTMLElement, opener: HTMLElement): PopupMenuItem[] {
+		const chess = chessBoard();
+		if (!chess) return [];
+		return [
+			...chess.squareMenuItems(chess.squareOf(cell) ?? undefined),
+			{ actionKey: 'game', label: tSync('game.actions.more'), onSelect: () => openGameActions(opener) },
+			{ label: tSync('game.actions.close_menu'), onSelect: () => chess.menuDismissed() },
+		];
+	}
+
+	function openChessSquareMenu(cell: HTMLElement, opener: HTMLElement): void {
+		const chess = chessBoard();
+		if (!chess || !chessMatchActive()) return;
+		boardMenus.open(cell, opener, tSync('game.actions_for', { name: chess.squareTitle() }), undefined, () => chess.menuDismissed());
+	}
+
+	/** Everything a chess player can ask for, starting with the square last visited: the way to all
+	 *  of it for whoever has no keyboard and finds no long press or rotor. */
+	function chessGameItems(opener: HTMLElement): PopupMenuItem[] {
+		const chess = chessBoard();
+		if (!chess) return [];
+		return [
+			{ label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
+			...actionItems(computeAvailableActions(buildActionContext()), opener),
+			playersItem(),
 			closeActionsItem(),
 		];
 	}
@@ -1336,8 +1384,8 @@ async function initBoard() {
 	}
 
 	function openGameActions(opener: HTMLElement = gameActionsButton): void {
-		if (!propertyMatchActive() || gameActionsButton.hidden) return;
-		propertyMenus.open(gameActionsButton, opener, tSync('game.actions.more'));
+		if (gameActionsButton.hidden) return;
+		boardMenus.open(gameActionsButton, opener, tSync('game.actions.more'));
 	}
 
 	panelNavigator.init((labelKey, vars) => globalAnnounce(createAnnouncement(labelKey, vars ?? {}), { instant: true }));
@@ -1499,7 +1547,7 @@ async function initBoard() {
 			// nobody bought anything").
 			gameBoard.render(labelBuilder);
 			renderPlayers();
-			refreshPropertyMenus();
+			refreshBoardMenus();
 		}
 		// The players panel may have rendered BEFORE the package keys merged (e.g. the
 		// race squadron names): repaint it now, or it shows raw seat ids until the next

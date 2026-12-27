@@ -173,11 +173,15 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await expectSpoken(ana, es('chess_moved_self', { piece: pawn, from: 'e2', to: 'e4' }));
 	await expect(chessSquare(berto, 'e4')).toHaveAttribute('data-piece', 'P');
 
-	// The questions a keyboard asks with X are buttons here, about the square last tapped.
-	await actionButton(ana, 'chessAttackers').tap();
-	await expectSpoken(ana, 'Peón blanco de e4, sin ataques, sin defensa.');
-	await actionButton(ana, 'chessTargets').tap();
-	await expectSpoken(ana, 'Peón blanco de e4, no ataca ni defiende ninguna otra pieza.');
+	// The questions a keyboard asks with X are in the menu, about the square last tapped.
+	await expect(ana.locator('.action-bar-button:visible')).toHaveCount(4);
+	const more = ana.locator('#more-game-actions');
+	await more.tap();
+	await reviewThemes(ana, testInfo, 'touch-game-menu');
+	await ana.getByRole('menuitem', { name: 'Peón blanco, e4' }).tap();
+	await ana.getByRole('menuitem', { name: es('chess_menu_attackers') }).tap();
+	await expectSpoken(ana, 'Peón blanco de e4, nadie ataca ni defiende esta pieza.');
+	await expect(more).toBeFocused();
 
 	// Typing waits for the turn, and says so when asked.
 	const typeMove = actionButton(ana, 'chessTypeMove');
@@ -208,7 +212,8 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await expect(typed).toBeHidden();
 	await expect(chessSquare(berto, 'f3')).toHaveAttribute('data-piece', 'N');
 
-	await actionButton(ana, 'chessMoveList').tap();
+	await more.tap();
+	await ana.getByRole('menuitem', { name: spoken('es', 'actions.chess_move_list') }).tap();
 	const list = ana.getByRole('dialog', { name: es('chess_move_list_title') });
 	await expect(list.locator('tbody tr')).toHaveCount(2);
 	await expectDialogFits(list);
@@ -219,7 +224,8 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await reviewThemes(ana, testInfo, 'touch-move-list');
 	await list.getByRole('button', { name: es('help_close') }).tap();
 
-	await actionButton(ana, 'chessOverview').tap();
+	await more.tap();
+	await ana.getByRole('menuitem', { name: spoken('es', 'actions.chess_overview') }).tap();
 	const overview = ana.getByRole('dialog', { name: es('chess_overview_title') });
 	await expect(overview).toContainText('Fila 4: ');
 	await expectDialogFits(overview);
@@ -235,6 +241,85 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 	await reviewThemes(ana, testInfo, 'touch-draw-offered');
 	await actionButton(ana, 'chessDeclineDraw').tap();
 	await expectSpoken(berto, spoken('en', 'chess_draw_declined', { player: 'Ana' }));
+	await flushAxeAudit(berto);
+});
+
+/** A finger that stays on a square, and the click some engines send when it leaves. */
+function hold(square: Locator): Promise<void> {
+	return square.evaluate(async cell => {
+		const touch = { bubbles: true, pointerType: 'touch', pointerId: 81, isPrimary: true };
+		cell.dispatchEvent(new PointerEvent('pointerdown', touch));
+		await new Promise(resolve => setTimeout(resolve, 600)); // sustain the touch, not a UI wait
+		cell.dispatchEvent(new PointerEvent('pointerup', touch));
+		cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+	});
+}
+
+test('holding a square opens its menu, and leads to the pieces mentioned and back', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser);
+	await setChessPosition(gameIdOf(ana), 'R7/5k2/8/q2p4/p7/8/8/6K1 w - - 0 1');
+	const queen = chessSquare(ana, 'a5');
+	await expect(queen).toHaveAttribute('data-piece', 'q');
+	await expect(queen).toHaveAccessibleDescription(spoken('es', 'square_touch_options_hint'));
+	await flushAxeAudit(ana);
+
+	// Every menu is measured before the first screenshot: taking one makes Chromium forget the touch screen.
+	const items = ana.getByRole('menuitem');
+	await queen.tap();
+	await ana.locator('#more-game-actions').tap();
+	await expectTappable(ana, items, 44);
+	await items.first().tap();
+	await expect(items).toHaveCount(5);
+	await expectTappable(ana, items, 44);
+	await ana.keyboard.press('Escape');
+	await ana.keyboard.press('Escape');
+	await expect(items).toHaveCount(0);
+
+	await hold(queen);
+	const menu = ana.getByRole('menu', { name: 'Acciones para Dama negra, a5' });
+	await expect(menu).toBeVisible();
+	await expect(ana.locator('.chess-square--held')).toHaveCount(0); // the finger leaving picked nothing up
+	await expectTappable(ana, items, 44);
+	await expectNoSidewaysScroll(ana, 'the menu of a square on a phone');
+	await menu.getByRole('menuitem', { name: es('chess_menu_reach') }).tap();
+	await expectSpoken(ana, 'Dama negra de a5. Arriba, hasta a8, donde hay una torre blanca. ');
+	await expect(queen).toBeFocused();
+
+	await hold(queen);
+	await menu.getByRole('menuitem', { name: es('chess_menu_go_to_mentioned') }).tap();
+	const mentioned = ana.getByRole('menu', { name: es('chess_mentioned_title') });
+	await expect(mentioned).toBeVisible();
+	await expectTappable(ana, items, 44);
+	await flushAxeAudit(ana);
+	await mentioned.getByRole('menuitem', { name: 'Torre blanca, a8' }).tap();
+	await expect(chessSquare(ana, 'a8')).toBeFocused();
+	await hold(chessSquare(ana, 'a8'));
+	await ana.getByRole('menuitem', { name: es('chess_menu_go_back') }).tap();
+	await expect(queen).toBeFocused();
+	await hold(queen);
+	await expect(menu).toBeVisible();
+	await reviewThemes(ana, testInfo, 'touch-square-menu');
+	await flushAxeAudit(berto);
+});
+
+test('where the browser has an actions rotor, each square offers its questions there', async ({ browser }) => {
+	// Chromium has no such rotor. This drives the real targets and wiring, not VoiceOver itself.
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: PHONE });
+	await ana.addInitScript(() => {
+		Object.defineProperty(HTMLElement.prototype, 'ariaActionsElements', { configurable: true, get: () => [] });
+	});
+	const berto = await newPlayerPage(browser, 'en-US');
+	const code = await createGame(ana, 'Ana', BOARD, { side: 'white' });
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	const knight = chessSquare(ana, 'g1');
+	await expect.poll(() => knight.getAttribute('aria-actions')).toContain('chess-square-g1-action-reach');
+	await flushAxeAudit(ana);
+	await knight.focus();
+	await ana.locator('#chess-square-g1-action-reach').evaluate((button: HTMLElement) => button.click());
+	await expectSpoken(ana, 'Caballo blanco de g1. Puede ir a f3 y h3.');
+	await expect(knight).toBeFocused();
+	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 });
 

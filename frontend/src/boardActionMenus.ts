@@ -1,7 +1,7 @@
 import { LinkedMenuActions, popupMenu, type PopupMenuItem } from './popupMenu.js';
 
 /** Context menus share actual buttons with the rotor where the browser exposes the native API. */
-export class PropertyActionMenus {
+export class BoardActionMenus {
 	private readonly links = new Map<HTMLElement, LinkedMenuActions>();
 	private anchors = new Set<HTMLElement>();
 
@@ -33,12 +33,13 @@ export class PropertyActionMenus {
 		}
 	}
 
-	open(anchor: HTMLElement, opener: HTMLElement, label: string, items = this.getItems(anchor, opener)): void {
+	open(anchor: HTMLElement, opener: HTMLElement, label: string, items = this.getItems(anchor, opener), onCancel?: () => void): void {
 		if (popupMenu.isOpenFor(anchor)) return;
 		const linkedActions = this.links.get(anchor);
 		linkedActions?.sync(items);
 		popupMenu.open({
 			ariaLabel: label, anchor, linkedActions, announce: this.announce,
+			onCancel,
 			reflectAnchorExpansion: anchor.hasAttribute('aria-expanded'),
 			items: items.map(item => item.actionKey
 				? { ...item, onSelect: () => this.activate(anchor, opener, item.actionKey!, false) }

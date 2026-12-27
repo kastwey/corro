@@ -120,6 +120,9 @@ For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your 
 - **X** tells you whether a piece is in danger: who attacks it, who defends it and whether it is pinned, which means that moving it away would leave its king in check. On an empty square, it says which pieces of either side attack it.
 - **X** with a piece in hand, on a legal destination, tells you who could capture it and who would defend it if you put it down there.
 - **Shift+X** asks the opposite: what the piece on the square attacks and defends. With a piece in hand, what it would attack from that destination.
+- **A** says how far the piece on the square gets: for a queen, a rook or a bishop, one direction at a time, with the piece each line runs into (“Up, as far as a8, where there is a white rook”); for the others, what they can capture and the squares they can go to. It leaves checks aside, but says when the piece is pinned.
+- **Shift+L** says which lines the last move opened or closed for the queens, rooks and bishops that did not move, yours first: “White bishop on b2 now gets as far as g7, where there is a black pawn”.
+- **E** takes you to the piece you have just heard about, in any of these answers or in a move. When there were several, a menu lists them in the order you heard them. **Shift+E** goes back to where you were before you started. A piece in your hand stays there.
 - **H** opens the moves of the match as a table, with each move in notation and in words.
 
 ### Building a picture of the board
@@ -157,12 +160,15 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 - **M**: go to your king.
 - **X**: who attacks and defends the piece on this square, or the one in your hand if you put it down here.
 - **Shift+X**: what the piece on this square attacks and defends.
+- **A**: how far the piece on this square gets.
+- **E**: go to the piece you have just heard about, or choose it when there are several. **Shift+E**: go back.
+- **Shift+F10** or the menu key: the menu of this square.
 - **R** and **Shift+R**: the whole rank and the whole file of this square.
 - **1** to **8**: that rank. With **Shift**, that file, from a to h.
 - **V**: the board overview.
 - **B**: whether this square is light or dark.
 - **S** and **Shift+S**: the state of your side, and of your opponent's side.
-- **L**: the last move.
+- **L**: the last move. **Shift+L**: the lines it opened or closed.
 - **H**: the list of moves.
 - **C**: which colour you are playing.
 - **T**: whose turn it is.
@@ -175,7 +181,9 @@ You need no keyboard for anything. Tap a piece to pick it up and its legal desti
 
 With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says whether the piece you are holding can go there, the piece on it and its name.
 
-The available actions are buttons: type a move, the list of moves, the board overview, who attacks the chosen square, what the chosen piece attacks, offer a draw and resign. The chosen square is the last one you tapped. The players panel says each player's colour, who is ahead and what they have captured.
+Press and hold a square to open its menu; with VoiceOver or TalkBack, double-tap and keep the second tap down. It says who attacks and defends the piece there, what it attacks, how far it gets, and it takes you to the piece you have just heard about and back. Where the browser allows it, VoiceOver offers the same choices in its actions rotor.
+
+The buttons above the board type a move, offer a draw and resign. **More game actions** opens everything else: the menu of the last square you visited, the list of moves, the board overview and the lines changed by the last move. The players panel says each player's colour, who is ahead and what they have captured.
 
 ## Advice for your first matches
 

@@ -15,15 +15,17 @@ import { prefersTouchInteraction } from './browserCapabilities.js';
 import { registerStatusKeys, playerName } from './cardBoardShell.js';
 import { chessPieceSvg } from './chessPieceArt.js';
 import {
-	afterMove, attackersOf, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare,
+	afterMove, attackersOf, beforeLastMove, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare, lineChanges,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
 	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
-	rankOf, rankSentence, reaches, safetySentence, slideAlong, squareIndex, squareName, targetsSentence, visualOrder, visualStep, type ChessPosition,
+	rankOf, rankSentence, reaches, reachSentence, safetySentence, slideAlong, squareIndex, squareName, squaresNamedIn, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
+import { installContextMenuTouch } from './contextMenuTouch.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
 import { makeInFlightGuard } from './inFlightGuard.js';
 import { joinList } from './listFormat.js';
+import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 
 export interface ChessBoardDeps {
 	getGameState: () => GameState | null;
@@ -35,6 +37,8 @@ export interface ChessBoardDeps {
 	motionDisabled: () => boolean;
 	/** Whether this player wants a square's name before what is on it. */
 	squareFirst: () => boolean;
+	/** Open the menu of a square; `opener` is where the focus goes back to. */
+	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 	commands: {
 		/** Send a move chosen when `ply` moves had been played; settles once it was answered. */
 		move: (uci: string, ply: number) => Promise<void>;
@@ -55,6 +59,7 @@ const SHORTCUTS: readonly HelpShortcut[] = [
 	{ keys: 'escape', descKey: 'game.help_cmd_chess_put_back' },
 	{ keys: 'g', descKey: 'game.help_cmd_chess_type_move' },
 	{ keys: 'l', descKey: 'game.help_cmd_chess_last_move' },
+	{ keys: 'shift+l', descKey: 'game.help_cmd_chess_line_changes' },
 	{ keys: 'h', descKey: 'game.help_cmd_chess_move_list' },
 	{ keys: 's', descKey: 'game.help_cmd_chess_status_mine' },
 	{ keys: 'shift+s', descKey: 'game.help_cmd_chess_status_rival' },
@@ -62,6 +67,10 @@ const SHORTCUTS: readonly HelpShortcut[] = [
 	{ keys: 'shift+p', descKey: 'game.help_cmd_chess_pieces_rival' },
 	{ keys: 'x', descKey: 'game.help_cmd_chess_attackers' },
 	{ keys: 'shift+x', descKey: 'game.help_cmd_chess_targets' },
+	{ keys: 'a', descKey: 'game.help_cmd_chess_reach' },
+	{ keys: 'e', descKey: 'game.help_cmd_chess_go_to_mentioned' },
+	{ keys: 'shift+e', descKey: 'game.help_cmd_chess_go_back' },
+	{ keys: 'shift+f10', descKey: 'game.help_cmd_chess_square_menu' },
 	{ keys: 'r', descKey: 'game.help_cmd_chess_rank' },
 	{ keys: 'shift+r', descKey: 'game.help_cmd_chess_file' },
 	{ keys: 'ranks', descKey: 'game.help_cmd_chess_any_rank' },
@@ -102,6 +111,10 @@ export class ChessBoard implements BoardNavigator {
 	/** Until this moment, focus landing on the board follows a move, whose sentence must not be
 	 *  talked over. A moment rather than a flag: a dialog may give focus back somewhere else. */
 	private quietUntil = 0;
+	/** The pieces named by the last thing said about the board, in the order they were heard. */
+	private mentioned: { square: number; symbol: string }[] = [];
+	/** Where a visit to the pieces mentioned began, and the last one reached. */
+	private visit: { from: number; at: number } | null = null;
 	private readonly sending = makeInFlightGuard();
 
 	constructor(private readonly element: HTMLElement, private readonly deps: ChessBoardDeps) {
@@ -109,6 +122,13 @@ export class ChessBoard implements BoardNavigator {
 		// Browsers click a focused button when Space is RELEASED, after the press was handled.
 		element.addEventListener('keyup', event => {
 			if (event.key === ' ' && this.squareOf(event.target) !== null) event.preventDefault();
+		});
+		// Before the click: the one that ends a long press must not pick the piece up.
+		installContextMenuTouch(element, target => this.cellOf(target), cell => this.openMenuOn(cell, cell));
+		element.addEventListener('contextmenu', event => {
+			if (!this.chess()) return;
+			event.preventDefault();
+			this.openMenuAt(event.target);
 		});
 		element.addEventListener('click', event => this.handleClick(event));
 		registerStatusKeys(element, {
@@ -137,6 +157,8 @@ export class ChessBoard implements BoardNavigator {
 			this.held = null;
 			this.introduced = false;
 			this.lastPly = ply;
+			this.mentioned = [];
+			this.visit = null;
 		}
 		// A piece in hand belongs to the position it was picked up in.
 		if (ply !== this.lastPly || !this.isMyTurn(chess)) this.held = null;
@@ -145,7 +167,10 @@ export class ChessBoard implements BoardNavigator {
 		this.lastPly = ply;
 		this.paint();
 		for (const move of fresh.slice(-2)) this.slide(move.uci, move.castling ?? null);
-		if (fresh.length > 0 && !fresh[fresh.length - 1].captured) this.deps.onStep();
+		if (fresh.length === 0) return;
+		const last = fresh[fresh.length - 1];
+		this.mention([moveSquares(last.uci).to]); // the server is saying this move
+		if (!last.captured) this.deps.onStep();
 	}
 
 	// ── BoardNavigator ───────────────────────────────────────────────────────
@@ -222,10 +247,14 @@ export class ChessBoard implements BoardNavigator {
 				break;
 			case 'd': this.cycleChoices(back); break;
 			case 'g': this.openTypedMove(); break;
-			case 'l': this.speakLastMove(); break;
+			case 'l': if (event.shiftKey) this.speakLineChanges(); else this.speakLastMove(); break;
 			case 'h': this.openMoveList(); break;
 			case 'p': this.speakPieces(!event.shiftKey); break;
 			case 'x': if (event.shiftKey) this.speakTargets(); else this.speakAttackers(); break;
+			case 'a': this.speakReach(); break;
+			case 'e': if (event.shiftKey) this.goBack(); else this.goToMentioned(); break;
+			case 'contextmenu': this.openMenuAt(event.target); break;
+			case 'f10': if (!event.shiftKey) return; this.openMenuAt(event.target); break;
 			case 'b': this.speakSquareColour(); break;
 			case 'end': this.toRowEdge(1); break;
 			case 'r': this.speakLine(event.shiftKey, event.shiftKey ? fileOf(this.cursor) : rankOf(this.cursor)); break;
@@ -253,9 +282,119 @@ export class ChessBoard implements BoardNavigator {
 		this.activate(square);
 	}
 
-	private squareOf(target: EventTarget | null): number | null {
-		const cell = (target as HTMLElement | null)?.closest?.<HTMLElement>('.chess-square');
+	private cellOf(target: EventTarget | null): HTMLElement | null {
+		return (target as HTMLElement | null)?.closest?.<HTMLElement>('.chess-square') ?? null;
+	}
+
+	squareOf(target: EventTarget | null): number | null {
+		const cell = this.cellOf(target);
 		return cell ? squareIndex(cell.dataset.square ?? '') : null;
+	}
+
+	// ── The menu of a square ─────────────────────────────────────────────────
+
+	/** Asked for with the menu key or the pointer: on the square under it, or else the cursor's. */
+	private openMenuAt(target: EventTarget | null): void {
+		const cell = this.cellOf(target);
+		const touch = prefersTouchInteraction(document);
+		this.openMenuOn(cell ?? this.cells.get(this.cursor)!, cell && touch ? cell : this.element);
+	}
+
+	private openMenuOn(cell: HTMLElement, opener: HTMLElement): void {
+		this.setActiveIndex(this.squareOf(cell)!, false, false);
+		this.deps.openSquareMenu(cell, opener);
+	}
+
+	/** The questions about a square, for its own menu, the actions rotor and the game's menu. What
+	 *  cannot be answered stays in its place and says why. */
+	squareMenuItems(square = this.cursor): PopupMenuItem[] {
+		const nothing = this.askedAbout(square) ? undefined : this.t('game.chess_no_piece_here', { square: squareName(square) });
+		const item = (actionKey: string, key: string, act: () => void, reason?: string): PopupMenuItem => ({
+			actionKey, label: this.t(key), disabled: !!reason, reason,
+			onSelect: () => { this.setActiveIndex(square, false, false); act(); },
+		});
+		return [
+			item('attackers', 'game.chess_menu_attackers', () => this.speakAttackers()),
+			item('targets', 'game.chess_menu_targets', () => this.speakTargets(), nothing),
+			item('reach', 'game.chess_menu_reach', () => this.speakReach(), nothing),
+			item('mentioned', 'game.chess_menu_go_to_mentioned', () => this.goToMentioned(),
+				this.mentioned.length === 0 ? this.t('game.chess_nothing_mentioned') : undefined),
+			item('back', 'game.chess_menu_go_back', () => this.goBack(),
+				this.wayBack() === null ? this.t('game.chess_no_way_back') : undefined),
+		];
+	}
+
+	/** The square the cursor is on, as the name of a submenu or a menu item. */
+	squareTitle(square = this.cursor): string {
+		return this.describe(square).replace(/\.$/, '');
+	}
+
+	/** A menu closed with nothing chosen: on a keyboard, say again where the cursor is. */
+	menuDismissed(): void {
+		if (!prefersTouchInteraction(document)) this.speakCursor();
+	}
+
+	// ── The pieces mentioned ─────────────────────────────────────────────────
+
+	/** Say something about the board and remember the pieces it names, to be able to go to them. */
+	private tell(text: string, squares = squaresNamedIn(text).filter(square => square !== this.cursor)): void {
+		this.mention(squares);
+		this.deps.announce(text);
+	}
+
+	private mention(squares: readonly number[]): void {
+		this.mentioned = squares.flatMap(square => {
+			const symbol = this.cells.get(square)?.dataset.piece;
+			return symbol ? [{ square, symbol }] : [];
+		});
+	}
+
+	/** E: to the piece just mentioned, or to the one chosen from a menu when there were several. */
+	private goToMentioned(): void {
+		const { mentioned } = this;
+		if (mentioned.length === 0) { this.deps.announce(this.t('game.chess_nothing_mentioned')); return; }
+		if (mentioned.length === 1) { this.visitPiece(mentioned[0]); return; }
+		const touch = prefersTouchInteraction(document);
+		const anchor = this.cells.get(this.cursor)!;
+		popupMenu.open({
+			ariaLabel: this.t('game.chess_mentioned_title'),
+			anchor,
+			reflectAnchorExpansion: false,
+			items: mentioned.map(piece => ({ label: this.squareTitle(piece.square), onSelect: () => this.visitPiece(piece) })),
+			onClose: () => { if (touch) anchor.focus({ preventScroll: true }); else this.focusQuietly(); },
+			onCancel: () => this.menuDismissed(),
+		});
+	}
+
+	private visitPiece({ square, symbol }: { square: number; symbol: string }): void {
+		// A move may have arrived while the menu was open.
+		if (this.cells.get(square)?.dataset.piece !== symbol) {
+			this.deps.announce(this.t('game.chess_mentioned_gone', { square: squareName(square) }));
+			return;
+		}
+		// From one piece to the next, the way back is still where the visit began.
+		this.visit = { from: this.visit?.at === this.cursor ? this.visit.from : this.cursor, at: square };
+		this.jumpTo(square);
+	}
+
+	private wayBack(): number | null {
+		return this.visit && this.visit.from !== this.cursor ? this.visit.from : null;
+	}
+
+	/** Shift+E: back to the square the visit began on. */
+	private goBack(): void {
+		const square = this.wayBack();
+		if (square === null) { this.deps.announce(this.t('game.chess_no_way_back')); return; }
+		this.visit = null;
+		this.jumpTo(square);
+	}
+
+	/** On a touch screen the reader's focus is the cursor, and reads the square it arrives at. */
+	private jumpTo(square: number): void {
+		const touch = prefersTouchInteraction(document);
+		this.setActiveIndex(square, false, !touch);
+		if (touch) this.cells.get(square)!.focus();
+		else this.focusQuietly(); // asked for from the toolbar's menu
 	}
 
 	/** A dialog is about to hand the focus back, and something more important is being said. */
@@ -314,9 +453,9 @@ export class ChessBoard implements BoardNavigator {
 		this.paint();
 		const list = joinList(destinations.map(to => position.squares[to]
 			? this.t('game.chess_destination_capturing', { square: squareName(to) }) : squareName(to)));
-		this.say(destinations.length === 1 ? 'game.chess_picked_up_one'
+		this.tell(capitalize(this.t(destinations.length === 1 ? 'game.chess_picked_up_one'
 			: destinations.length <= SPOKEN_DESTINATIONS ? 'game.chess_picked_up' : 'game.chess_picked_up_many',
-			{ ...vars, count: destinations.length, list });
+			{ ...vars, count: destinations.length, list })));
 	}
 
 	private putBack(): void {
@@ -495,7 +634,10 @@ export class ChessBoard implements BoardNavigator {
 	private speakLine(file: boolean, index: number): void {
 		const position = this.position();
 		if (!position || this.whiteAtBottom === null) return;
-		this.deps.announce((file ? fileSentence : rankSentence)(position, index, this.whiteAtBottom, this.t));
+		const text = (file ? fileSentence : rankSentence)(position, index, this.whiteAtBottom, this.t);
+		// Every piece on it, since a row of pawns is said by its two ends.
+		const line = this.order.filter(square => (file ? fileOf(square) : rankOf(square)) === index);
+		this.tell(text, file ? line.reverse() : line);
 	}
 
 	private speakLastMove(): void {
@@ -504,7 +646,26 @@ export class ChessBoard implements BoardNavigator {
 		if (!state?.chess || !move) { this.deps.announce(this.t('game.chess_no_moves')); return; }
 		const mover = move.white ? state.chess.whitePlayerId : state.chess.blackPlayerId;
 		const { key, vars } = moveAnnouncement(move, playerName(state, mover), mover === this.deps.getMyPlayerId());
-		this.deps.announce([this.t(key, vars), this.checkSentence(state, state.chess)].filter(Boolean).join(' '));
+		this.tell([this.t(key, vars), this.checkSentence(state, state.chess)].filter(Boolean).join(' '), [moveSquares(move.uci).to]);
+	}
+
+	/** Shift+L: which lines the last move opened or closed for the pieces that stayed where they were. */
+	speakLineChanges(): void {
+		const chess = this.chess();
+		const position = this.position();
+		if (!chess || !position || this.whiteAtBottom === null) return;
+		const before = beforeLastMove(chess);
+		if (!before) { this.deps.announce(this.t('game.chess_no_moves')); return; }
+		const text = lineChanges(before, position, this.whiteAtBottom, this.t).join(' ') || this.t('game.chess_no_line_changes');
+		this.tell(text, squaresNamedIn(text));
+	}
+
+	/** A: how far the piece here gets, in each direction. */
+	private speakReach(): void {
+		const asked = this.askedAbout();
+		this.tell(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
+			: asked.promotes ? this.t('game.chess_reach_promotion', { square: squareName(this.cursor) })
+			: reachSentence(asked.position, this.cursor, asked.passed, asked.subject, this.whiteAtBottom!, this.t));
 	}
 
 	/** "You are in check." / "Ana is in check.", or nothing. */
@@ -546,18 +707,19 @@ export class ChessBoard implements BoardNavigator {
 		if (!position) return;
 		const white = this.playingWhite() === mine;
 		const squares = position.squares.flatMap((piece, square) => piece?.white === white ? [square] : []);
-		this.deps.announce(this.t(white ? 'game.chess_pieces_white' : 'game.chess_pieces_black',
-			{ pieces: pieceListing(position, squares, this.t) }));
+		const text = this.t(white ? 'game.chess_pieces_white' : 'game.chess_pieces_black',
+			{ pieces: pieceListing(position, squares, this.t) });
+		this.tell(text, squaresNamedIn(text));
 	}
 
 	/** X: who attacks and defends the piece under the cursor, or the piece in hand if it were put
 	 *  down here; on an empty square, every piece that attacks it, mine first. */
-	speakAttackers(): void {
+	private speakAttackers(): void {
 		const position = this.position();
 		if (!position) return;
 		const asked = this.askedAbout();
 		if (asked) {
-			this.deps.announce(safetySentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
+			this.tell(safetySentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
 			return;
 		}
 		const square = squareName(this.cursor);
@@ -568,25 +730,25 @@ export class ChessBoard implements BoardNavigator {
 				: [this.t(white ? 'game.chess_attacked_by_white' : 'game.chess_attacked_by_black',
 					{ square, pieces: pieceListing(position, attackers, this.t) })];
 		});
-		this.deps.announce(lines.join(' ') || this.t('game.chess_attacked_by_nobody', { square }));
+		this.tell(lines.join(' ') || this.t('game.chess_attacked_by_nobody', { square }));
 	}
 
 	/** Shift+X: the question the other way round, what that piece attacks and defends. */
-	speakTargets(): void {
+	private speakTargets(): void {
 		const asked = this.askedAbout();
-		this.deps.announce(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
+		this.tell(!asked ? this.t('game.chess_no_piece_here', { square: squareName(this.cursor) })
 			: asked.promotes ? this.t('game.chess_targets_promotion', { square: squareName(this.cursor) })
 			: targetsSentence(asked.position, this.cursor, asked.passed, asked.subject, this.t));
 	}
 
 	/** The piece a question at the cursor is about, on the board it has to be answered on: the piece
 	 *  in hand as if already played, where it may go; otherwise the one standing there. */
-	private askedAbout(): { position: ChessPosition; passed: number | null; subject: string; promotes: boolean } | null {
+	private askedAbout(at = this.cursor): { position: ChessPosition; passed: number | null; subject: string; promotes: boolean } | null {
 		const chess = this.chess();
 		const position = this.position();
 		if (!chess || !position) return null;
-		const square = squareName(this.cursor);
-		const [move] = this.held === null ? [] : movesBetween(chess.legalMoves, this.held, this.cursor);
+		const square = squareName(at);
+		const [move] = this.held === null ? [] : movesBetween(chess.legalMoves, this.held, at);
 		if (move) {
 			const piece = position.squares[this.held!]!;
 			return {
@@ -595,7 +757,7 @@ export class ChessBoard implements BoardNavigator {
 				promotes: moveSquares(move.uci).promotion !== null,
 			};
 		}
-		const piece = position.squares[this.cursor];
+		const piece = position.squares[at];
 		const last = chess.moves[chess.moves.length - 1];
 		return piece && {
 			position, passed: last ? passedPawn(last.piece, last.uci) : null,
@@ -717,12 +879,14 @@ export class ChessBoard implements BoardNavigator {
 		for (const property of ['display', 'grid-template-columns', 'grid-auto-rows']) element.style.removeProperty(property);
 		element.setAttribute('data-i18n-attr:aria-label', 'game.chess_board_label');
 		this.cells.clear();
+		const touch = prefersTouchInteraction(document);
 		element.replaceChildren(...this.order.map((square, cell) => {
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.tabIndex = -1;
 			button.id = `chess-square-${squareName(square)}`;
 			button.dataset.square = squareName(square);
+			if (touch) button.setAttribute('aria-describedby', 'square-touch-hint');
 			button.className = `chess-square chess-square--${isLightSquare(square) ? 'light' : 'dark'}`;
 			if (cell % 8 === 0) button.append(coordinate('rank', String(rankOf(square) + 1)));
 			if (cell >= 56) button.append(coordinate('file', squareName(square)[0]));

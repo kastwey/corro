@@ -30,8 +30,7 @@ export type ActionId =
 	| 'chessTypeMove'
 	| 'chessMoveList'
 	| 'chessOverview'
-	| 'chessAttackers'
-	| 'chessTargets'
+	| 'chessLineChanges'
 	| 'chessOfferDraw'
 	| 'chessAcceptDraw'
 	| 'chessDeclineDraw'
@@ -111,6 +110,8 @@ export interface ActionDescriptor {
 	 * control from the tab order.
 	 */
 	disabledReasonKey?: string;
+	/** Offered only in the "More game actions" menu, to leave the bar short. */
+	menuOnly?: boolean;
 }
 
 const DESCRIPTORS: Record<ActionId, ActionDescriptor> = {
@@ -123,10 +124,9 @@ const DESCRIPTORS: Record<ActionId, ActionDescriptor> = {
 	proposeTrade: { id: 'proposeTrade', labelKey: 'game.actions.propose_trade', shortcut: 'Control+T' },
 	reenterAuction: { id: 'reenterAuction', labelKey: 'game.actions.reenter_auction', shortcut: 'Control+Shift+B' },
 	chessTypeMove: { id: 'chessTypeMove', labelKey: 'game.actions.chess_type_move', shortcut: 'G' },
-	chessMoveList: { id: 'chessMoveList', labelKey: 'game.actions.chess_move_list', shortcut: 'H' },
-	chessOverview: { id: 'chessOverview', labelKey: 'game.actions.chess_overview', shortcut: 'V' },
-	chessAttackers: { id: 'chessAttackers', labelKey: 'game.actions.chess_attackers', shortcut: 'X' },
-	chessTargets: { id: 'chessTargets', labelKey: 'game.actions.chess_targets', shortcut: 'Shift+X' },
+	chessMoveList: { id: 'chessMoveList', labelKey: 'game.actions.chess_move_list', shortcut: 'H', menuOnly: true },
+	chessOverview: { id: 'chessOverview', labelKey: 'game.actions.chess_overview', shortcut: 'V', menuOnly: true },
+	chessLineChanges: { id: 'chessLineChanges', labelKey: 'game.actions.chess_line_changes', shortcut: 'Shift+L', menuOnly: true },
 	chessOfferDraw: { id: 'chessOfferDraw', labelKey: 'game.actions.chess_offer_draw' },
 	chessAcceptDraw: { id: 'chessAcceptDraw', labelKey: 'game.actions.chess_accept_draw' },
 	chessDeclineDraw: { id: 'chessDeclineDraw', labelKey: 'game.actions.chess_decline_draw' },
@@ -183,8 +183,9 @@ function deriveChessContext(gs: GameState | null, myId: string | null): ChessAct
 	};
 }
 
-/** Chess is played on the squares; the bar holds what is not a square, and doubles as the way to
- *  all of it on a touch screen. An offer to answer comes first, since it is what has changed. */
+/** Chess is played on the squares, and each square has a menu for the questions about it. The bar
+ *  holds what plays or ends the match, and the game's menu adds the ways to read the whole board. An
+ *  offer to answer comes first, since it is what has changed. */
 function chessActions(chess: ChessActionContext, isMyTurn: boolean): ActionDescriptor[] {
 	const refused = (id: ActionId, disabledReasonKey: string | false): ActionDescriptor =>
 		disabledReasonKey ? { ...DESCRIPTORS[id], disabledReasonKey } : { ...DESCRIPTORS[id] };
@@ -199,8 +200,7 @@ function chessActions(chess: ChessActionContext, isMyTurn: boolean): ActionDescr
 		refused('chessTypeMove', !isMyTurn && 'game.actions.chess_wait_turn'),
 		refused('chessMoveList', !chess.anyMoves && 'game.actions.chess_no_moves'),
 		refused('chessOverview', false),
-		refused('chessAttackers', false),
-		refused('chessTargets', false),
+		refused('chessLineChanges', !chess.anyMoves && 'game.actions.chess_no_moves'),
 		...offer,
 		refused('chessResign', false),
 	];

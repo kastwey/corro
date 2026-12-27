@@ -21,7 +21,7 @@ async function startPropertyMatch(page: Page) {
 	await bot.locator('.btn-primary').click();
 	await expect(page.locator('#table-players')).toContainText('Berto');
 	await page.locator('#table-start-btn').click();
-	await expect(page.locator('#property-game-actions')).toBeVisible();
+	await expect(page.locator('#more-game-actions')).toBeVisible();
 }
 
 test('property actions: NVDA hears menu actions, focus return and the roll', async ({ page, nvda }) => {
@@ -34,7 +34,7 @@ test('property actions: NVDA hears menu actions, focus return and the roll', asy
 	await bringWindowToFront(await page.title());
 	await nvda.navigateToWebContent();
 
-	const opener = page.locator('#property-game-actions');
+	const opener = page.locator('#more-game-actions');
 	await opener.focus();
 	await nvda.clearSpokenPhraseLog();
 	await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
