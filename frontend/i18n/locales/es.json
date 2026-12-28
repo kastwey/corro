@@ -44,7 +44,9 @@
   },
   "accessibility": {
     "title": "Ajustes de accesibilidad",
-    "squareReading": "En el tablero de ajedrez, al recorrer las casillas, leer primero:",
+    "chess": "Ajedrez",
+    "chessTitle": "Ajustes de accesibilidad del ajedrez",
+    "squareReading": "Al recorrer las casillas, leer primero:",
     "squareReadingContent": "Lo que hay en la casilla, como en «peón negro, e5»",
     "squareReadingContentHint": "Con una pieza en la mano, lo primero que oyes es si puede ir allí.",
     "squareReadingSquare": "El nombre de la casilla, como en «e5, peón negro»",

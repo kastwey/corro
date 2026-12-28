@@ -44,7 +44,9 @@
   },
   "accessibility": {
     "title": "Accessibility settings",
-    "squareReading": "On the chess board, when moving through the squares, read first:",
+    "chess": "Chess",
+    "chessTitle": "Chess accessibility settings",
+    "squareReading": "When moving through the squares, read first:",
     "squareReadingContent": "What is on the square, as in “black pawn, e5”",
     "squareReadingContentHint": "While you hold a piece, the first thing you hear is whether it can go there.",
     "squareReadingSquare": "The name of the square, as in “e5, black pawn”",

@@ -63,7 +63,7 @@ import { playerPanel } from './playerPanel.js';
 import { connectionPanel } from './connectionPanel.js';
 import { initThemeToggle } from './themeToggle.js';
 import { fetchSession } from './account.js';
-import { initAccessibilityButton } from './accessibilityDialog.js';
+import { initGameAccessibilityButton } from './accessibilityDialog.js';
 import { accessibility } from './accessibilitySettings.js';
 import { initSoundToggle, type SoundToggleController } from './soundToggle.js';
 import { groupStatusMessage } from './groupStatus.js';
@@ -397,12 +397,13 @@ async function initBoard() {
 	 */
 	const tableBots = new TableBotSetup(() => gameClient.getTablePackage());
 
+	let showAccessibilityFor: (gameType: string | undefined) => void = () => {};
 	const appControls = document.getElementById('app-controls');
 	if (appControls) {
 	diceControl.init(appControls); // the visible dice; ROLLING lives in the action bar
 	initHelpButton(appControls); // opens the board guide (F1 / click); shortcuts live on Ctrl+F1
 	initThemeToggle(appControls);
-	initAccessibilityButton(appControls, {
+	showAccessibilityFor = initGameAccessibilityButton(appControls, {
 		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
 	});
 	void accessibility.sync(fetch, fetchSession(fetch));
@@ -1513,6 +1514,7 @@ async function initBoard() {
 	// Focus is moved there automatically below, so neither variant tells the player to press Tab.
 	updateGameSurfaceIntro(gameSurfaceIntro, gs.gameType, tSync, touch);
 	updateGameSurfaceHeading(gameSurfaceHeading, gs.gameType, tSync);
+	showAccessibilityFor(gs.gameType);
 
 	// If I'm building a trade and the partner's balance changed (they mortgaged to raise cash),
 	// re-sync the builder's caps/valuation to the live state without disturbing my selections.
@@ -2517,6 +2519,8 @@ async function initBoard() {
 		// state that used to carry it simply does not exist between matches, which left the panel
 		// believing the room was closed at the very moment a group most wants to talk.
 		voicePanel.setGameEnabled(!!table.voiceChatEnabled);
+		// So do these: they can be settled while waiting, and the next match may be another game.
+		showAccessibilityFor(table.gameType ?? undefined);
 	};
 
 	/** Hand the page to the table: its own controls in, the match's out. */
