@@ -242,8 +242,12 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	const inBar = await heard(nvda);
 	expect(inBar).toContain('chat, help and settings');
 	expect(inBar).toContain('open text chat');
+	// From the end, since the voice chat may stand between the chat and the help.
+	const settings = page.locator('#settings-button');
+	await nvda.press('End');
+	await expect(settings).toBeFocused();
 	await nvda.clearSpokenPhraseLog();
-	await nvda.press('ArrowRight');
+	await nvda.press('ArrowLeft');
 	await expect(page.locator('#help-button')).toBeFocused();
 	expect(await heard(nvda)).toContain('help');
 	await nvda.clearSpokenPhraseLog();
@@ -255,7 +259,6 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await nvda.press('Escape');
 	await expect(page.locator('#help-button')).toBeFocused();
 
-	const settings = page.locator('#settings-button');
 	await nvda.press('ArrowRight');
 	await expect(settings).toBeFocused();
 	await nvda.clearSpokenPhraseLog();
