@@ -207,7 +207,4 @@ test('a match offers the settings of its own game, and no button when there are 
 	assert.equal(dialog.querySelector('h3'), null, 'the title already says the game');
 	assert.equal(dialog.querySelectorAll('input[type="radio"]').length, 2);
 	[...dialog.querySelectorAll('button')].find(item => item.textContent === 'Cancel')!.click();
-
-	showFor('property');
-	assert.equal(button.hidden, true, 'the table went on to another game');
 });

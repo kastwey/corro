@@ -2519,7 +2519,7 @@ async function initBoard() {
 		// state that used to carry it simply does not exist between matches, which left the panel
 		// believing the room was closed at the very moment a group most wants to talk.
 		voicePanel.setGameEnabled(!!table.voiceChatEnabled);
-		// So do these: they can be settled while waiting, and the next match may be another game.
+		// So do these: the table knows its game before there is a match, and they can be settled then.
 		showAccessibilityFor(table.gameType ?? undefined);
 	};
 
