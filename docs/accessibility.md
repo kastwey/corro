@@ -165,6 +165,20 @@ A game's questions are one entry in `GAMES` (`accessibilityDialog.ts`).
 - A setting is worth adding when players honestly disagree about what to hear. When one order is
   simply better, change the order.
 
+### Keyboard help (`keyboardHelp.ts`)
+
+Alt+F1 turns every key into its own explanation: it says its name and what it does in the game being
+played, and does nothing. Escape or Alt+F1 leaves, and the focus returns to where it was.
+
+- The explanations come from `describeShortcuts()`, which also draws the Ctrl+F1 table. A shortcut
+  added to the keymap or to a family's `helpShortcuts()` is explained without further work. One that
+  waits for a second key says what that key would do through `next`.
+- The focus moves to a strip with `role="application"`, because a screen reader in browse mode would
+  otherwise keep the letters for itself. Focusing it is what says that the help is on.
+- It ends when something in the page takes the focus, such as a dialog that needs an answer, since the
+  keys must work there. Going to another window and back does not end it.
+- A shortcut that acts only in part of the page is explained everywhere, as the table does.
+
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 
 A `role="toolbar"` is **one tab stop** with ArrowLeft/Right + Home/End inside it. The reason

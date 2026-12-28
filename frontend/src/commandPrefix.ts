@@ -16,7 +16,7 @@
 
 import { isTypingTarget } from './typingTarget.js';
 import { normalizeKeyName, owningModalDialog } from './keys.js';
-import { humanizeKey } from './keyLabels.js';
+import { humanizeKeys } from './keyLabels.js';
 
 /** What just happened to the prefix, for the non-speech cue: rising, then falling. */
 export type CommandPrefixCue = 'armed' | 'released';
@@ -60,12 +60,13 @@ let keyAwaited = false;
  * Waits for ONE keystroke, wherever it is typed, and hands it over before anything else sees it.
  * The wait belongs to the element that had the focus, and ends with it. A key held down is still
  * one keystroke: its repeats neither answer the wait nor reach whatever comes after it.
+ * Either callback returns true to keep waiting: for another key, or although the focus moved.
  * Returns a function that gives the wait up in silence.
  */
 export function takeNextKey(options: {
 	origin: Element;
-	onKey: (event: KeyboardEvent) => void;
-	onLeave: () => void;
+	onKey: (event: KeyboardEvent) => boolean | void;
+	onLeave: () => boolean | void;
 }): () => void {
 	let waiting = keyAwaited = true;
 	/** onKey may send a keystroke of its own through the page, which is not another answer. */
@@ -83,7 +84,7 @@ export function takeNextKey(options: {
 		if (event.repeat) return;
 		waiting = keyAwaited = false;
 		handing = true;
-		try { options.onKey(event); } finally { handing = false; }
+		try { if (options.onKey(event) === true) waiting = keyAwaited = true; } finally { handing = false; }
 	}
 
 	function onKeyup(): void {
@@ -91,21 +92,27 @@ export function takeNextKey(options: {
 	}
 
 	function onFocusOut(event: FocusEvent): void {
-		if (!waiting || event.target !== options.origin) return;
-		stop();
-		options.onLeave();
+		if (waiting && event.target === options.origin && options.onLeave() !== true) stop();
+	}
+
+	/** While another window has the keyboard, the focus moves here without a focusout. */
+	function onFocusIn(event: FocusEvent): void {
+		if (waiting && event.target !== options.origin && options.onLeave() !== true) stop();
 	}
 
 	function stop(): void {
 		if (waiting) waiting = keyAwaited = false;
-		document.removeEventListener('keydown', onKeydown, true);
+		window.removeEventListener('keydown', onKeydown, true);
 		document.removeEventListener('keyup', onKeyup, true);
 		document.removeEventListener('focusout', onFocusOut, true);
+		document.removeEventListener('focusin', onFocusIn, true);
 	}
 
-	document.addEventListener('keydown', onKeydown, true);
+	// On the window, ahead of what the page itself captures: the focus trap answers Tab from there.
+	window.addEventListener('keydown', onKeydown, true);
 	document.addEventListener('keyup', onKeyup, true);
 	document.addEventListener('focusout', onFocusOut, true);
+	document.addEventListener('focusin', onFocusIn, true);
 	return stop;
 }
 
@@ -115,13 +122,15 @@ export function takeNextKey(options: {
  * names the key the same way the help they read does.
  */
 export function spokenKeyName(key: string): string {
-	return humanizeKey(normalizeKeyName(key));
+	return humanizeKeys([normalizeKeyName(key)]);
 }
 
 /** The same with the modifiers held down, for an answer that depends on them ("Ctrl + R"). */
 export function spokenChord(event: KeyboardEvent): string {
 	const held = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'meta'];
-	return humanizeKey([...held.filter(Boolean), normalizeKeyName(event.key)].join('+'));
+	// Shift turns a number into a symbol, but the player pressed a number.
+	const number = event.shiftKey ? /^Digit([0-9])$/.exec(event.code)?.[1] : undefined;
+	return humanizeKeys([...held.filter((key): key is string => !!key), number ?? normalizeKeyName(event.key)]);
 }
 
 /**

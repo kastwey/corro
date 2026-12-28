@@ -45,6 +45,7 @@ export interface KeyHandlersOptions {
 	gameManager?: GameManager; // Reference to gameManager for squares
 	focusPlayersPanel: () => void; // Move focus into the always-visible players panel
 	showHelp?: () => void; // Opens the keyboard shortcuts help modal (Ctrl+F1)
+	startKeyboardHelp?: () => void; // Every key says what it does instead of acting (Alt+F1)
 	showBoardHelp?: () => void; // Opens the board guide / rules modal (F1)
 	showGameRules?: () => void; // Opens the active game-rules modal (Ctrl+Shift+F1)
 	openTradeBuilder?: () => void; // Opens the player-to-player trade builder modal
@@ -164,7 +165,7 @@ export function hiddenHelpCommands(family: string): Set<string> {
 
 /** Whether typing a number jumps to a square: only boards whose squares are numbered. */
 export function hasNumberedSquares(family: string): boolean {
-	return familyHomeSurface(family) === 'board' && !isToolbarlessFamily(family);
+	return ['property', 'race', 'track'].includes(family);
 }
 
 /** Read-only "announce" commands that merely speak the current state (money, release-pass
@@ -348,6 +349,9 @@ function createCommandExecutor(opts: KeyHandlersOptions) {
 						opts.showHelp();
 						return true;
 					}
+					return false;
+				case 'StartKeyboardHelp':
+					if (opts.startKeyboardHelp) { opts.startKeyboardHelp(); return true; }
 					return false;
 				case 'ShowBoardHelp':
 					if (opts.showBoardHelp) {

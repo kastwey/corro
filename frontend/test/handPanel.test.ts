@@ -803,4 +803,12 @@ test('activeShortcuts includes Ctrl+Space only when multi-select is opted in', (
 		{ keys: 'enter', descKey: 'game.help_cmd_pick_card' },
 		{ keys: 'ctrl+space', descKey: 'game.help_cmd_multi_select' },
 	]);
+
+	// While cards are being marked, the same keys do something else.
+	(p as any).toggleModeByUser();
+	assert.deepEqual(p.activeShortcuts(), [
+		{ keys: 'enter', descKey: 'game.help_cmd_send_marked' },
+		{ keys: 'space', descKey: 'game.help_cmd_mark_card' },
+		{ keys: 'ctrl+space', descKey: 'game.help_cmd_multi_select' },
+	]);
 });

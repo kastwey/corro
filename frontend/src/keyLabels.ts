@@ -25,6 +25,12 @@ function humanizeKeyPart(part: string): string {
 		case 'directions': return tSync('game.key_directions');
 		case 'ranks': return tSync('game.key_ranks');
 		case 'end': return tSync('game.key_end');
+		case 'tab': return tSync('game.key_tab');
+		case 'backspace': return tSync('game.key_backspace');
+		case 'insert': return tSync('game.key_insert');
+		case 'pageup': return tSync('game.key_pageup');
+		case 'pagedown': return tSync('game.key_pagedown');
+		case 'contextmenu': return tSync('game.key_contextmenu');
 		default:
 			if (/^f\d+$/.test(part)) return part.toUpperCase(); // F1, F2...
 			return part.length === 1 ? part.toUpperCase() : part;
@@ -33,5 +39,10 @@ function humanizeKeyPart(part: string): string {
 
 /** Turns a key spec like "ctrl+p" or "ctrl+shift+space" into a readable label. */
 export function humanizeKey(spec: string): string {
-	return spec.split('+').map(humanizeKeyPart).join(' + ');
+	return humanizeKeys(spec.split('+'));
+}
+
+/** The same for keys already apart, one of which may be the plus sign. */
+export function humanizeKeys(keys: readonly string[]): string {
+	return keys.map(humanizeKeyPart).join(' + ');
 }

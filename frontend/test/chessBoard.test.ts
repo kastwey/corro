@@ -706,9 +706,12 @@ test('every key the board answers is in the shortcuts help, in both languages', 
 	}
 	const documented = new Set(h.board.helpShortcuts().map(s => s.keys));
 	for (const key of ['enter', 'space', 'd', 'shift+d', 'escape', 'g', 'l', 'h', 's', 'shift+s', 'p', 'shift+p', 'x', 'shift+x', 'b', 'end',
-		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v', 'a', 'o', 'e', 'shift+e', 'shift+l', 'shift+f10']) {
+		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v', 'a', 'o', 'e', 'shift+e', 'shift+l', 'shift+f10', 'contextmenu']) {
 		assert.ok(documented.has(key), key);
 	}
+	const { next } = h.board.helpShortcuts().find(shortcut => shortcut.keys === 'o')!;
+	assert.equal(next!(new window.KeyboardEvent('keydown', { key: 'N' })), 'Find your knight', 'O waits for a piece');
+	assert.equal(next!(new window.KeyboardEvent('keydown', { key: 'z' })), null);
 });
 
 test('a player who asks for the square first hears it first, everywhere', () => {

@@ -252,6 +252,26 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await nvda.press('Enter');
 	await expect(opener).toBeFocused();
 	expect(await heard(nvda)).toContain('settings saved in this browser');
+
+	// Keyboard help, asked for from a button, where NVDA would keep the letters for browsing.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Alt+F1');
+	await expect(page.locator('#keyboard-help')).toBeFocused();
+	expect(await heard(nvda)).toContain('keyboard help on');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('h');
+	expect(await heard(nvda), 'explained, not jumped to a heading').toContain('h: open the list of moves');
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('o');
+	expect(await heard(nvda)).toContain('go to a piece');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('r');
+	expect(await heard(nvda)).toContain('after o: find your rook');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Escape');
+	await expect(opener).toBeFocused();
+	expect(await heard(nvda)).toContain('keyboard help off');
 });
 
 test('chess match: NVDA hears the bot strength, my move, the reply after it and the status', async ({ page, nvda }) => {

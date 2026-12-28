@@ -189,6 +189,7 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 - **C**: which colour you are playing.
 - **T**: whose turn it is.
 - **Q**: resign the match, after asking you to confirm.
+- **Alt+F1** turns on keyboard help: each key you press says what it does, without doing it, until you press **Escape**.
 - **F1** opens this guide, **Ctrl+F1** lists every shortcut and **Ctrl+Shift+F1** reads the rules of this match.
 
 ## On a phone or tablet

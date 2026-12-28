@@ -1,0 +1,24 @@
+/* keyboard-help.css — the strip that says the keys are being explained, not played. */
+.keyboard-help {
+	position: fixed;
+	inset-inline: 16px;
+	bottom: 16px;
+	z-index: 1300;
+	max-width: 640px;
+	margin-inline: auto;
+	padding: 12px 20px;
+	border: 2px solid var(--accent);
+	border-radius: var(--radius-lg);
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: var(--shadow-md);
+	text-align: center;
+}
+
+.keyboard-help p { margin: 0; }
+
+.keyboard-help__answer {
+	min-height: 1.5em;
+	font-size: 1.15rem;
+	font-weight: 600;
+}

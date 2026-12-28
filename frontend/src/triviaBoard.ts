@@ -13,6 +13,7 @@
 // (1..spokeLength, from the centre out); "R{k}" = ring slot k.
 
 import type { GameState, TriviaBoardDef } from './models.js';
+import type { HelpShortcut } from './shortcuts.js';
 import { tokenIconHtml } from './tokenIcons.js';
 
 export interface TriviaBoardDeps {
@@ -69,6 +70,19 @@ interface WheelNode {
 	ring?: number; // 1-based ring position, ring nodes only
 	steps?: number; // distance from the centre, spoke nodes only
 }
+
+/** The wheel's own keys, answered by the listener in renderStatic. */
+const SHORTCUTS: readonly HelpShortcut[] = [
+	{ keys: 'e', descKey: 'game.help_cmd_trivia_centre' },
+	{ keys: 'l', descKey: 'game.help_cmd_trivia_position' },
+	{ keys: 's', descKey: 'game.help_cmd_trivia_wedges_mine' },
+	{ keys: 'shift+s', descKey: 'game.help_cmd_trivia_wedges_rivals' },
+	{ keys: 'd', descKey: 'game.help_cmd_trivia_next_destination' },
+	{ keys: 'shift+d', descKey: 'game.help_cmd_trivia_previous_destination' },
+	{ keys: 'enter', descKey: 'game.help_cmd_trivia_pick_destination' },
+	{ keys: 'b / p / y / r / g / o', descKey: 'game.help_cmd_trivia_colour' },
+	{ keys: 'shift + b / p / y / r / g / o', descKey: 'game.help_cmd_trivia_colour_back' },
+];
 
 export class TriviaBoard {
 	private cursor = 'C';
@@ -476,6 +490,10 @@ export class TriviaBoard {
 		this.element.addEventListener('click', (ev) => this.handleCellClick(ev));
 
 		this.rendered = true;
+	}
+
+	helpShortcuts(): HelpShortcut[] {
+		return [...SHORTCUTS];
 	}
 
 	/** Pieces (the wheel + cells are static). Each piece is a board-level overlay at its DISPLAY
