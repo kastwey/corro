@@ -28,6 +28,7 @@ interface Harness extends Game {
 	spoken: string[];
 	sent: [string, number][];
 	menus: { square: string; opener: HTMLElement }[];
+	cues: string[];
 	steps: () => number;
 	last: () => string | undefined;
 	/** Let the pending command settle, as the server's answer does. */
@@ -46,6 +47,7 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 	const sent: [string, number][] = [];
 	const release: (() => void)[] = [];
 	const menus: Harness['menus'] = [];
+	const cues: string[] = [];
 	let steps = 0;
 	const board = new ChessBoard(el, {
 		getGameState: () => g.state,
@@ -53,6 +55,7 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 		announce: text => spoken.push(text),
 		tSync: (key, vars) => (globalThis as any).window.i18next.t(key, vars),
 		onStep: () => { steps++; },
+		onModeCue: kind => { cues.push(kind); },
 		motionDisabled: () => true,
 		squareFirst: () => squareFirst,
 		openSquareMenu: (at, opener) => { menus.push({ square: at.dataset.square!, opener }); },
@@ -61,7 +64,7 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 	el.addEventListener('focus', () => board.announceFocus());
 	board.update(g.state);
 	return Object.assign(g, {
-		board, el, spoken, sent, menus, steps: () => steps, last: () => spoken[spoken.length - 1],
+		board, el, spoken, sent, menus, cues, steps: () => steps, last: () => spoken[spoken.length - 1],
 		settle: async () => { release.splice(0).forEach(done => done()); await new Promise(resolve => setTimeout(resolve)); },
 		update: () => board.update(g.state),
 	});
@@ -108,7 +111,7 @@ test('the property grid\'s inline columns are dropped', () => {
 	document.body.appendChild(el);
 	new ChessBoard(el, {
 		getGameState: () => g.state, getMyPlayerId: () => g.me, announce: () => undefined, tSync: key => key,
-		onStep: () => undefined, motionDisabled: () => true, squareFirst: () => false, openSquareMenu: () => undefined,
+		onStep: () => undefined, onModeCue: () => undefined, motionDisabled: () => true, squareFirst: () => false, openSquareMenu: () => undefined,
 		commands: { move: () => Promise.resolve() },
 	}).update(g.state);
 	assert.equal(el.style.gridTemplateColumns, '');
@@ -858,7 +861,7 @@ test('E goes to the only piece mentioned, and Shift+E back to where the visit be
 	press(h.el, 'e');
 	assert.equal(h.last(), 'The last thing you heard about the board mentions no other piece.');
 	press(h.el, 'E', { shiftKey: true });
-	assert.equal(h.last(), 'You have not jumped to a piece mentioned, so there is nowhere to go back to.');
+	assert.equal(h.last(), 'You have not jumped to another piece, so there is nowhere to go back to.');
 	go(h, 'a4');
 	press(h.el, 'x');
 	press(h.el, 'e');
@@ -967,7 +970,7 @@ test('the items of a square: always the same five, refusing with a reason', () =
 	const reasons = (name: string) => h.board.squareMenuItems(h.board.squareOf(cell(h, name))!).map(item => item.reason);
 	assert.deepEqual(reasons('e4'), [undefined, 'There is no piece on e4.', 'There is no piece on e4.',
 		'The last thing you heard about the board mentions no other piece.',
-		'You have not jumped to a piece mentioned, so there is nowhere to go back to.']);
+		'You have not jumped to another piece, so there is nowhere to go back to.']);
 	const items = h.board.squareMenuItems(h.board.squareOf(cell(h, 'g1'))!);
 	items.find(item => item.actionKey === 'reach')!.onSelect!();
 	assert.equal(h.last(), 'White knight on g1. It can go to f3 and h3.');
@@ -1024,4 +1027,109 @@ test('a refusal in an open menu follows the game', () => {
 	h.update();
 	assert.equal(back.disabled, false);
 	assert.equal(back.reason, undefined);
+});
+
+// ── To a piece by its letter ────────────────────────────────────────────────
+
+/** O and then the key of a piece, both pressed on the board. */
+function goByLetter(h: Harness, key: string, init: KeyboardEventInit = {}): void {
+	press(h.el, 'o');
+	press(h.el, key, init);
+}
+
+test('O and a letter go to that piece, one after another, and Shift+E comes back', () => {
+	const h = make();
+	h.el.focus();
+	go(h, 'e4');
+	press(h.el, 'o');
+	assert.equal(h.last(), 'Which piece?');
+	assert.deepEqual(h.cues, ['armed']);
+	assert.equal(cursor(h), 'e4');
+	press(h.el, 'r');
+	assert.equal(h.last(), 'White rook, a1, 1 of 2.');
+	assert.deepEqual(h.cues, ['armed', 'released']);
+	goByLetter(h, 'r');
+	assert.equal(h.last(), 'White rook, h1, 2 of 2.');
+	goByLetter(h, 'R', { shiftKey: true });
+	assert.equal(h.last(), 'Black rook, a8, 1 of 2.');
+	goByLetter(h, 'q');
+	assert.equal(h.last(), 'White queen, d1.', 'the only one is not counted');
+	goByLetter(h, 'p');
+	assert.equal(h.last(), 'White pawn, a2, 1 of 8.');
+	press(h.el, 'E', { shiftKey: true });
+	assert.equal(cursor(h), 'e4', 'the way back is where the visits began');
+	// Without the prefix, the same letter is the board's own.
+	press(h.el, 'r');
+	assert.match(h.last()!, /^Rank 4/);
+});
+
+test('O waits for exactly one key: modifiers and a key held down are not it', () => {
+	const h = make();
+	h.el.focus();
+	go(h, 'e4');
+	press(h.el, 'o');
+	press(h.el, 'o', { repeat: true });
+	press(h.el, 'Shift', { shiftKey: true });
+	assert.deepEqual(h.cues, ['armed'], 'still waiting');
+	press(h.el, 'n');
+	const heard = h.spoken.length;
+	assert.ok(press(h.el, 'n', { repeat: true }), 'held down, it does not go on to mean something else');
+	assert.equal(h.spoken.length, heard);
+	h.el.dispatchEvent(new KeyboardEvent('keyup', { key: 'n', bubbles: true }));
+	for (const key of ['Escape', 'o']) {
+		h.cues.length = 0;
+		goByLetter(h, key);
+		assert.equal(h.last(), 'Cancelled.');
+		assert.deepEqual(h.cues, ['armed', 'released']);
+	}
+	for (const [key, init] of [['x', {}], ['r', { ctrlKey: true }]] as const) {
+		goByLetter(h, key, init);
+		assert.match(h.last()!, new RegExp(`^${key.toUpperCase()} is not a piece\\.$`));
+	}
+	assert.equal(cursor(h), 'b1');
+	press(h.el, 'o');
+	const elsewhere = document.createElement('button');
+	document.body.append(elsewhere);
+	elsewhere.focus();
+	assert.equal(h.last(), 'Cancelled.', 'the wait ends when the focus leaves');
+	assert.ok(!press(elsewhere, 'r'));
+	elsewhere.remove();
+});
+
+test('O says when none is left, keeps the piece in hand, and takes the letters of the language', () => {
+	const h = make({ fen: '4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1', legal: 'c3d5' });
+	h.el.focus();
+	enter(h, 'c3');
+	goByLetter(h, 'Q', { shiftKey: true });
+	assert.equal(h.last(), 'Legal capture, black queen, d5.');
+	press(h.el, 'Enter');
+	assert.deepEqual(h.sent, [['c3d5', 0]]);
+	goByLetter(h, 'q');
+	assert.equal(h.last(), 'You have no queens left.');
+	goByLetter(h, 'N', { shiftKey: true });
+	assert.equal(h.last(), 'Your opponent has no knights left.');
+	assert.equal(cursor(h), 'd5');
+	installFakeI18next('es');
+	goByLetter(h, 'r');
+	assert.equal(h.last(), 'Rey blanco, e1.', 'R is the king in Spanish');
+	goByLetter(h, 'c');
+	assert.match(h.last()!, /aballo blanco/);
+	goByLetter(h, 't');
+	assert.equal(h.last(), 'No te quedan torres.');
+});
+
+test('the menu lists the pieces of each side, and a piece gone since says so', () => {
+	const h = make();
+	const [mine, rival] = h.board.pieceMenus();
+	assert.equal(mine.submenu!.items.length, 16);
+	assert.deepEqual(mine.submenu!.items.slice(0, 4).map(item => item.label),
+		['White king, e1', 'White queen, d1', 'White rook, a1', 'White rook, h1']);
+	assert.equal(rival.submenu!.items[0].label, 'Black king, e8');
+	rival.submenu!.items[1].onSelect!();
+	assert.equal(h.last(), 'Black queen, d8.');
+	const pawn = mine.submenu!.items.find(item => item.label === 'White pawn, e2')!;
+	play(h, record('e2e4', 'e4', 'p'), 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+	h.update();
+	pawn.onSelect!();
+	assert.equal(h.last(), 'The piece that was on e2 is no longer there.');
 });

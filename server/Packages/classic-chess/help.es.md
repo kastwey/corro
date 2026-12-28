@@ -137,6 +137,7 @@ Las letras dependen del idioma en que tengas Corro, así que cada jugador usa la
 - **A** dice hasta dónde llega la pieza de la casilla: si es una dama, una torre o un alfil, dirección por dirección y con la pieza que se encuentra («Arriba, hasta a8, donde hay una torre blanca»); si es otra, qué puede capturar y a qué casillas puede ir. No tiene en cuenta los jaques, pero avisa si la pieza está clavada.
 - **Shift+L** dice qué líneas ha abierto o cerrado la última jugada a las damas, torres y alfiles que no se han movido, primero los tuyos: «Alfil blanco de b2 ahora llega hasta g7, donde hay un peón negro».
 - **E** te lleva a la pieza que acabas de oír, en cualquiera de estas respuestas o en una jugada. Si eran varias, un menú las enumera en el orden en que las has oído. **Shift+E** te devuelve a donde estabas antes de empezar. Si tienes una pieza en la mano, sigue ahí.
+- **O** te lleva a una pieza concreta. Oyes dos tonos y «¿Qué pieza?»; pulsa entonces su letra: R para el rey, D para la dama, T para la torre, A para el alfil, C para el caballo o P para el peón. Con **Shift** y la letra vas a las piezas de tu rival: O y luego Shift+D es su dama. Si hay varias iguales, oyes cuál es («Torre blanca, a1, 1 de 2») y repites las dos teclas para ir a la siguiente. No hay prisa: espera hasta que pulses algo, y **Escape** lo cancela. **Shift+E** también te devuelve desde ahí a donde estabas.
 - **H** abre las jugadas de la partida en una tabla, cada una en notación y con palabras.
 
 ### Hacerte una idea del tablero
@@ -176,6 +177,7 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 - **Shift+X**: qué ataca y qué defiende la pieza de esta casilla.
 - **A**: hasta dónde llega la pieza de esta casilla.
 - **E**: va a la pieza que acabas de oír, o te deja elegirla si son varias. **Shift+E**: vuelve a donde estabas.
+- **O** y después la letra de una pieza: va a esa pieza. Con **Shift** y la letra, a la de tu rival.
 - **Shift+F10** o la tecla de menú: el menú de esta casilla.
 - **R** y **Shift+R**: la fila entera y la columna entera de esta casilla.
 - **1** a **8**: esa fila. Con **Shift**, esa columna, de la a a la h.
@@ -197,7 +199,7 @@ Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos 
 
 Mantén pulsada una casilla para abrir su menú; con VoiceOver o TalkBack, toca dos veces y mantén el segundo toque. Dice quién ataca y quién defiende la pieza que hay, qué ataca ella y hasta dónde llega, y te lleva a la pieza que acabas de oír y de vuelta. Si el navegador lo permite, VoiceOver ofrece lo mismo en las acciones del rotor.
 
-Los botones que hay antes del tablero sirven para escribir una jugada, ofrecer tablas y abandonar. **Más acciones del juego** abre todo lo demás: el menú de la última casilla visitada, la lista de jugadas, el resumen del tablero y las líneas que cambia la última jugada. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
+Los botones que hay antes del tablero sirven para escribir una jugada, ofrecer tablas y abandonar. **Más acciones del juego** abre todo lo demás: el menú de la última casilla visitada, las piezas de cada bando para ir a cualquiera de ellas, la lista de jugadas, el resumen del tablero y las líneas que cambia la última jugada. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
 
 ## Consejos para tus primeras partidas
 

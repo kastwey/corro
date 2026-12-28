@@ -341,6 +341,59 @@ test('how far a piece gets, going to the pieces mentioned, and what a move opene
 	await flushAxeAudit(berto);
 });
 
+test('O and a letter go to a piece, from the board and from the chat, each in their own language', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startChess(browser);
+	const board = ana.locator('#board');
+	await board.focus();
+	await ana.keyboard.press('o');
+	await expectSpoken(ana, es('chess_which_piece'));
+	await ana.keyboard.press('t'); // elsewhere on this board, whose turn it is
+	await expectSpoken(ana, 'Torre blanca, a1, 1 de 2.');
+	await ana.keyboard.press('o');
+	await ana.keyboard.press('t');
+	await expectSpoken(ana, 'Torre blanca, h1, 2 de 2.');
+	await ana.keyboard.press('o');
+	await ana.keyboard.press('Shift+D');
+	await expectSpoken(ana, 'Dama negra, d8.');
+	await ana.keyboard.press('Shift+E');
+	await expectSpoken(ana, 'Rey blanco, e1.');
+	await ana.keyboard.press('o');
+	await ana.keyboard.press('q'); // an English queen, and nobody resigns
+	await expectSpoken(ana, 'Dama blanca, d1.');
+	await expect(ana.locator('dialog[open]')).toHaveCount(0);
+	await ana.keyboard.press('o');
+	await ana.keyboard.press('Escape');
+	await expectSpoken(ana, es('typing_command_cancelled'));
+	await expect(chessSquare(ana, 'd1')).toHaveClass(/focused/);
+
+	// From a text box, after the prefix that reaches every shortcut. Neither key is typed.
+	await berto.locator('#board').focus();
+	await berto.keyboard.press('Control+Shift+R');
+	await berto.locator('#chat-disclaimer-dismiss').click();
+	const box = berto.locator('#chat-panel').getByRole('textbox');
+	await box.focus();
+	await expect(box).toBeFocused();
+	await berto.keyboard.press('Control+Shift+Space');
+	await berto.keyboard.press('o');
+	await expectSpoken(berto, 'Which piece?');
+	await berto.keyboard.press('n');
+	await expectSpoken(berto, 'Black knight, b8, 1 of 2.');
+	await expect(berto.locator('#board')).toBeFocused();
+	await expect(box).toHaveValue('');
+
+	// The same without letters.
+	await ana.locator('#more-game-actions').click();
+	await ana.getByRole('menuitem', { name: es('chess_menu_rival_pieces') }).click();
+	const pieces = ana.getByRole('menu', { name: es('chess_menu_rival_pieces') });
+	await expect(pieces.getByRole('menuitem')).toHaveCount(16);
+	await reviewThemes(ana, testInfo, 'rival-pieces');
+	await pieces.getByRole('menuitem', { name: 'Alfil negro, c8' }).click();
+	await expectSpoken(ana, 'Alfil negro, c8.');
+	await expect(board).toBeFocused();
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
 test('checkmate ends the match on both screens, and the table plays another', async ({ browser }, testInfo) => {
 	const { ana, berto } = await startChess(browser);
 	await typeChessMove(ana, 'f3');

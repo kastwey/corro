@@ -17,9 +17,10 @@ import { chessPieceSvg } from './chessPieceArt.js';
 import {
 	afterMove, attackersOf, beforeLastMove, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare, lineChanges,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
-	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceLetter, pieceListing, pieceNoun, playsWhite, PROMOTION_LETTERS,
+	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceForKey, pieceLetter, pieceListing, pieceNoun, pieceNouns, piecesOfKind, piecesOfSide, playsWhite, PROMOTION_LETTERS,
 	rankOf, rankSentence, reaches, reachSentence, safetySentence, slideAlong, squareIndex, squareName, squaresNamedIn, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
+import { spokenKeyName, takeNextKey, type CommandPrefixCue } from './commandPrefix.js';
 import { installContextMenuTouch } from './contextMenuTouch.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -34,6 +35,8 @@ export interface ChessBoardDeps {
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	/** The piece-landing earcon, once per quiet move (a capture has a sound of its own). */
 	onStep: () => void;
+	/** The tones for a key that waits for another one, and for the end of the wait. */
+	onModeCue: (kind: CommandPrefixCue) => void;
 	motionDisabled: () => boolean;
 	/** Whether this player wants a square's name before what is on it. */
 	squareFirst: () => boolean;
@@ -70,6 +73,7 @@ const SHORTCUTS: readonly HelpShortcut[] = [
 	{ keys: 'a', descKey: 'game.help_cmd_chess_reach' },
 	{ keys: 'e', descKey: 'game.help_cmd_chess_go_to_mentioned' },
 	{ keys: 'shift+e', descKey: 'game.help_cmd_chess_go_back' },
+	{ keys: 'o', descKey: 'game.help_cmd_chess_go_to_piece' },
 	{ keys: 'shift+f10', descKey: 'game.help_cmd_chess_square_menu' },
 	{ keys: 'r', descKey: 'game.help_cmd_chess_rank' },
 	{ keys: 'shift+r', descKey: 'game.help_cmd_chess_file' },
@@ -113,7 +117,7 @@ export class ChessBoard implements BoardNavigator {
 	private quietUntil = 0;
 	/** The pieces named by the last thing said about the board, in the order they were heard. */
 	private mentioned: { square: number; symbol: string }[] = [];
-	/** Where a visit to the pieces mentioned began, and the last one reached. */
+	/** Where a visit to other pieces began, and the last one reached. */
 	private visit: { from: number; at: number } | null = null;
 	private readonly sending = makeInFlightGuard();
 
@@ -253,6 +257,7 @@ export class ChessBoard implements BoardNavigator {
 			case 'x': if (event.shiftKey) this.speakTargets(); else this.speakAttackers(); break;
 			case 'a': this.speakReach(); break;
 			case 'e': if (event.shiftKey) this.goBack(); else this.goToMentioned(); break;
+			case 'o': if (!event.repeat) this.askForPiece(); break;
 			case 'b': this.speakSquareColour(); break;
 			case 'end': this.toRowEdge(1); break;
 			case 'r': this.speakLine(event.shiftKey, event.shiftKey ? fileOf(this.cursor) : rankOf(this.cursor)); break;
@@ -384,9 +389,13 @@ export class ChessBoard implements BoardNavigator {
 			this.deps.announce(this.t('game.chess_mentioned_gone', { square: squareName(square) }));
 			return;
 		}
+		this.visitSquare(square);
+	}
+
+	private visitSquare(square: number, text?: string): void {
 		// From one piece to the next, the way back is still where the visit began.
 		this.visit = { from: this.visit?.at === this.cursor ? this.visit.from : this.cursor, at: square };
-		this.jumpTo(square);
+		this.jumpTo(square, text);
 	}
 
 	private wayBack(): number | null {
@@ -402,11 +411,69 @@ export class ChessBoard implements BoardNavigator {
 	}
 
 	/** On a touch screen the reader's focus is the cursor, and reads the square it arrives at. */
-	private jumpTo(square: number): void {
-		const touch = prefersTouchInteraction(document);
-		this.setActiveIndex(square, false, !touch);
-		if (touch) this.cells.get(square)!.focus();
-		else this.focusQuietly(); // asked for from the toolbar's menu
+	private jumpTo(square: number, text = this.describe(square)): void {
+		this.setActiveIndex(square, false, false);
+		if (prefersTouchInteraction(document)) { this.cells.get(square)!.focus(); return; }
+		this.deps.announce(text);
+		this.focusQuietly(); // asked for from the toolbar's menu
+	}
+
+	// ── To a piece by its letter ─────────────────────────────────────────────
+
+	/** O: the next key says which piece to go to, mine or, with Shift, my opponent's. */
+	private askForPiece(): void {
+		const cancel = () => {
+			this.deps.onModeCue('released');
+			this.deps.announce(this.t('game.typing_command_cancelled'));
+		};
+		this.deps.onModeCue('armed');
+		this.deps.announce(this.t('game.chess_which_piece'));
+		takeNextKey({
+			origin: document.activeElement ?? this.element,
+			onLeave: cancel,
+			onKey: event => {
+				const chord = event.ctrlKey || event.altKey || event.metaKey;
+				if (event.key === 'Escape' || (!chord && event.key.toLowerCase() === 'o')) { cancel(); return; }
+				this.deps.onModeCue('released');
+				const letter = chord ? null : pieceForKey(event.key, this.t);
+				if (letter) this.goToKind(letter, !event.shiftKey);
+				else this.say('game.chess_not_a_piece', { key: spokenKeyName(event.key) });
+			},
+		});
+	}
+
+	/** The first piece of that kind, or the next one when the cursor is already on one of them. */
+	private goToKind(letter: string, mine: boolean): void {
+		const position = this.position();
+		if (!position) return;
+		const squares = piecesOfKind(position, letter, this.playingWhite() === mine);
+		if (squares.length === 0) {
+			this.say(mine ? 'game.chess_none_left_self' : 'game.chess_none_left_rival', { pieces: pieceNouns(letter, this.t) });
+			return;
+		}
+		const index = (squares.indexOf(this.cursor) + 1) % squares.length;
+		const there = this.squareTitle(squares[index]);
+		this.visitSquare(squares[index], squares.length === 1 ? undefined
+			: this.t('game.chess_piece_of_several', { there, index: index + 1, count: squares.length }));
+	}
+
+	/** The same without a keyboard: every piece of each side, for the game's menu. */
+	pieceMenus(): PopupMenuItem[] {
+		const position = this.position();
+		if (!position) return [];
+		const menu = (key: string, white: boolean): PopupMenuItem => ({
+			label: this.t(key),
+			submenu: {
+				items: piecesOfSide(position, white).map(square => {
+					const symbol = this.cells.get(square)!.dataset.piece!;
+					return { label: this.squareTitle(square), onSelect: () => this.visitPiece({ square, symbol }) };
+				}),
+			},
+		});
+		return [
+			menu('game.chess_menu_my_pieces', this.playingWhite()),
+			menu('game.chess_menu_rival_pieces', !this.playingWhite()),
+		];
 	}
 
 	/** A dialog is about to hand the focus back, and something more important is being said. */

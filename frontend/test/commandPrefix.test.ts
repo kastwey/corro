@@ -255,3 +255,16 @@ test('the mode cue rises on the way in and falls on the way out', () => {
 	assert.ok(outHigh > outLow, 'leaving it falls');
 	assert.deepEqual(modeCueTones(true), [...modeCueTones(false)].reverse(), 'the same two tones');
 });
+
+test('a command key held down is one command, and its repeats never reach the field', () => {
+	const h = harness();
+	h.press(h.input, PREFIX);
+	assert.equal(h.press(h.input, { ...PREFIX, repeat: true }).defaultPrevented, true, 'holding the prefix does not cancel it');
+	h.press(h.input, { key: 's' });
+	assert.equal(h.press(h.input, { key: 's', repeat: true }).defaultPrevented, true);
+	assert.equal(h.replayed.length, 1);
+	assert.deepEqual(h.cues, ['armed', 'released']);
+	h.input.dispatchEvent(new window.KeyboardEvent('keyup', { key: 's', bubbles: true }));
+	assert.equal(h.press(h.input, { key: 's' }).defaultPrevented, false, 'the next one types');
+	h.detach();
+});

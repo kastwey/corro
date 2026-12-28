@@ -296,6 +296,15 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	await hold(chessSquare(ana, 'a8'));
 	await ana.getByRole('menuitem', { name: es('chess_menu_go_back') }).tap();
 	await expect(queen).toBeFocused();
+	// To any piece without walking the squares: the reader's focus goes to it.
+	await ana.locator('#more-game-actions').tap();
+	await ana.getByRole('menuitem', { name: es('chess_menu_my_pieces') }).tap();
+	await expect(items).toHaveText(['Rey blanco, g1', 'Torre blanca, a8']);
+	await expectTappable(ana, items, 44);
+	await flushAxeAudit(ana);
+	await items.last().tap();
+	await expect(chessSquare(ana, 'a8')).toBeFocused();
+
 	await hold(queen);
 	await expect(menu).toBeVisible();
 	await reviewThemes(ana, testInfo, 'touch-square-menu');

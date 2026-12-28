@@ -138,6 +138,8 @@ is split accordingly:
 - **`chessBoard.ts`** draws 64 real buttons and owns the board's keys. A move is sent with the
   number of moves already played, so an answer to a position that has gone is refused by the
   server instead of being played in the next one.
+- **`takeNextKey`** (`commandPrefix.ts`) is the wait behind its O key, and behind Ctrl+Shift+Space in
+  a text box: one keystroke, taken before any other handler sees it, given up when the focus leaves.
 - **`chessPieceArt.ts`** holds one silhouette per piece; `css/chess-board.css` gives it a side.
   It also draws the king beside each player's name, which `tokenIcons.ts` serves as the engine's own
   token for a side.

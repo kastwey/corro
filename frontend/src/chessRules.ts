@@ -309,6 +309,13 @@ function typedLetters(t: Translate): Map<string, string> {
 	return letters;
 }
 
+/** The piece a key names, by the letter it has in a typed move; the pawn, which has none there, by
+ *  the initial of its name. Null when the key is no piece. */
+export function pieceForKey(key: string, t: Translate): string | null {
+	const typed = key.toUpperCase();
+	return typedLetters(t).get(typed) ?? (typed === pieceLetter('p', t) ? 'p' : null);
+}
+
 /**
  * Resolve typed text against the legal moves: coordinates ("e2e4", "e2 e4", "e7e8q") or notation
  * ("Nf3", "exd6", "O-O", "e8=Q"), in any case, with the piece letters of the player's language.
@@ -404,12 +411,28 @@ export function capitalize(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The squares of one side's pieces of a kind, in the order they are always listed. */
+export function piecesOfKind(position: ChessPosition, letter: string, white: boolean): number[] {
+	return position.squares.flatMap((piece, square) => piece?.letter === letter && piece.white === white ? [square] : [])
+		.sort((a, b) => squareName(a).localeCompare(squareName(b)));
+}
+
+/** Every piece of one side, most valuable first. */
+export function piecesOfSide(position: ChessPosition, white: boolean): number[] {
+	return LISTING_ORDER.flatMap(letter => piecesOfKind(position, letter, white));
+}
+
+/** "rooks", for a sentence that counts none. */
+export function pieceNouns(letter: string, t: Translate): string {
+	return t(`game.chess_nouns${KEY_SUFFIX[letter]}`);
+}
+
 /** "king e1 and rooks a1 and h1", for the given squares of one side. */
 export function pieceListing(position: ChessPosition, squares: readonly number[], t: Translate): string {
 	return joinList(LISTING_ORDER.flatMap(letter => {
 		const names = squares.filter(square => position.squares[square]?.letter === letter).map(squareName).sort();
 		if (names.length === 0) return [];
-		const noun = names.length === 1 ? pieceNoun(letter, t) : t(`game.chess_nouns${KEY_SUFFIX[letter]}`);
+		const noun = names.length === 1 ? pieceNoun(letter, t) : pieceNouns(letter, t);
 		return [`${noun} ${joinList(names)}`];
 	}));
 }

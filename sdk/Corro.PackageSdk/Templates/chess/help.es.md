@@ -19,7 +19,7 @@ Añade un bot en la silla libre y elige su nivel en puntos ELO, de 400 a 3190. P
 
 ## Cómo jugar con lector de pantalla
 
-Las flechas recorren las 64 casillas, y cada una dice su pieza y su nombre. Pulsa **Intro** o **Espacio** sobre una pieza para levantarla, y otra vez sobre el destino para jugarla; **Escape** la devuelve a su sitio. **D** salta entre sus destinos legales, **G** permite escribir una jugada, **L** repite la última y **S** lee el estado de tu bando. **V** abre un resumen del tablero, **R** lee la fila en la que estás y los números del **1** al **8** leen cualquier fila. **A** dice hasta dónde llega una pieza, **Shift+L** qué líneas ha cambiado la última jugada y **E** va a la pieza que acabas de oír. En una pantalla táctil, mantén pulsada una casilla para abrir su menú. Cada jugada se anuncia con su pieza y las dos casillas.
+Las flechas recorren las 64 casillas, y cada una dice su pieza y su nombre. Pulsa **Intro** o **Espacio** sobre una pieza para levantarla, y otra vez sobre el destino para jugarla; **Escape** la devuelve a su sitio. **D** salta entre sus destinos legales, **G** permite escribir una jugada, **L** repite la última y **S** lee el estado de tu bando. **V** abre un resumen del tablero, **R** lee la fila en la que estás y los números del **1** al **8** leen cualquier fila. **A** dice hasta dónde llega una pieza, **Shift+L** qué líneas ha cambiado la última jugada y **E** va a la pieza que acabas de oír. **O** y después la letra de una pieza va a ella. En una pantalla táctil, mantén pulsada una casilla para abrir su menú. Cada jugada se anuncia con su pieza y las dos casillas.
 
 ## Ayuda
 
