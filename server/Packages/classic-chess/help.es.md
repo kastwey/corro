@@ -93,7 +93,7 @@ Si le ofreces tablas, el bot las rechaza siempre durante las veinte primeras jug
 
 ## Cómo jugar con lector de pantalla
 
-El tablero es una cuadrícula de 64 casillas y siempre hay una con el foco. Al moverte, oyes lo que hay en la casilla y después su nombre: «Peón negro, e5». Si prefieres oír antes el nombre de la casilla, elígelo en **Ajustes de accesibilidad**, el botón de la parte superior del lobby y de la partida; con la sesión iniciada, la elección te acompaña a todos tus dispositivos. Cada jugada se anuncia en una sola frase, con la pieza y las dos casillas, así que puedes seguir la partida sin recorrer el tablero.
+El tablero es una cuadrícula de 64 casillas y siempre hay una con el foco. Al moverte, oyes lo que hay en la casilla y después su nombre: «Peón negro, e5». Si prefieres oír antes el nombre de la casilla, elígelo con el botón **Ajustes de accesibilidad del ajedrez**, en la parte superior de la partida, o en **Ajustes de accesibilidad**, en la del lobby; con la sesión iniciada, la elección te acompaña a todos tus dispositivos. Cada jugada se anuncia en una sola frase, con la pieza y las dos casillas, así que puedes seguir la partida sin recorrer el tablero.
 
 Para mover una pieza de la manera habitual:
 
