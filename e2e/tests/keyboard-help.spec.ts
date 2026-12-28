@@ -36,7 +36,7 @@ test('chess: keys are explained from the board and from the chat, and none of th
 	await expect(ana.locator('dialog[open]')).toHaveCount(0);
 	await flushAxeAudit(ana);
 	await captureScreenshot(ana, testInfo, 'keyboard-help-first-theme.png');
-	await ana.locator('#theme-toggle').evaluate((toggle: HTMLElement) => toggle.click());
+	await ana.locator('html').evaluate(html => html.setAttribute('data-theme', 'dark'));
 	await expect(strip).toBeFocused();
 	await flushAxeAudit(ana);
 	await captureScreenshot(ana, testInfo, 'keyboard-help-second-theme.png');

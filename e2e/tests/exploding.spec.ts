@@ -10,6 +10,7 @@ import { test, expect } from '../helpers/test';
 import {
 	createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, scriptDice, startGame,
 	watchAnnouncementBeforeHandUpdate,
+	switchTheme,
 } from '../helpers/game';
 import { flushAxeAudit } from '../helpers/axeAudit';
 
@@ -294,7 +295,7 @@ test('exploding: draw the bomb, defuse and tuck it, then explode into a win', as
 
 	// Exercise the same transient animation and picker in the dark theme. The package-driven
 	// defuse face is shared by every exploding-family board; only its art and wording differ.
-	await berto.locator('#theme-toggle').click();
+	await switchTheme(berto);
 	await expect(berto.locator('html')).toHaveAttribute('data-theme', 'dark');
 
 	// ── Berto meets the same bomb on top; he defuses and tucks it back on top too. ──

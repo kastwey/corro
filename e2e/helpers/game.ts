@@ -634,6 +634,19 @@ export async function startGame(host: Page, allPages: Page[]): Promise<void> {
 	}
 }
 
+/** Open one of the two menus of the bar at the top of a table: "help" or "settings". */
+export async function openHeaderMenu(page: Page, menu: 'help' | 'settings') {
+	await page.locator(`#${menu}-button`).click();
+	return page.locator('.popup-menu');
+}
+
+/** Change to the other theme from the settings menu of a table. */
+export async function switchTheme(page: Page): Promise<void> {
+	const menu = await openHeaderMenu(page, 'settings');
+	await menu.getByRole('menuitemcheckbox').nth(1).click();
+	await expect(menu).toBeHidden();
+}
+
 // ── Board actions ─────────────────────────────────────────────────────────────
 
 /** An action-bar button by its stable action id (rollDice, buyProperty, endTurn…). */

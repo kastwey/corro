@@ -303,6 +303,12 @@
 	transform: rotate(45deg);
 }
 
+.popup-menu__keys {
+	float: right;
+	margin-left: 1.5rem;
+	font-size: 0.85em;
+}
+
 .popup-menu__item:hover {
 	background: var(--accent, #2d6cdf);
 	color: var(--on-accent, #fff);

@@ -135,6 +135,8 @@ export interface ShortcutOptions {
 	/** Whether to append the "0–9 jump to a square" row: only spatial boards have squares
 	 *  to jump to, so the card families drop it. Defaults to true. */
 	showNumberNav?: boolean;
+	/** The match has not started, so the keys the game owns are not known yet. */
+	beforeMatch?: boolean;
 }
 
 /** A shortcut and what it does, in the player's language. */
@@ -192,6 +194,7 @@ export function showHelpDialog(keyMap: Record<string, any>, opts?: ShortcutOptio
 	}));
 
 	const content = `
+		${opts?.beforeMatch ? `<p>${escapeHtml(tSync('game.help_before_match'))}</p>` : ''}
 		<p class="help-typing-hint">${typingHint}</p>
 		<table class="help-shortcuts">
 			<thead>

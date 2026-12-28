@@ -156,11 +156,15 @@ body {
   min-width: 0;
   max-width: 100%;
 }
+.app-toolbar { display: flex; flex-wrap: wrap; gap: 12px; }
+.app-toolbar__talk { display: contents; }
+.app-toolbar .icon-btn[hidden] { display: none; }
 @media (max-width: 620px) {
   .app-header__controls {
     width: 100%;
     gap: 8px;
   }
+  .app-toolbar { gap: 8px; }
 }
 .app-intro { color: var(--text-muted); margin: 0 0 20px; max-width: 70ch; }
 
@@ -201,21 +205,20 @@ body {
 .icon-btn:hover { border-color: var(--accent); }
 .icon-btn svg { width: 22px; height: 22px; }
 
-/* Sound toggle while the browser is still blocking audio (iOS/Safari before a direct
-   tap): draw attention with an amber tint and a gentle pulse so the player notices the
-   "tap to enable sound" affordance. The button stays fully focusable and operable. */
-.icon-btn.is-sound-blocked {
+/* The button that lets a phone play the sounds: an amber tint and a gentle pulse, so that the
+   player notices it. */
+.icon-btn.sound-unlock {
   border-color: #d98a00;
   color: #d98a00;
   animation: sound-blocked-pulse 1.8s ease-in-out infinite;
 }
-.icon-btn.is-sound-blocked:hover { border-color: #b87400; }
+.icon-btn.sound-unlock:hover { border-color: #b87400; }
 @keyframes sound-blocked-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(217, 138, 0, 0.0); }
   50% { box-shadow: 0 0 0 3px rgba(217, 138, 0, 0.35); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .icon-btn.is-sound-blocked { animation: none; }
+  .icon-btn.sound-unlock { animation: none; }
 }
 
 /* Visible focus for keyboard users (accessibility) */

@@ -16,6 +16,9 @@
 // The keyboard decision and typeahead lookup are extracted as pure functions so they can be
 // unit-tested without a DOM.
 
+import { humanizeKey } from './keyLabels.js';
+import { matchesShortcut } from './shortcuts.js';
+
 export interface PopupMenuItem {
 	label: string;
 	/** A stable identity for a leaf also exposed through the anchor's action rotor. */
@@ -24,6 +27,8 @@ export interface PopupMenuItem {
 	disabled?: boolean;
 	/** Spoken when a disabled item is activated (why it is unavailable). */
 	reason?: string;
+	/** The keys that do the same from anywhere, as in keymap.json ("ctrl+f1"). */
+	shortcut?: string;
 	/** Runs when an enabled leaf item is activated (the menu closes first). */
 	onSelect?: () => void;
 	/** Radio/check state for mutually exclusive or toggle menu options. */
@@ -170,6 +175,11 @@ export function typeaheadMatch(labels: readonly string[], char: string, fromInde
 	return { index: next, unique: matches.length === 1 };
 }
 
+/** "ctrl+shift+f1" the way aria-keyshortcuts writes it: "Control+Shift+F1". */
+function ariaKeys(spec: string): string {
+	return spec.split('+').map(key => key === 'ctrl' ? 'Control' : key[0].toUpperCase() + key.slice(1)).join('+');
+}
+
 class PopupMenu {
 	private menu: HTMLElement | null = null;
 	private buttons: HTMLButtonElement[] = [];
@@ -310,6 +320,14 @@ class PopupMenu {
 		}
 		btn.tabIndex = idx === 0 ? 0 : -1;
 		btn.textContent = item.label;
+		if (item.shortcut) {
+			btn.setAttribute('aria-keyshortcuts', ariaKeys(item.shortcut));
+			const keys = document.createElement('span');
+			keys.className = 'popup-menu__keys';
+			keys.setAttribute('aria-hidden', 'true'); // the attribute says it
+			keys.textContent = humanizeKey(item.shortcut);
+			btn.append(keys);
+		}
 		if (!linked) btn.addEventListener('click', () => this.activate(idx));
 		menu.appendChild(btn);
 
@@ -400,6 +418,14 @@ class PopupMenu {
 			return;
 		}
 
+		// The key an item says is its own works here too, where the page does not hear it.
+		const named = this.items.findIndex(item => item.shortcut && matchesShortcut(item.shortcut, e));
+		if (named >= 0) {
+			e.preventDefault();
+			this.activate(named);
+			return;
+		}
+
 		const count = this.buttons.length;
 		const result = nextMenuIndex(e.key, this.activeIndex, count);
 
@@ -467,6 +493,7 @@ class PopupMenu {
 		if (!this.menu) return;
 		const target = e.target as Node | null;
 		if (target && this.menu.contains(target)) return;
+		if (this.expansionAnchor?.contains(target)) return; // its click decides: open again, or close
 		this.close();
 	}
 

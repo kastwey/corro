@@ -36,7 +36,7 @@ import { describeShortcuts, showHelpDialog, type ShortcutOptions } from './helpD
 import { createKeyboardHelp, describeCommonKeys } from './keyboardHelp.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildPropertyRulesLines } from './rulesSummaries.js';
-import { loadBoardHelp, showBoardHelpDialog, initHelpButton } from './boardHelp.js';
+import { loadBoardHelp, showBoardHelpDialog } from './boardHelp.js';
 import { resetEndScreen, showEndScreen } from './endScreen.js';
 import { tableView } from './tableView.js';
 import { teamPanel } from './teamPanel.js';
@@ -62,11 +62,12 @@ import { nextAuctionWarning } from './auctionCountdown.js';
 import { diceControl } from './diceControl.js';
 import { playerPanel } from './playerPanel.js';
 import { connectionPanel } from './connectionPanel.js';
-import { initThemeToggle } from './themeToggle.js';
+import { currentTheme, switchTheme } from './themeToggle.js';
+import { HELP_ICON, SETTINGS_ICON, initHeaderToolbar } from './headerToolbar.js';
 import { fetchSession } from './account.js';
-import { initGameAccessibilityButton } from './accessibilityDialog.js';
+import { gameAccessibilityItem } from './accessibilityDialog.js';
 import { accessibility } from './accessibilitySettings.js';
-import { initSoundToggle, type SoundToggleController } from './soundToggle.js';
+import { initSoundUnlock } from './soundUnlockButton.js';
 import { groupStatusMessage } from './groupStatus.js';
 import {
 	busChoiceKey as busChoiceKeyOf, desiredModal, desiredTriviaDialog,
@@ -274,33 +275,35 @@ async function initBoard() {
 	let hostId: string | null = playerSession.isHost ? playerSession.playerId : null;
 	const amHost = (): boolean => hostId === playerSession.playerId;
 
-	// === Visual controls: dice button, theme toggle, sound toggle, players panel ===
-	// Load the persisted sound preference up front so the toggle button paints the
-	// correct initial state.
+	// === Visual controls: dice, the header bar, players panel ===
+	// Load the persisted sound preference up front, before anything shows it.
 	soundEvents.init();
-	// Single source of truth for muting: both the header button and the keyboard
-	// shortcut call this, so the visual state and the spoken announcement stay in sync.
-	let soundToggleController: SoundToggleController | null = null;
-	// Audio is "blocked" until the AudioContext is actually running. Browsers like
-	// iOS/Safari refuse to start it until a DIRECT user interaction, so before then the
-	// toggle shows a "tap to enable" hint instead of a plain on/off state.
+	// Single source of truth for muting: the settings menu, the button of a silent phone and the
+	// keyboard shortcut all call this, so what is shown and what is said stay in sync.
+	let showSoundUnlock: (needed: boolean) => void = () => {};
+	// Audio is "blocked" until the AudioContext is actually running, which browsers refuse before
+	// a DIRECT user interaction.
 	const audioBlocked = () => soundManager.isSupported() && !soundManager.isUnlocked();
-	const refreshSoundToggle = () => soundToggleController?.sync(soundEvents.isMuted(), audioBlocked());
-	function toggleSound(): void {
-	// If the browser is still blocking audio (and the player hasn't muted on purpose),
+	const refreshSoundUnlock = () => showSoundUnlock(touch && audioBlocked() && !soundEvents.isMuted());
+	/** Never mutes: any touch may have unlocked the audio by the time the button's click arrives. */
+	function unlockSound(): void {
 	// THIS click is the direct gesture browsers require: unlock synchronously and load
 	// the sounds, without flipping the mute preference. The AudioContext state-change
-	// listener repaints the button to "on" once it actually starts running.
+	// listener takes the button away once it actually starts running.
+	soundManager.unlock();
+	void initSoundOnFirstInteraction();
+	userInteractionDetected = true;
+	globalAnnounce(createAnnouncement('game.sound_unmuted', {}), { instant: true });
+	refreshSoundUnlock();
+	}
+	function toggleSound(): void {
+	// Still blocked, and the player hasn't muted on purpose: they are asking to hear it.
 	if (audioBlocked() && !soundEvents.isMuted()) {
-		soundManager.unlock();
-		void initSoundOnFirstInteraction();
-		userInteractionDetected = true;
-		globalAnnounce(createAnnouncement('game.sound_unmuted', {}), { instant: true });
-		refreshSoundToggle();
+		unlockSound();
 		return;
 	}
 	const muted = soundEvents.toggleMute();
-	soundToggleController?.sync(muted, audioBlocked());
+	refreshSoundUnlock();
 	// Speak the new state instantly (assertive) so the player gets immediate
 	// feedback even mid-utterance.
 	globalAnnounce(createAnnouncement(muted ? 'game.sound_muted' : 'game.sound_unmuted', {}), { instant: true });
@@ -398,22 +401,14 @@ async function initBoard() {
 	 */
 	const tableBots = new TableBotSetup(() => gameClient.getTablePackage());
 
-	let showAccessibilityFor: (gameType: string | undefined) => void = () => {};
+	/** The game of this table, before its match starts too. */
+	let tableGame: string | undefined;
 	const appControls = document.getElementById('app-controls');
-	if (appControls) {
+	const talkButtons = document.getElementById('app-toolbar-talk');
+	if (appControls && talkButtons) {
 	diceControl.init(appControls); // the visible dice; ROLLING lives in the action bar
-	initHelpButton(appControls); // opens the board guide (F1 / click); shortcuts live on Ctrl+F1
-	initThemeToggle(appControls);
-	showAccessibilityFor = initGameAccessibilityButton(appControls, {
-		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
-	});
 	void accessibility.sync(fetch, fetchSession(fetch));
-	soundToggleController = initSoundToggle(appControls, {
-		initialMuted: soundEvents.isMuted(),
-		initialBlocked: audioBlocked(),
-		onToggle: () => toggleSound(),
-	});
-	chatPanel.init(appControls, {
+	chatPanel.init(talkButtons, {
 		t: (key, vars) => tSync(key, vars),
 		getPlayers: () => gameManager.getAllPlayers(),
 		getMyPlayerId: () => gameManager.getMyPlayerId(),
@@ -422,9 +417,6 @@ async function initBoard() {
 		beforeOpen: () => { if (voicePanel.isOpen()) voicePanel.closePanel(); },
 		recordHistory: recordAnnouncementHistory,
 	});
-	// Keep the "blocked" hint accurate: when the context finally unlocks after a tap (or
-	// gets suspended in a background tab), repaint the toggle accordingly.
-	soundManager.setOnStateChange(() => refreshSoundToggle());
 	}
 	const panelMount = document.getElementById('players-panel-mount');
 	if (panelMount) {
@@ -487,8 +479,8 @@ async function initBoard() {
 	// Voice is an optional deployment capability. The public probe contains one boolean only;
 	// the authenticated token call returns the relay URL just in time for an explicit join.
 	const voicePanelMount = document.getElementById('voice-panel-mount');
-	if (appControls && voicePanelMount) {
-		voicePanel.init(appControls, voicePanelMount, {
+	if (talkButtons && voicePanelMount) {
+		voicePanel.init(talkButtons, voicePanelMount, {
 			t: (key, vars) => tSync(key, vars),
 			gameId,
 			getMyPlayerId: () => playerSession.playerId,
@@ -1515,7 +1507,7 @@ async function initBoard() {
 	// Focus is moved there automatically below, so neither variant tells the player to press Tab.
 	updateGameSurfaceIntro(gameSurfaceIntro, gs.gameType, tSync, touch);
 	updateGameSurfaceHeading(gameSurfaceHeading, gs.gameType, tSync);
-	showAccessibilityFor(gs.gameType);
+	tableGame = gs.gameType;
 
 	// If I'm building a trade and the partner's balance changed (they mortgaged to raise cash),
 	// re-sync the builder's caps/valuation to the live state without disturbing my selections.
@@ -2520,8 +2512,8 @@ async function initBoard() {
 		// state that used to carry it simply does not exist between matches, which left the panel
 		// believing the room was closed at the very moment a group most wants to talk.
 		voicePanel.setGameEnabled(!!table.voiceChatEnabled);
-		// So do these: the table knows its game before there is a match, and they can be settled then.
-		showAccessibilityFor(table.gameType ?? undefined);
+		// Its settings can be looked at before there is a match.
+		tableGame = table.gameType ?? undefined;
 	};
 
 	/** Hand the page to the table: its own controls in, the match's out. */
@@ -2710,9 +2702,10 @@ async function initBoard() {
 	}
 	});
 
+	const matchStarted = () => !!gameManager.getCurrentGameState();
 	/** The shortcuts of the game being played, for the table (Ctrl+F1) and the keyboard help (Alt+F1). */
 	const shortcutOptions = (): ShortcutOptions => {
-		const family = gameManager.getCurrentGameState()?.gameType ?? 'property';
+		const family = tableGame ?? 'property';
 		// Card families have no spatial board: they hide the movement/dice/economy keymap
 		// rows and the "0–9 jump to a square" row, and add their own hand/status keys (which
 		// live outside keymap.json). A board family's own keys, if any, are added the same way.
@@ -2732,6 +2725,7 @@ async function initBoard() {
 			// is their single source of truth (it declares them where it routes them).
 			extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
 			showNumberNav: hasNumberedSquares(family),
+			beforeMatch: !matchStarted() && family !== 'property',
 		};
 	};
 	const keyboardHelp = createKeyboardHelp({
@@ -2740,10 +2734,71 @@ async function initBoard() {
 			const options = shortcutOptions();
 			return [...describeShortcuts(keyMap, options), ...describeCommonKeys(options.activeFamily)];
 		},
+		matchStarted,
 		announce: announceText,
 		cue: playModeCue,
 		goHome: () => board.focus(),
 	});
+
+	const showShortcuts = () => showHelpDialog(keyMap, shortcutOptions());
+	const showGameRules = (): void => {
+		// Ctrl+Shift+F1: the active family's rule list. Property isn't in the family registry
+		// (it's the default surface), so it builds from the state's settings directly; every
+		// other family answers through its view.
+		const gs = gameManager.getCurrentGameState();
+		const lines = (gs?.gameType ?? 'property') === 'property'
+		? buildPropertyRulesLines(gs?.settings, (k, v) => i18nBinder.tSync(k, v))
+		: currentFamilyView()?.rulesSummary?.() ?? null;
+		if (lines && lines.length > 0) showGameRulesDialog(lines);
+		else globalAnnounce(createAnnouncement('game.game_rules_none', {}), { instant: true });
+	};
+
+	const appToolbar = document.getElementById('app-toolbar');
+	if (appToolbar) {
+		const keyOf = (command: string) => Object.keys(keyMap).find(key => keyMap[key] === command);
+		const sayAtOnce = (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true });
+		const toolbar = initHeaderToolbar(appToolbar, [
+			{
+				id: 'help-button',
+				label: tSync('game.help_menu'),
+				icon: HELP_ICON,
+				items: () => [
+					{ label: tSync('game.help_board_open'), shortcut: keyOf('ShowBoardHelp'), onSelect: showBoardHelpDialog },
+					{ label: tSync('game.help_title'), shortcut: keyOf('ShowHelp'), onSelect: showShortcuts },
+					// Keys to press, and Escape to leave: not for a phone.
+					...(touch ? [] : [{ label: tSync('game.help_menu_keyboard'), shortcut: keyOf('StartKeyboardHelp'), onSelect: () => keyboardHelp.start() }]),
+					// The table shows its own rules between matches.
+					...(document.getElementById('game-layout')?.hidden ? []
+						: [{ label: tSync('game.help_menu_rules'), shortcut: keyOf('ShowGameRules'), onSelect: showGameRules }]),
+				],
+			},
+			{
+				id: 'settings-button',
+				label: tSync('game.settings_menu'),
+				icon: SETTINGS_ICON,
+				items: opener => [
+					{
+						label: tSync('game.settings_sound'), shortcut: keyOf('ToggleSound'), checkRole: 'menuitemcheckbox',
+						checked: !soundEvents.isMuted(), onSelect: toggleSound,
+					},
+					{
+						label: tSync('game.settings_dark'), checkRole: 'menuitemcheckbox', checked: currentTheme() === 'dark',
+						onSelect: () => sayAtOnce(tSync(switchTheme() === 'dark' ? 'game.theme_now_dark' : 'game.theme_now_light')),
+					},
+					...gameAccessibilityItem(tableGame, opener, { announce: sayAtOnce }),
+				],
+			},
+		]);
+		showSoundUnlock = initSoundUnlock(appToolbar, unlockSound);
+		soundManager.setOnStateChange(refreshSoundUnlock);
+		refreshSoundUnlock();
+		panelNavigator.register({
+			id: 'header',
+			labelKey: 'game.panels.header',
+			getElement: () => appToolbar,
+			focus: () => toolbar.focus(),
+		});
+	}
 
 	// attach key handlers
 	attachKeyHandlers({
@@ -2754,20 +2809,10 @@ async function initBoard() {
 	gameCommands,
 	gameManager,
 	focusPlayersPanel: () => { playerPanel.focus(); },
-	showHelp: () => showHelpDialog(keyMap, shortcutOptions()),
+	showHelp: showShortcuts,
 	startKeyboardHelp: () => keyboardHelp.start(),
 	showBoardHelp: () => showBoardHelpDialog(),
-	showGameRules: () => {
-		// Ctrl+Shift+F1: the active family's rule list. Property isn't in the family registry
-		// (it's the default surface), so it builds from the state's settings directly; every
-		// other family answers through its view.
-		const gs = gameManager.getCurrentGameState();
-		const lines = (gs?.gameType ?? 'property') === 'property'
-		? buildPropertyRulesLines(gs?.settings, (k, v) => i18nBinder.tSync(k, v))
-		: currentFamilyView()?.rulesSummary?.() ?? null;
-		if (lines && lines.length > 0) showGameRulesDialog(lines);
-		else globalAnnounce(createAnnouncement('game.game_rules_none', {}), { instant: true });
-	},
+	showGameRules,
 	openTradeBuilder,
 	reenterAuction,
 	panelNav: {
