@@ -185,6 +185,38 @@ test('a promotion asks for its piece, in either notation', () => {
 	}
 });
 
+test('every example in the guide to typing a move works, in both languages', () => {
+	const rooks = parseFen('4k3/4P3/8/8/4R3/8/8/K3R3 w - - 0 1');
+	const rookMoves = legal('e1e2:R1e2 e4e2:R4e2');
+	const knights = parseFen('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
+	const knightMoves = legal('b1d2:Nbd2 f3d2:Nfd2');
+	const start = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+	const first = legal('e2e4:e4 g1f3:Nf3');
+	const pawns = parseFen('7k/4P3/8/3p4/4P3/8/8/K7 w - - 0 1');
+	const pawnMoves = legal('e4d5:exd5 e7e8q:e8=Q e7e8n:e8=N');
+	const check = (knight: string, bishop: string, rook: string, queen: string) => {
+		for (const text of ['e2e4', 'e4']) assert.equal(typed(text, first, start), 'e2e4', text);
+		assert.equal(typed(`${knight}f3`, first, start), 'g1f3');
+		for (const text of [`${bishop}xc6`, `${bishop}c6`]) assert.equal(typed(text), 'b5c6', text);
+		assert.equal(typed('exd5', pawnMoves, pawns), 'e4d5');
+		for (const text of ['O-O', '0-0', 'e1g1']) assert.equal(typed(text), 'e1g1', text);
+		assert.equal(typed('O-O-O', legal('e1c1:O-O-O')), 'e1c1');
+		for (const text of [`e8${queen}`, `e7e8${queen}`, `e8=${queen}#`]) {
+			assert.equal(typed(text, pawnMoves, pawns), 'e7e8q', text);
+		}
+		assert.equal(typed(`${knight}bd2`, knightMoves, knights), 'b1d2');
+		assert.equal(typed(`${rook}e2`, rookMoves, rooks), 'ambiguous');
+		assert.equal(typed(`${rook}1e2`, rookMoves, rooks), 'e1e2');
+	};
+	check('N', 'B', 'R', 'Q');
+	inSpanish(() => {
+		check('C', 'A', 'T', 'D');
+		check('N', 'B', 'T', 'Q');
+		assert.equal(typed('Kf1'), 'e1f1');
+	});
+	assert.equal(typed('Cf3', first, start), 'illegal', 'in English the C is only a file');
+});
+
 test('Spanish letters: C, A, T, D and R, without R ever playing the rook', () => {
 	inSpanish(() => {
 		assert.equal(typed('Cc3'), 'b1c3');

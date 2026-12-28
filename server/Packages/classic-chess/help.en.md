@@ -105,12 +105,26 @@ When you pick up a piece you hear where it can go. If you choose a square it can
 
 ### Typing a move
 
-Press **G**, type the move and press **Enter**. There are two ways to write it:
+Press **G**, type the move and press **Enter**. There are two ways to write it.
 
-- **By its two squares**: e2e4 moves whatever is on e2 to e4.
-- **In chess notation**: K is the king, Q the queen, R a rook, B a bishop and N a knight; a pawn has no letter. For example, Nf3 moves a knight to f3, exd5 captures on d5 with the pawn on file e, O-O castles short and O-O-O castles long. You can type the piece letter in lower case, except when it is also the letter of a file: a small b is read as the pawn on file b first, so write a capital B for the bishop.
+**By its two squares** is the easiest, and it works for any move: e2e4 moves whatever is on e2 to e4. To castle, type the two squares of the king, such as e1g1.
 
-For a promotion, add the letter of the new piece: e8Q, or e7e8Q. If two of your pieces could make the move you typed, Corro asks you to say which one.
+**In chess notation**, write the letter of the piece and the square it goes to. The letters are K for the king, Q for the queen, R for a rook, B for a bishop and N for a knight, because the king already has the K. A pawn has no letter. For example:
+
+- **e4**: a pawn goes to e4.
+- **Nf3**: a knight goes to f3.
+- **Bxc6**: a bishop captures on c6. The x marks the capture, and you can leave it out.
+- **exd5**: the pawn on file e captures on d5.
+- **O-O**: castle short. **O-O-O**: castle long. You can use the letter O or a zero.
+- **e8Q**: a pawn reaches e8 and becomes a queen. By its two squares it would be e7e8Q.
+
+If two pieces of the same kind can go to the same square, Corro asks you to say which one. After the letter, add the file or the rank it comes from: **Nbd2** is the knight on file b, and **R1e2** the rook on rank 1. You can also type the two squares.
+
+In the list of moves, which opens with **H**, some moves also end in a sign: **+** is check and **#** is checkmate. A promotion is shown with an equals sign, such as e8=Q. You do not need to type any of the three.
+
+You can type the piece letter in lower case, except when it is also the letter of a file: a small b is read as the pawn on file b first, so write a capital B for the bishop.
+
+The letters depend on the language you use Corro in, so each player uses their own: somebody playing in Spanish writes Cf3 for the move you write as Nf3.
 
 ### Following the match
 

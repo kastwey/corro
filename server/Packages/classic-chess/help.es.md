@@ -105,12 +105,26 @@ Al levantar una pieza oyes adónde puede ir. Si eliges una casilla a la que no p
 
 ### Escribir una jugada
 
-Pulsa **G**, escribe la jugada y pulsa **Intro**. Hay dos maneras de escribirla:
+Pulsa **G**, escribe la jugada y pulsa **Intro**. Hay dos maneras de escribirla.
 
-- **Con las dos casillas**: e2e4 lleva a e4 lo que haya en e2.
-- **Con la notación del ajedrez**: R es el rey, D la dama, T una torre, A un alfil y C un caballo; el peón no lleva letra. Por ejemplo, Cf3 lleva un caballo a f3, exd5 captura en d5 con el peón de la columna e, O-O es el enroque corto y O-O-O, el largo. Puedes escribir la letra de la pieza en minúscula, salvo cuando también es la letra de una columna: a, c y d minúsculas se leen primero como el peón de esa columna, así que escribe en mayúscula la A del alfil, la C del caballo y la D de la dama.
+**Con las dos casillas** es la más fácil, y sirve para cualquier jugada: e2e4 lleva a e4 lo que haya en e2. Para enrocar, escribe las dos casillas del rey, como e1g1.
 
-Para coronar, añade la letra de la pieza nueva: e8D, o e7e8D. Si dos de tus piezas pueden hacer la jugada que has escrito, Corro te pide que digas cuál.
+**Con la notación del ajedrez**, escribe la letra de la pieza y la casilla a la que va. Las letras son R para el rey, D para la dama, T para la torre, A para el alfil y C para el caballo. El peón no lleva letra. Por ejemplo:
+
+- **e4**: un peón va a e4.
+- **Cf3**: un caballo va a f3.
+- **Axc6**: un alfil captura en c6. La x indica la captura, y puedes no ponerla.
+- **exd5**: el peón de la columna e captura en d5.
+- **O-O**: enroque corto. **O-O-O**: enroque largo. Puedes usar la letra O o el cero.
+- **e8D**: un peón llega a e8 y se convierte en dama. Con las dos casillas sería e7e8D.
+
+Si dos piezas iguales pueden ir a la misma casilla, Corro te pide que digas cuál. Añade detrás de la letra la columna o la fila de la que sale: **Cbd2** es el caballo de la columna b, y **T1e2**, la torre de la fila 1. También puedes escribir las dos casillas.
+
+En la lista de jugadas, que se abre con **H**, verás además dos signos al final de algunas: **+** es jaque y **#** es jaque mate. La coronación aparece con un signo igual, como e8=D. Al escribir no hace falta ninguno de los tres.
+
+Puedes escribir la letra de la pieza en minúscula, salvo cuando también es la letra de una columna: a, c y d minúsculas se leen primero como el peón de esa columna. Escribe en mayúscula la A del alfil, la C del caballo y la D de la dama.
+
+Las letras dependen del idioma en que tengas Corro, así que cada jugador usa las del suyo. Con Corro en español también valen cuatro letras inglesas: K para el rey, Q para la dama, B para el alfil, en mayúscula, y N para el caballo. La R inglesa, que es la torre, no vale: aquí la R es siempre el rey. Tenlo en cuenta si copias jugadas de una página en inglés.
 
 ### Seguir la partida
 
