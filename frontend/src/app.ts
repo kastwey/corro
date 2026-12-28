@@ -32,7 +32,8 @@ import { soundEvents } from './soundEvents.js';
 import { boardToast } from './boardToast.js';
 import { visualNarrative } from './visualNarrative.js';
 import { dialogManager } from './dialogManager.js';
-import { showHelpDialog } from './helpDialog.js';
+import { describeShortcuts, showHelpDialog, type ShortcutOptions } from './helpDialog.js';
+import { createKeyboardHelp, describeCommonKeys } from './keyboardHelp.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildPropertyRulesLines } from './rulesSummaries.js';
 import { loadBoardHelp, showBoardHelpDialog, initHelpButton } from './boardHelp.js';
@@ -2709,6 +2710,41 @@ async function initBoard() {
 	}
 	});
 
+	/** The shortcuts of the game being played, for the table (Ctrl+F1) and the keyboard help (Alt+F1). */
+	const shortcutOptions = (): ShortcutOptions => {
+		const family = gameManager.getCurrentGameState()?.gameType ?? 'property';
+		// Card families have no spatial board: they hide the movement/dice/economy keymap
+		// rows and the "0–9 jump to a square" row, and add their own hand/status keys (which
+		// live outside keymap.json). A board family's own keys, if any, are added the same way.
+		const hiddenCommands = hiddenHelpCommands(family);
+		if (!voicePanel.isAvailable()) {
+			hiddenCommands.add('ToggleVoicePanel');
+			hiddenCommands.add('ToggleVoiceMute');
+			hiddenCommands.add('AnnounceVoiceSpeakers');
+		}
+		return {
+			hiddenCommands,
+			// Bindings tagged with another family (e.g. "s" = route landmarks, family "race")
+			// are inert here — and their letters may be shadowed by package group keys — so
+			// their rows don't belong in this game's help.
+			activeFamily: family,
+			// The card families' hand/status keys live outside keymap.json; the active board
+			// is their single source of truth (it declares them where it routes them).
+			extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
+			showNumberNav: hasNumberedSquares(family),
+		};
+	};
+	const keyboardHelp = createKeyboardHelp({
+		mount: document.querySelector('main')!,
+		shortcuts: () => {
+			const options = shortcutOptions();
+			return [...describeShortcuts(keyMap, options), ...describeCommonKeys(options.activeFamily)];
+		},
+		announce: announceText,
+		cue: playModeCue,
+		goHome: () => board.focus(),
+	});
+
 	// attach key handlers
 	attachKeyHandlers({
 	board,
@@ -2718,29 +2754,8 @@ async function initBoard() {
 	gameCommands,
 	gameManager,
 	focusPlayersPanel: () => { playerPanel.focus(); },
-	showHelp: () => {
-		const family = gameManager.getCurrentGameState()?.gameType ?? 'property';
-		// Card families have no spatial board: they hide the movement/dice/economy keymap
-		// rows and the "0–9 jump to a square" row, and add their own hand/status keys (which
-		// live outside keymap.json). A board family's own keys, if any, are added the same way.
-		const hiddenCommands = hiddenHelpCommands(family);
-		if (!voicePanel.isAvailable()) {
-		hiddenCommands.add('ToggleVoicePanel');
-		hiddenCommands.add('ToggleVoiceMute');
-		hiddenCommands.add('AnnounceVoiceSpeakers');
-		}
-		showHelpDialog(keyMap, {
-		hiddenCommands: hiddenCommands.size > 0 ? hiddenCommands : undefined,
-		// Bindings tagged with another family (e.g. "s" = route landmarks, family "race")
-		// are inert here — and their letters may be shadowed by package group keys — so
-		// their rows don't belong in this game's help.
-		activeFamily: family,
-		// The card families' hand/status keys live outside keymap.json; the active board
-		// is their single source of truth (it declares them where it routes them).
-		extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
-		showNumberNav: hasNumberedSquares(family),
-		});
-	},
+	showHelp: () => showHelpDialog(keyMap, shortcutOptions()),
+	startKeyboardHelp: () => keyboardHelp.start(),
 	showBoardHelp: () => showBoardHelpDialog(),
 	showGameRules: () => {
 		// Ctrl+Shift+F1: the active family's rule list. Property isn't in the family registry

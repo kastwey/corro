@@ -17,7 +17,7 @@ import { chessPieceSvg } from './chessPieceArt.js';
 import {
 	afterMove, attackersOf, beforeLastMove, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare, lineChanges,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
-	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceForKey, pieceLetter, pieceListing, pieceNoun, pieceNouns, piecesOfKind, piecesOfSide, playsWhite, PROMOTION_LETTERS,
+	parseFen, parseTypedMove, passedPawn, pieceLabel, describePieceKey, pieceForKey, pieceLetter, pieceListing, pieceNoun, pieceNouns, piecesOfKind, piecesOfSide, playsWhite, PROMOTION_LETTERS,
 	rankOf, rankSentence, reaches, reachSentence, safetySentence, slideAlong, squareIndex, squareName, squaresNamedIn, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
 import { matchesCommandPrefix, spokenChord, takeNextKey, type CommandPrefixCue } from './commandPrefix.js';
@@ -75,6 +75,7 @@ const SHORTCUTS: readonly HelpShortcut[] = [
 	{ keys: 'shift+e', descKey: 'game.help_cmd_chess_go_back' },
 	{ keys: 'o', descKey: 'game.help_cmd_chess_go_to_piece' },
 	{ keys: 'shift+f10', descKey: 'game.help_cmd_chess_square_menu' },
+	{ keys: 'contextmenu', descKey: 'game.help_cmd_chess_square_menu' },
 	{ keys: 'r', descKey: 'game.help_cmd_chess_rank' },
 	{ keys: 'shift+r', descKey: 'game.help_cmd_chess_file' },
 	{ keys: 'ranks', descKey: 'game.help_cmd_chess_any_rank' },
@@ -216,7 +217,8 @@ export class ChessBoard implements BoardNavigator {
 	}
 
 	helpShortcuts(): HelpShortcut[] {
-		return [...SHORTCUTS];
+		return SHORTCUTS.map(shortcut => shortcut.keys === 'o'
+			? { ...shortcut, next: event => describePieceKey(event, this.t) } : shortcut);
 	}
 
 	/** "You play White." */

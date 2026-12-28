@@ -316,6 +316,14 @@ export function pieceForKey(key: string, t: Translate): string | null {
 	return typedLetters(t).get(typed) ?? (typed === pieceLetter('p', t) ? 'p' : null);
 }
 
+/** What O and then this key would do, for the keyboard help; null when the key is no piece. */
+export function describePieceKey(event: KeyboardEvent, t: Translate): string | null {
+	const letter = event.ctrlKey || event.altKey || event.metaKey ? null : pieceForKey(event.key, t);
+	if (!letter) return null;
+	return t(event.shiftKey ? 'game.chess_help_find_rival' : 'game.chess_help_find_mine',
+		{ piece: pieceNoun(letter, t), the_piece: t(`game.chess_the${KEY_SUFFIX[letter]}`) });
+}
+
 /**
  * Resolve typed text against the legal moves: coordinates ("e2e4", "e2 e4", "e7e8q") or notation
  * ("Nf3", "exd6", "O-O", "e8=Q"), in any case, with the piece letters of the player's language.

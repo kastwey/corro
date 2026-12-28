@@ -100,6 +100,7 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 		case 'AnnounceVoiceSpeakers': return tSync('game.help_cmd_voice_speakers');
 		case 'ShowHelp': return tSync('game.help_cmd_help');
 		case 'ShowBoardHelp': return tSync('game.help_cmd_board_help');
+		case 'StartKeyboardHelp': return tSync('game.help_cmd_keyboard_help');
 		case 'ShowGameRules': return tSync('game.help_cmd_game_rules');
 		case 'ToggleSound': return tSync('game.help_cmd_toggle_sound');
 		case 'LeaveGame':
@@ -123,46 +124,57 @@ function shortcutRow(keyLabel: string, desc: string): string {
 		+ `<td>${escapeHtml(desc)}</td></tr>`;
 }
 
-export function showHelpDialog(keyMap: Record<string, any>, opts?: {
+/** What the game being played adds to the keymap, or leaves out of it. */
+export interface ShortcutOptions {
 	hiddenCommands?: Set<string>;
 	activeFamily?: string;
-	/** Family-owned shortcuts (card hand/status keys) not present in keymap.json. Rendered
+	/** Family-owned shortcuts (card hand/status keys) not present in keymap.json. They come
 	 *  first, so the game's own actions lead the table. */
 	extraShortcuts?: readonly HelpShortcut[];
 	/** Whether to append the "0–9 jump to a square" row: only spatial boards have squares
 	 *  to jump to, so the card families drop it. Defaults to true. */
 	showNumberNav?: boolean;
-}): void {
-	const activeFamily = opts?.activeFamily ?? 'property';
-	// The family's own keys (hand/status) lead the table — they are the primary actions.
-	const extraRows = (opts?.extraShortcuts ?? [])
-		.map(s => shortcutRow(humanizeKey(s.keys), tSync(s.descKey)))
-		.join('');
+}
+
+/** A shortcut and what it does, in the player's language. */
+export interface DescribedShortcut {
+	keys: string;
+	text: string;
+	cmd?: string;
+	next?: HelpShortcut['next'];
+}
+
+/** Every shortcut of the game being played. The first one that matches a key is the one that acts,
+ *  so the table and the keyboard help cannot disagree. */
+export function describeShortcuts(keyMap: Record<string, any>, opts: ShortcutOptions = {}): DescribedShortcut[] {
+	const family = opts.activeFamily ?? 'property';
+	const listed: DescribedShortcut[] = (opts.extraShortcuts ?? [])
+		.map(({ keys, descKey, next }) => ({ keys, text: tSync(descKey), next }));
+	for (const [keys, mapping] of Object.entries(keyMap)) {
+		const { cmd, args, family: only } = typeof mapping === 'string'
+			? { cmd: mapping, args: undefined, family: undefined } : mapping ?? {};
+		if (!cmd || opts.hiddenCommands?.has(cmd)) continue; // not part of this game family
+		// A binding tagged with another family is inert in this game (its letter belongs
+		// to other uses there, e.g. package group keys), so it doesn't belong in its help.
+		if (only && only !== family) continue;
+		listed.push({ keys, cmd, text: describeCommand(cmd, args, family) });
+	}
+	// Only spatial boards have squares to jump to by number; the card families drop the row.
+	if (opts.showNumberNav ?? true) listed.push({ keys: '0 – 9', text: tSync('game.help_cmd_number_nav') });
+	return listed;
+}
+
+export function showHelpDialog(keyMap: Record<string, any>, opts?: ShortcutOptions): void {
 	// Two bindings of the same command can collapse into one description in a family (e.g.
 	// M and Shift+M both mean "go to your token" with a single piece): keep the first row,
 	// drop the echo, so the table never lists the same action twice.
 	const seen = new Set<string>();
-	const rows = Object.entries(keyMap).map(([spec, mapping]) => {
-		const cmd = typeof mapping === 'string' ? mapping : mapping?.cmd;
-		const args = typeof mapping === 'string' ? undefined : mapping?.args;
-		if (!cmd) return '';
-		if (opts?.hiddenCommands?.has(cmd)) return ''; // not part of this game family
-		// A binding tagged with another family is inert in this game (its letter belongs
-		// to other uses there, e.g. package group keys), so it doesn't belong in its help.
-		if (typeof mapping !== 'string' && mapping?.family
-			&& mapping.family !== activeFamily) return '';
-		const keyLabel = humanizeKey(spec);
-		const desc = describeCommand(cmd, args, activeFamily);
-		const dedupeKey = `${cmd}::${desc}`;
-		if (seen.has(dedupeKey)) return '';
-		seen.add(dedupeKey);
-		return shortcutRow(keyLabel, desc);
-	}).filter(Boolean).join('');
-
-	// Only spatial boards have squares to jump to by number; the card families drop the row.
-	const numberNavRow = (opts?.showNumberNav ?? true)
-		? shortcutRow('0 – 9', tSync('game.help_cmd_number_nav'))
-		: '';
+	const rows = describeShortcuts(keyMap, opts).filter(({ cmd, text }) => {
+		if (!cmd) return true;
+		const echo = seen.has(`${cmd}::${text}`);
+		seen.add(`${cmd}::${text}`);
+		return !echo;
+	}).map(({ keys, text }) => shortcutRow(humanizeKey(keys), text)).join('');
 
 	// How to reach any of these from inside a text box, said ONCE above the table. Every game
 	// has at least the chat box, so it always applies — and stating it once is what keeps the
@@ -180,7 +192,7 @@ export function showHelpDialog(keyMap: Record<string, any>, opts?: {
 					<th scope="col">${tSync('game.help_col_action')}</th>
 				</tr>
 			</thead>
-			<tbody>${extraRows}${rows}${numberNavRow}</tbody>
+			<tbody>${rows}</tbody>
 		</table>`;
 
 	dialogManager.show({

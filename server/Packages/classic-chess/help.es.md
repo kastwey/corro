@@ -189,6 +189,7 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 - **C**: con qué color juegas.
 - **T**: de quién es el turno.
 - **Q**: abandonar la partida, tras pedirte confirmación.
+- **Alt+F1** activa la ayuda de teclado: cada tecla que pulses dice qué hace, sin hacerlo, hasta que pulses **Escape**.
 - **F1** abre esta guía, **Ctrl+F1** muestra todos los atajos y **Ctrl+Shift+F1** lee las reglas de esta partida.
 
 ## En el móvil o la tableta

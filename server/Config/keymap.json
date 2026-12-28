@@ -42,6 +42,7 @@
   "ctrl+alt+a": "AnnounceVoiceSpeakers",
   "f1": "ShowBoardHelp",
   "ctrl+f1": "ShowHelp",
+  "alt+f1": "StartKeyboardHelp",
   "ctrl+shift+f1": "ShowGameRules",
   "home": "GoToStart",
   "s": { "cmd": "GoToMyStart", "args": { "forward": true }, "family": "race" },
