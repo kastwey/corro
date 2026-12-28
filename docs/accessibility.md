@@ -150,9 +150,13 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
 
 ### Accessibility settings (`accessibilitySettings.ts`, `accessibilityDialog.ts`)
 
-How the game is read is the listener's to choose. One button, in the lobby and in the game's header,
-opens the same dialog in both, and a saved choice applies at once, in the middle of a match too. It
-changes only what this player hears.
+How the game is read is the listener's to choose, and each setting belongs to one kind of game. At a
+table, waiting or in a match, the button in the header opens the settings of the game being played,
+and is absent when that game has none. The lobby's opens those of every game, each under a heading
+with its name. A saved choice applies at once, in the middle of a match too, and to every match of
+that kind of game. It changes only what this player hears.
+
+A game's questions are one entry in `GAMES` (`accessibilityDialog.ts`).
 
 - Moving through the answers commits nothing. Save or Enter does, and the outcome is spoken: saved to
   the account, saved in this browser, or applied here because the account could not be reached.

@@ -209,6 +209,7 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	const opened = await heard(nvda);
 	expect(opened).toMatch(NVDA.dialog);
 	expect(opened).toContain('accessibility settings');
+	expect(opened, 'whose question it is').toMatch(/chess\W+group/);
 	expect(opened, 'the question').toContain('read first');
 	expect(opened, 'the answer in force').toContain('what is on the square');
 	expect(opened, 'and what it adds').toContain('whether it can go there');
@@ -233,6 +234,24 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await nvda.press('Enter');
 	await expect(page.locator('#board')).toBeFocused();
 	expect(await heard(nvda)).toContain('e1, white king');
+
+	// In the match, the button and its dialog are the chess ones.
+	await page.locator('#theme-toggle').focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Tab');
+	await expect(opener).toBeFocused();
+	expect(await heard(nvda)).toContain('chess accessibility settings');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(answers.last()).toBeFocused();
+	const inMatch = await heard(nvda);
+	expect(inMatch).toContain('chess accessibility settings');
+	expect(inMatch).toContain('the name of the square');
+	// Not Escape: NVDA keeps the first one to go back to browsing, as in any form.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(opener).toBeFocused();
+	expect(await heard(nvda)).toContain('settings saved in this browser');
 });
 
 test('chess match: NVDA hears the bot strength, my move, the reply after it and the status', async ({ page, nvda }) => {

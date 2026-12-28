@@ -93,7 +93,7 @@ If you offer a draw, the bot always declines it during the first twenty moves. A
 
 ## Playing with a screen reader
 
-The board is a grid of 64 squares and one of them always has the focus. As you move, you hear what is on the square and then its name: "Black pawn, e5". If you prefer the name of the square first, choose it in **Accessibility settings**, the button at the top of the lobby and of the game; if you are signed in, the choice goes with you to every device. Every move is announced in one sentence, with the piece and both squares, so you can follow the match without exploring the board.
+The board is a grid of 64 squares and one of them always has the focus. As you move, you hear what is on the square and then its name: "Black pawn, e5". If you prefer the name of the square first, choose it with the **Chess accessibility settings** button at the top of the game, or with **Accessibility settings** at the top of the lobby; if you are signed in, the choice goes with you to every device. Every move is announced in one sentence, with the piece and both squares, so you can follow the match without exploring the board.
 
 To move a piece in the usual way:
 

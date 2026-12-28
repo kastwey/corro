@@ -21,7 +21,7 @@ import {
 const es = appI18n('es').accessibility;
 const PHONE = { width: 360, height: 740 };
 
-const opener = (page: Page) => page.getByRole('button', { name: es.title });
+const opener = (page: Page) => page.locator('#accessibility-settings-btn');
 const dialog = (page: Page) => page.getByRole('dialog', { name: es.title });
 const answer = (page: Page, name: string) => dialog(page).getByRole('radio', { name });
 
@@ -55,7 +55,10 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await opener(ana).click();
 	await expect(answer(ana, es.squareReadingContent)).toBeChecked();
 	await expect(answer(ana, es.squareReadingContent)).toHaveAccessibleDescription(es.squareReadingContentHint);
-	await expect(dialog(ana).getByRole('group', { name: es.squareReading })).toBeVisible();
+	await expect(opener(ana)).toHaveAccessibleName(es.title);
+	await expect(dialog(ana)).toHaveAccessibleName(es.title);
+	await expect(dialog(ana).getByRole('heading', { name: es.chess })).toBeVisible();
+	await expect(dialog(ana).getByRole('group', { name: es.chess }).getByRole('group', { name: es.squareReading })).toBeVisible();
 	await flushAxeAudit(ana);
 	const box = (await dialog(ana).boundingBox())!;
 	const { width, height } = ana.viewportSize()!;
@@ -78,6 +81,7 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await expect(ana.locator('#lobby-live')).toHaveText(es.savedBrowser);
 
 	const code = await createGame(ana, 'Ana', 'classic-chess', { side: 'white' });
+	await expect(opener(ana), 'offered while waiting too').toHaveAccessibleName(es.chessTitle);
 	await joinGame(berto, code, 'Berto');
 	await startGame(ana, [ana, berto]);
 	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('e2, peón blanco.');
@@ -88,7 +92,10 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await ana.keyboard.press('ArrowUp');
 	await ana.keyboard.press('Enter');
 	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName('e4, vacía, destino legal.');
+	await expect(opener(ana)).toHaveAccessibleName(es.chessTitle);
 	await opener(ana).click();
+	await expect(dialog(ana), 'only this game, which the title names').toHaveAccessibleName(es.chessTitle);
+	await expect(dialog(ana).getByRole('heading', { name: es.chess, exact: true })).toHaveCount(0);
 	await expect(answer(ana, es.squareReadingSquare)).toBeFocused();
 	await flushAxeAudit(ana);
 	// Tab goes round the dialog, from the answer in force to Save and back, and never out of it.
@@ -103,6 +110,20 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName('Destino legal, vacía, e4.');
 	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('Peón blanco, en la mano, e2.');
 	await captureScreenshot(ana, testInfo, 'settings-game-header.png');
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
+test('a match of a game with nothing to choose has no button', async ({ browser }) => {
+	const ana = await newPlayerPage(browser);
+	const berto = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', 'galactic-empire');
+	await expect(ana.locator('#theme-toggle')).toBeVisible();
+	await expect(opener(ana)).toBeHidden();
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	await expect(ana.locator('#theme-toggle')).toBeVisible();
+	await expect(opener(ana)).toBeHidden();
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 });

@@ -156,7 +156,11 @@ test('the dialog: named choices, Enter saves, the focus returns and the outcome 
 	button.focus();
 	button.click();
 	assert.equal(dialog().open, true);
-	assert.equal(dialog().querySelector('legend')!.textContent, 'On the chess board, when moving through the squares, read first:');
+	assert.equal(dialog().querySelector('legend')!.textContent, 'When moving through the squares, read first:');
+	const section = dialog().querySelector('fieldset')!.parentElement!;
+	assert.equal(section.getAttribute('role'), 'group');
+	assert.equal(document.getElementById(section.getAttribute('aria-labelledby')!)!.outerHTML,
+		'<h3 id="accessibility-chess" class="settings-game">Chess</h3>', 'the lobby says whose settings these are');
 	assert.deepEqual(radios().map(radio => [radio.value, radio.checked]), [['Content', true], ['Square', false]]);
 	assert.equal(document.getElementById(radios()[0].getAttribute('aria-describedby')!)!.textContent,
 		'While you hold a piece, the first thing you hear is whether it can go there.');
@@ -178,4 +182,29 @@ test('the dialog: named choices, Enter saves, the focus returns and the outcome 
 
 	button.click();
 	assert.equal(radios()[1].checked, true, 'it opens on what is in force');
+});
+
+test('a match offers the settings of its own game, and no button when there are none', async () => {
+	const { initGameAccessibilityButton } = await import('../src/accessibilityDialog.js');
+	const { dialogManager } = await import('../src/dialogManager.js');
+	(dialogManager as any).dialog = null; // it keeps the element of the previous test's page
+	const mount = document.createElement('div');
+	document.body.append(mount);
+	const showFor = initGameAccessibilityButton(mount, { announce: () => {}, fetchImpl: server().fetchImpl });
+	const button = mount.querySelector('button')!;
+	assert.equal(button.hidden, true, 'nothing is offered before the game is known');
+	for (const gameType of ['property', 'journey', undefined]) {
+		showFor(gameType);
+		assert.equal(button.hidden, true, String(gameType));
+	}
+
+	showFor('chess');
+	assert.equal(button.hidden, false);
+	assert.equal(button.getAttribute('aria-label'), 'Chess accessibility settings');
+	button.click();
+	const dialog = document.querySelector<HTMLDialogElement>('#game-dialog')!;
+	assert.equal(dialog.querySelector('.dialog-title')!.textContent, 'Chess accessibility settings');
+	assert.equal(dialog.querySelector('h3'), null, 'the title already says the game');
+	assert.equal(dialog.querySelectorAll('input[type="radio"]').length, 2);
+	[...dialog.querySelectorAll('button')].find(item => item.textContent === 'Cancel')!.click();
 });

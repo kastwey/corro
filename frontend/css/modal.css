@@ -374,6 +374,12 @@
    SETTINGS - one question with a few answers
    ========================================== */
 
+.settings-game {
+	margin: 0 0 8px;
+	font-size: 1.05rem;
+	text-align: start;
+}
+
 .settings-choice {
 	margin: 0;
 	padding: 12px 16px;
