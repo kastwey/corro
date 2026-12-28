@@ -247,8 +247,11 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	const inMatch = await heard(nvda);
 	expect(inMatch).toContain('chess accessibility settings');
 	expect(inMatch).toContain('the name of the square');
-	await nvda.press('Escape');
+	// Not Escape: NVDA keeps the first one to go back to browsing, as in any form.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
 	await expect(opener).toBeFocused();
+	expect(await heard(nvda)).toContain('settings saved in this browser');
 });
 
 test('chess match: NVDA hears the bot strength, my move, the reply after it and the status', async ({ page, nvda }) => {
