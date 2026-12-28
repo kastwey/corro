@@ -56,6 +56,7 @@ class PanelNavigator {
 	}
 
 	private available(region: PanelRegion): boolean {
+		if (region.getElement()?.closest('[hidden]')) return false; // the board, between matches
 		return region.isAvailable ? region.isAvailable() : true;
 	}
 

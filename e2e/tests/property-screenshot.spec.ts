@@ -18,6 +18,7 @@ import {
 	resetDice,
 	roll,
 	startGame,
+	switchTheme,
 } from '../helpers/game';
 
 const BOARD = 'galactic-empire';
@@ -87,7 +88,7 @@ test('visual: property board gameplay, dialogs and both themes', async ({ browse
 	await expect(anaAuction).toBeHidden();
 
 	// ── Dark theme: same board, header and players panel.
-	await ana.locator('#theme-toggle').click();
+	await switchTheme(ana);
 	await ana.waitForTimeout(300);
 	await captureScreenshot(ana, testInfo, 'property-10-dark-board.png');
 

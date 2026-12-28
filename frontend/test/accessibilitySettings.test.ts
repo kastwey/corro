@@ -184,27 +184,24 @@ test('the dialog: named choices, Enter saves, the focus returns and the outcome 
 	assert.equal(radios()[1].checked, true, 'it opens on what is in force');
 });
 
-test('a match offers the settings of its own game, and no button when there are none', async () => {
-	const { initGameAccessibilityButton } = await import('../src/accessibilityDialog.js');
+test('a match offers the settings of its own game, and nothing when there are none', async () => {
+	const { gameAccessibilityItem } = await import('../src/accessibilityDialog.js');
 	const { dialogManager } = await import('../src/dialogManager.js');
 	(dialogManager as any).dialog = null; // it keeps the element of the previous test's page
-	const mount = document.createElement('div');
-	document.body.append(mount);
-	const showFor = initGameAccessibilityButton(mount, { announce: () => {}, fetchImpl: server().fetchImpl });
-	const button = mount.querySelector('button')!;
-	assert.equal(button.hidden, true, 'nothing is offered before the game is known');
-	for (const gameType of ['property', 'journey', undefined]) {
-		showFor(gameType);
-		assert.equal(button.hidden, true, String(gameType));
-	}
+	const opener = document.createElement('button');
+	document.body.append(opener);
+	const offered = (gameType?: string) =>
+		gameAccessibilityItem(gameType, opener, { announce: () => {}, fetchImpl: server().fetchImpl });
+	for (const gameType of ['property', 'journey', undefined]) assert.deepEqual(offered(gameType), []);
 
-	showFor('chess');
-	assert.equal(button.hidden, false);
-	assert.equal(button.getAttribute('aria-label'), 'Chess accessibility settings');
-	button.click();
+	const [item, ...rest] = offered('chess');
+	assert.equal(rest.length, 0);
+	assert.equal(item.label, 'Chess accessibility settings');
+	item.onSelect!();
 	const dialog = document.querySelector<HTMLDialogElement>('#game-dialog')!;
 	assert.equal(dialog.querySelector('.dialog-title')!.textContent, 'Chess accessibility settings');
 	assert.equal(dialog.querySelector('h3'), null, 'the title already says the game');
 	assert.equal(dialog.querySelectorAll('input[type="radio"]').length, 2);
-	[...dialog.querySelectorAll('button')].find(item => item.textContent === 'Cancel')!.click();
+	[...dialog.querySelectorAll('button')].find(each => each.textContent === 'Cancel')!.click();
+	assert.equal(document.activeElement, opener);
 });

@@ -9,6 +9,7 @@ import {
 	gotoLobbyHome,
 	joinGame,
 	newPlayerPage,
+	openHeaderMenu,
 	resetDice,
 	startGame,
 } from '../helpers/game';
@@ -81,7 +82,10 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await expect(ana.locator('#lobby-live')).toHaveText(es.savedBrowser);
 
 	const code = await createGame(ana, 'Ana', 'classic-chess', { side: 'white' });
-	await expect(opener(ana), 'offered while waiting too').toHaveAccessibleName(es.chessTitle);
+	const offered = (page: Page) => page.getByRole('menuitem', { name: es.chessTitle });
+	await openHeaderMenu(ana, 'settings');
+	await expect(offered(ana), 'offered while waiting too').toBeVisible();
+	await ana.keyboard.press('Escape');
 	await joinGame(berto, code, 'Berto');
 	await startGame(ana, [ana, berto]);
 	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('e2, peón blanco.');
@@ -92,8 +96,8 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await ana.keyboard.press('ArrowUp');
 	await ana.keyboard.press('Enter');
 	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName('e4, vacía, destino legal.');
-	await expect(opener(ana)).toHaveAccessibleName(es.chessTitle);
-	await opener(ana).click();
+	await openHeaderMenu(ana, 'settings');
+	await offered(ana).click();
 	await expect(dialog(ana), 'only this game, which the title names').toHaveAccessibleName(es.chessTitle);
 	await expect(dialog(ana).getByRole('heading', { name: es.chess, exact: true })).toHaveCount(0);
 	await expect(answer(ana, es.squareReadingSquare)).toBeFocused();
@@ -106,26 +110,20 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await ana.keyboard.press('ArrowUp');
 	await dialog(ana).getByRole('button', { name: es.save }).click();
 	await expectSpoken(ana, es.savedBrowser);
-	await expect(opener(ana)).toBeFocused();
+	await expect(ana.locator('#settings-button')).toBeFocused();
 	await expect(chessSquare(ana, 'e4')).toHaveAccessibleName('Destino legal, vacía, e4.');
 	await expect(chessSquare(ana, 'e2')).toHaveAccessibleName('Peón blanco, en la mano, e2.');
-	await captureScreenshot(ana, testInfo, 'settings-game-header.png');
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 });
 
-test('a match of a game with nothing to choose has no button', async ({ browser }) => {
+test('the settings of a match offer nothing for a game with nothing to choose', async ({ browser }) => {
 	const ana = await newPlayerPage(browser);
-	const berto = await newPlayerPage(browser);
-	const code = await createGame(ana, 'Ana', 'galactic-empire');
-	await expect(ana.locator('#theme-toggle')).toBeVisible();
-	await expect(opener(ana)).toBeHidden();
-	await joinGame(berto, code, 'Berto');
-	await startGame(ana, [ana, berto]);
-	await expect(ana.locator('#theme-toggle')).toBeVisible();
-	await expect(opener(ana)).toBeHidden();
+	await createGame(ana, 'Ana', 'galactic-empire');
+	const menu = await openHeaderMenu(ana, 'settings');
+	await expect(menu.getByRole('menuitemcheckbox')).toHaveCount(2);
+	await expect(menu.getByRole('menuitem')).toHaveCount(0);
 	await flushAxeAudit(ana);
-	await flushAxeAudit(berto);
 });
 
 test('signed in, the choice follows the player to another device', async ({ browser }) => {

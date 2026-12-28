@@ -151,8 +151,8 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
 ### Accessibility settings (`accessibilitySettings.ts`, `accessibilityDialog.ts`)
 
 How the game is read is the listener's to choose, and each setting belongs to one kind of game. At a
-table, waiting or in a match, the button in the header opens the settings of the game being played,
-and is absent when that game has none. The lobby's opens those of every game, each under a heading
+table, waiting or in a match, the settings menu of the header offers those of the game being played,
+if it has any. The lobby has a button that opens those of every game, each under a heading
 with its name. A saved choice applies at once, in the middle of a match too, and to every match of
 that kind of game. It changes only what this player hears.
 
@@ -178,6 +178,21 @@ played, and does nothing. Escape or Alt+F1 leaves, and the focus returns to wher
 - It ends when something in the page takes the focus, such as a dialog that needs an answer, since the
   keys must work there. Going to another window and back does not end it.
 - A shortcut that acts only in part of the page is explained everywhere, as the table does.
+
+### The bar at the top of a table (`headerToolbar.ts`)
+
+The header of every table is one toolbar: the chat, the voice chat and its microphone while there is
+one, a **help** menu and a **settings** menu. It is a single Tab stop, and the last area of the
+Ctrl+F6 cycle, so Ctrl+Shift+F6 goes to it straight from the board.
+
+- Something new for the whole page belongs in one of the two menus, not in another button. A button
+  is for what cannot wait, like silencing the microphone.
+- A menu is asked for its items each time it opens, and offers only what is true then: no keyboard
+  help on a phone, no rules of a match before it starts.
+- An item with a key of its own says it (`shortcut`), so the menu teaches the way that skips it.
+- A phone's browser keeps the page silent until it is touched. While that lasts, and only then, the
+  bar has a button to turn the sound on (`soundUnlockButton.ts`).
+- A button that goes away while it has the focus leaves it on its neighbour, never on the page.
 
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 

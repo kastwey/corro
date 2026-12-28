@@ -1,11 +1,12 @@
-// accessibilityDialog.ts — the button and dialog for how each game is read. A setting belongs to one
-// kind of game: a match offers those of the game being played, and no button at all when it has
-// none, while the lobby offers every game's under its name. What is saved applies at once.
+// accessibilityDialog.ts — the dialog for how each game is read, and what opens it. A setting belongs
+// to one kind of game: the settings menu of a match offers those of the game being played, if it has
+// any, while the lobby has a button for every game's, each under its name. What is saved applies at once.
 
 import type { AccessibilitySettings, SquareReading } from './account.js';
 import { accessibility } from './accessibilitySettings.js';
 import { dialogManager } from './dialogManager.js';
 import { tSync } from './i18nBinder.js';
+import type { PopupMenuItem } from './popupMenu.js';
 
 const ICON =
 	'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
@@ -25,7 +26,7 @@ interface GameQuestions {
 	gameType: string;
 	/** The game's name, over its questions where several games may stand together. */
 	nameKey: string;
-	/** The button and the dialog, during a match of that game. */
+	/** The menu's item and the dialog, during a match of that game. */
 	titleKey: string;
 	build: () => Questions;
 }
@@ -43,40 +44,24 @@ const GAMES: readonly GameQuestions[] = [
 
 /** The lobby's button, which leads to the settings of every game. */
 export function initAccessibilityButton(mount: HTMLElement, options: AccessibilityButtonOptions): void {
-	const button = createButton(mount);
-	name(button, tSync('accessibility.title'));
-	button.addEventListener('click', () => openDialog(button, null, options));
-}
-
-/** The button of a match. It stays hidden until the function returned is told of a game that has
- *  something to choose. */
-export function initGameAccessibilityButton(
-	mount: HTMLElement, options: AccessibilityButtonOptions,
-): (gameType: string | undefined) => void {
-	const button = createButton(mount);
-	button.hidden = true;
-	let game: GameQuestions | undefined;
-	button.addEventListener('click', () => { if (game) openDialog(button, game, options); });
-	return gameType => {
-		game = GAMES.find(item => item.gameType === gameType);
-		button.hidden = !game;
-		if (game) name(button, tSync(game.titleKey));
-	};
-}
-
-function createButton(mount: HTMLElement): HTMLButtonElement {
 	const button = document.createElement('button');
 	button.type = 'button';
 	button.id = 'accessibility-settings-btn';
 	button.className = 'icon-btn';
 	button.innerHTML = ICON;
-	mount.appendChild(button);
-	return button;
-}
-
-function name(button: HTMLElement, label: string): void {
+	const label = tSync('accessibility.title');
 	button.setAttribute('aria-label', label);
 	button.title = label;
+	button.addEventListener('click', () => openDialog(button, null, options));
+	mount.appendChild(button);
+}
+
+/** What the settings menu of a match offers: the settings of its game, or nothing. */
+export function gameAccessibilityItem(
+	gameType: string | undefined, opener: HTMLElement, options: AccessibilityButtonOptions,
+): PopupMenuItem[] {
+	const game = GAMES.find(item => item.gameType === gameType);
+	return game ? [{ label: tSync(game.titleKey), onSelect: () => openDialog(opener, game, options) }] : [];
 }
 
 function squareReadingQuestion(): Questions {

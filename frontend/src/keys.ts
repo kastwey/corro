@@ -562,7 +562,8 @@ export function attachKeyHandlers(opts: KeyHandlersOptions) {
 		// Ctrl+F6 / Ctrl+Shift+F6 panel cycling) still pass through so the user can
 		// leave the toolbar. Plain F6 remains untouched for browser chrome and
 		// permission prompts.
-		const isInToolbar = !!target?.closest('[role="toolbar"]');
+		// The bar in the page header is the same everywhere and keeps only the arrows for itself.
+		const isInToolbar = !!target?.closest('[role="toolbar"]:not(#app-toolbar)');
 		if (isInToolbar && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
 			return;
 		}

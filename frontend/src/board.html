@@ -55,7 +55,12 @@
   <div class="app-main">
 	<header class="app-header">
 	  <h1 class="app-title" data-site-title>All Welcome</h1>
-	  <div class="app-header__controls" id="app-controls"></div>
+	  <div class="app-header__controls" id="app-controls">
+		<div class="app-toolbar" id="app-toolbar" role="toolbar" aria-orientation="horizontal"
+			aria-label="Chat, help and settings" data-i18n-attr:aria-label="game.panels.header">
+		  <span class="app-toolbar__talk" id="app-toolbar-talk"></span>
+		</div>
+	  </div>
 	</header>
 	<main>
 	<p id="game-surface-intro" class="app-intro" data-i18n="game.surface_intro.loading" data-i18n-defer hidden>Focus will move automatically to the game's main area when loading finishes. Press Control plus F1 to view the shortcuts.</p>

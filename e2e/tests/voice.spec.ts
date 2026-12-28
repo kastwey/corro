@@ -15,6 +15,7 @@ import {
 	newPlayerPage,
 	resetDice,
 	startGame,
+	switchTheme,
 } from '../helpers/game';
 
 const es = appI18n('es').game as Record<string, string>;
@@ -324,10 +325,10 @@ test('voice chat: every game offers it, the host closes and reopens it, players 
 		interpolate(es.voice_host_mute, { player: 'Berto' }),
 	]);
 	await flushAxeAudit(ana);
-	await ana.locator('#theme-toggle').click();
+	await switchTheme(ana);
 	await expect(ana.locator('html')).toHaveAttribute('data-theme', 'dark');
 	await flushAxeAudit(ana);
-	await ana.locator('#theme-toggle').click();
+	await switchTheme(ana);
 	await expect(ana.locator('html')).toHaveAttribute('data-theme', 'light');
 	await flushAxeAudit(ana);
 
@@ -342,8 +343,11 @@ test('voice chat: every game offers it, the host closes and reopens it, players 
 	await expect(volume).toHaveValue('35');
 	await ana.keyboard.press('Escape');
 	await expect(bertoRow).toBeFocused();
-	// The modified panel cycle is global from a focused voice control and wraps back to board.
+	// The modified panel cycle is global from a focused voice control, and after the bar at the
+	// top it wraps back to board.
 	await volume.focus();
+	await ana.keyboard.press('Control+F6');
+	expect(await ana.evaluate(() => !!document.activeElement?.closest('#app-toolbar'))).toBe(true);
 	await ana.keyboard.press('Control+F6');
 	await expect(board).toBeFocused();
 

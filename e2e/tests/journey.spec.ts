@@ -21,6 +21,7 @@ import {
 	resetDice,
 	startGame,
 	watchAnnouncementBeforeHandUpdate,
+	switchTheme,
 } from '../helpers/game';
 
 const BOARD = 'great-route';
@@ -84,7 +85,7 @@ test('journey: F1 guide discovers rules, shortcuts, card help and screen-reader 
 
 	// The new contents surface uses theme tokens; reach it in dark mode as well so the
 	// automatic Axe monitor checks its links, border and background in both palettes.
-	await ana.locator('#theme-toggle').click();
+	await switchTheme(ana);
 	await ana.keyboard.press('F1');
 	await expect(guide).toBeVisible();
 	await expect(guide.locator('.board-help__contents')).toBeVisible();

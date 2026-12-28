@@ -235,11 +235,38 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await expect(page.locator('#board')).toBeFocused();
 	expect(await heard(nvda)).toContain('e1, white king');
 
-	// In the match, the button and its dialog are the chess ones.
-	await page.locator('#theme-toggle').focus();
+	// The bar at the top, straight from the board: the help and the settings, each in its menu.
 	await nvda.clearSpokenPhraseLog();
-	await nvda.press('Tab');
-	await expect(opener).toBeFocused();
+	await nvda.press('Control+Shift+F6');
+	await expect(page.locator('#chat-toggle')).toBeFocused();
+	const inBar = await heard(nvda);
+	expect(inBar).toContain('chat, help and settings');
+	expect(inBar).toContain('open the text chat');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowRight');
+	await expect(page.locator('#help-button')).toBeFocused();
+	expect(await heard(nvda)).toContain('help');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('.popup-menu__item').first()).toBeFocused();
+	const helpMenu = await heard(nvda);
+	expect(helpMenu).toContain('game guide');
+	expect(helpMenu, 'and its key').toContain('f1');
+	await nvda.press('Escape');
+	await expect(page.locator('#help-button')).toBeFocused();
+
+	const settings = page.locator('#settings-button');
+	await nvda.press('ArrowRight');
+	await expect(settings).toBeFocused();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('.popup-menu__item').first()).toBeFocused();
+	const soundItem = await heard(nvda);
+	expect(soundItem).toContain('sound effects');
+	expect(soundItem, 'and whether they are on').toContain('checked');
+	await nvda.press('ArrowDown');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowDown');
 	expect(await heard(nvda)).toContain('chess accessibility settings');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
@@ -250,7 +277,7 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	// Not Escape: NVDA keeps the first one to go back to browsing, as in any form.
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
-	await expect(opener).toBeFocused();
+	await expect(settings).toBeFocused();
 	expect(await heard(nvda)).toContain('settings saved in this browser');
 
 	// Keyboard help, asked for from a button, where NVDA would keep the letters for browsing.
@@ -270,7 +297,7 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	expect(await heard(nvda)).toContain('after o: find your rook');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Escape');
-	await expect(opener).toBeFocused();
+	await expect(settings).toBeFocused();
 	expect(await heard(nvda)).toContain('keyboard help off');
 });
 

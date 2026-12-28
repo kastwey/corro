@@ -102,3 +102,15 @@ test('a region with getLabel announces the dynamic key and vars instead of label
 	assert.deepEqual(announced, ['game.panels.dialog_titled']);
 	assert.deepEqual(announcedVars, [{ title: 'Escuadrón rojo: mueve 5' }]);
 });
+
+test('a region inside something hidden is passed over', () => {
+	const board = makeRegion('board');
+	const header = makeRegion('header');
+	const layout = document.createElement('div');
+	layout.hidden = true;
+	document.body.append(layout);
+	layout.append(board.el);
+	[board, header].forEach(r => panelNavigator.register(r.region));
+	panelNavigator.next();
+	assert.deepEqual(announced, ['game.panels.header']);
+});

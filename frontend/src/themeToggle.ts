@@ -49,6 +49,14 @@ export function applyTheme(theme: Theme): void {
 	document.documentElement.setAttribute('data-theme', theme);
 }
 
+/** Go to the other theme, and remember it. */
+export function switchTheme(): Theme {
+	const next: Theme = currentTheme() === 'dark' ? 'light' : 'dark';
+	applyTheme(next);
+	try { localStorage.setItem(STORAGE_KEY, next); } catch { /* ignore */ }
+	return next;
+}
+
 export function initThemeToggle(mount: HTMLElement, labels?: ThemeToggleLabels): void {
 	const btn = document.createElement('button');
 	btn.type = 'button';
@@ -71,9 +79,7 @@ export function initThemeToggle(mount: HTMLElement, labels?: ThemeToggleLabels):
 	};
 
 	btn.addEventListener('click', () => {
-		const next: Theme = currentTheme() === 'dark' ? 'light' : 'dark';
-		applyTheme(next);
-		try { localStorage.setItem(STORAGE_KEY, next); } catch { /* ignore */ }
+		switchTheme();
 		sync();
 	});
 

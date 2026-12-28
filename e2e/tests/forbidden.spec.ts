@@ -16,6 +16,7 @@ import {
 	newPlayerPage,
 	resetDice,
 	startGame,
+	switchTheme,
 } from '../helpers/game';
 
 const BOARD = 'forbidden-words';
@@ -336,7 +337,7 @@ test('shared Spanish cards, per-player UI and authoritative role actions', async
 	// Reach a narrow, dark rendering of the live monitor state and verify it neither clips
 	// horizontally nor loses its role control. Automatic teardown audits the final state too.
 	await carla.setViewportSize({ width: 390, height: 844 });
-	await carla.locator('#theme-toggle').click();
+	await switchTheme(carla);
 	await expect(carla.locator('html')).toHaveAttribute('data-theme', 'dark');
 	await expect(carla.locator('.forbidden-violation')).toBeVisible();
 	const overflow = await carla.evaluate(() => {

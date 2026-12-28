@@ -265,25 +265,3 @@ export function showBoardHelpDialog(): void {
 	const root = document.querySelector<HTMLElement>('#game-dialog .board-help');
 	if (root) wireHelpFragmentLinks(root);
 }
-
-const HELP_ICON =
-	'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-	'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
-	'<circle cx="12" cy="12" r="10"/>' +
-	'<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/>' +
-	'<line x1="12" y1="17" x2="12" y2="17"/>' +
-	'</svg>';
-
-/** Mounts the header Help button so a mouse/touch player (not only F1) can open the board guide. */
-export function initHelpButton(mount: HTMLElement): void {
-	const btn = document.createElement('button');
-	btn.type = 'button';
-	btn.id = 'help-button';
-	btn.className = 'icon-btn';
-	const label = tSync('game.help_board_open');
-	btn.setAttribute('aria-label', label);
-	btn.title = label;
-	btn.innerHTML = HELP_ICON;
-	btn.addEventListener('click', () => showBoardHelpDialog());
-	mount.appendChild(btn);
-}
