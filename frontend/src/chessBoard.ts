@@ -20,7 +20,7 @@ import {
 	parseFen, parseTypedMove, passedPawn, pieceLabel, pieceForKey, pieceLetter, pieceListing, pieceNoun, pieceNouns, piecesOfKind, piecesOfSide, playsWhite, PROMOTION_LETTERS,
 	rankOf, rankSentence, reaches, reachSentence, safetySentence, slideAlong, squareIndex, squareName, squaresNamedIn, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
-import { spokenKeyName, takeNextKey, type CommandPrefixCue } from './commandPrefix.js';
+import { matchesCommandPrefix, spokenChord, takeNextKey, type CommandPrefixCue } from './commandPrefix.js';
 import { installContextMenuTouch } from './contextMenuTouch.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -325,7 +325,7 @@ export class ChessBoard implements BoardNavigator {
 			item('mentioned', 'game.chess_menu_go_to_mentioned', () => this.goToMentioned(),
 				() => this.mentioned.length === 0 ? this.t('game.chess_nothing_mentioned') : undefined),
 			item('back', 'game.chess_menu_go_back', () => this.goBack(),
-				() => this.wayBack() === null ? this.t('game.chess_no_way_back') : undefined),
+				() => this.wayBack() === null ? this.noWayBack() : undefined),
 		];
 	}
 
@@ -402,10 +402,14 @@ export class ChessBoard implements BoardNavigator {
 		return this.visit && this.visit.from !== this.cursor ? this.visit.from : null;
 	}
 
+	private noWayBack(): string {
+		return this.t(this.visit ? 'game.chess_already_back' : 'game.chess_no_way_back');
+	}
+
 	/** Shift+E: back to the square the visit began on. */
 	private goBack(): void {
 		const square = this.wayBack();
-		if (square === null) { this.deps.announce(this.t('game.chess_no_way_back')); return; }
+		if (square === null) { this.deps.announce(this.noWayBack()); return; }
 		this.visit = null;
 		this.jumpTo(square);
 	}
@@ -433,11 +437,11 @@ export class ChessBoard implements BoardNavigator {
 			onLeave: cancel,
 			onKey: event => {
 				const chord = event.ctrlKey || event.altKey || event.metaKey;
-				if (event.key === 'Escape' || (!chord && event.key.toLowerCase() === 'o')) { cancel(); return; }
+				if (event.key === 'Escape' || matchesCommandPrefix(event) || (!chord && event.key.toLowerCase() === 'o')) { cancel(); return; }
 				this.deps.onModeCue('released');
 				const letter = chord ? null : pieceForKey(event.key, this.t);
 				if (letter) this.goToKind(letter, !event.shiftKey);
-				else this.say('game.chess_not_a_piece', { key: spokenKeyName(event.key) });
+				else this.say('game.chess_not_a_piece', { key: spokenChord(event) });
 			},
 		});
 	}

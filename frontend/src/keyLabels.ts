@@ -1,7 +1,7 @@
 // keyLabels.ts — how a key spec is SAID.
 //
-// One place, because the same key is now named in two: the shortcuts table writes it, and the
-// command prefix speaks it when a keystroke turns out not to be a shortcut. Two spellings of
+// One place, because the same key is named in several: the shortcuts table writes it, and whatever
+// waits for a key (the command prefix, the chess board's O) speaks one it has no use for. Two spellings of
 // "Ctrl + Shift + Space" would be one more thing that can drift.
 
 import { tSync } from './i18nBinder.js';

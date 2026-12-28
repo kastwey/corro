@@ -1178,6 +1178,7 @@
     "chess_nothing_mentioned": "The last thing you heard about the board mentions no other piece.",
     "chess_mentioned_title": "Pieces mentioned",
     "chess_mentioned_gone": "The piece that was on {{square}} is no longer there.",
+    "chess_already_back": "You are already on the square where you began.",
     "chess_no_way_back": "You have not jumped to another piece, so there is nowhere to go back to.",
     "chess_which_piece": "Which piece?",
     "chess_not_a_piece": "{{key}} is not a piece.",

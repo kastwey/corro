@@ -619,7 +619,8 @@ export class SoundEventPlayer {
 	}
 
 	/**
-	 * The two-tone cue for entering and leaving a keyboard mode (the typing command prefix).
+	 * The two-tone cue for entering and leaving a keyboard mode that waits for one key
+	 * (the typing command prefix, the chess board's O).
 	 * Honours mute like every other sound — which is precisely why the mode ALSO announces
 	 * itself in words: a muted player, or one reading a braille display, must not be the only
 	 * one who cannot tell which mode the keyboard is in.

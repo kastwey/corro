@@ -2,6 +2,7 @@ import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import { ChessBoard } from '../src/chessBoard.js';
+import { attachCommandPrefix } from '../src/commandPrefix.js';
 import { dialogManager } from '../src/dialogManager.js';
 import { ANNOUNCED } from './helpers/chess.js';
 import { game, play, record, type Game } from './helpers/chess.js';
@@ -705,7 +706,7 @@ test('every key the board answers is in the shortcuts help, in both languages', 
 	}
 	const documented = new Set(h.board.helpShortcuts().map(s => s.keys));
 	for (const key of ['enter', 'space', 'd', 'shift+d', 'escape', 'g', 'l', 'h', 's', 'shift+s', 'p', 'shift+p', 'x', 'shift+x', 'b', 'end',
-		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v', 'a', 'e', 'shift+e', 'shift+l', 'shift+f10']) {
+		'u', 'i', 'j', 'k', 'shift+directions', 'r', 'shift+r', 'ranks', 'shift+ranks', 'v', 'a', 'o', 'e', 'shift+e', 'shift+l', 'shift+f10']) {
 		assert.ok(documented.has(key), key);
 	}
 });
@@ -872,7 +873,7 @@ test('E goes to the only piece mentioned, and Shift+E back to where the visit be
 	assert.equal(cursor(h), 'a4');
 	press(h.el, 'E', { shiftKey: true });
 	assert.equal(cursor(h), 'a4', 'the visit began here');
-	assert.match(h.last()!, /^You have not jumped/);
+	assert.equal(h.last(), 'You are already on the square where you began.');
 	go(h, 'e1');
 	press(h.el, 'p');
 	press(h.el, 'l', { shiftKey: true });
@@ -1082,10 +1083,10 @@ test('O waits for exactly one key: modifiers and a key held down are not it', ()
 		assert.equal(h.last(), 'Cancelled.');
 		assert.deepEqual(h.cues, ['armed', 'released']);
 	}
-	for (const [key, init] of [['x', {}], ['r', { ctrlKey: true }]] as const) {
-		goByLetter(h, key, init);
-		assert.match(h.last()!, new RegExp(`^${key.toUpperCase()} is not a piece\\.$`));
-	}
+	goByLetter(h, 'x');
+	assert.equal(h.last(), 'X is not a piece.');
+	goByLetter(h, 'r', { ctrlKey: true });
+	assert.match(h.last()!, /^(Ctrl|Control) \+ R is not a piece\.$/);
 	assert.equal(cursor(h), 'b1');
 	press(h.el, 'o');
 	const elsewhere = document.createElement('button');
@@ -1094,6 +1095,44 @@ test('O waits for exactly one key: modifiers and a key held down are not it', ()
 	assert.equal(h.last(), 'Cancelled.', 'the wait ends when the focus leaves');
 	assert.ok(!press(elsewhere, 'r'));
 	elsewhere.remove();
+});
+
+test('O from a text box: one wait at a time, with the tones that tell it is still waiting', () => {
+	const h = make();
+	const box = document.createElement('input');
+	document.body.append(box);
+	const detach = attachCommandPrefix({
+		surface: () => h.el, announce: text => { h.spoken.push(text); }, cue: kind => { h.cues.push(kind); },
+		t: (key, vars) => (globalThis as any).window.i18next.t(key, vars),
+	});
+	const prefix = () => press(box, ' ', { ctrlKey: true, shiftKey: true });
+	box.focus();
+	prefix();
+	press(box, 'o');
+	assert.equal(h.last(), 'Which piece?');
+	assert.deepEqual(h.cues, ['armed', 'armed'], 'no falling tones over the rising ones');
+	prefix();
+	assert.equal(h.last(), 'Cancelled.', 'the prefix again backs out of everything');
+	assert.deepEqual(h.cues, ['armed', 'armed', 'released']);
+	assert.ok(!press(box, 'h'), 'and the next letter is typed');
+	prefix();
+	press(box, 'o');
+	press(box, 'q');
+	assert.equal(h.last(), 'White queen, d1.');
+	assert.equal(document.activeElement, h.el);
+	detach();
+	box.remove();
+});
+
+test('coming round to the first piece again is being back already', () => {
+	const h = make();
+	h.el.focus();
+	go(h, 'a1');
+	goByLetter(h, 'r');
+	goByLetter(h, 'r');
+	assert.equal(cursor(h), 'a1');
+	press(h.el, 'E', { shiftKey: true });
+	assert.equal(h.last(), 'You are already on the square where you began.');
 });
 
 test('O says when none is left, keeps the piece in hand, and takes the letters of the language', () => {

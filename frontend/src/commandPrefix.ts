@@ -53,6 +53,9 @@ export function matchesCommandPrefix(event: Pick<KeyboardEvent,
 		&& (event.key === ' ' || event.key === 'Spacebar');
 }
 
+/** Whether some mode is waiting for its key. There is one keyboard, so there is one wait. */
+let keyAwaited = false;
+
 /**
  * Waits for ONE keystroke, wherever it is typed, and hands it over before anything else sees it.
  * The wait belongs to the element that had the focus, and ends with it. A key held down is still
@@ -64,7 +67,7 @@ export function takeNextKey(options: {
 	onKey: (event: KeyboardEvent) => void;
 	onLeave: () => void;
 }): () => void {
-	let waiting = true;
+	let waiting = keyAwaited = true;
 	/** onKey may send a keystroke of its own through the page, which is not another answer. */
 	let handing = false;
 
@@ -78,7 +81,7 @@ export function takeNextKey(options: {
 		event.preventDefault();
 		event.stopPropagation();
 		if (event.repeat) return;
-		waiting = false;
+		waiting = keyAwaited = false;
 		handing = true;
 		try { options.onKey(event); } finally { handing = false; }
 	}
@@ -94,6 +97,7 @@ export function takeNextKey(options: {
 	}
 
 	function stop(): void {
+		if (waiting) waiting = keyAwaited = false;
 		document.removeEventListener('keydown', onKeydown, true);
 		document.removeEventListener('keyup', onKeyup, true);
 		document.removeEventListener('focusout', onFocusOut, true);
@@ -114,6 +118,12 @@ export function spokenKeyName(key: string): string {
 	return humanizeKey(normalizeKeyName(key));
 }
 
+/** The same with the modifiers held down, for an answer that depends on them ("Ctrl + R"). */
+export function spokenChord(event: KeyboardEvent): string {
+	const held = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'meta'];
+	return humanizeKey([...held.filter(Boolean), normalizeKeyName(event.key)].join('+'));
+}
+
 /**
  * Wires the prefix. Returns a detach function.
  *
@@ -121,13 +131,11 @@ export function spokenKeyName(key: string): string {
  * family surfaces, and can take the keystroke away from the text box before anything types it.
  */
 export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
-	let armed = false;
 	let giveUp: (() => void) | undefined;
 
-	function release(kind: 'used' | 'cancelled'): void {
-		armed = false;
+	function cancel(): void {
 		deps.cue('released');
-		if (kind === 'cancelled') deps.announce(deps.t('game.typing_command_cancelled'));
+		deps.announce(deps.t('game.typing_command_cancelled'));
 	}
 
 	/**
@@ -156,11 +164,14 @@ export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
 	 *  does not type. */
 	function onCommand(event: KeyboardEvent): void {
 		if (event.key === 'Escape' || matchesCommandPrefix(event)) {
-			release('cancelled');
+			cancel();
 			return;
 		}
-		release('used');
-		if (!replay(event)) {
+		const answered = replay(event);
+		// A command that waits for a key of its own has just played the rising tones. The falling
+		// ones on top of them would leave neither to be heard.
+		if (!keyAwaited) deps.cue('released');
+		if (!answered) {
 			deps.announce(deps.t('game.typing_command_unknown', {
 				key: spokenKeyName(event.key),
 			}));
@@ -168,7 +179,7 @@ export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
 	}
 
 	function onKeydown(event: KeyboardEvent): void {
-		if (armed || event.repeat || event.isComposing) return;
+		if (keyAwaited || event.repeat || event.isComposing) return;
 		if (!matchesCommandPrefix(event)) return;
 		// Outside a text box every shortcut already works, so there is nothing to arm — and
 		// arming there would let a bare board key act from a panel that deliberately ignores it.
@@ -178,8 +189,7 @@ export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
 		if (owningModalDialog(event.target)) return;
 		event.preventDefault();
 		event.stopPropagation();
-		armed = true;
-		giveUp = takeNextKey({ origin: event.target as HTMLElement, onKey: onCommand, onLeave: () => release('cancelled') });
+		giveUp = takeNextKey({ origin: event.target as HTMLElement, onKey: onCommand, onLeave: cancel });
 		deps.cue('armed');
 		deps.announce(deps.t('game.typing_command_armed'));
 	}

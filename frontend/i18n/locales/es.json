@@ -1178,6 +1178,7 @@
     "chess_nothing_mentioned": "Lo último que has oído del tablero no menciona ninguna otra pieza.",
     "chess_mentioned_title": "Piezas mencionadas",
     "chess_mentioned_gone": "La pieza que había en {{square}} ya no está ahí.",
+    "chess_already_back": "Ya estás en la casilla en la que empezaste.",
     "chess_no_way_back": "No has saltado a otra pieza, así que no hay adónde volver.",
     "chess_which_piece": "¿Qué pieza?",
     "chess_not_a_piece": "{{key}} no es ninguna pieza.",
