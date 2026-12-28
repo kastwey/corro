@@ -2512,7 +2512,7 @@ async function initBoard() {
 		// state that used to carry it simply does not exist between matches, which left the panel
 		// believing the room was closed at the very moment a group most wants to talk.
 		voicePanel.setGameEnabled(!!table.voiceChatEnabled);
-		// Its settings and its keys can be looked at before there is a match.
+		// Its settings can be looked at before there is a match.
 		tableGame = table.gameType ?? undefined;
 	};
 
@@ -2702,6 +2702,7 @@ async function initBoard() {
 	}
 	});
 
+	const matchStarted = () => !!gameManager.getCurrentGameState();
 	/** The shortcuts of the game being played, for the table (Ctrl+F1) and the keyboard help (Alt+F1). */
 	const shortcutOptions = (): ShortcutOptions => {
 		const family = tableGame ?? 'property';
@@ -2724,6 +2725,7 @@ async function initBoard() {
 			// is their single source of truth (it declares them where it routes them).
 			extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
 			showNumberNav: hasNumberedSquares(family),
+			beforeMatch: !matchStarted() && family !== 'property',
 		};
 	};
 	const keyboardHelp = createKeyboardHelp({
@@ -2732,6 +2734,7 @@ async function initBoard() {
 			const options = shortcutOptions();
 			return [...describeShortcuts(keyMap, options), ...describeCommonKeys(options.activeFamily)];
 		},
+		matchStarted,
 		announce: announceText,
 		cue: playModeCue,
 		goHome: () => board.focus(),

@@ -30,7 +30,12 @@ test('one Tab stop, reached from the board, with the help and the settings in tw
 	await expect(items(ana)).toHaveCount(3);
 	await expect(ana.getByRole('menuitem', { name: es.game.help_menu_rules })).toHaveCount(0);
 	await flushAxeAudit(ana);
+	await ana.keyboard.press('Control+F1'); // the key of the second item, with the menu open
+	const shortcuts = ana.getByRole('dialog', { name: es.game.help_title });
+	await expect(shortcuts, 'the keys of chess are still to come').toContainText(es.game.help_before_match);
+	await flushAxeAudit(ana);
 	await ana.keyboard.press('Escape');
+	await expect(ana.locator('#help-button')).toBeFocused();
 
 	await joinGame(berto, code, 'Berto');
 	await startGame(ana, [ana, berto]);
@@ -73,7 +78,8 @@ test('one Tab stop, reached from the board, with the help and the settings in tw
 	await captureScreenshot(ana, testInfo, 'header-help-first-theme.png');
 	await ana.keyboard.press('ArrowDown');
 	await ana.keyboard.press('Enter');
-	await expect(ana.getByRole('dialog', { name: es.game.help_title })).toBeVisible();
+	await expect(shortcuts).toContainText(es.game.help_cmd_chess_move_list);
+	await expect(shortcuts).not.toContainText(es.game.help_before_match);
 	await ana.keyboard.press('Escape');
 	await expect(help).toBeFocused();
 	await ana.keyboard.press('F1');
@@ -151,7 +157,8 @@ test('on a phone everything is easy to tap, and the sound asks to be turned on u
 	await easyToTap(items(ana));
 	await flushAxeAudit(ana);
 	await captureScreenshot(ana, testInfo, 'header-phone-help.png');
-	await ana.keyboard.press('Escape');
+	await ana.locator('#help-button').tap();
+	await expect(items(ana), 'the button that opened it closes it').toHaveCount(0);
 	await ana.locator('#settings-button').tap();
 	await expect(ana.getByRole('menuitemcheckbox', { name: es.game.settings_sound })).toBeChecked();
 	await easyToTap(items(ana));

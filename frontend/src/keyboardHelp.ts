@@ -17,6 +17,8 @@ export interface KeyboardHelpDeps {
 	mount: HTMLElement;
 	/** Asked at every key, since the game may change what its keys do meanwhile. */
 	shortcuts: () => readonly DescribedShortcut[];
+	/** Whether the keys the game owns are already known, which they are once a match starts. */
+	matchStarted: () => boolean;
 	announce: (text: string) => void;
 	cue: (kind: CommandPrefixCue) => void;
 	/** Where the focus goes when the control it came from is gone. */
@@ -89,7 +91,9 @@ export function createKeyboardHelp(deps: KeyboardHelpDeps): { start: () => void 
 		first = null;
 		if (second) return tSync('game.keyboard_help_second_key', { key, first: after, what: second });
 		const shortcut = deps.shortcuts().find(({ keys, matches }) => matches ? matches(event) : matchesShortcut(keys, event));
-		if (!shortcut) return tSync('game.keyboard_help_no_shortcut', { key });
+		if (!shortcut) {
+			return tSync(deps.matchStarted() ? 'game.keyboard_help_no_shortcut' : 'game.keyboard_help_no_shortcut_yet', { key });
+		}
 		if (shortcut.next) first = { key, next: shortcut.next };
 		return tSync('game.keyboard_help_key', { key, what: shortcut.text });
 	}

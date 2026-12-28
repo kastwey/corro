@@ -2228,6 +2228,8 @@
     "keyboard_help_off": "Ayuda de teclado desactivada.",
     "keyboard_help_key": "{{key}}: {{what}}.",
     "keyboard_help_second_key": "{{key}}, después de {{first}}: {{what}}.",
+    "help_before_match": "Cuando empiece la partida, aquí saldrán también las teclas propias del juego, si las tiene.",
+    "keyboard_help_no_shortcut_yet": "{{key}} no es un atajo mientras no empiece la partida.",
     "keyboard_help_no_shortcut": "{{key}} no es un atajo de este juego.",
     "help_key_previous_card": "Ir a la carta anterior",
     "help_key_next_card": "Ir a la carta siguiente",

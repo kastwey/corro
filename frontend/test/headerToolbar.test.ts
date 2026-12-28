@@ -129,6 +129,25 @@ test('a menu opens with a press or Down, and hands the focus back before it acts
 	press('Enter');
 	assert.deepEqual(chosen, ['guide from help'], 'whatever opens next returns here');
 
+	// The key it teaches works at once, with the menu still open.
+	help.click();
+	press('F1', { ctrlKey: true });
+	assert.equal(chosen.length, 1, 'another item’s, or nobody’s');
+	assert.equal(press('F1', { ctrlKey: true, shiftKey: true }).defaultPrevented, true);
+	assert.deepEqual(chosen, ['guide from help', 'guide from help']);
+	assert.equal(popupMenu.isOpen(), false);
+
+	// A second press on the button puts the menu away.
+	const touch = () => {
+		help.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+		help.click();
+	};
+	touch();
+	assert.equal(popupMenu.isOpen(), true);
+	touch();
+	assert.equal(popupMenu.isOpen(), false);
+	assert.equal(document.activeElement, help);
+
 	offered = [{ label: 'Only this', onSelect: () => {} }];
 	help.click();
 	assert.equal(document.querySelectorAll('[role="menuitem"]').length, 1, 'asked each time');

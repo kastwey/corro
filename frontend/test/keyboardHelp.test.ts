@@ -20,7 +20,7 @@ beforeEach(() => {
 	document.body.innerHTML = '<main><div id="board" tabindex="0"></div><input id="box"></main>';
 });
 
-function make(family = 'property', extras: ShortcutOptions['extraShortcuts'] = []) {
+function make(family = 'property', extras: ShortcutOptions['extraShortcuts'] = [], matchStarted = true) {
 	const spoken: string[] = [];
 	const cues: string[] = [];
 	/** Keys that got past the help to the page. */
@@ -38,6 +38,7 @@ function make(family = 'property', extras: ShortcutOptions['extraShortcuts'] = [
 			}),
 			...describeCommonKeys(family),
 		],
+		matchStarted: () => matchStarted,
 		announce: text => { spoken.push(text); },
 		cue: kind => { cues.push(kind); },
 		goHome: () => board.focus(),
@@ -127,6 +128,15 @@ test('Tab is explained, although the page keeps a focus trap of its own', async 
 	assert.equal(h.last(), 'Tab: Go to the next control.');
 	assert.equal(document.activeElement, h.strip);
 	trap.deactivate();
+});
+
+test('before the match, a key that will be the game’s own is not said to be nothing', () => {
+	const h = make('shedding', [], false);
+	h.help.start();
+	h.press({ key: 's' });
+	assert.equal(h.last(), 'S is not a shortcut until the match starts.');
+	h.press({ key: 't' });
+	assert.match(h.last()!, /^T: /);
 });
 
 test('a dialog that opened meanwhile hands the focus back to where the player was', () => {

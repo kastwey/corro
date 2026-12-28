@@ -190,6 +190,7 @@ Ctrl+F6 cycle, so Ctrl+Shift+F6 goes to it straight from the board.
 - A menu is asked for its items each time it opens, and offers only what is true then: no keyboard
   help on a phone, no rules of a match before it starts.
 - An item with a key of its own says it (`shortcut`), so the menu teaches the way that skips it.
+  That key works with the menu open too.
 - A phone's browser keeps the page silent until it is touched. While that lasts, and only then, the
   bar has a button to turn the sound on (`soundUnlockButton.ts`).
 - A button that goes away while it has the focus leaves it on its neighbour, never on the page.

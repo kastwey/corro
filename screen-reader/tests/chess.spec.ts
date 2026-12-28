@@ -241,7 +241,7 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await expect(page.locator('#chat-toggle')).toBeFocused();
 	const inBar = await heard(nvda);
 	expect(inBar).toContain('chat, help and settings');
-	expect(inBar).toContain('open the text chat');
+	expect(inBar).toContain('open text chat');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('ArrowRight');
 	await expect(page.locator('#help-button')).toBeFocused();
@@ -263,7 +263,7 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await expect(page.locator('.popup-menu__item').first()).toBeFocused();
 	const soundItem = await heard(nvda);
 	expect(soundItem).toContain('sound effects');
-	expect(soundItem, 'and whether they are on').toContain('checked');
+	expect(soundItem, 'and that they are on').toMatch(NVDA.checked);
 	await nvda.press('ArrowDown');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('ArrowDown');

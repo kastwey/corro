@@ -2228,6 +2228,8 @@
     "keyboard_help_off": "Keyboard help off.",
     "keyboard_help_key": "{{key}}: {{what}}.",
     "keyboard_help_second_key": "{{key}}, after {{first}}: {{what}}.",
+    "help_before_match": "Once the match starts, the game's own keys will be listed here too, if it has any.",
+    "keyboard_help_no_shortcut_yet": "{{key}} is not a shortcut until the match starts.",
     "keyboard_help_no_shortcut": "{{key}} is not a shortcut in this game.",
     "help_key_previous_card": "Go to the previous card",
     "help_key_next_card": "Go to the next card",

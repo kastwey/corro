@@ -70,12 +70,18 @@ export function initHeaderToolbar(bar: HTMLElement, menus: readonly HeaderMenu[]
 		button.setAttribute('aria-label', menu.label);
 		button.setAttribute('aria-haspopup', 'menu');
 		button.setAttribute('aria-expanded', 'false');
-		button.addEventListener('click', () => popupMenu.open({
-			ariaLabel: menu.label,
-			anchor: button,
-			items: menu.items(button),
-			onClose: () => button.focus(),
-		}));
+		button.addEventListener('click', () => {
+			if (popupMenu.isOpenFor(button)) {
+				popupMenu.close();
+				return;
+			}
+			popupMenu.open({
+				ariaLabel: menu.label,
+				anchor: button,
+				items: menu.items(button),
+				onClose: () => button.focus(),
+			});
+		});
 		bar.append(button);
 	}
 

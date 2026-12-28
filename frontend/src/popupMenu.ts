@@ -17,6 +17,7 @@
 // unit-tested without a DOM.
 
 import { humanizeKey } from './keyLabels.js';
+import { matchesShortcut } from './shortcuts.js';
 
 export interface PopupMenuItem {
 	label: string;
@@ -417,6 +418,14 @@ class PopupMenu {
 			return;
 		}
 
+		// The key an item says is its own works here too, where the page does not hear it.
+		const named = this.items.findIndex(item => item.shortcut && matchesShortcut(item.shortcut, e));
+		if (named >= 0) {
+			e.preventDefault();
+			this.activate(named);
+			return;
+		}
+
 		const count = this.buttons.length;
 		const result = nextMenuIndex(e.key, this.activeIndex, count);
 
@@ -484,6 +493,7 @@ class PopupMenu {
 		if (!this.menu) return;
 		const target = e.target as Node | null;
 		if (target && this.menu.contains(target)) return;
+		if (this.expansionAnchor?.contains(target)) return; // its click decides: open again, or close
 		this.close();
 	}
 
