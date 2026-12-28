@@ -2755,6 +2755,7 @@ async function initBoard() {
 
 	const appToolbar = document.getElementById('app-toolbar');
 	if (appToolbar) {
+		const keyOf = (command: string) => Object.keys(keyMap).find(key => keyMap[key] === command);
 		const sayAtOnce = (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true });
 		const toolbar = initHeaderToolbar(appToolbar, [
 			{
@@ -2762,13 +2763,13 @@ async function initBoard() {
 				label: tSync('game.help_menu'),
 				icon: HELP_ICON,
 				items: () => [
-					{ label: tSync('game.help_board_open'), shortcut: 'f1', onSelect: showBoardHelpDialog },
-					{ label: tSync('game.help_title'), shortcut: 'ctrl+f1', onSelect: showShortcuts },
+					{ label: tSync('game.help_board_open'), shortcut: keyOf('ShowBoardHelp'), onSelect: showBoardHelpDialog },
+					{ label: tSync('game.help_title'), shortcut: keyOf('ShowHelp'), onSelect: showShortcuts },
 					// Keys to press, and Escape to leave: not for a phone.
-					...(touch ? [] : [{ label: tSync('game.help_menu_keyboard'), shortcut: 'alt+f1', onSelect: () => keyboardHelp.start() }]),
+					...(touch ? [] : [{ label: tSync('game.help_menu_keyboard'), shortcut: keyOf('StartKeyboardHelp'), onSelect: () => keyboardHelp.start() }]),
 					// The table shows its own rules between matches.
 					...(document.getElementById('game-layout')?.hidden ? []
-						: [{ label: tSync('game.help_menu_rules'), shortcut: 'ctrl+shift+f1', onSelect: showGameRules }]),
+						: [{ label: tSync('game.help_menu_rules'), shortcut: keyOf('ShowGameRules'), onSelect: showGameRules }]),
 				],
 			},
 			{
@@ -2777,7 +2778,7 @@ async function initBoard() {
 				icon: SETTINGS_ICON,
 				items: opener => [
 					{
-						label: tSync('game.settings_sound'), shortcut: 'ctrl+alt+m', checkRole: 'menuitemcheckbox',
+						label: tSync('game.settings_sound'), shortcut: keyOf('ToggleSound'), checkRole: 'menuitemcheckbox',
 						checked: !soundEvents.isMuted(), onSelect: toggleSound,
 					},
 					{
