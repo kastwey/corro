@@ -870,8 +870,10 @@ export class HandPanel {
 	activeShortcuts(): HelpShortcut[] {
 		const d = this.deps;
 		if (!d) return [];
-		const rows: HelpShortcut[] = [{ keys: HAND_KEY.play, descKey: d.shortcutText.play }];
-		if (d.onDraw && d.shortcutText.draw) rows.push({ keys: HAND_KEY.draw, descKey: d.shortcutText.draw });
+		const marking = this.isMulti();
+		const rows: HelpShortcut[] = [{ keys: HAND_KEY.play, descKey: marking ? 'game.help_cmd_send_marked' : d.shortcutText.play }];
+		if (marking) rows.push({ keys: HAND_KEY.draw, descKey: 'game.help_cmd_mark_card' });
+		else if (d.onDraw && d.shortcutText.draw) rows.push({ keys: HAND_KEY.draw, descKey: d.shortcutText.draw });
 		if (d.onDiscard && d.shortcutText.discard) rows.push({ keys: HAND_KEY.discard, descKey: d.shortcutText.discard });
 		if (d.multiSelect && d.shortcutText.multiSelect) rows.push({ keys: HAND_KEY.multiToggle, descKey: d.shortcutText.multiSelect });
 		// Card help (Shift+F1) is listed whenever any card in hand carries help — every card

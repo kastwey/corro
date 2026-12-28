@@ -324,6 +324,7 @@ const triviaFamily: GameFamily = {
 		if (node) { triviaBoard.focusNode(node); deps.focusBoard(); }
 		return true;
 		},
+		helpShortcuts: () => triviaBoard.helpShortcuts(),
 		rulesSummary: () => buildTriviaRulesLines(deps.getGameState()?.triviaRules, deps.tSync),
 	};
 	},

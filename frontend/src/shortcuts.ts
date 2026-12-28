@@ -13,16 +13,16 @@ export interface HelpShortcut {
 
 /** Whether a keystroke is the one a shortcut's spec stands for, in every form the specs take:
  *  "ctrl+shift+a", "r / g / b / y", "up/down", "0 – 9" and the names for several keys at once.
- *  Numbers go by position, since Shift turns them into symbols that depend on the keyboard. */
+ *  Numbers go by position, since Shift turns them into symbols that depend on the keyboard, and
+ *  the number pad only counts while it writes numbers. */
 export function matchesShortcut(spec: string, event: KeyboardEvent): boolean {
 	const parts = spec.toLowerCase().split('+').map(part => part.trim());
 	const keys = parts.pop()!;
 	if (event.ctrlKey !== parts.includes('ctrl') || event.altKey !== parts.includes('alt')
 		|| event.shiftKey !== parts.includes('shift') || event.metaKey !== parts.includes('meta')) return false;
 	const key = event.key === ' ' || event.key === 'Spacebar' ? 'space' : event.key.toLowerCase();
-	const digit = /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1] ?? '';
 	switch (keys) {
-		case '0 – 9': return digit !== '' || /^[0-9]$/.test(key);
+		case '0 – 9': return /^Digit[0-9]$/.test(event.code) || /^[0-9]$/.test(key);
 		case 'ranks': return /^Digit[1-8]$/.test(event.code);
 		case 'directions': return /^(arrow(up|down|left|right)|[uijk])$/.test(key);
 	}

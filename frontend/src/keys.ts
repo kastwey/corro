@@ -165,7 +165,7 @@ export function hiddenHelpCommands(family: string): Set<string> {
 
 /** Whether typing a number jumps to a square: only boards whose squares are numbered. */
 export function hasNumberedSquares(family: string): boolean {
-	return familyHomeSurface(family) === 'board' && !isToolbarlessFamily(family);
+	return ['property', 'race', 'track'].includes(family);
 }
 
 /** Read-only "announce" commands that merely speak the current state (money, release-pass

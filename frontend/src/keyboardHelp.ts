@@ -35,10 +35,18 @@ export function describeCommonKeys(family: string | undefined): DescribedShortcu
 		...(inHand ? [
 			describe('arrowup', 'game.help_key_previous_card'),
 			describe('arrowdown', 'game.help_key_next_card'),
+			describe('arrowright', 'game.help_key_card_actions'),
+			describe('arrowleft', 'game.help_key_back_to_card'),
 			describe('home', 'game.help_key_first_card'),
 			describe('end', 'game.help_key_last_card'),
 			describe('shift+f10', 'game.help_key_card_menu'),
 			describe('contextmenu', 'game.help_key_card_menu'),
+		] : []),
+		...(family === 'categories' ? [
+			describe('home', 'game.help_key_first_answer'),
+			describe('end', 'game.help_key_last_answer'),
+			describe('shift+f10', 'game.help_key_answer_menu'),
+			describe('contextmenu', 'game.help_key_answer_menu'),
 		] : []),
 		describe('tab', 'game.help_key_next_control'),
 		describe('shift+tab', 'game.help_key_previous_control'),
@@ -59,6 +67,18 @@ export function createKeyboardHelp(deps: KeyboardHelpDeps): { start: () => void 
 	strip.append(intro, answer);
 	deps.mount.append(strip);
 
+	// On Windows the menu key opens the browser's menu when it is released.
+	strip.addEventListener('contextmenu', event => event.preventDefault());
+
+	/** What had the focus before the help. */
+	let opener: HTMLElement | null = null;
+	function goBack(): void {
+		opener?.focus();
+		if (document.activeElement !== opener || opener === document.body) deps.goHome();
+	}
+	// A dialog that opens meanwhile takes the strip for its opener, and hands the focus back to it.
+	strip.focus = goBack;
+
 	/** The last shortcut explained, when it waits for a second key, and how it was named. */
 	let first: { key: string; next: NonNullable<DescribedShortcut['next']> } | null = null;
 
@@ -68,7 +88,7 @@ export function createKeyboardHelp(deps: KeyboardHelpDeps): { start: () => void 
 		const after = first?.key;
 		first = null;
 		if (second) return tSync('game.keyboard_help_second_key', { key, first: after, what: second });
-		const shortcut = deps.shortcuts().find(({ keys }) => matchesShortcut(keys, event));
+		const shortcut = deps.shortcuts().find(({ keys, matches }) => matches ? matches(event) : matchesShortcut(keys, event));
 		if (!shortcut) return tSync('game.keyboard_help_no_shortcut', { key });
 		if (shortcut.next) first = { key, next: shortcut.next };
 		return tSync('game.keyboard_help_key', { key, what: shortcut.text });
@@ -82,20 +102,20 @@ export function createKeyboardHelp(deps: KeyboardHelpDeps): { start: () => void 
 
 	return {
 		start() {
-			const opener = document.activeElement as HTMLElement | null;
+			opener = document.activeElement as HTMLElement | null;
 			first = null;
 			intro.textContent = tSync('game.keyboard_help_on');
 			strip.setAttribute('aria-label', intro.textContent);
 			answer.textContent = '';
 			strip.hidden = false;
 			deps.cue('armed');
-			strip.focus(); // says the label: announcing it too would say it twice
+			// The focus says the label: announcing it too would say it twice.
+			HTMLElement.prototype.focus.call(strip);
 			takeNextKey({
 				origin: strip,
 				onKey: event => {
 					if (event.key === 'Escape' || matchesShortcut('alt+f1', event)) {
-						opener?.focus();
-						if (document.activeElement !== opener || opener === document.body) deps.goHome();
+						goBack();
 						end();
 						return false;
 					}

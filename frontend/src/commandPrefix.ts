@@ -92,8 +92,12 @@ export function takeNextKey(options: {
 	}
 
 	function onFocusOut(event: FocusEvent): void {
-		if (!waiting || event.target !== options.origin) return;
-		if (options.onLeave() !== true) stop();
+		if (waiting && event.target === options.origin && options.onLeave() !== true) stop();
+	}
+
+	/** While another window has the keyboard, the focus moves here without a focusout. */
+	function onFocusIn(event: FocusEvent): void {
+		if (waiting && event.target !== options.origin && options.onLeave() !== true) stop();
 	}
 
 	function stop(): void {
@@ -101,12 +105,14 @@ export function takeNextKey(options: {
 		window.removeEventListener('keydown', onKeydown, true);
 		document.removeEventListener('keyup', onKeyup, true);
 		document.removeEventListener('focusout', onFocusOut, true);
+		document.removeEventListener('focusin', onFocusIn, true);
 	}
 
 	// On the window, ahead of what the page itself captures: the focus trap answers Tab from there.
 	window.addEventListener('keydown', onKeydown, true);
 	document.addEventListener('keyup', onKeyup, true);
 	document.addEventListener('focusout', onFocusOut, true);
+	document.addEventListener('focusin', onFocusIn, true);
 	return stop;
 }
 

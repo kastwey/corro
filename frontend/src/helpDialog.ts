@@ -22,7 +22,7 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 			// family's answer, never the whole multi-game sentence. (Card families hide C
 			// entirely; their S key carries this, so they never reach here.)
 			if (family === 'race') return tSync('game.help_cmd_my_status_race');
-			if (family === 'track') return tSync('game.help_cmd_my_status_track');
+			if (family === 'track' || family === 'trivia') return tSync('game.help_cmd_my_status_track');
 			if (family === 'chess') return tSync('game.help_cmd_chess_my_colour');
 			return tSync('game.help_cmd_my_status_property');
 		case 'AnnounceGroup': return tSync('game.help_cmd_group');
@@ -45,6 +45,7 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 				? tSync('game.help_cmd_go_to_me_prev')
 				: tSync('game.help_cmd_go_to_me');
 		case 'GoToStart':
+			if (family === 'trivia') return tSync('game.help_cmd_trivia_centre');
 			return tSync(family === 'chess' ? 'game.help_cmd_chess_row_start' : 'game.help_cmd_go_start');
 		case 'GoToMyStart':
 			return args?.forward === false
@@ -142,6 +143,8 @@ export interface DescribedShortcut {
 	text: string;
 	cmd?: string;
 	next?: HelpShortcut['next'];
+	/** For the keys the spec alone does not settle. */
+	matches?: (event: KeyboardEvent) => boolean;
 }
 
 /** Every shortcut of the game being played. The first one that matches a key is the one that acts,
@@ -160,7 +163,12 @@ export function describeShortcuts(keyMap: Record<string, any>, opts: ShortcutOpt
 		listed.push({ keys, cmd, text: describeCommand(cmd, args, family) });
 	}
 	// Only spatial boards have squares to jump to by number; the card families drop the row.
-	if (opts.showNumberNav ?? true) listed.push({ keys: '0 – 9', text: tSync('game.help_cmd_number_nav') });
+	if (opts.showNumberNav ?? true) listed.push({
+		keys: '0 – 9',
+		text: tSync('game.help_cmd_number_nav'),
+		// The board reads the number itself, with Shift or without it, as each keyboard writes it.
+		matches: event => /^[0-9]$/.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey,
+	});
 	return listed;
 }
 

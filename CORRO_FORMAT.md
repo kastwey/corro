@@ -47,9 +47,10 @@ headings, paragraphs, lists, emphasis, code, HTTP(S) links and same-document fra
 It assigns deterministic ids to headings and automatically inserts a linked table of contents
 from the guide's `##` sections, so package authors must not maintain a duplicate contents list.
 
-The guide should explain the help layers when they apply: **F1** for the package guide, **Ctrl+F1**
-for the live shortcut list, **Alt+F1** to hear what each key does without doing it,
-**Ctrl+Shift+F1** for the effective rules and **Shift+F1** for focused-card help. It must also include a localized `## Playing with a screen
+The guide should explain the four help layers when they apply: **F1** for the package guide,
+**Ctrl+F1** for the live shortcut list, **Ctrl+Shift+F1** for the effective rules and
+**Shift+F1** for focused-card help. (**Alt+F1**, which explains each key as it is pressed, is on that
+list in every game.) It must also include a localized `## Playing with a screen
 reader` section (or equivalent) describing the package family's real focus surface, navigation,
 status queries, the **Ctrl+F6** panel cycle and direct chat access.
 

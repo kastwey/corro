@@ -129,6 +129,39 @@ test('Tab is explained, although the page keeps a focus trap of its own', async 
 	trap.deactivate();
 });
 
+test('a dialog that opened meanwhile hands the focus back to where the player was', () => {
+	const h = make();
+	h.board.focus();
+	h.help.start();
+	const dialogOpener = document.activeElement as HTMLElement; // what every dialog remembers
+	document.getElementById('box')!.focus();
+	assert.equal(h.last(), 'Keyboard help off.');
+	dialogOpener.focus();
+	assert.equal(document.activeElement, h.board);
+});
+
+test('a dialog that opened behind another window ends the help on the way back', () => {
+	const h = make();
+	h.help.start();
+	// Without the keyboard, the page moves the focus and tells nobody until it comes back.
+	const untold = (event: Event) => event.stopImmediatePropagation();
+	window.addEventListener('focusout', untold, true);
+	document.getElementById('box')!.focus();
+	window.removeEventListener('focusout', untold, true);
+	assert.equal(h.strip.hidden, true);
+	assert.equal(h.press({ key: '5' }).defaultPrevented, false);
+});
+
+test('the menu key opens no menu when it is released either', () => {
+	const h = make();
+	h.help.start();
+	h.press({ key: 'ContextMenu' });
+	assert.equal(h.last(), "Menu key: Open the square's menu.");
+	const menu = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+	h.strip.dispatchEvent(menu);
+	assert.equal(menu.defaultPrevented, true);
+});
+
 test('the prefix for text boxes is explained, not armed', () => {
 	const h = make();
 	const detach = attachCommandPrefix({
@@ -168,10 +201,40 @@ test('a hand of cards explains its own keys, and those of a list', () => {
 	h.help.start();
 	h.press({ key: 'ArrowDown' });
 	assert.equal(h.last(), 'Down arrow: Go to the next card.');
+	h.press({ key: 'ArrowRight' });
+	assert.equal(h.last(), "Right arrow: Go to the card's actions.");
+	h.press({ key: 'ArrowUp', code: 'Numpad8' });
+	assert.equal(h.last(), 'Up arrow: Go to the previous card.', 'the number pad without numbers');
 	h.press({ key: '%', code: 'Digit5', shiftKey: true });
 	assert.match(h.last()!, /^Shift \+ 5: /);
 	h.press({ key: 'c' });
 	assert.equal(h.last(), 'C is not a shortcut in this game.', 'the board of another family would answer it');
+});
+
+test('a numbered board reads the number each keyboard writes', () => {
+	const h = make('race');
+	h.help.start();
+	h.press({ key: '1', code: 'Digit1', shiftKey: true }); // a French keyboard
+	assert.match(h.last()!, /Jump to a square by typing its number\.$/);
+	h.press({ key: '&', code: 'Digit1' });
+	assert.equal(h.last(), '& is not a shortcut in this game.');
+	h.press({ key: 'PageUp', code: 'Numpad9' });
+	assert.equal(h.last(), 'Page up is not a shortcut in this game.');
+});
+
+test('the wheel of questions explains its own keys, and has no numbers to jump to', async () => {
+	const { TriviaBoard } = await import('../src/triviaBoard.js');
+	const h = make('trivia', TriviaBoard.prototype.helpShortcuts());
+	h.help.start();
+	for (const [init, expected] of [
+		[{ key: 'e' }, 'E: Go to the centre.'],
+		[{ key: 'c' }, 'C: Announce your piece and colour.'],
+		[{ key: 'G', shiftKey: true }, 'Shift + G: Go to the previous square of that colour.'],
+		[{ key: '4', code: 'Digit4' }, '4 is not a shortcut in this game.'],
+	] as const) {
+		h.press(init);
+		assert.equal(h.last(), expected);
+	}
 });
 
 test('every form a shortcut is written in is recognised', () => {
@@ -186,6 +249,7 @@ test('every form a shortcut is written in is recognised', () => {
 		['ranks', { key: '9', code: 'Digit9' }, false],
 		['shift+directions', { key: 'U', shiftKey: true }, true],
 		['0 – 9', { key: '4', code: 'Numpad4' }, true],
+		['0 – 9', { key: 'ArrowLeft', code: 'Numpad4' }, false],
 		['space', { key: ' ' }, true],
 		['ctrl+shift+a', { key: 'A', ctrlKey: true, shiftKey: true }, true],
 		['ctrl+shift+a', { key: 'A', ctrlKey: true, shiftKey: true, altKey: true }, false],
