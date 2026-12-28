@@ -53,6 +53,62 @@ export function matchesCommandPrefix(event: Pick<KeyboardEvent,
 		&& (event.key === ' ' || event.key === 'Spacebar');
 }
 
+/** Whether some mode is waiting for its key. There is one keyboard, so there is one wait. */
+let keyAwaited = false;
+
+/**
+ * Waits for ONE keystroke, wherever it is typed, and hands it over before anything else sees it.
+ * The wait belongs to the element that had the focus, and ends with it. A key held down is still
+ * one keystroke: its repeats neither answer the wait nor reach whatever comes after it.
+ * Returns a function that gives the wait up in silence.
+ */
+export function takeNextKey(options: {
+	origin: Element;
+	onKey: (event: KeyboardEvent) => void;
+	onLeave: () => void;
+}): () => void {
+	let waiting = keyAwaited = true;
+	/** onKey may send a keystroke of its own through the page, which is not another answer. */
+	let handing = false;
+
+	function onKeydown(event: KeyboardEvent): void {
+		// Mid-composition (a dead key on the way to "á", an IME picking a candidate) the
+		// keystroke belongs to the text being written, never to us.
+		if (handing || event.isComposing) return;
+		if (!waiting && !event.repeat) { stop(); return; }
+		// Reaching for a modifier is not the answer yet.
+		if (isStandaloneModifier(event.key, event.code)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.repeat) return;
+		waiting = keyAwaited = false;
+		handing = true;
+		try { options.onKey(event); } finally { handing = false; }
+	}
+
+	function onKeyup(): void {
+		if (!waiting) stop();
+	}
+
+	function onFocusOut(event: FocusEvent): void {
+		if (!waiting || event.target !== options.origin) return;
+		stop();
+		options.onLeave();
+	}
+
+	function stop(): void {
+		if (waiting) waiting = keyAwaited = false;
+		document.removeEventListener('keydown', onKeydown, true);
+		document.removeEventListener('keyup', onKeyup, true);
+		document.removeEventListener('focusout', onFocusOut, true);
+	}
+
+	document.addEventListener('keydown', onKeydown, true);
+	document.addEventListener('keyup', onKeyup, true);
+	document.addEventListener('focusout', onFocusOut, true);
+	return stop;
+}
+
 /**
  * The spoken name of a key that turned out not to be a shortcut ("S", "Space", "Arrow up").
  * Borrowed from the labels the shortcuts table already uses, so the answer a player hears
@@ -62,6 +118,12 @@ export function spokenKeyName(key: string): string {
 	return humanizeKey(normalizeKeyName(key));
 }
 
+/** The same with the modifiers held down, for an answer that depends on them ("Ctrl + R"). */
+export function spokenChord(event: KeyboardEvent): string {
+	const held = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', event.metaKey && 'meta'];
+	return humanizeKey([...held.filter(Boolean), normalizeKeyName(event.key)].join('+'));
+}
+
 /**
  * Wires the prefix. Returns a detach function.
  *
@@ -69,14 +131,11 @@ export function spokenKeyName(key: string): string {
  * family surfaces, and can take the keystroke away from the text box before anything types it.
  */
 export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
-	/** The field the prefix was armed from, or null when it is not armed. */
-	let armedIn: HTMLElement | null = null;
+	let giveUp: (() => void) | undefined;
 
-	function release(kind: 'used' | 'cancelled'): void {
-		if (!armedIn) return;
-		armedIn = null;
+	function cancel(): void {
 		deps.cue('released');
-		if (kind === 'cancelled') deps.announce(deps.t('game.typing_command_cancelled'));
+		deps.announce(deps.t('game.typing_command_cancelled'));
 	}
 
 	/**
@@ -101,31 +160,26 @@ export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
 		return replayed.defaultPrevented;
 	}
 
-	function onKeydown(event: KeyboardEvent): void {
-		// Mid-composition (a dead key on the way to "á", an IME picking a candidate) the
-		// keystroke belongs to the text being written, never to us.
-		if (event.isComposing) return;
-
-		if (armedIn) {
-			// Reaching for a modifier is not the command yet.
-			if (isStandaloneModifier(event.key, event.code)) return;
-			// Whatever this key is, it never reaches the field: the point of the prefix is
-			// that it does not type.
-			event.preventDefault();
-			event.stopPropagation();
-			if (event.key === 'Escape' || matchesCommandPrefix(event)) {
-				release('cancelled');
-				return;
-			}
-			release('used');
-			if (!replay(event)) {
-				deps.announce(deps.t('game.typing_command_unknown', {
-					key: spokenKeyName(event.key),
-				}));
-			}
+	/** Whatever this key is, it never reaches the field: the point of the prefix is that it
+	 *  does not type. */
+	function onCommand(event: KeyboardEvent): void {
+		if (event.key === 'Escape' || matchesCommandPrefix(event)) {
+			cancel();
 			return;
 		}
+		const answered = replay(event);
+		// A command that waits for a key of its own has just played the rising tones. The falling
+		// ones on top of them would leave neither to be heard.
+		if (!keyAwaited) deps.cue('released');
+		if (!answered) {
+			deps.announce(deps.t('game.typing_command_unknown', {
+				key: spokenKeyName(event.key),
+			}));
+		}
+	}
 
+	function onKeydown(event: KeyboardEvent): void {
+		if (keyAwaited || event.repeat || event.isComposing) return;
 		if (!matchesCommandPrefix(event)) return;
 		// Outside a text box every shortcut already works, so there is nothing to arm — and
 		// arming there would let a bare board key act from a panel that deliberately ignores it.
@@ -135,21 +189,15 @@ export function attachCommandPrefix(deps: CommandPrefixDeps): () => void {
 		if (owningModalDialog(event.target)) return;
 		event.preventDefault();
 		event.stopPropagation();
-		armedIn = event.target as HTMLElement;
+		giveUp = takeNextKey({ origin: event.target as HTMLElement, onKey: onCommand, onLeave: cancel });
 		deps.cue('armed');
 		deps.announce(deps.t('game.typing_command_armed'));
 	}
 
-	/** Leaving the field ends the mode: the prefix belongs to the box it was armed from. */
-	function onFocusOut(event: FocusEvent): void {
-		if (armedIn && event.target === armedIn) release('cancelled');
-	}
-
 	document.addEventListener('keydown', onKeydown, true);
-	document.addEventListener('focusout', onFocusOut, true);
 
 	return () => {
+		giveUp?.();
 		document.removeEventListener('keydown', onKeydown, true);
-		document.removeEventListener('focusout', onFocusOut, true);
 	};
 }

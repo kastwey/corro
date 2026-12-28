@@ -105,6 +105,21 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Shift+E');
 	expect(await heard(nvda), 'and Shift+E comes back').toContain('white knight, f3');
+
+	// To a piece by its letter: the wait is said, and so is which of the two rooks it is.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('o');
+	expect(await heard(nvda), 'O waits for a letter').toContain('which piece');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('r');
+	expect(await heard(nvda), 'the letter goes to the rook').toContain('white rook, a1, 1 of 2');
+	await nvda.press('o');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+Q');
+	expect(await heard(nvda), 'with Shift, to a piece of the opponent').toContain('black queen, d8');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+E');
+	expect(await heard(nvda), 'and back to where it began').toContain('white knight, f3');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Shift+F10');
 	await expect(page.getByRole('menuitem').first()).toBeFocused();

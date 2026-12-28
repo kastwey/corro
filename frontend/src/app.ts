@@ -15,7 +15,7 @@ import {
 	recordAnnouncementHistory,
 } from './announcer.js';
 import { attachKeyHandlers, hasNumberedSquares, hiddenHelpCommands } from './keys.js';
-import { attachCommandPrefix } from './commandPrefix.js';
+import { attachCommandPrefix, type CommandPrefixCue } from './commandPrefix.js';
 import { buildGroupKeyMap, buildGroupSquareIndex } from './groupKeys.js';
 import { AUDIO_UNLOCK_EVENTS, shouldResumeAudioContext, tokenHopCue } from './audioGating.js';
 import { Board } from './board.js';
@@ -677,6 +677,7 @@ async function initBoard() {
 	// The keyboard layer drives ONE navigation surface; which board answers depends on the
 	// game family (the property perimeter, or the race circuit/zones). The facade delegates
 	// to whichever is active, so keys.ts stays family-agnostic.
+	const playModeCue = (kind: CommandPrefixCue) => soundEvents.playModeCue(kind === 'armed');
 	const familyDeps: FamilyDeps = {
 	boardElement: board,
 	getGameState: () => gameManager.getCurrentGameState(),
@@ -684,6 +685,7 @@ async function initBoard() {
 	announce: (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true }),
 	tSync: (key, vars) => i18nBinder.tSync(key, vars),
 	onStep: () => playTokenHopSound(),
+	onModeCue: playModeCue,
 	onIdle: () => {
 		// Release pending announcements once animation finishes
 		announcementGate?.settle();
@@ -1361,6 +1363,7 @@ async function initBoard() {
 		if (!chess) return [];
 		return [
 			{ label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
+			...chess.pieceMenus(),
 			...actionItems(computeAvailableActions(buildActionContext()), opener),
 			playersItem(),
 			{ label: tSync('game.actions.close_menu'), onSelect: () => { if (opener === board) chess.menuDismissed(); } },
@@ -2829,7 +2832,7 @@ async function initBoard() {
 	surface: () => document.getElementById('board'),
 	announce: announceText,
 	t: (key, vars) => tSync(key, vars),
-	cue: kind => soundEvents.playModeCue(kind === 'armed'),
+	cue: playModeCue,
 	});
 
 	// Keep keyboard focus inside the game page: Tab / Shift+Tab wrap around the board's

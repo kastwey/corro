@@ -8,6 +8,7 @@ import { ChessBoard } from '../../chessBoard.js';
 import { afterMove, moveAnnouncement, moveSquares, parseFen, squareName, type ChessPiece } from '../../chessRules.js';
 import type { ChessMoveRecord, GameState } from '../../models.js';
 import { popupMenu } from '../../popupMenu.js';
+import { soundEvents } from '../../soundEvents.js';
 import type { Story } from '../stories.js';
 
 interface Setup {
@@ -108,7 +109,7 @@ export const chessBoardStory: Story = {
 		+ 'it can go, Enter plays and Escape puts it back. G types a move, H lists them, S reads the status, P '
 		+ 'the pieces, X what attacks a square and Shift+X what its piece attacks. U, I, J and K are the diagonals, and '
 		+ 'Shift with any direction runs to the next piece. A says how far a piece gets, Shift+L what the last move opened, '
-		+ 'E goes to the piece just mentioned and Shift+E back, and the menu key opens the menu of the square. A position is played once: choose it again to start over.',
+		+ 'E goes to the piece just mentioned and Shift+E back, O and the letter of a piece go to it, and the menu key opens the menu of the square. A position is played once: choose it again to start over.',
 	mount(host, context) {
 		const positions = document.createElement('div');
 		positions.className = 'gallery-list__sort';
@@ -130,6 +131,7 @@ export const chessBoardStory: Story = {
 			announce: context.announce,
 			tSync: context.t,
 			onStep: () => undefined,
+			onModeCue: kind => soundEvents.playModeCue(kind === 'armed'),
 			motionDisabled: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true,
 			squareFirst: () => false,
 			openSquareMenu: (cell, opener) => popupMenu.open({

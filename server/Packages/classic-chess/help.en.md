@@ -137,6 +137,7 @@ The letters depend on the language you use Corro in, so each player uses their o
 - **A** says how far the piece on the square gets: for a queen, a rook or a bishop, one direction at a time, with the piece each line runs into (“Up, as far as a8, where there is a white rook”); for the others, what they can capture and the squares they can go to. It leaves checks aside, but says when the piece is pinned.
 - **Shift+L** says which lines the last move opened or closed for the queens, rooks and bishops that did not move, yours first: “White bishop on b2 now gets as far as g7, where there is a black pawn”.
 - **E** takes you to the piece you have just heard about, in any of these answers or in a move. When there were several, a menu lists them in the order you heard them. **Shift+E** goes back to where you were before you started. A piece in your hand stays there.
+- **O** takes you to a particular piece. You hear two tones and “Which piece?”; then press its letter: K for the king, Q for the queen, R for a rook, B for a bishop, N for a knight or P for a pawn. With **Shift** and the letter you go to your opponent's pieces: O and then Shift+Q is their queen. When there are several of a kind, you hear which one it is (“White rook, a1, 1 of 2”), and you press the two keys again for the next. There is no hurry: it waits until you press something, and **Escape** cancels it. **Shift+E** takes you back from there too.
 - **H** opens the moves of the match as a table, with each move in notation and in words.
 
 ### Building a picture of the board
@@ -176,6 +177,7 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 - **Shift+X**: what the piece on this square attacks and defends.
 - **A**: how far the piece on this square gets.
 - **E**: go to the piece you have just heard about, or choose it when there are several. **Shift+E**: go back.
+- **O** and then the letter of a piece: go to that piece. With **Shift** and the letter, to your opponent's.
 - **Shift+F10** or the menu key: the menu of this square.
 - **R** and **Shift+R**: the whole rank and the whole file of this square.
 - **1** to **8**: that rank. With **Shift**, that file, from a to h.
@@ -197,7 +199,7 @@ With VoiceOver or TalkBack, swipe to go through the squares and double-tap inste
 
 Press and hold a square to open its menu; with VoiceOver or TalkBack, double-tap and keep the second tap down. It says who attacks and defends the piece there, what it attacks, how far it gets, and it takes you to the piece you have just heard about and back. Where the browser allows it, VoiceOver offers the same choices in its actions rotor.
 
-The buttons above the board type a move, offer a draw and resign. **More game actions** opens everything else: the menu of the last square you visited, the list of moves, the board overview and the lines changed by the last move. The players panel says each player's colour, who is ahead and what they have captured.
+The buttons above the board type a move, offer a draw and resign. **More game actions** opens everything else: the menu of the last square you visited, the pieces of each side to go to any of them, the list of moves, the board overview and the lines changed by the last move. The players panel says each player's colour, who is ahead and what they have captured.
 
 ## Advice for your first matches
 

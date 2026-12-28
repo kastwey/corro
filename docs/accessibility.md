@@ -131,6 +131,11 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
 - What is heard can be walked to. E goes to the piece the last answer or move named, or lists them in a
   menu in the order they were heard, and Shift+E goes back to where that visit began. A says how far a
   piece gets, line by line, and Shift+L which lines the last move opened or closed.
+- O and then the letter of a piece goes to it, with Shift for the opponent's, one after another when
+  there are several. A two-key command spends one letter instead of twelve and reuses the letters of
+  a typed move. The wait is announced in words and with the tones of the typing command prefix, has
+  no time limit, and ends with whatever key comes next, which never does anything else.
+  **More game actions** lists the same pieces.
 - The questions about a square live in its menu: Shift+F10, the Menu key or a right click, a long press
   on a touch screen, and the actions rotor where the browser has one. **More game actions** holds the
   same menu for the last square visited, so nothing depends on a gesture, and the toolbar stays short.

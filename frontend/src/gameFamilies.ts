@@ -31,6 +31,7 @@ import { explodingStatusText } from './explodingRules.js';
 import { ForbiddenBoard } from './forbiddenBoard.js';
 import { forbiddenStatusText } from './forbiddenRules.js';
 import { CategoriesBoard } from './categoriesBoard.js';
+import type { CommandPrefixCue } from './commandPrefix.js';
 import { ChessBoard } from './chessBoard.js';
 import { chessIdentity } from './chessRules.js';
 import { categoriesRole, categoriesRoleLabel, categoriesStatusText } from './categoriesRules.js';
@@ -58,6 +59,8 @@ export interface FamilyDeps {
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	/** The "move token" earcon, one call per visible hop. */
 	onStep: () => void;
+	/** The tones for a key that waits for another one, and for the end of the wait. */
+	onModeCue: (kind: CommandPrefixCue) => void;
 	/** Animation went idle: release gated announcements + advance the turn sequencer. */
 	onIdle: () => void;
 	motionDisabled: () => boolean;
@@ -566,6 +569,7 @@ const chessFamily: GameFamily = {
 			announce: deps.announce,
 			tSync: deps.tSync,
 			onStep: deps.onStep,
+			onModeCue: deps.onModeCue,
 			motionDisabled: deps.motionDisabled,
 			squareFirst: () => accessibility.settings.squareReading === 'Square',
 			openSquareMenu: deps.openChessSquareMenu,

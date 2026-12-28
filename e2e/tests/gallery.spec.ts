@@ -611,6 +611,11 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await page.keyboard.press('Shift+L');
 	await expect(log(page).last()).toHaveText('Black rook on a8 now gets as far as a7, because there is a black pawn on a6.');
 
+	await page.keyboard.press('o');
+	await expect(log(page).last()).toHaveText('Which piece?');
+	await page.keyboard.press('b');
+	await expect(log(page).last()).toHaveText('White bishop, c1, 2 of 2.');
+
 	// Typed: a move that cannot be played keeps the dialog open and says why.
 	await page.keyboard.press('g');
 	const input = page.getByRole('textbox', { name: 'Your move' });
