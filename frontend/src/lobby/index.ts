@@ -97,8 +97,6 @@ class UnifiedLobbyUI {
 	private settingsTabs: Tabs | null = null;
 	private noticesWired = false;
 	private listeningForPeople = false;
-	/** Set when something opened a view before the startup got to choose one. */
-	private viewClaimed = false;
 	/** Public names the @ autocomplete offers, refreshed when the lobby is opened. */
 	private chatCandidates: string[] = [];
 	/** The confirmed commands currently travelling, so a repeat activation in the window a
@@ -946,11 +944,6 @@ class UnifiedLobbyUI {
 	 * a text field first.
 	 */
 	private showMessagesView(): void {
-		// The startup settles the view LAST (checkExistingSession), and the way in here appears as
-		// soon as the account answers — which is earlier. Without this, opening the messages while
-		// the boards are still loading is undone a second later, taking with it a count already
-		// cleared and, from the friends list, a half-written line and the keyboard with it.
-		this.viewClaimed = true;
 		showView('view-messages');
 		window.history.pushState({ view: 'view-messages' }, '');
 		this.unreadMessages = 0;
@@ -1281,8 +1274,6 @@ class UnifiedLobbyUI {
 	 * that used to be a dialog; the notices tab is what the lobby is allowed to say out loud.
 	 */
 	private async showSettingsView(linkReturn: LinkReturn | null = null): Promise<void> {
-		// The startup settles the view LAST, so anything opened before it has to say so.
-		this.viewClaimed = true;
 		showView('view-settings');
 		window.history.pushState({ view: 'view-settings' }, '');
 
@@ -1718,13 +1709,9 @@ class UnifiedLobbyUI {
 			}
 		}
 
-		// Otherwise show the home view with the list of games this browser is part of — unless
-		// something has already claimed the screen. Coming back from linking a provider reopens the
-		// settings to report the outcome, and this runs afterwards: without the guard it puts the
-		// player back on the home page and the answer they went away for is never shown.
-		if (!this.viewClaimed) {
-			showView('view-home');
-		}
+		// Otherwise nothing to show: the page is served on the home view. By now the player has been
+		// able to use it for seconds, so choosing a view here would move the focus under them, or
+		// undo whichever one they have opened.
 		void this.refreshSavedGames();
 	}
 

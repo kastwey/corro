@@ -74,6 +74,9 @@ inside a line in the listener's language, it rides as an i18n key and is resolve
 
 ## Dialogs, focus and controls
 
+- **Loading never moves the focus.** The home page is usable seconds before its games and tables
+  arrive, so what arrives fills its place and leaves the focus, and any view the player has opened,
+  alone (`lobby-startup.spec.ts`).
 - **Dialogs are always native `<dialog>`** (never `<div role="dialog">`). Native dialogs
   bring correct focus trapping and screen-reader semantics for free. On close, focus
   returns to whatever opened it.
