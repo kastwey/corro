@@ -21,6 +21,7 @@ import { RovingCheckboxList, RovingToolbarList } from './accessibleList.js';
 import { dialogManager } from './dialogManager.js';
 import { reconcileChildren } from './domReconcile.js';
 import { reconcileToolbarButtons, type ToolbarAction } from './toolbarButtons.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import type { HelpShortcut } from './shortcuts.js';
 import { isTokenMotionDisabled } from './motion.js';
 import { takeHandUpdateDelay } from './handUpdatePacing.js';
@@ -257,6 +258,7 @@ export class HandPanel {
 			toolbarButtonSelector: '.hand-card__actions button',
 			listActionsSelector: '.hand-panel__list-actions button',
 			menuLabel: () => deps.t('game.hand_menu_label'),
+			closeLabel: () => deps.t('game.actions.close_menu'),
 			menuClass: 'hand-context-menu',
 			menuItemClass: 'hand-context-menu-item',
 			// Visible popups belong to the active landmark, never as orphan content under body.
@@ -662,6 +664,8 @@ export class HandPanel {
 			if (card.playable) playBtn.removeAttribute('aria-disabled');
 			else playBtn.setAttribute('aria-disabled', 'true');
 		}
+		// The actions rotor, where the browser has one: the same buttons, one flick from the card.
+		if ('ariaActionsElements' in item) item.ariaActionsElements = Array.from(actions.children);
 	}
 
 	/** Per-card actions ONLY (play/discard): the list-level ordering/display tools live once
@@ -817,6 +821,19 @@ export class HandPanel {
 			return;
 		}
 		this.deps.onDraw();
+	}
+
+	/** The draw as an entry of the game's menu; null in a hand that refills itself. */
+	drawMenuItem(): PopupMenuItem | null {
+		if (!this.deps?.onDraw) return null;
+		const can = this.deps.canDraw?.() ?? { ok: true as const };
+		return {
+			actionKey: 'draw',
+			label: this.deps.t('game.hand_draw'),
+			disabled: !can.ok,
+			reason: can.ok ? undefined : can.reason,
+			onSelect: () => this.tryDraw(),
+		};
 	}
 
 	/** The ordering in force, so a family key can decide what "the next one" means. */

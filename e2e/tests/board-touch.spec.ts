@@ -1,0 +1,123 @@
+// board-touch.spec.ts — the race, track and trivia boards on a PHONE: a touch context (hover: none)
+// of 393 by 727. Property and chess have specs of their own.
+//
+// The page never scrolls sideways, every square is a named button big enough to hit and clear of its
+// neighbours, and More game actions reaches everything the keyboard does. The geometry is asserted
+// by hand because no Axe rule does it.
+
+import { test, expect } from '../helpers/test';
+import { flushAxeAudit } from '../helpers/axeAudit';
+import { expectNoSidewaysScroll } from '../helpers/reflow';
+import { actionButton, expectAnnouncement, resetDice, scriptDice } from '../helpers/game';
+import {
+	labels, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, pretendRotor, shake,
+} from '../helpers/touch';
+
+test.beforeEach(async () => { await resetDice(); });
+
+for (const { board, square, smallest, name } of [
+	{ board: 'galactic-race', square: '.race-cell', smallest: 24, name: 'race' },
+	{ board: 'snakes-and-ladders', square: '.track-cell', smallest: 24, name: 'track' },
+	{ board: 'wheel-of-wits', square: '.trivia-cell', smallest: 24, name: 'trivia' },
+]) {
+	test(`${name}: the board fits a phone and every square is a button with its menu`, async ({ browser }, testInfo) => {
+		const seats = await startOnPhone(browser, board);
+		const { ana } = seats;
+		await expect(ana.locator('#game-surface-intro')).toHaveText(labels.surface_intro.board_touch);
+		await expectPhoneReady(seats, name);
+		const squares = ana.locator(`#board ${square}`);
+		await expectTargets(squares, smallest);
+		await expectApart(squares);
+		await expect(squares.nth(2)).toHaveRole('button');
+		await expect(squares.nth(2)).toHaveAccessibleDescription(labels.square_touch_options_hint);
+		await squares.nth(2).scrollIntoViewIfNeeded();
+		await reviewThemes(ana, testInfo, `touch-${name}`);
+
+		// A tap and a long press open the same menu, and leaving it goes back to the square.
+		for (const open of [() => squares.nth(2).tap(), () => hold(squares.nth(2))]) {
+			await open();
+			await expect(menu(ana)).toBeVisible();
+			await expectTargets(menu(ana).locator('[role^="menuitem"]'), 44);
+			await flushAxeAudit(ana);
+			await entry(ana, labels.actions.close_menu).tap();
+			await expect(menu(ana)).toHaveCount(0);
+			await expect(squares.nth(2)).toBeFocused();
+		}
+
+		// From a square to the whole game, and the turn is played from there.
+		await squares.nth(2).tap();
+		await entry(ana, labels.actions.more).tap();
+		await expect(entry(ana, labels.actions.roll_dice)).toBeVisible();
+		await flushAxeAudit(ana);
+		await scriptDice(4);
+		await entry(ana, labels.actions.roll_dice).tap();
+		await expectAnnouncement(seats.berto, /Ana .*4/);
+		await flushAxeAudit(ana);
+		await flushAxeAudit(seats.berto);
+	});
+}
+
+test('track: my square is one tap away, and the mark follows my piece without moving the focus', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'snakes-and-ladders');
+	const square = (n: number) => ana.locator(`#track-square-${n}`);
+	await scriptDice(3);
+	await actionButton(ana, 'rollDice').tap();
+	await expect(square(3)).toHaveClass(/focused/);
+	await expect(square(3)).not.toBeFocused();
+	await expect(square(3)).toHaveAccessibleName(/Ana/);
+	await moreActions(ana).tap();
+	await entry(ana, labels.actions.focus_my_square).tap();
+	await expect(square(3)).toBeFocused();
+	await flushAxeAudit(ana);
+});
+
+test('race: my pieces are listed in the menu and take me to them', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'galactic-race');
+	await moreActions(ana).tap();
+	await entry(ana, labels.actions.focus_my_pieces).tap();
+	const pieces = menu(ana).last().getByRole('menuitem');
+	await expect(pieces.first()).toBeVisible();
+	await flushAxeAudit(ana);
+	await pieces.first().tap();
+	await expect(ana.locator('.race-zone__home:focus')).toHaveCount(1);
+	await flushAxeAudit(ana);
+});
+
+test('trivia: a landing says so and is chosen with a tap', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, 'wheel-of-wits');
+	await scriptDice(4);
+	await actionButton(ana, 'rollDice').tap();
+	const dialog = ana.locator('#game-dialog-nonmodal');
+	await expect(dialog).toBeVisible();
+	await expectNoSidewaysScroll(ana, 'the choice of a landing on a phone');
+	await flushAxeAudit(ana);
+	await dialog.locator('.dialog-minimize').tap();
+	const landing = ana.locator('.trivia-cell[data-node="R0"]');
+	await expect(landing).toHaveAccessibleName(new RegExp(labels.trivia_cell_destination));
+	await flushAxeAudit(ana);
+	await landing.tap();
+	await expectAnnouncement(berto, /Ana cae en la casa de Geografía/);
+	await flushAxeAudit(ana);
+});
+
+test('a shake takes the roll in a game whose whole turn is the die, and says no more than that', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, 'snakes-and-ladders');
+	await moreActions(ana).tap();
+	const toggle = menu(ana).getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await toggle.tap();
+	await expectAnnouncement(ana, new RegExp(labels.actions.shake_enabled_roll));
+	await flushAxeAudit(ana);
+	if (await menu(ana).count()) await entry(ana, labels.actions.close_menu).tap();
+	await scriptDice(5);
+	await shake(ana);
+	await expectAnnouncement(berto, /Ana .*5/);
+	await flushAxeAudit(ana);
+});
+
+test('the actions rotor finds the options of a square and of the game', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'snakes-and-ladders', { prepare: pretendRotor });
+	await expect.poll(() => ana.locator('#track-square-3').getAttribute('aria-actions')).toMatch(/focusMySquare/);
+	await expect.poll(() => moreActions(ana).getAttribute('aria-actions')).toMatch(/turn/);
+	await flushAxeAudit(ana);
+});

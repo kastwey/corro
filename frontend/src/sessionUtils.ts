@@ -87,6 +87,16 @@ export class GameSessionStore {
 		this.write(games);
 	}
 
+	/** Remove those of `asked` that the server no longer knows. With no answer from it, none is: not
+	 *  hearing from the server says nothing about the tables. */
+	static forgetUnknown(asked: readonly SavedGame[], known: readonly { gameId: string }[] | null): void {
+		if (!known) return;
+		const alive = new Set(known.map(game => game.gameId));
+		for (const game of asked) {
+			if (!alive.has(game.gameId)) this.removeGame(game.gameId);
+		}
+	}
+
 	/** Drop every saved game. */
 	static clear(): void {
 		try {

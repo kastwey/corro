@@ -76,7 +76,9 @@ inside a line in the listener's language, it rides as an i18n key and is resolve
 
 - **Loading never moves the focus.** The home page is usable seconds before its games and tables
   arrive, so what arrives fills its place and leaves the focus, and any view the player has opened,
-  alone (`lobby-startup.spec.ts`).
+  alone (`lobby-startup.spec.ts`). An invitation link opens the join page at once and says it is
+  opening; the focus moves to the form when the server answers, unless the player has gone elsewhere
+  or is in a menu.
 - **Dialogs are always native `<dialog>`** (never `<div role="dialog">`). Native dialogs
   bring correct focus trapping and screen-reader semantics for free. On close, focus
   returns to whatever opened it.
@@ -98,7 +100,7 @@ On a touch device, the search field is followed directly by a list of buttons fo
 
 Use `prefersTouchInteraction()` from [the browser capabilities helper](../frontend/src/browserCapabilities.ts) to choose touch-first guidance. It checks the primary pointer, not the screen width or browser name. Touch hints point to available controls without requiring keyboard shortcuts; the keyboard shortcuts themselves remain available and documented.
 
-### Property and chess boards: menus and touch
+### Boards on a phone: menus and touch
 
 The match page has real headings for **Available actions**, **Board** (or **Your hand**), **Players** and **Connection**. Use heading navigation, including VoiceOver's Headings rotor, to skip between them. The added headings are visually hidden and do not change focus or Tab order. When no action controls are shown, their heading is hidden too.
 
@@ -113,6 +115,28 @@ support. **Shake to take the default action** is an optional toggle in that menu
 With a coarse primary pointer, each property-square button's accessible name ends with its position around the board, such as “Top-left corner” or “Upper section of the left edge.” The four corners and three sections per edge use the same coordinates as the drawn board. This does not change the swipe order, the visible board, the desktop labels or the live narration.
 
 After your token lands, the exploration cursor follows it silently. Keyboard and screen-reader focus does not jump to the square and interrupt the roll's narration. Choose **More game actions → Move focus to my square** when you want to move focus to your token's square and use its actions.
+
+### Every other game on a phone
+
+The rest of the games follow the same pattern, from the same parts:
+
+- **More game actions** is there in every running match, on every device and out of turn as well. It holds
+  the actions of the toolbar, whose turn it is, and whatever that family's keys can do or answer: the draw,
+  the status of each player, the piles, the clock, the letter. `gameMenuItems()` in each board builds that
+  part, and each question is declared once beside its key (`boardQueries.ts`), so the menu and the key
+  always say the same line.
+- **The squares of the race, track and trivia boards** (`boardSquares.ts`) are named buttons on a touch
+  screen: which square it is, who stands on it, and whether the roll can take you there. Tapping a square
+  the roll reaches moves there; any other tap, or a long press, opens the menu of that square. With a
+  keyboard they stay silent cells under one cursor, and the menu key opens the menu of the square under it.
+- **Boards take the shape of the screen.** The race circuit folds into as many columns as fit, the track
+  fills the width, and the trivia squares grow until they would touch. A square is never under the 24px
+  of WCAG 2.5.8, and everything that is not a square is at least 44px. `css/touch.css` holds what they share.
+- **Hands of cards** show one card per line with its buttons beside it. A long press on a card opens its
+  options, and that menu ends with **Close menu**, because a phone has no Escape key. Where the browser has
+  an actions rotor, it offers the buttons of the card.
+- **Shake to take the default action** also rolls the die in the race and track games. It is left out of the
+  card games on purpose: a phone moved by accident would draw a card that cannot be given back.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
 
@@ -155,8 +179,8 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
 
 How the game is read is the listener's to choose, and each setting belongs to one kind of game. At a
 table, waiting or in a match, the settings menu of the header offers those of the game being played,
-if it has any. The lobby has a button that opens those of every game, each under a heading
-with its name. A saved choice applies at once, in the middle of a match too, and to every match of
+if it has any. That of the lobby offers those of every game, each under a heading with its
+name. A saved choice applies at once, in the middle of a match too, and to every match of
 that kind of game. It changes only what this player hears.
 
 A game's questions are one entry in `GAMES` (`accessibilityDialog.ts`).
@@ -197,6 +221,8 @@ Ctrl+F6 cycle, so Ctrl+Shift+F6 goes to it straight from the board.
 - A phone's browser keeps the page silent until it is touched. While that lasts, and only then, the
   bar has a button to turn the sound on (`soundUnlockButton.ts`).
 - A button that goes away while it has the focus leaves it on its neighbour, never on the page.
+- The lobby has the settings menu on its own, beside the language, with the same items
+  (`settingsMenu.ts`). Its accessibility settings are those of every game.
 
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 

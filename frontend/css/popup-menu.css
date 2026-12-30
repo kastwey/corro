@@ -1,0 +1,120 @@
+/* popup-menu.css - The menu popupMenu.ts opens on every page: over a square, under a button of the
+   header, from the account. Placed near what opened it, like a desktop context menu. */
+.popup-menu {
+	position: fixed;
+	min-width: 220px;
+	max-width: min(360px, calc(100vw - 1rem));
+	max-height: 80vh;
+	padding: 0.35rem;
+	background: var(--surface, #161a22);
+	color: var(--text, #f2f4f8);
+	border: 1px solid var(--border, #3a4151);
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	z-index: 1000;
+}
+
+.popup-menu__item {
+	display: block;
+	width: 100%;
+	text-align: left;
+	padding: 0.55rem 0.85rem;
+	font: inherit;
+	color: var(--text, #f2f4f8);
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	box-shadow: none; /* the lobby's buttons glow, and rise under the pointer */
+	cursor: pointer;
+}
+
+.popup-menu__item[aria-haspopup="menu"]::after {
+	content: '';
+	float: right;
+	width: 0.45rem;
+	height: 0.45rem;
+	margin: 0.25rem 0.2rem 0 1rem;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(-45deg);
+}
+
+.popup-menu__item[role="menuitemradio"]::before,
+.popup-menu__item[role="menuitemcheckbox"]::before {
+	content: '';
+	display: inline-block;
+	box-sizing: border-box;
+	width: 0.8rem;
+	height: 0.8rem;
+	margin-right: 0.45rem;
+	border: 2px solid currentColor;
+	border-radius: 2px;
+}
+
+.popup-menu__item[aria-checked="true"]::before {
+	width: 0.42rem;
+	height: 0.72rem;
+	margin-left: 0.15rem;
+	margin-right: 0.68rem;
+	border: 0;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	border-radius: 0;
+	transform: rotate(45deg);
+}
+
+.popup-menu__keys {
+	float: right;
+	margin-left: 1.5rem;
+	font-size: 0.85em;
+}
+
+.popup-menu__item:hover {
+	transform: none;
+	background: var(--accent, #2d6cdf);
+	color: var(--on-accent, #fff);
+}
+
+.popup-menu__item:focus-visible {
+	outline: 3px solid var(--focus, #ffd24d);
+	outline-offset: -2px;
+	background: var(--accent, #2d6cdf);
+	color: var(--on-accent, #fff);
+}
+
+.popup-menu__item[aria-disabled="true"] {
+	color: var(--text-muted, #9aa3b2);
+	cursor: not-allowed;
+}
+
+.popup-menu__item[aria-disabled="true"]:hover {
+	background: transparent;
+}
+
+/* A refused entry UNDER the keyboard. The focus rule above paints the accent behind the entry and
+   the disabled rule keeps the muted ink, which together was muted-on-accent: unreadable (1.1:1 in
+   the light theme), and Axe never says so because it skips disabled controls. The component
+   gallery showed it first. A refused entry keeps its muted ink on the quiet surface, with the ring
+   and a border as the "you are here" — the same cue the toolbar gives its refused actions. */
+.popup-menu__item[aria-disabled="true"]:focus-visible {
+	background: var(--surface-3, #2a313f);
+	color: var(--text-muted, #9aa3b2);
+	border-color: var(--border, #3a4151);
+}
+
+.popup-menu__hint {
+	display: block;
+	padding: 0 0.85rem 0.35rem;
+	font-size: 0.85rem;
+	color: var(--text-muted, #9aa3b2);
+}
+
+.popup-menu__rotor-target { pointer-events: none; }
+
+@media (hover: none) {
+	.popup-menu__item { min-height: 44px; }
+}

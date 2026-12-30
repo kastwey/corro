@@ -6,13 +6,18 @@
 // keyboard layer works unchanged: ←/→ walk the TRACK itself (always ±1 square, however the
 // row folds), ↑/↓ jump ±gridWidth — the arithmetic neighbour, predictable without sight.
 // Cells stay aria-hidden; the exploration cursor is visual (.focused) and voiced through
-// the announcer, exactly like the property and race boards.
+// the announcer, exactly like the race board. On a touch screen the squares are buttons
+// instead (boardSquares.ts).
 //
 // The connectors (ladders up, snakes down — or whatever the package's effects are) are
 // drawn on an SVG overlay generated here from the cells' real geometry, so the board
 // itself remains plain CSS grid.
 
 import type { GameState, TrackBoardDef, TrackEffectDef } from './models.js';
+import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare } from './boardSquares.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import type { SquareMenu } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import { tokenIconHtml } from './tokenIcons.js';
 
 export interface TrackBoardDeps {
@@ -22,6 +27,8 @@ export interface TrackBoardDeps {
 	announce: (text: string) => void;
 	/** Full-key translator (effect kind names are package keys). */
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
+	/** Open the menu of a square; `opener` is where the focus goes back to. */
+	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 }
 
 const t = (deps: TrackBoardDeps, key: string, vars?: Record<string, unknown>) =>
@@ -46,7 +53,20 @@ export class TrackBoard {
 	private displayPosition: ((playerId: string) => number) | null = null;
 	private resizeHandler: (() => void) | null = null;
 
-	constructor(private readonly element: HTMLElement, private readonly deps: TrackBoardDeps) {}
+	private touch = false;
+	/** Where my piece last came to rest. */
+	private landedOn = 0;
+
+	constructor(private readonly element: HTMLElement, private readonly deps: TrackBoardDeps) {
+		installSquareMenus(element, {
+			selector: '.track-cell',
+			touch: () => this.touch,
+			cursorCell: () => this.cellEl(this.cursor),
+			select: cell => this.setActiveIndex(Number(cell.dataset.square), false, false),
+			choose: () => false, // the die decides: no square is ever a choice
+			openMenu: deps.openSquareMenu,
+		});
+	}
 
 	/** Set a callback to retrieve animated piece positions instead of authoritative state. */
 	setDisplayPositionCallback(cb: (playerId: string) => number): void {
@@ -59,7 +79,42 @@ export class TrackBoard {
 		if (!board || !gs.track) return;
 		if (!this.rendered) this.renderStatic(board);
 		this.renderDynamic(gs);
+		if (this.touch) {
+			this.followMyPiece(gs);
+			this.element.querySelectorAll<HTMLElement>('.track-cell').forEach(cell => nameSquare(cell, this.describe(Number(cell.dataset.square))));
+		}
 		this.applyCursor(false);
+	}
+
+	/** The marked square follows my piece once it lands. Only the mark: moving the focus there would
+	 *  cut VoiceOver off in the middle of the roll. */
+	private followMyPiece(gs: GameState): void {
+		const mine = gs.track?.positions.find(p => p.playerId === this.deps.getMyPlayerId())?.square;
+		if (mine === undefined || mine === this.landedOn || this.positionOf(this.deps.getMyPlayerId()) !== mine) return;
+		this.landedOn = mine;
+		this.cursor = mine;
+	}
+
+	squareMenu(cell: HTMLElement): SquareMenu {
+		return { title: this.describe(Number(cell.dataset.square)).split('. ')[0], items: this.gameMenuItems() };
+	}
+
+	/** Where to go from the menus: my own piece, wherever it stands. */
+	gameMenuItems(): PopupMenuItem[] {
+		return [{
+			actionKey: 'focusMySquare',
+			label: t(this.deps, 'actions.focus_my_square'),
+			onSelect: () => {
+				const square = this.positionOf(this.deps.getMyPlayerId());
+				if (square !== null) this.visit(square);
+			},
+		}];
+	}
+
+	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
+	visit(square: number): void {
+		this.setActiveIndex(square, false, !this.touch);
+		(this.touch ? this.cellEl(square) : this.element)?.focus();
 	}
 
 	// ── navigation surface (same shape the keyboard layer drives on the other boards) ──
@@ -207,6 +262,8 @@ export class TrackBoard {
 	private renderStatic(board: TrackBoardDef): void {
 		const rows = Math.ceil(board.trackLength / board.gridWidth);
 
+		this.touch = prefersTouchInteraction(document);
+		clearPropertyGrid(this.element);
 		this.element.classList.add('track-board');
 		this.element.setAttribute('role', 'application');
 		this.element.setAttribute('aria-label', t(this.deps, 'track_board_label'));
@@ -217,18 +274,15 @@ export class TrackBoard {
 
 		// Start tray (square 0): pieces wait here before their first roll. It sits on its
 		// own row under the grid, aligned with the track's first square.
-		const tray = document.createElement('div');
-		tray.className = 'track-cell track-cell--tray';
+		const tray = createSquare('track-square-0', 'track-cell track-cell--tray', this.touch);
 		tray.dataset.square = '0';
 		tray.style.gridColumn = `1 / ${board.gridWidth + 1}`;
 		tray.style.gridRow = String(rows + 1);
-		tray.setAttribute('aria-hidden', 'true');
 		this.element.appendChild(tray);
 
 		for (let square = 1; square <= board.trackLength; square++) {
 			const pos = trackCellPosition(square, board.gridWidth, board.trackLength);
-			const cell = document.createElement('div');
-			cell.className = 'track-cell';
+			const cell = createSquare(`track-square-${square}`, 'track-cell', this.touch);
 			cell.dataset.square = String(square);
 			cell.style.gridColumn = String(pos.col);
 			cell.style.gridRow = String(pos.row);
@@ -247,7 +301,6 @@ export class TrackBoard {
 			num.className = 'track-cell__num';
 			num.textContent = String(square);
 			cell.appendChild(num);
-			cell.setAttribute('aria-hidden', 'true'); // the announcer speaks; cells stay silent
 			this.element.appendChild(cell);
 		}
 

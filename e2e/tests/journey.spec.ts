@@ -136,7 +136,10 @@ test('journey: the hand is home — private draw, playing an immunity, statuses 
 	const gameLabels = appI18n('es').game;
 	const layout = ana.locator('#game-layout');
 	await expect(layout.getByRole('heading', { name: gameLabels.hand_list_label, exact: true, level: 2 })).toHaveCount(1);
-	await expect(layout.getByRole('heading', { name: gameLabels.actions.toolbar_label, exact: true })).toHaveCount(0);
+	// No toolbar in this family, yet the heading is there: it leads to More game actions.
+	await expect(layout.getByRole('heading', { name: gameLabels.actions.toolbar_label, exact: true })).toHaveCount(1);
+	await expect(ana.locator('#action-bar')).toBeHidden();
+	await expect(ana.locator('#more-game-actions')).toBeVisible();
 	await expect(layout.getByRole('heading', { name: gameLabels.panels.board, exact: true })).toHaveCount(0);
 	await expect(anaCards).toHaveCount(6);
 	await expect(anaCards.locator('[data-card-art="package"]')).toHaveCount(6);

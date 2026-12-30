@@ -153,6 +153,8 @@ The actions that are not about a square (typing a move, the list of moves, draw 
 ordinary entries in `actions/availableActions.ts`; those marked `menuOnly` appear only in the **More
 game actions** menu. The questions about a square come from `ChessBoard.squareMenuItems`, and
 `boardActionMenus.ts` puts them in its context menu and rotor, as it does on the property board.
+The other families add their part through two optional methods of `FamilyView`: `gameMenuItems()` for the
+game's menu and `squareMenu(cell)` for the menu of a square, where the board has squares.
 Resigning is the shared "leave the match" flow with wording of its own (`leaveConfirmation` in
 `gameFamilies.ts`).
 

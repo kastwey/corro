@@ -159,3 +159,16 @@ test('an unchanged answer writes nothing', () => {
 test('a table this browser does not hold is not invented', () => {
 	assert.equal(reconcileRejoinCode(null, 'A2B3C4D5'), null);
 });
+
+test('forgets the games the server no longer knows, and none when it has not answered', () => {
+	installLocalStorageMock();
+	for (const id of ['g1', 'g2']) GameSessionStore.saveGame(entry(id));
+	const asked = GameSessionStore.getGames();
+	GameSessionStore.saveGame(entry('joined-meanwhile'));
+	const kept = () => GameSessionStore.getGames().map(game => game.gameId).sort();
+
+	GameSessionStore.forgetUnknown(asked, null);
+	assert.deepEqual(kept(), ['g1', 'g2', 'joined-meanwhile']);
+	GameSessionStore.forgetUnknown(asked, [{ gameId: 'g2' }]);
+	assert.deepEqual(kept(), ['g2', 'joined-meanwhile']);
+});

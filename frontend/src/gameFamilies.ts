@@ -31,6 +31,8 @@ import { explodingStatusText } from './explodingRules.js';
 import { ForbiddenBoard } from './forbiddenBoard.js';
 import { forbiddenStatusText } from './forbiddenRules.js';
 import { CategoriesBoard } from './categoriesBoard.js';
+import type { SquareMenu } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import type { CommandPrefixCue } from './commandPrefix.js';
 import { ChessBoard } from './chessBoard.js';
 import { chessIdentity } from './chessRules.js';
@@ -66,9 +68,8 @@ export interface FamilyDeps {
 	/** Animation went idle: release gated announcements + advance the turn sequencer. */
 	onIdle: () => void;
 	motionDisabled: () => boolean;
-	/** Move keyboard focus to the board container (after a cursor jump). */
-	focusBoard: () => void;
-	/** Open the context menu of a chess square; the focus goes back to `opener`. */
+	/** Open the context menu of a square; the focus goes back to `opener`. */
+	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 	openChessSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 }
 
@@ -100,6 +101,11 @@ export interface FamilyView {
 	/** Family-specific answer to T ("whose turn?"). False/absent falls back to the generic
 	*  current-player line. Role-driven families use this to explain every assignment. */
 	announceTurn?(): boolean;
+	/** What this family adds to "More game actions": everything its keys can do or answer, for
+	 *  whoever has no keyboard. Chess builds its own menu (see app.ts). */
+	gameMenuItems?(): PopupMenuItem[];
+	/** The menu of one square, in the families whose board has them. */
+	squareMenu?(cell: HTMLElement): SquareMenu;
 }
 
 /** The race view also exposes its concrete board: the move-options UI (highlights,
@@ -174,6 +180,7 @@ const raceFamily: GameFamily = {
 		getMyPlayerId: deps.getMyPlayerId,
 		announce: deps.announce,
 		tSync: deps.tSync,
+		openSquareMenu: deps.openSquareMenu,
 	});
 	const animator = new RaceTokenAnimator({
 		raceBoard: () => raceBoard,
@@ -203,6 +210,8 @@ const raceFamily: GameFamily = {
 		isAnimating: () => animator.isAnimating,
 		// Several pieces per player: nothing to jump to (the panel hides the action anyway).
 		goToPlayer: () => true,
+		gameMenuItems: () => raceBoard.gameMenuItems(),
+		squareMenu: cell => raceBoard.squareMenu(cell),
 		rulesSummary: () => {
 		const gs = deps.getGameState();
 		return buildRaceRulesLines(gs?.raceRules, gs?.raceBoard, gs?.race?.teamsMode ?? false,
@@ -234,6 +243,7 @@ const trackFamily: GameFamily = {
 		getMyPlayerId: deps.getMyPlayerId,
 		announce: deps.announce,
 		tSync: deps.tSync,
+		openSquareMenu: deps.openSquareMenu,
 	});
 	const animator = new TrackTokenAnimator({
 		gameState: deps.getGameState,
@@ -260,12 +270,11 @@ const trackFamily: GameFamily = {
 		goToPlayer: (playerId) => {
 		// The one piece per player lives in the track sub-state, not player.position.
 		const square = deps.getGameState()?.track?.positions.find(pos => pos.playerId === playerId)?.square;
-		if (square !== undefined) {
-			trackBoard.setActiveIndex(square, true);
-			deps.focusBoard();
-		}
+		if (square !== undefined) trackBoard.visit(square);
 		return true;
 		},
+		gameMenuItems: () => trackBoard.gameMenuItems(),
+		squareMenu: cell => trackBoard.squareMenu(cell),
 		rulesSummary: () => {
 		const gs = deps.getGameState();
 		return buildTrackRulesLines(gs?.trackRules, gs?.trackBoard, deps.tSync);
@@ -300,6 +309,7 @@ const triviaFamily: GameFamily = {
 		getMyPlayerId: deps.getMyPlayerId,
 		announce: deps.announce,
 		tSync: deps.tSync,
+		openSquareMenu: deps.openSquareMenu,
 	});
 	const animator = new TriviaTokenAnimator({
 		gameState: deps.getGameState,
@@ -323,9 +333,11 @@ const triviaFamily: GameFamily = {
 		isAnimating: () => animator.isAnimating,
 		goToPlayer: (playerId) => {
 		const node = deps.getGameState()?.trivia?.players.find(p => p.playerId === playerId)?.node;
-		if (node) { triviaBoard.focusNode(node); deps.focusBoard(); }
+		if (node) triviaBoard.visit(node);
 		return true;
 		},
+		gameMenuItems: () => triviaBoard.gameMenuItems(),
+		squareMenu: cell => triviaBoard.squareMenu(cell),
 		helpShortcuts: () => triviaBoard.helpShortcuts(),
 		rulesSummary: () => buildTriviaRulesLines(deps.getGameState()?.triviaRules, deps.tSync),
 	};
@@ -340,6 +352,8 @@ interface CardFamilyBoard {
 	/** This board's shortcuts for the help dialog: its live hand keys + the status keys
 	*  (cardBoardHelpShortcuts). The keys are declared where they are routed, never here. */
 	helpShortcuts(): HelpShortcut[];
+	/** This board's entries of "More game actions". */
+	gameMenuItems(): PopupMenuItem[];
 	/** The active game rules as readable lines, for the rules dialog (Ctrl+Shift+F1); null
 	*  when the family lists none. Optional — only families with tunable rules implement it. */
 	rulesSummary?(): string[] | null;
@@ -387,6 +401,7 @@ function makeCardFamily(
 		helpShortcuts: () => board.helpShortcuts(),
 		rulesSummary: () => board.rulesSummary?.() ?? null,
 		announceTurn: () => board.announceTurn?.() ?? false,
+		gameMenuItems: () => board.gameMenuItems(),
 		};
 	},
 	};

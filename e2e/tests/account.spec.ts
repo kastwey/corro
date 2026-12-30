@@ -12,7 +12,7 @@ import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
 	appI18n, closeAccountSettings, createGame, gotoLobbyHome, joinGame, newPlayerPage,
-	openAccountSettings, signOutFromMenu,
+	openAccountSettings, signOutFromMenu, switchTheme,
 } from '../helpers/game';
 
 const es = appI18n('es').account as Record<string, string> & { provider: Record<string, string> };
@@ -253,7 +253,7 @@ test('the settings and every refusal state are Axe-clean in the dark theme too',
 	await page.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=dark-theme');
 	await expect(page.locator('#account-bar .account-status')).toBeVisible();
 
-	await page.locator('#theme-toggle').click();
+	await switchTheme(page);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
 	await openAccountSettings(page);

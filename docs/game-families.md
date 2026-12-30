@@ -166,6 +166,7 @@ A new family normally touches these shared registries:
 - `GameState` and package-definition models;
 - the client's `GameCommand` union in `models.ts` and the typed methods in `gameManager.ts`;
 - `familyTraits.ts` and `gameFamilies.ts` on the client;
+- its share of **More game actions** (`gameMenuItems()`), so every key it adds is reachable on a phone;
 - package validation, translations, sounds and the format specification.
 
 See [architecture.md](architecture.md), [server.md](server.md), [client.md](client.md) and

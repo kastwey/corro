@@ -6,6 +6,8 @@
 // story a blind player needs speaks through draftStatusText: the players-panel identity
 // line per player, the S key for my own, Shift+S for the rivals.
 
+import type { BoardQuery } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import { HandPanel, type HandCard } from './handPanel.js';
 import { cardArtHtml, genericCardArtHtml, genericCardBackHtml } from './cardArt.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -15,7 +17,7 @@ import {
 } from './draftRules.js';
 import { soundEvents } from './soundEvents.js';
 import {
-	cardBoardHelpShortcuts, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
+	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
 } from './cardBoardShell.js';
 import { buildDraftRulesLines } from './rulesSummaries.js';
 import type { DraftCardDef, DraftSeatState, GameState } from './models.js';
@@ -43,6 +45,8 @@ const DRAFT_TYPE_COLOR: Record<string, string> = {
 export class DraftBoard {
 	private built = false;
 	private readonly hand = new HandPanel();
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private piles!: HTMLElement;
 	private tables!: HTMLElement;
 	/** Table sizes per seat at the previous render, to flash a table that just grew. */
@@ -71,6 +75,11 @@ export class DraftBoard {
 	/** The hand keys + shared player status and D pile query, for the help. */
 	helpShortcuts(): HelpShortcut[] {
 		return cardBoardHelpShortcuts(this.hand, 'game.help_cmd_draft_deck');
+	}
+
+	/** What this game adds to "More game actions". */
+	gameMenuItems(): PopupMenuItem[] {
+		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
 	}
 
 	/** The active rules for the rules dialog (Ctrl+Shift+F1). */
@@ -131,14 +140,15 @@ export class DraftBoard {
 
 		// S — "how am I doing?" — anywhere on the draft surface; Shift+S answers
 		// "how are the OTHERS doing?". Same convention as journey and assembly.
-		registerStatusKeys(this.element, {
+		const status = registerStatusKeys(this.element, {
 			getGameState: this.deps.getGameState,
 			getMyPlayerId: this.deps.getMyPlayerId,
 			announce: this.deps.announce,
 			mine: (gs, myId) => draftStatusText(gs, myId, this.deps.tSync),
 			rivals: (gs, myId) => this.allSeatsStatus(gs, myId),
 		});
-		registerPileStatusKey(this.element, {
+		const piles = registerPileStatusKey(this.element, {
+			descKey: 'game.help_cmd_draft_deck',
 			announce: this.deps.announce,
 			read: () => {
 				const draft = this.deps.getGameState()?.draft;
@@ -148,6 +158,7 @@ export class DraftBoard {
 			},
 		});
 
+		this.queries = [...status, piles];
 		this.built = true;
 	}
 

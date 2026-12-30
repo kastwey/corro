@@ -15,13 +15,14 @@
 // reconnect-safe — it re-opens from PendingCoup) and the victim picker for attacks with
 // more than one legal target.
 
+import type { BoardQuery } from './boardQueries.js';
 import { teamDisplayName } from './enginePalette.js';
 import { tokenIconHtml } from './tokenIcons.js';
 import { HandPanel, type HandCard } from './handPanel.js';
 import {
 	journeyCardArtHtml, journeyCardBackHtml, journeyHazardIconHtml, journeyShieldIconHtml,
 } from './journeyCardArt.js';
-import { popupMenu } from './popupMenu.js';
+import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
 import {
@@ -29,7 +30,7 @@ import {
 	journeyCatalog, journeyMember, journeySeat,
 } from './journeyRules.js';
 import {
-	cardBoardHelpShortcuts, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
+	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
 } from './cardBoardShell.js';
 import { buildJourneyRulesLines } from './rulesSummaries.js';
 import type { GameState, JourneyCardDef, JourneySeatState } from './models.js';
@@ -210,6 +211,8 @@ function liveScore(
 export class JourneyBoard {
 	private built = false;
 	private readonly hand = new HandPanel();
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private strip!: HTMLElement;
 	private dashboards!: HTMLElement;
 	private centre!: HTMLElement;
@@ -248,6 +251,11 @@ export class JourneyBoard {
 	/** The hand keys + shared player status and D pile query, for the help. */
 	helpShortcuts(): HelpShortcut[] {
 		return cardBoardHelpShortcuts(this.hand, 'game.help_cmd_journey_deck');
+	}
+
+	/** What this game adds to "More game actions". */
+	gameMenuItems(): PopupMenuItem[] {
+		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
 	}
 
 	/** The active rules for the rules dialog (Ctrl+Shift+F1). */
@@ -340,14 +348,15 @@ export class JourneyBoard {
 		// "how are the OTHERS doing?" (live-play request). The race keymap's own "s" is
 		// family-tagged and inert here; this surface-local key is documented in the board
 		// guide (F1) like the hand's Space/Enter/Delete.
-		registerStatusKeys(this.element, {
+		const status = registerStatusKeys(this.element, {
 			getGameState: this.deps.getGameState,
 			getMyPlayerId: this.deps.getMyPlayerId,
 			announce: this.deps.announce,
 			mine: (gs, myId) => journeyStatusText(gs, myId, this.deps.tSync),
 			rivals: (gs, myId) => this.allSeatsStatus(gs, myId),
 		});
-		registerPileStatusKey(this.element, {
+		const piles = registerPileStatusKey(this.element, {
+			descKey: 'game.help_cmd_journey_deck',
 			announce: this.deps.announce,
 			read: () => {
 				const gs = this.deps.getGameState();
@@ -357,6 +366,7 @@ export class JourneyBoard {
 			},
 		});
 
+		this.queries = [...status, piles];
 		this.built = true;
 	}
 

@@ -143,13 +143,15 @@ test('requests go one at a time, so the last choice is the one the account keeps
 });
 
 test('the dialog: named choices, Enter saves, the focus returns and the outcome is said', async () => {
-	const { initAccessibilityButton } = await import('../src/accessibilityDialog.js');
+	const { allAccessibilityItem } = await import('../src/accessibilityDialog.js');
 	const { accessibility } = await import('../src/accessibilitySettings.js');
 	const spoken: string[] = [];
 	const { calls, fetchImpl } = server();
-	initAccessibilityButton(document.body, { announce: text => spoken.push(text), fetchImpl });
-	const button = document.getElementById('accessibility-settings-btn')!;
-	assert.equal(button.getAttribute('aria-label'), 'Accessibility settings');
+	const button = document.createElement('button');
+	document.body.append(button);
+	const item = allAccessibilityItem(button, { announce: text => spoken.push(text), fetchImpl });
+	assert.equal(item.label, 'Accessibility settings');
+	button.addEventListener('click', () => item.onSelect!());
 
 	const dialog = () => document.querySelector<HTMLDialogElement>('#game-dialog')!;
 	const radios = () => [...dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')];

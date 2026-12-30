@@ -5,16 +5,17 @@
 // through assemblyStatusText: the players-panel identity line per player, and the S key for
 // my own. Targeted cards walk short picker chains (victim → slot) through popupMenu.
 
+import type { BoardQuery } from './boardQueries.js';
 import { HandPanel, type HandCard } from './handPanel.js';
 import { cardArtHtml, genericCardArtHtml, genericCardBackHtml } from './cardArt.js';
-import { popupMenu } from './popupMenu.js';
+import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import { escapeHtml } from './escapeHtml.js';
 import {
 	assemblyCardHelp, assemblyCatalog, assemblySeat, assemblyStatusText, attackTargets,
 	canPlayCard, canSwapPair, deckColors, isFunctional, isLocked, remedySlots, stealTargets, swapTargets,
 } from './assemblyRules.js';
 import {
-	cardBoardHelpShortcuts, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
+	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
 } from './cardBoardShell.js';
 import { buildAssemblyRulesLines } from './rulesSummaries.js';
 import type { AssemblyCardDef, AssemblySeatState, AssemblySlot, GameState } from './models.js';
@@ -42,6 +43,8 @@ const SLOT_COLORS: Record<string, string> = {
 export class AssemblyBoard {
 	private built = false;
 	private readonly hand = new HandPanel();
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private piles!: HTMLElement;
 	private racks!: HTMLElement;
 	/** Afflictions per seat at the previous render, to flash the victim's rack on a hit. */
@@ -70,6 +73,11 @@ export class AssemblyBoard {
 	/** The hand keys + shared player status and D pile query, for the help. */
 	helpShortcuts(): HelpShortcut[] {
 		return cardBoardHelpShortcuts(this.hand, 'game.help_cmd_assembly_piles');
+	}
+
+	/** What this game adds to "More game actions". */
+	gameMenuItems(): PopupMenuItem[] {
+		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
 	}
 
 	/** The active rules for the rules dialog (Ctrl+Shift+F1). */
@@ -127,18 +135,20 @@ export class AssemblyBoard {
 
 		// S — "how am I doing?" — anywhere on the assembly surface; Shift+S answers
 		// "how are the OTHERS doing?" (live-play request). Same as journey.
-		registerStatusKeys(this.element, {
+		const status = registerStatusKeys(this.element, {
 			getGameState: this.deps.getGameState,
 			getMyPlayerId: this.deps.getMyPlayerId,
 			announce: this.deps.announce,
 			mine: (gs, myId) => assemblyStatusText(gs, myId, this.deps.tSync),
 			rivals: (gs, myId) => this.allSeatsStatus(gs, myId),
 		});
-		registerPileStatusKey(this.element, {
+		const piles = registerPileStatusKey(this.element, {
+			descKey: 'game.help_cmd_assembly_piles',
 			announce: this.deps.announce,
 			read: () => this.pileStatusText(),
 		});
 
+		this.queries = [...status, piles];
 		this.built = true;
 	}
 

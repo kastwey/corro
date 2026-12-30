@@ -716,3 +716,16 @@ test('the watch list reads rivals about to win, flagging the exposed (undeclared
 	assert.ok(line.includes('shedding_watch_cards'), 'the two-card rival is listed');
 	assert.ok(!line.includes('N-r3'), 'a far-off rival is not listed');
 });
+
+test('More game actions: draw and every question the keys answer, in the words of the help', () => {
+	const items = view.gameMenuItems();
+	items.find(i => i.actionKey === 'draw')!.onSelect!();
+	assert.equal(drawn, 1);
+	for (const [actionKey, keyName, shiftKey] of [['pile-d', 'd', false], ['pile-c', 'c', false], ['statusMine', 's', false], ['statusRivals', 'S', true]] as const) {
+		announced = [];
+		key(boardEl, keyName, { shiftKey });
+		items.find(i => i.actionKey === actionKey)!.onSelect!();
+		assert.equal(announced.length, 2, actionKey);
+		assert.equal(announced[0], announced[1], `${actionKey} says what the key says`);
+	}
+});

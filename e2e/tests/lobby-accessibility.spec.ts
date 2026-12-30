@@ -16,6 +16,7 @@ import {
 	joinGame,
 	newPlayerPage,
 	packageManifest,
+	switchTheme,
 } from '../helpers/game';
 import { enlargeText, expectNoSidewaysScroll } from '../helpers/reflow';
 import { E2E_BASE_URL } from '../playwright.config';
@@ -587,7 +588,7 @@ test('home, dark theme, runtime language and create/join validation states are A
 
 	// Initial Spanish/light home is scanned by gotoLobbyHome; now exercise the other palette and
 	// the English lobby the selector navigates to, before entering the forms.
-	await host.locator('#theme-toggle').click();
+	await switchTheme(host);
 	await expect(host.locator('html')).toHaveAttribute('data-theme', 'dark');
 	await expect(brand.locator('.brand-logo__image--light')).toBeHidden();
 	await expect(brand.locator('.brand-logo__image--dark')).toBeVisible();
@@ -777,7 +778,7 @@ test('invalid and successful .corro upload states, including removal, are Axe-cl
 	await expect(page.locator('#board-upload-remove')).toBeVisible();
 
 	// The uploaded-package chrome must also remain readable under the dark palette.
-	await page.locator('#theme-toggle').click();
+	await switchTheme(page);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 	// Uploaded packages may carry a create-time notice; keep that confirmation state under Axe too.
 	await page.locator('#host-name').fill('Ana');
@@ -898,7 +899,7 @@ test('saved-game card, resume, dark palette and delete confirmation states are A
 	await expect(saved.locator('.saved-game-resume')).toBeVisible();
 	await expect(saved.locator('.saved-game-delete')).toBeVisible();
 
-	await page.locator('#theme-toggle').click();
+	await switchTheme(page);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 	// Resuming a table with no match running takes you back to the table itself.
 	await saved.locator('.saved-game-resume').dispatchEvent('click');
@@ -1002,7 +1003,7 @@ test('every lobby hint reads alike, and a status line keeps its ink', async ({ b
 		expect(colours.status, `an answer is not dimmed in ${theme}`).toBe(colours.label);
 
 		if (theme === 'light') {
-			await page.locator('#theme-toggle').click();
+			await switchTheme(page);
 			await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 		}
 	}
@@ -1023,7 +1024,7 @@ test('the secondary button is dressed by the theme, not by a colour of its own',
 	});
 
 	const light = await paint();
-	await page.locator('#theme-toggle').click();
+	await switchTheme(page);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 	const dark = await paint();
 

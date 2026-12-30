@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { actionButton, appI18n, buyPendingProperty, createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, scriptDice, startGame } from '../helpers/game';
+import { shake } from '../helpers/touch';
 
 const labels = appI18n('es').game;
 const phone = { touch: true, viewport: { width: 393, height: 727 } };
@@ -253,29 +254,6 @@ test('a mobile landing updates the board cursor without taking focus from an ope
 	await page.keyboard.press('Escape');
 	await expect(explored).toBeFocused();
 });
-
-const nextShake = new WeakMap<Page, { at: number; x: number }>();
-
-function shake(page: Page) {
-	const sample = nextShake.get(page) ?? { at: Date.now(), x: 0 };
-	nextShake.set(page, { at: sample.at + 1500, x: 40 - sample.x });
-	return page.evaluate(({ at, x }) => {
-		const now = Date.now;
-		const dispatch = (time: number, x: number) => {
-			Date.now = () => time;
-			window.dispatchEvent(new DeviceMotionEvent('devicemotion', {
-				acceleration: { x, y: 0, z: 0 },
-			}));
-		};
-		// Stamp only these synchronous events, independently of browser and runner load.
-		try {
-			dispatch(at, x);
-			dispatch(at + 105, 40 - x);
-		} finally {
-			Date.now = now;
-		}
-	}, sample);
-}
 
 test('shake opts in, rolls, and asks before ending a turn with a pending purchase', async ({ browser }) => {
 	const { page, other } = await startProperty(browser, { shakeDebug: true });

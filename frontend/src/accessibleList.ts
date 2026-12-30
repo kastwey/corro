@@ -12,6 +12,8 @@
 // The navigation *decision* is a pure function (nextListFocus) so it can be unit
 // tested without a DOM; the controller (RovingToolbarList) wires it to real elements.
 
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import { installContextMenuTouch } from './contextMenuTouch.js';
 import { typeaheadMatch } from './popupMenu.js';
 
 // ==========================================
@@ -179,6 +181,9 @@ export interface RovingToolbarListOptions {
 	listActionsSelector?: string;
 	/** aria-label for the context menu (lazy so it follows language changes). */
 	menuLabel: () => string;
+	/** Naming this makes the menu one for touch as well: a long press on an item opens it, and it
+	 *  ends with this entry, since there is no Escape key to leave it. */
+	closeLabel?: () => string;
 	/** Class for the context-menu container (so each host can theme it). */
 	menuClass: string;
 	/** Class for each context-menu item. */
@@ -210,12 +215,22 @@ export class RovingToolbarList {
 	} | null = null;
 	private readonly keydownHandler = (e: KeyboardEvent) => this.onListKeydown(e);
 	private readonly contextMenuHandler = (e: MouseEvent) => this.onListContextMenu(e);
+	private readonly outsideHandler = (e: Event) => {
+		if (!this.contextMenu?.menu.contains(e.target as Node)) this.closeContextMenu();
+	};
 
 	constructor(private readonly opts: RovingToolbarListOptions) {
 		opts.list.addEventListener('keydown', this.keydownHandler);
 		// Suppress the browser's native context menu inside the list (Shift+F10 /
 		// Applications key / right-click) and offer our own accessible menu instead.
 		opts.list.addEventListener('contextmenu', this.contextMenuHandler);
+		// iOS never sends that event for a long press.
+		if (opts.closeLabel) installContextMenuTouch(opts.list, target => this.itemOf(target), item => this.openContextMenu(item));
+	}
+
+	private itemOf(target: EventTarget | null): HTMLElement | null {
+		const item = (target as Element | null)?.closest?.<HTMLElement>(this.opts.itemSelector) ?? null;
+		return item && this.opts.list.contains(item) ? item : null;
 	}
 
 	/** All focusable items currently in the list, in DOM order. */
@@ -357,17 +372,34 @@ export class RovingToolbarList {
 		// otherwise on <body> for an in-page list. position:fixed keeps viewport coords valid either way.
 		(this.opts.menuHost?.() ?? document.body).appendChild(menu);
 
-		const rect = owner.getBoundingClientRect();
-		menu.style.top = `${rect.top}px`;
-		menu.style.left = `${Math.max(8, rect.left - menu.offsetWidth)}px`;
-
 		this.contextMenu = { menu, owner, group: null, actionsFor };
 		this.renderMenuItems(null);
+		if (this.touchMenu()) document.addEventListener('pointerdown', this.outsideHandler, true);
 		this.focusFirstMenuItem();
 	}
 
-	/** Fill the open menu with the root entries, or with one group's options (in place). */
+	/** A menu a finger opened: a touch elsewhere leaves it, and so does its last entry. */
+	private touchMenu(): boolean {
+		return !!this.opts.closeLabel && prefersTouchInteraction(document);
+	}
+
+	/** Beside its owner, but always whole on the screen. */
+	private placeMenu(): void {
+		if (!this.contextMenu) return;
+		const { menu, owner } = this.contextMenu;
+		const rect = owner.getBoundingClientRect();
+		menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - menu.offsetHeight - 8))}px`;
+		menu.style.left = `${Math.max(8, rect.left - menu.offsetWidth)}px`;
+	}
+
+	/** Fill the open menu and keep it on screen: a submenu may be taller than its parent. */
 	private renderMenuItems(group: string | null): void {
+		this.fillMenu(group);
+		this.placeMenu();
+	}
+
+	/** Fill the open menu with the root entries, or with one group's options (in place). */
+	private fillMenu(group: string | null): void {
 		const open = this.contextMenu;
 		if (!open) return;
 		open.group = group;
@@ -407,6 +439,7 @@ export class RovingToolbarList {
 				mirrorsAvailability(mi, action);
 				activates(mi, action);
 			}
+			this.addCloseEntry(newEntry);
 			return;
 		}
 
@@ -439,6 +472,18 @@ export class RovingToolbarList {
 			mirrorsAvailability(mi, action);
 			activates(mi, action);
 		}
+		this.addCloseEntry(newEntry);
+	}
+
+	private addCloseEntry(newEntry: (label: string) => HTMLElement): void {
+		if (!this.touchMenu()) return;
+		const entry = newEntry(this.opts.closeLabel!());
+		entry.setAttribute('role', 'menuitem');
+		entry.addEventListener('click', () => {
+			const owner = this.contextMenu?.owner;
+			this.closeContextMenu();
+			owner?.focus();
+		});
 	}
 
 	private focusFirstMenuItem(): void {
@@ -531,8 +576,8 @@ export class RovingToolbarList {
 	 */
 	private onListContextMenu(e: MouseEvent): void {
 		const target = e.target as Element | null;
-		const item = target?.closest<HTMLElement>(this.opts.itemSelector) ?? null;
-		if (!item || !this.opts.list.contains(item)) {
+		const item = this.itemOf(target);
+		if (!item) {
 			// A right-click on the LIST itself (no row under it — the filtered-empty case)
 			// opens the list-level menu when the host declared list actions.
 			if (this.opts.listActionsSelector && target
@@ -550,6 +595,7 @@ export class RovingToolbarList {
 
 	closeContextMenu(): void {
 		if (!this.contextMenu) return;
+		document.removeEventListener('pointerdown', this.outsideHandler, true);
 		this.contextMenu.menu.remove();
 		this.contextMenu = null;
 	}

@@ -1,4 +1,6 @@
 import { resetCardBoard, registerStatusKeys, CARD_STATUS_SHORTCUTS } from './cardBoardShell.js';
+import { queryItems, type BoardQuery } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import { buildForbiddenRulesLines } from './rulesSummaries.js';
 import { prefersTouchInteraction } from './browserCapabilities.js';
 import {
@@ -143,6 +145,8 @@ export class ForbiddenBoard {
 	private readonly violationButton: HTMLButtonElement;
 	private readonly passHint: HTMLElement;
 	private timerStartedAt: string | null = null;
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private secondsRemaining = 0;
 	private lastTick = -1;
 
@@ -266,16 +270,13 @@ export class ForbiddenBoard {
 				return;
 			}
 			if (key === 'r') {
-				const turn = this.deps.getGameState()?.forbidden?.turn;
-				if (!turn) return;
+				if (!this.deps.getGameState()?.forbidden) return;
 				// R is family-local: "reloj" in Spanish and "remaining" in English. The
 				// latest value comes from the server timer tick, so querying it never starts
 				// a client-side spoken countdown or depends on animation frames.
 				event.preventDefault();
 				event.stopPropagation();
-				this.deps.announce(turn.phase === 'active'
-					? this.t('forbidden_timer_label', { seconds: this.secondsRemaining })
-					: this.t('forbidden_timer_not_running'));
+				this.announceTimer();
 				return;
 			}
 			if (key === 'p') {
@@ -309,13 +310,17 @@ export class ForbiddenBoard {
 			this.violationButton.click();
 		});
 
-		registerStatusKeys(element, {
+		const status = registerStatusKeys(element, {
 			getGameState: deps.getGameState,
 			getMyPlayerId: deps.getMyPlayerId,
 			announce: deps.announce,
 			mine: (gs, id) => forbiddenStatusText(gs, id, deps.tSync),
 			rivals: (gs, id) => forbiddenRivalStatus(gs, id, deps.tSync),
 		});
+		this.queries = [
+			{ actionKey: 'timer', labelKey: 'game.help_cmd_forbidden_timer', run: () => this.announceTimer() },
+			...status,
+		];
 
 		// On a phone there is no keyboard and no comfortable way to find a button while holding the
 		// device, listening and talking. A shake is the same single action the surface already
@@ -469,6 +474,17 @@ export class ForbiddenBoard {
 		const action = [this.startButton, this.correctButton, this.passButton, this.violationButton]
 			.find(button => visible(button));
 		(action ?? this.shell).focus();
+	}
+
+	private announceTimer(): void {
+		this.deps.announce(this.deps.getGameState()?.forbidden?.turn.phase === 'active'
+			? this.t('forbidden_timer_label', { seconds: this.secondsRemaining })
+			: this.t('forbidden_timer_not_running'));
+	}
+
+	/** What this game adds to "More game actions": every control of a role is a button already. */
+	gameMenuItems(): PopupMenuItem[] {
+		return queryItems(this.queries, this.deps.tSync);
 	}
 
 	helpShortcuts(): HelpShortcut[] {

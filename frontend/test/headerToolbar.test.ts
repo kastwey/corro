@@ -1,7 +1,8 @@
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
-import { HELP_ICON, initHeaderToolbar } from '../src/headerToolbar.js';
+import { initHeaderToolbar } from '../src/headerToolbar.js';
+import { HELP_ICON } from '../src/menuButton.js';
 import { popupMenu, type PopupMenuItem } from '../src/popupMenu.js';
 
 /** The page header's bar: one Tab stop whatever it holds, arrows inside, and two menus. */
@@ -136,6 +137,12 @@ test('a menu opens with a press or Down, and hands the focus back before it acts
 	assert.equal(press('F1', { ctrlKey: true, shiftKey: true }).defaultPrevented, true);
 	assert.deepEqual(chosen, ['guide from help', 'guide from help']);
 	assert.equal(popupMenu.isOpen(), false);
+
+	// Enter is for the item that has the focus, however it got there.
+	help.click();
+	document.querySelectorAll<HTMLElement>('.popup-menu__item')[1].focus();
+	press('Enter');
+	assert.equal(chosen.at(-1), 'shortcuts');
 
 	// A second press on the button puts the menu away.
 	const touch = () => {

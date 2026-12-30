@@ -215,28 +215,17 @@
  *
  * So where there is no hover, these rows stop being a card with a hidden overlay and
  * become what the base .hand-card already is: a list row, the face on one side and its
- * own always-visible actions on the other. Scoped to the jcard/xcard frames, since the
- * gcard families above never had the overlay to begin with. */
+ * own always-visible actions on the other. The gcard families never had the overlay, but
+ * their buttons sat 22px tall under each card of a wrapping row: they read the same way. */
 @media (hover: none) {
-  /* One card per line: the hand reads down the screen, which is also the order the
-   * screen reader walks. (Exploding lays its hand out as a grid and collapses it to the
-   * same single column in its own file, after the width breakpoints that would win here.) */
-  .journey-hand .hand-panel__list {
-    display: flex;
-    flex-direction: column;
-    flex-wrap: nowrap;
-  }
-
-  .hand-card--visual:has(.jcard),
-  .hand-card--visual:has(.xcard) {
+  .hand-card--visual:has(.jcard, .xcard, .gcard) {
     flex-direction: row;
     align-items: center;
     gap: 0.6rem;
     width: 100%;
   }
 
-  .hand-card--visual:has(.jcard) .hand-card__actions,
-  .hand-card--visual:has(.xcard) .hand-card__actions {
+  .hand-card--visual:has(.jcard, .xcard, .gcard) .hand-card__actions {
     position: static;
     transform: none;
     display: flex;
@@ -250,15 +239,13 @@
    * anchored LEFT, because the row is now full-width and its right edge is where the
    * actions live. In the row's flow it would cost the ~80px that pushes the third
    * button onto a second line. */
-  .hand-card--visual:has(.jcard) .hand-card__availability,
-  .hand-card--visual:has(.xcard) .hand-card__availability {
+  .hand-card--visual:has(.jcard, .xcard, .gcard) .hand-card__availability {
     right: auto;
     left: 0.35rem;
     max-width: 6rem;
   }
 
-  .hand-card--visual:has(.jcard) .hand-card__btn,
-  .hand-card--visual:has(.xcard) .hand-card__btn {
+  .hand-card--visual:has(.jcard, .xcard, .gcard) .hand-card__btn {
     font-size: 0.85rem;
     min-height: 44px;
     min-width: 44px;

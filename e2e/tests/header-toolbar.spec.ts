@@ -2,10 +2,11 @@ import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { captureScreenshot } from '../helpers/screenshot';
 import {
-	appI18n, createGame, expectAnnouncement, expectSpoken, joinGame, newPlayerPage, openHeaderMenu, resetDice, startGame,
+	appI18n, createGame, expectAnnouncement, expectSpoken, gotoLobbyHome, joinGame, newPlayerPage, openHeaderMenu, resetDice, startGame,
 } from '../helpers/game';
 
-/** The bar at the top of every table: the chat, the help and the settings behind one Tab stop. */
+/** The bar at the top of every table: the chat, the help and the settings behind one Tab stop. The
+ *  lobby has the same settings menu, on its own. */
 
 const es = appI18n('es');
 const PHONE = { width: 360, height: 740 };
@@ -163,5 +164,46 @@ test('on a phone everything is easy to tap, and the sound asks to be turned on u
 	await expect(ana.getByRole('menuitemcheckbox', { name: es.game.settings_sound })).toBeChecked();
 	await easyToTap(items(ana));
 	expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+	await flushAxeAudit(ana);
+});
+
+test('the lobby has the same settings menu, and what it changes reaches the table', async ({ browser }, testInfo) => {
+	const ana = await newPlayerPage(browser);
+	await gotoLobbyHome(ana);
+	const opener = ana.locator('#settings-button');
+	const sound = ana.getByRole('menuitemcheckbox', { name: es.game.settings_sound });
+	const dark = ana.getByRole('menuitemcheckbox', { name: es.game.settings_dark });
+	await expect(opener).toHaveAccessibleName(es.game.settings_menu);
+
+	await opener.focus();
+	await ana.keyboard.press('ArrowDown');
+	await expect(sound).toBeFocused();
+	await expect(sound).toBeChecked();
+	await expect(items(ana)).toHaveText([es.game.settings_sound, es.game.settings_dark, es.accessibility.title]);
+	// Over the page and beside its button, wherever the page is scrolled.
+	const [menu, button] = await Promise.all([ana.locator('.popup-menu').boundingBox(), opener.boundingBox()]);
+	expect(Math.abs(menu!.y - (button!.y + button!.height))).toBeLessThan(12);
+	await flushAxeAudit(ana);
+	await captureScreenshot(ana, testInfo, 'lobby-settings-light.png');
+	await ana.keyboard.press('Enter');
+	await expect(ana.locator('#lobby-live')).toHaveText(es.game.sound_muted);
+	await expect(opener).toBeFocused();
+
+	await ana.keyboard.press('Enter');
+	await expect(sound).not.toBeChecked();
+	await ana.keyboard.press('ArrowDown');
+	await ana.keyboard.press('Enter');
+	await expect(ana.locator('#lobby-live')).toHaveText(es.game.theme_now_dark);
+	await ana.keyboard.press('Enter');
+	await expect(dark).toBeChecked();
+	await flushAxeAudit(ana);
+	await captureScreenshot(ana, testInfo, 'lobby-settings-dark.png');
+	await ana.keyboard.press('Escape');
+	await expect(opener).toBeFocused();
+
+	await createGame(ana, 'Ana', 'classic-chess', { side: 'white' });
+	await openHeaderMenu(ana, 'settings');
+	await expect(sound).not.toBeChecked();
+	await expect(dark).toBeChecked();
 	await flushAxeAudit(ana);
 });
