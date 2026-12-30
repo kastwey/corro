@@ -28,6 +28,7 @@
 	background: transparent;
 	border: 1px solid transparent;
 	border-radius: 6px;
+	box-shadow: none; /* the lobby's buttons glow, and rise under the pointer */
 	cursor: pointer;
 }
 
@@ -73,6 +74,7 @@
 }
 
 .popup-menu__item:hover {
+	transform: none;
 	background: var(--accent, #2d6cdf);
 	color: var(--on-accent, #fff);
 }

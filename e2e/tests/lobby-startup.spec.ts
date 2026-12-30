@@ -102,12 +102,68 @@ test('an invitation left before it opens does not come after the player', async 
 	await flushAxeAudit(page);
 });
 
+test('an invitation interrupted by the settings waits for the player, and opens again from the history', async ({ browser }) => {
+	const ana = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', 'classic-chess', { side: 'white' });
+	const berto = await newPlayerPage(browser);
+	const finish = await openWhileLoading(berto, `/?code=${code}`);
+	const name = berto.locator('#player-name-step2');
+	const inMenu = berto.locator('.popup-menu__item').first();
+	await berto.locator('#settings-button').click();
+	await finish();
+	await expect(name).toBeVisible();
+	await expect(berto.locator('#lobby-live')).toHaveText(es.gameFound);
+	await expect(inMenu, 'nobody is pulled out of a menu').toBeFocused();
+	await flushAxeAudit(berto);
+	await berto.keyboard.press('Escape');
+
+	await berto.locator('#join-back-btn').click();
+	await expect(berto.locator('#home-heading')).toBeFocused();
+	await berto.goForward();
+	await expect(name).toBeFocused();
+	await expect(berto.locator('#lobby-code-input')).toBeHidden();
+	await flushAxeAudit(berto);
+	await flushAxeAudit(ana);
+});
+
+test('a link to a seat asks before entering, and leaves nothing behind when it is not taken', async ({ browser }) => {
+	const ana = await newPlayerPage(browser);
+	await createGame(ana, 'Ana', 'classic-chess', { side: 'white' });
+	const code = await ana.evaluate(() => JSON.parse(localStorage.getItem('corro_games')!)[0].rejoinCode as string);
+	const other = await newPlayerPage(browser);
+	await other.goto(`/?code=${code}`);
+	await expect(other.locator('#rejoin-confirm-title')).toBeFocused();
+	await flushAxeAudit(other);
+	await other.locator('#join-back-btn').click();
+	await other.locator('#go-join-btn').click();
+	await expect(other.locator('#lobby-code-input')).toBeFocused();
+	await expect(other.locator('#rejoin-confirm')).toBeHidden();
+	await flushAxeAudit(other);
+	await flushAxeAudit(ana);
+});
+
 test('an invitation that opens nothing goes home and says why', async ({ browser }) => {
 	const page = await newPlayerPage(browser);
 	await page.goto('/?code=NOSUCH');
 	await expect(page.locator('#error-message')).toHaveText(es.errors.invalidInviteCode);
 	await expect(page.locator('#view-home')).toBeVisible();
 	await expect(page.locator('#view-join')).toBeHidden();
+	expect(await page.evaluate(() => history.state?.lobbyView), 'not a second home page').toBeUndefined();
+	expect(new URL(page.url()).search).toBe('');
+	await flushAxeAudit(page);
+});
+
+test('coming home while the page loads, the tables are drawn once', async ({ browser }) => {
+	const page = await newPlayerPage(browser);
+	await createGame(page, 'Ana', 'classic-chess', { side: 'white' });
+	const finish = await openWhileLoading(page, '/?code=NOSUCH');
+	await page.locator('#join-back-btn').click();
+	await expect(page.locator('#home-heading')).toBeFocused();
+	const resume = page.locator('.saved-game-resume');
+	await expect(resume, 'none to land on before they are known').toHaveCount(0);
+	await finish();
+	await expect(resume).toHaveCount(1);
+	await expect(page.locator('#home-heading')).toBeFocused();
 	await flushAxeAudit(page);
 });
 

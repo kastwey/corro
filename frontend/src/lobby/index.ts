@@ -29,6 +29,7 @@ import { familySideRule } from '../familyTraits.js';
 import { LatestOnly } from './latestOnly.js';
 import { tokenIconHtml, setPackageTokens } from '../tokenIcons.js';
 import { createMenuButton } from '../menuButton.js';
+import { popupMenu } from '../popupMenu.js';
 import { settingsMenu } from '../settingsMenu.js';
 import { soundEvents } from '../soundEvents.js';
 import { allAccessibilityItem } from '../accessibilityDialog.js';
@@ -69,6 +70,11 @@ import {
 /** How long a lobby announcement is left in the spoken region before it is wiped. */
 const LIVE_CLEAR_MS = 3000;
 
+const JOIN_STEPS = ['join-opening', 'join-step1-form', 'rejoin-confirm', 'join-step2'] as const;
+
+/** The answers that mean this browser no longer has a seat at that table. */
+const SEAT_GONE: ReadonlySet<string> = new Set(['GAME_NOT_FOUND', 'PLAYER_NOT_FOUND', 'INVALID_CREDENTIALS']);
+
 class UnifiedLobbyUI {
 	private currentGame: GameInfo | null = null;
 	/** The shipped boards offered in the picker (engine boards served as packages). */
@@ -98,6 +104,8 @@ class UnifiedLobbyUI {
 	private friendsTabs: Tabs | null = null;
 	private settingsTabs: Tabs | null = null;
 	private noticesWired = false;
+	/** The server has been asked everything a page needs on arrival, or could not be. */
+	private started = false;
 	private listeningForPeople = false;
 	/** Public names the @ autocomplete offers, refreshed when the lobby is opened. */
 	private chatCandidates: string[] = [];
@@ -123,7 +131,7 @@ class UnifiedLobbyUI {
 		// (create / join / navigation) dead until it resolved.
 		this.setupEventHandlers();
 		this.setupUI();
-		if (getUrlParam('code')) this.awaitInvite();
+		if (getUrlParam('code')) this.arriveByInvite();
 		// Not awaited: a deployment's privacy notice is a footer link, and nothing about the lobby
 		// becoming usable should wait on it. The same goes for how busy the place is — worth
 		// knowing on arrival, never worth making anybody wait for.
@@ -141,6 +149,7 @@ class UnifiedLobbyUI {
 			() => i18nBinder.getCurrentLanguage());
 		await this.connectToServer();
 		await this.fetchLobbyOptions();
+		this.started = true;
 		this.checkExistingSession();
 	}
 
@@ -1435,7 +1444,7 @@ class UnifiedLobbyUI {
 	/** Route a Back/Forward navigation to the matching view WITHOUT pushing a new entry (avoids a loop). */
 	private renderLobbyView(view: LobbyView): void {
 		if (view === 'view-create') this.renderCreateView();
-		else if (view === 'view-join') this.renderJoinView();
+		else if (view === 'view-join') this.returnToJoinView();
 		else this.showHome();
 	}
 
@@ -1446,6 +1455,17 @@ class UnifiedLobbyUI {
 	}
 
 	/** Render the join view, reset to step 1 (enter code), focus the code field. */
+	/** Coming back to an invitation opens it again, for what it leads to may have changed. */
+	private returnToJoinView(): void {
+		const invite = getUrlParam('code');
+		if (!invite) {
+			this.renderJoinView();
+			return;
+		}
+		this.awaitInvite();
+		if (this.started) void this.autoValidateInviteCode(invite);
+	}
+
 	private renderJoinView(): void {
 		this.showJoinStep1();
 		showView('view-join');
@@ -1622,14 +1642,12 @@ class UnifiedLobbyUI {
 	 * claiming rotates the seat's secret (it kicks any stale session out for good), so it
 	 * must never happen as a side effect of just LOOKING a code up.
 	 */
-	private showRejoinConfirm(code: string, seat: ResolvedJoinCode): void {
+	private showRejoinConfirm(code: string, seat: ResolvedJoinCode, takeFocus = true): void {
 		if (seat.gameOver) {
 			showError(translateServerError('GAME_OVER'));
 			return;
 		}
-		hideSection('join-step1-form');
-		hideSection('join-step2');
-		showSection('rejoin-confirm');
+		this.showJoinStep('rejoin-confirm');
 
 		const title = getElement('rejoin-confirm-title');
 		if (title) title.textContent = t('lobby.rejoin.title');
@@ -1656,11 +1674,10 @@ class UnifiedLobbyUI {
 		if (cancel) {
 			cancel.textContent = t('lobby.rejoin.cancel');
 			cancel.onclick = () => {
-				hideSection('rejoin-confirm');
 				this.showJoinStep1();
 			};
 		}
-		getElement('rejoin-confirm-title')?.focus();
+		if (takeFocus) getElement('rejoin-confirm-title')?.focus();
 	}
 
 	/** Claim the seat: save the FRESH session (rotated secret) and resume the game. */
@@ -1698,15 +1715,18 @@ class UnifiedLobbyUI {
 	// === Session & Reconnection ===
 
 	/** An invitation link says where it goes, so it goes there before the server has answered. */
-	private awaitInvite(): void {
+	private arriveByInvite(): void {
 		// The home page stands behind it, for the button that goes back.
 		if (lobbyViewFromState(window.history.state) !== 'view-join') {
 			const link = window.location.href;
 			clearUrlParams();
 			window.history.pushState({ lobbyView: 'view-join' }, '', link);
 		}
-		hideSection('join-step1-form');
-		showSection('join-opening');
+		this.awaitInvite();
+	}
+
+	private awaitInvite(): void {
+		this.showJoinStep('join-opening');
 		showView('view-join');
 		this.announceInLobby(t('lobby.openingInvite'));
 	}
@@ -1749,6 +1769,9 @@ class UnifiedLobbyUI {
 	private async refreshSavedGames(): Promise<void> {
 		const list = getElement('your-games-list');
 		if (!list) return;
+
+		// Rows drawn while there is nobody to ask would be drawn again under the player's hands.
+		if (!this.started) return;
 
 		const saved = GameSessionStore.getGames();
 
@@ -1804,7 +1827,7 @@ class UnifiedLobbyUI {
 
 		list.innerHTML = '';
 		for (const game of remaining) {
-			const info = infos?.find(i => i.gameId === game.gameId)
+			const info = infos?.find(i => i.gameId === game.gameId && !i.unavailable)
 				?? accountTables.find(i => i.gameId === game.gameId);
 			list.appendChild(this.renderSavedGameItem(game, info));
 		}
@@ -2034,14 +2057,18 @@ class UnifiedLobbyUI {
 			showLoading(true);
 			const resolved = await gameClient.resolveJoinCode(code);
 			if (!this.isAwaitingInvite()) return;
-			hideSection('join-opening');
+			// Somebody in the middle of a menu of the header stays there, and is told instead.
+			const elsewhere = popupMenu.isOpen();
 			if (resolved.gameOver) {
 				this.recoverFromFailedInvite(translateServerError('GAME_OVER'));
-			} else if (resolved.kind === 'seat') {
-				this.showRejoinConfirm(code.toUpperCase(), resolved);
+				return;
+			}
+			if (elsewhere) this.announceInLobby(t('lobby.gameFound'));
+			if (resolved.kind === 'seat') {
+				this.showRejoinConfirm(code.toUpperCase(), resolved, !elsewhere);
 			} else if (resolved.game) {
 				this.currentGame = resolved.game;
-				await this.showJoinStep2(resolved.game);
+				await this.showJoinStep2(resolved.game, !elsewhere);
 			}
 		} catch (error) {
 			console.error('Error validating code:', error);
@@ -2057,9 +2084,9 @@ class UnifiedLobbyUI {
 	 * user stranded on an empty join form after the error auto-hides.
 	 */
 	private recoverFromFailedInvite(message: string): void {
-		this.showJoinStep1();
-		this.showHome();
+		popupMenu.close(false);
 		showError(message);
+		window.history.back(); // to the home page that arriveByInvite put behind
 	}
 
 	/** Maps a SignalR HubException to a readable, translated lobby error. */
@@ -2099,10 +2126,14 @@ class UnifiedLobbyUI {
 			}
 		} catch (error) {
 			console.error('Error reconnecting:', error);
-			const refused = parseHubErrorCode(error);
+			const refusal = parseHubErrorCode(error);
+			if (refusal === 'GAME_ALREADY_STARTED') {
+				window.location.href = `board.html?gameId=${session.gameId}`;
+				return;
+			}
 			// Only the server can say the seat is no longer theirs; a dropped connection cannot.
-			if (refused) GameSessionStore.removeGame(session.gameId);
-			else showError(t('lobby.errors.connectionFailed'));
+			if (refusal && SEAT_GONE.has(refusal)) GameSessionStore.removeGame(session.gameId);
+			showError(refusal ? translateServerError(refusal) : t('lobby.errors.connectionFailed'));
 			clearUrlParams();
 		} finally {
 			showLoading(false);
@@ -2112,9 +2143,15 @@ class UnifiedLobbyUI {
 	// === View Updates ===
 
 	private showJoinStep1(): void {
-		hideSection('join-opening');
-		showSection('join-step1-form');
-		hideSection('join-step2');
+		this.showJoinStep('join-step1-form');
+	}
+
+	/** The join view shows one of its steps at a time. */
+	private showJoinStep(step: typeof JOIN_STEPS[number]): void {
+		for (const each of JOIN_STEPS) {
+			if (each === step) showSection(each);
+			else hideSection(each);
+		}
 	}
 
 	/** The colour waiting for the joiner, in place of the piece picker; null brings the picker back. */
@@ -2130,14 +2167,13 @@ class UnifiedLobbyUI {
 		else joinButton?.removeAttribute('aria-describedby');
 	}
 
-	private async showJoinStep2(gameInfo: GameInfo): Promise<void> {
-		hideSection('join-step1-form');
+	private async showJoinStep2(gameInfo: GameInfo, takeFocus = true): Promise<void> {
 		// Settled before the form shows, so no piece picker flashes where there is nothing to pick.
 		this.renderGivenSide(gameInfo.openSeatToken ?? null);
-		showSection('join-step2');
+		this.showJoinStep('join-step2');
 		// "Next" lands the player on the first field of step 2 (the name box) rather than on
 		// the now-hidden button — done now, before the async package loads below delay it.
-		focusFirstField('join-step2');
+		if (takeFocus) focusFirstField('join-step2');
 
 		const details = getElement('lobby-details');
 		if (details) {

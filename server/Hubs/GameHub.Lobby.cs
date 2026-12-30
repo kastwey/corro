@@ -1442,9 +1442,23 @@ public partial class GameHub
 
 		foreach (var gameId in gameIds.Distinct())
 		{
-			// A failed load is not caught: to the browser a missing table is one that no longer
-			// exists, and it forgets its seat there.
-			var game = await _gameRepository.LoadGameAsync(gameId);
+			GameDocument? game;
+			try
+			{
+				game = await _gameRepository.LoadGameAsync(gameId);
+			}
+			catch (Exception ex)
+			{
+				// Listed all the same: to the browser a missing table is one that no longer exists,
+				// and it forgets its seat there.
+				_logger?.LogError(ex, "Error loading saved game info for {GameId}", gameId);
+				result.Add(new SavedGameInfo
+				{
+					GameId = gameId, Status = default, Board = string.Empty, HostId = string.Empty, Unavailable = true
+				});
+				continue;
+			}
+
 			if (game == null)
 			{
 				continue; // deleted/expired — client prunes it.
