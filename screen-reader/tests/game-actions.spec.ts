@@ -91,8 +91,10 @@ test('touch hand: NVDA hears each card as one button, and why the one just activ
 	await readerOn(page, nvda);
 	const stuck = page.locator('.hand-card--unplayable .hand-card__main').first();
 	const count = await page.locator('.hand-card').count();
-	await nvda.clearSpokenPhraseLog();
 	await stuck.focus();
+	await nvda.clearSpokenPhraseLog();
+	// The log keeps what a key caused, not a focus moved by the page: ask for the card.
+	await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
 	const name = (await stuck.getAttribute('aria-label'))!.split('.')[0].toLowerCase();
 	const spoken = await heard(nvda);
 	expect(spoken).toContain(name);
