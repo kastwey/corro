@@ -124,3 +124,67 @@ test('destroy detaches the contextmenu handler so the native menu is no longer s
 	assert.equal(notCancelled, true, 'after destroy the list no longer intercepts contextmenu');
 	assert.equal(document.querySelector('.ctx-menu'), null);
 });
+
+// ── On a phone ───────────────────────────────────────────────────────────────
+
+function buildTouchList(coarse = true): { list: HTMLElement; row: HTMLElement } {
+	const w = (globalThis as any).window;
+	w.matchMedia = (query: string) => ({ matches: coarse && query === '(pointer: coarse)' });
+	const list = document.createElement('ul');
+	list.innerHTML = '<li class="row" tabindex="0" aria-label="Row"><button type="button">Act</button></li>';
+	document.body.appendChild(list);
+	new RovingToolbarList({
+		list, itemSelector: '.row', toolbarButtonSelector: 'button',
+		menuLabel: () => 'Actions', closeLabel: () => 'Close menu',
+		menuClass: 'ctx-menu', menuItemClass: 'ctx-menu-item',
+	});
+	return { list, row: list.querySelector<HTMLElement>('.row')! };
+}
+
+const menuOpen = () => document.querySelector<HTMLElement>('.ctx-menu');
+
+test('on a touch screen the menu ends with a way out, which gives the focus back', () => {
+	const { row } = buildTouchList();
+	dispatchContextMenu(row);
+	const entries = [...document.querySelectorAll<HTMLElement>('.ctx-menu-item')];
+	assert.deepEqual(entries.map(e => e.textContent), ['Act', 'Close menu']);
+	assert.equal(entries[1].getAttribute('role'), 'menuitem');
+	entries[1].click();
+	assert.equal(menuOpen(), null);
+	assert.equal(document.activeElement, row);
+});
+
+test('with a keyboard the menu has no extra entry: Escape closes it', () => {
+	const { row } = buildTouchList(false);
+	dispatchContextMenu(row);
+	assert.deepEqual([...document.querySelectorAll('.ctx-menu-item')].map(e => e.textContent), ['Act']);
+	// Nor does a click elsewhere: changing the theme from the header leaves the voice menu open.
+	document.body.dispatchEvent(new (globalThis as any).window.MouseEvent('pointerdown', { bubbles: true }));
+	assert.ok(menuOpen());
+});
+
+test('a touch outside closes the menu, and one inside does not', () => {
+	const { list, row } = buildTouchList();
+	const w = (globalThis as any).window;
+	const down = (target: Element) => target.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true }));
+	dispatchContextMenu(row);
+	down(menuOpen()!.querySelector('.ctx-menu-item')!);
+	assert.ok(menuOpen());
+	down(list.parentElement!);
+	assert.equal(menuOpen(), null);
+});
+
+test('the menu is kept whole on the screen', () => {
+	const { row } = buildTouchList();
+	const w = (globalThis as any).window;
+	const height = Object.getOwnPropertyDescriptor(w.HTMLElement.prototype, 'offsetHeight')!;
+	Object.defineProperty(w.HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 300 });
+	row.getBoundingClientRect = () => ({ top: w.innerHeight - 40, left: 4 }) as DOMRect;
+	try {
+		dispatchContextMenu(row);
+		assert.equal(menuOpen()!.style.top, `${w.innerHeight - 308}px`);
+		assert.equal(menuOpen()!.style.left, '8px');
+	} finally {
+		Object.defineProperty(w.HTMLElement.prototype, 'offsetHeight', height);
+	}
+});

@@ -6,11 +6,12 @@
 // pairs. Everything visual is an aria-hidden echo. S / Shift+S speak player status; D reads
 // the draw pile and discard top on demand.
 
+import type { BoardQuery } from './boardQueries.js';
 import { HandPanel, type HandCard, type HandSorting } from './handPanel.js';
 import {
 	explodingCardArtHtml, explodingCardBackHtml, explodingEmptyCardHtml,
 } from './explodingCardArt.js';
-import { popupMenu } from './popupMenu.js';
+import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import { escapeHtml } from './escapeHtml.js';
 import { contrastingTextColor } from './colorContrast.js';
 import {
@@ -19,7 +20,7 @@ import {
 } from './explodingRules.js';
 import { soundEvents } from './soundEvents.js';
 import {
-	cardBoardHelpShortcuts, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
+	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
 } from './cardBoardShell.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import type { GameState } from './models.js';
@@ -96,6 +97,8 @@ export interface ExplodingBoardDeps {
 export class ExplodingBoard {
 	private built = false;
 	private readonly hand = new HandPanel();
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private table!: HTMLElement;
 	/** The bomb instance whose depth picker is scheduled or open (so update() doesn't repeat it). */
 	private bombPickerFor: string | null = null;
@@ -135,6 +138,11 @@ export class ExplodingBoard {
 		shortcuts.push({ keys: 'n', descKey: 'game.help_cmd_exploding_nope' });
 		shortcuts.push({ keys: 'p', descKey: 'game.help_cmd_exploding_pair' });
 		return shortcuts;
+	}
+
+	/** What this game adds to "More game actions". */
+	gameMenuItems(): PopupMenuItem[] {
+		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
 	}
 
 	isAnimating(): boolean {
@@ -197,14 +205,15 @@ export class ExplodingBoard {
 			},
 		});
 
-		registerStatusKeys(this.element, {
+		const status = registerStatusKeys(this.element, {
 			getGameState: this.deps.getGameState,
 			getMyPlayerId: this.deps.getMyPlayerId,
 			announce: this.deps.announce,
 			mine: (gs, myId) => explodingStatusText(gs, myId, this.deps.tSync),
 			rivals: (gs, myId) => this.allSeatsStatus(gs, myId),
 		});
-		registerPileStatusKey(this.element, {
+		const piles = registerPileStatusKey(this.element, {
+			descKey: 'game.help_cmd_exploding_top',
 			announce: this.deps.announce,
 			read: () => this.pileStatusText(),
 		});
@@ -229,6 +238,11 @@ export class ExplodingBoard {
 			this.jumpToPair();
 		});
 
+		this.queries = [
+			...status, piles,
+			{ actionKey: 'nope', labelKey: 'game.help_cmd_exploding_nope', run: () => this.jumpToNope() },
+			{ actionKey: 'pair', labelKey: 'game.help_cmd_exploding_pair', run: () => this.jumpToPair() },
+		];
 		this.built = true;
 	}
 

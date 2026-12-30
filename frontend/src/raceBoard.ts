@@ -5,9 +5,14 @@
 // race topology defined in raceGeometry.ts: ←/→ walk the current lane, ↑/↓ switch between
 // the shared circuit and each seat's home/corridor/goal zone. The component is a single
 // focusable application surface; the exploration cursor is visual (.focused) and voiced
-// through the announcer, exactly like the property board.
+// through the announcer, exactly like the property board. On a touch screen the squares are
+// buttons instead (boardSquares.ts) and the ring folds into fewer, larger columns.
 
 import type { GameState, RaceBoardDef } from './models.js';
+import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import type { SquareMenu } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import {
 	activeSeatIndices, barrierCursors, cursorNext, cursorPrev, cursorsEqual, cursorZone,
 	describeCursor, goalCell, HOME_CELL, myPieceCursors, allPieceCursors, seatDisplayName,
@@ -21,17 +26,25 @@ export interface RaceBoardDeps {
 	announce: (text: string) => void;
 	/** Full-key translator (seat nameKeys are package keys). */
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
+	/** Open the menu of a square; `opener` is where the focus goes back to. */
+	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 }
+
+/** The narrowest square that is still easy to hit, with its gap. */
+const MIN_TOUCH_COLUMN = 30;
+/** Fewer columns than this leave no room for the home strips inside the ring. */
+const MIN_RING_COLUMNS = 8;
 
 const t = (deps: RaceBoardDeps, key: string, vars?: Record<string, unknown>) =>
 	deps.tSync(`game.${key}`, vars);
 
 /** Perimeter walk of a W×H grid, clockwise from the top-left: exactly the cell coordinates
- *  (col,row 1-based) for a ring of N squares. W/H are derived from N (2W+2H-4 = N). */
-export function ringPositions(n: number): { col: number; row: number }[] {
+ *  (col,row 1-based) for a ring of N squares. W/H are derived from N (2W+2H-4 = N), as square
+ *  as possible within `maxCols`: a narrow screen trades width for height. */
+export function ringPositions(n: number, maxCols = Infinity): { col: number; row: number }[] {
 	// Closest to square: W ≈ H. Perimeter = 2(W+H) - 4 = n → W+H = n/2 + 2.
 	const sum = Math.floor(n / 2) + 2;
-	const w = Math.ceil(sum / 2);
+	const w = Math.max(2, Math.min(Math.ceil(sum / 2), maxCols));
 	const h = sum - w;
 	const cells: { col: number; row: number }[] = [];
 	for (let c = 1; c <= w; c++) cells.push({ col: c, row: 1 });
@@ -54,7 +67,18 @@ export class RaceBoard {
 	/** The option whose dialog button holds focus (its destination gets the strong ring). */
 	private focusedOptionPiece: number | null = null;
 
-	constructor(private readonly element: HTMLElement, private readonly deps: RaceBoardDeps) {}
+	private touch = false;
+
+	constructor(private readonly element: HTMLElement, private readonly deps: RaceBoardDeps) {
+		installSquareMenus(element, {
+			selector: '.race-cell',
+			touch: () => this.touch,
+			cursorCell: () => this.cellEl(this.cursor),
+			select: cell => { this.cursor = this.cursorOf(cell); this.applyCursor(false); },
+			choose: cell => this.chooseAt(cell),
+			openMenu: deps.openSquareMenu,
+		});
+	}
 
 	/** Set a callback to retrieve animated piece positions instead of using authoritative state. */
 	setDisplayPositionCallback(cb: (seatIndex: number, pieceIndex: number) => any): void {
@@ -94,6 +118,7 @@ export class RaceBoard {
 			if (start) this.cursor = { zone: 'circuit', square: start };
 		}
 		this.renderDynamic(gs, board);
+		this.nameSquares();
 		this.applyCursor(false);
 	}
 
@@ -208,9 +233,7 @@ export class RaceBoard {
 		// (cells are normally aria-hidden: the announcer speaks, cells stay silent).
 		this.element.querySelectorAll('.race-cell--highlight').forEach(el => {
 			el.classList.remove('race-cell--highlight', 'race-cell--highlight-focus');
-			el.removeAttribute('role');
-			el.removeAttribute('aria-label');
-			el.setAttribute('aria-hidden', 'true');
+			offerSquare(el as HTMLElement, null);
 		});
 
 		// Highlight destination squares. While an option is choosable its cell IS an
@@ -223,41 +246,63 @@ export class RaceBoard {
 				if (!cell) continue;
 				cell.classList.add('race-cell--highlight');
 				if (pieceIndex === this.focusedOptionPiece) cell.classList.add('race-cell--highlight-focus');
-				if (label) {
-					cell.removeAttribute('aria-hidden');
-					cell.setAttribute('role', 'button');
-					cell.setAttribute('aria-label', label);
-				}
+				if (label) offerSquare(cell, label);
 			}
 		}
+		this.nameSquares();
 	}
 
-	private handleSquareClick(event: Event, cursor: RaceCursor): void {
-		// During move selection, clicks ONLY select the destination.
-		// If not selecting a move or not a valid destination, ignore completely.
-		if (!this.moveOptions || !this.onMoveSelected) return;
+	/** On a touch screen each square's name says what the cursor would. */
+	private nameSquares(): void {
+		if (!this.touch) return;
+		this.element.querySelectorAll<HTMLElement>('.race-cell').forEach(cell => nameSquare(cell, this.describe(this.cursorOf(cell))));
+	}
 
-		// Find the option that corresponds to this destination
-		const option = this.moveOptions.find(
-			opt => opt.cursor.zone === cursor.zone &&
-				   (opt.cursor.zone === 'circuit'
-					   ? (opt.cursor as any).square === (cursor as any).square
-					   : (opt.cursor as any).seatIndex === (cursor as any).seatIndex &&
-						 (opt.cursor as any).cell === (cursor as any).cell)
-		);
+	/** The move that ends on this square, while one has to be chosen. */
+	private optionAt(cursor: RaceCursor) {
+		return this.moveOptions?.find(option => cursorsEqual(option.cursor, cursor));
+	}
 
-		// If it's a valid move destination, select it (and stop all propagation).
-		if (option) {
-			event.preventDefault();
-			event.stopPropagation();
-			this.onMoveSelected(option.pieceIndex);
-		}
-		// If not a valid destination, also prevent propagation so no other handlers fire.
-		// This keeps the board silent during selection.
-		else if (this.moveOptions.length > 0) {
-			event.preventDefault();
-			event.stopPropagation();
-		}
+	private chooseAt(cell: HTMLElement): boolean {
+		const option = this.optionAt(this.cursorOf(cell));
+		if (!option || !this.onMoveSelected) return false;
+		this.onMoveSelected(option.pieceIndex);
+		return true;
+	}
+
+	// ── menus ────────────────────────────────────────────────────────────────
+
+	/** What can be done from one square: take the move that ends there, or go to my pieces. */
+	squareMenu(cell: HTMLElement): SquareMenu {
+		const cursor = this.cursorOf(cell);
+		const option = this.optionAt(cursor);
+		return {
+			title: this.describe(cursor).split('. ')[0],
+			items: [
+				...(option?.label ? [{
+					actionKey: 'move', label: option.label, onSelect: () => this.onMoveSelected?.(option.pieceIndex),
+				}] : []),
+				...this.gameMenuItems(),
+			],
+		};
+	}
+
+	/** My pieces, each by the square it stands on. */
+	gameMenuItems(): PopupMenuItem[] {
+		const gs = this.deps.getGameState();
+		const pieces = gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : [];
+		if (pieces.length === 0) return [];
+		return [{
+			label: t(this.deps, 'actions.focus_my_pieces'),
+			submenu: { items: pieces.map(cursor => ({ label: this.describe(cursor), onSelect: () => this.visit(cursor) })) },
+		}];
+	}
+
+	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
+	private visit(cursor: RaceCursor): void {
+		this.cursor = cursor;
+		this.applyCursor(!this.touch);
+		(this.touch ? this.cellEl(cursor) : this.element)?.focus();
 	}
 
 	// ── internals ────────────────────────────────────────────────────────────
@@ -295,6 +340,12 @@ export class RaceBoard {
 			: this.element.querySelector<HTMLElement>(`.race-cell[data-seat="${cursor.seatIndex}"][data-cell="${cursor.cell}"]`);
 	}
 
+	private cursorOf(cell: HTMLElement): RaceCursor {
+		return cell.dataset.square !== undefined
+			? { zone: 'circuit', square: Number(cell.dataset.square) }
+			: { zone: 'seat', seatIndex: Number(cell.dataset.seat), cell: Number(cell.dataset.cell) };
+	}
+
 	private describe(cursor: RaceCursor): string {
 		const gs = this.deps.getGameState();
 		if (!gs?.race || !gs.raceBoard) return '';
@@ -308,7 +359,7 @@ export class RaceBoard {
 		const base = describeCursor(cursor, ctx);
 		// While a move choice is open, arrowing onto a destination also voices the MOVE it
 		// offers, so the board exploration is a full alternative to the choice dialog.
-		const option = this.moveOptions?.find(o => cursorsEqual(o.cursor, cursor));
+		const option = this.optionAt(cursor);
 		return option?.label ? `${base}. ${option.label}` : base;
 	}
 
@@ -316,76 +367,71 @@ export class RaceBoard {
 	 *  Vacant seats (no player) render neither a zone strip nor a start-colour band. */
 	private renderStatic(board: RaceBoardDef, gs: GameState): void {
 		const occupied = new Set(gs.race!.seats.map(st => st.seatId));
-		const positions = ringPositions(board.circuitLength);
-		const cols = Math.max(...positions.map(p => p.col));
-		const rows = Math.max(...positions.map(p => p.row));
+		this.touch = prefersTouchInteraction(document);
 
+		clearPropertyGrid(this.element);
 		this.element.classList.add('race-board');
 		this.element.setAttribute('role', 'application');
 		this.element.setAttribute('aria-label', t(this.deps, 'race_board_label'));
 		this.element.tabIndex = 0;
-		this.element.style.setProperty('--race-cols', String(cols));
-		this.element.style.setProperty('--race-rows', String(rows));
 		this.element.innerHTML = '';
 
-		positions.forEach((pos, i) => {
-			const square = i + 1;
-			const cell = document.createElement('div');
-			cell.className = 'race-cell race-cell--circuit';
+		for (let square = 1; square <= board.circuitLength; square++) {
+			const cell = createSquare(`race-square-${square}`, 'race-cell race-cell--circuit', this.touch);
 			cell.dataset.square = String(square);
-			cell.style.gridColumn = String(pos.col);
-			cell.style.gridRow = String(pos.row);
 			if (board.safeSquares.includes(square)) cell.classList.add('race-cell--safe');
 			const seatIdx = board.seats.findIndex(s => s.startSquare === square);
 			if (seatIdx >= 0 && occupied.has(board.seats[seatIdx].id)) {
 				cell.classList.add('race-cell--start');
 				cell.style.setProperty('--seat-color', board.seats[seatIdx].color ?? '#888');
 			}
-			cell.setAttribute('aria-hidden', 'true'); // the announcer speaks; cells stay silent
-			// Direct manipulation: make cells clickable when move options are available
-			cell.addEventListener('click', (e) => this.handleSquareClick(e, { zone: 'circuit', square }));
 			this.element.appendChild(cell);
-		});
+		}
 
 		// Seat zones live in the ring's hollow centre: one row per seat.
 		const center = document.createElement('div');
 		center.className = 'race-center';
-		center.setAttribute('aria-hidden', 'true');
-		center.style.gridColumn = `2 / ${cols}`;
-		center.style.gridRow = `2 / ${rows}`;
 		board.seats.forEach((seat, seatIndex) => {
 			if (!occupied.has(seat.id)) return; // vacant squadron: no zone strip
 			const zone = document.createElement('div');
 			zone.className = 'race-zone';
 			zone.style.setProperty('--seat-color', seat.color ?? '#888');
-
-			const home = document.createElement('div');
-			home.className = 'race-cell race-zone__home';
-			home.dataset.seat = String(seatIndex);
-			home.dataset.cell = String(HOME_CELL);
-			home.addEventListener('click', (e) => this.handleSquareClick(e, { zone: 'seat', seatIndex, cell: HOME_CELL }));
-			zone.appendChild(home);
-
-			for (let c = 1; c <= board.corridorLength; c++) {
-				const cc = document.createElement('div');
-				cc.className = 'race-cell race-zone__corridor';
-				cc.dataset.seat = String(seatIndex);
-				cc.dataset.cell = String(c);
-				cc.addEventListener('click', (e) => this.handleSquareClick(e, { zone: 'seat', seatIndex, cell: c }));
-				zone.appendChild(cc);
+			for (let c = HOME_CELL; c <= goalCell(board); c++) {
+				const part = c === HOME_CELL ? 'home' : c === goalCell(board) ? 'goal' : 'corridor';
+				const cell = createSquare(`race-zone-${seatIndex}-${c}`, `race-cell race-zone__${part}`, this.touch);
+				cell.dataset.seat = String(seatIndex);
+				cell.dataset.cell = String(c);
+				zone.appendChild(cell);
 			}
-
-			const goal = document.createElement('div');
-			goal.className = 'race-cell race-zone__goal';
-			goal.dataset.seat = String(seatIndex);
-			goal.dataset.cell = String(goalCell(board));
-			goal.addEventListener('click', (e) => this.handleSquareClick(e, { zone: 'seat', seatIndex, cell: goalCell(board) }));
-			zone.appendChild(goal);
-
 			center.appendChild(zone);
 		});
 		this.element.appendChild(center);
+		this.layoutRing(board);
+		if (this.touch) window.addEventListener('resize', () => this.layoutRing(board));
 		this.rendered = true;
+	}
+
+	/** Place the ring on the grid. A phone gets as many columns as fit at a size a finger can hit,
+	 *  and the ring grows downwards instead; turning the phone folds it again. */
+	private layoutRing(board: RaceBoardDef): void {
+		// The frame, not the board: the board's own width depends on the columns chosen here.
+		const width = this.touch ? this.element.parentElement?.clientWidth ?? 0 : 0;
+		const maxCols = width > 0 ? Math.max(MIN_RING_COLUMNS, Math.floor(width / MIN_TOUCH_COLUMN)) : Infinity;
+		const positions = ringPositions(board.circuitLength, maxCols);
+		const cols = Math.max(...positions.map(p => p.col));
+		const rows = Math.max(...positions.map(p => p.row));
+		this.element.style.setProperty('--race-cols', String(cols));
+		this.element.style.setProperty('--race-rows', String(rows));
+		positions.forEach((pos, i) => {
+			const cell = this.cellEl({ zone: 'circuit', square: i + 1 });
+			if (!cell) return;
+			cell.style.gridColumn = String(pos.col);
+			cell.style.gridRow = String(pos.row);
+		});
+		const center = this.element.querySelector<HTMLElement>('.race-center');
+		if (!center) return;
+		center.style.gridColumn = `2 / ${cols}`;
+		center.style.gridRow = `2 / ${rows}`;
 	}
 
 	/** Pieces + counts, rebuilt on every state update (cells themselves survive). */

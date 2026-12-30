@@ -521,6 +521,17 @@ test('status shortcuts and pure role helpers produce flowing team sentences', ()
 	}));
 	assert.equal(announced.at(-1), forbiddenRivalStatus(state, 'p0', translate));
 
+	// The same answers from More game actions, for a player with no keyboard.
+	const items = board.gameMenuItems();
+	items.find(i => i.actionKey === 'statusMine')!.onSelect!();
+	assert.equal(announced.at(-1), forbiddenStatusText(state, 'p0', translate));
+	root.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
+	const timer = announced.at(-1);
+	const before = announced.length;
+	items.find(i => i.actionKey === 'timer')!.onSelect!();
+	assert.equal(announced.length, before + 1);
+	assert.equal(announced.at(-1), timer);
+
 	assert.equal(forbiddenRole(state.forbidden!.turn, 'p0'), 'clue-giver');
 	assert.equal(forbiddenRole(state.forbidden!.turn, 'p1'), 'guesser');
 	assert.equal(forbiddenRole(state.forbidden!.turn, 'p2'), 'monitor');

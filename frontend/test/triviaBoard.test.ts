@@ -53,6 +53,7 @@ function make(): { board: TriviaBoard; el: HTMLElement; spoken: string[]; gs: Ga
 		getMyPlayerId: () => 'A',
 		announce: text => spoken.push(text),
 		tSync: (key: string, vars?: Record<string, unknown>) => (globalThis as any).window.i18next.t(key, vars),
+		openSquareMenu: () => {},
 	});
 	board.update(gs);
 	return { board, el, spoken, gs };
