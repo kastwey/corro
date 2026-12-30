@@ -16,6 +16,10 @@ public static class ChessOutcome
 	public const string FiftyMoves = "fifty_moves";
 	public const string InsufficientMaterial = "insufficient_material";
 	public const string Agreement = "agreement";
+	/// <summary>The player on turn ran out of time and loses.</summary>
+	public const string Timeout = "timeout";
+	/// <summary>The player on turn ran out of time, but the opponent has nothing to mate with.</summary>
+	public const string TimeoutDraw = "timeout_draw";
 }
 
 /// <summary>One legal move offered to the player on turn: the coordinates that travel back in
@@ -45,6 +49,24 @@ public sealed record ChessMoveRecord
 	public string? Castling { get; init; }
 	/// <summary>Lowercase FEN letter of the piece a pawn became, or null.</summary>
 	public string? Promotion { get; init; }
+}
+
+/// <summary>The two clocks. What each side has was counted when the current turn began; the side to
+/// move has been spending it since <see cref="RunningSince"/>. Replaced whole, never mutated.</summary>
+public sealed record ChessClockState
+{
+	public required int WhiteMs { get; init; }
+	public required int BlackMs { get; init; }
+	/// <summary>Added to a player's clock after each of their moves.</summary>
+	public int IncrementMs { get; init; }
+	/// <summary>When the side to move began to spend its time, or null while the clocks are stopped.</summary>
+	public DateTime? RunningSince { get; init; }
+
+	/// <summary>How long the turn has lasted at the moment this is written out. A client counts from
+	/// here, so its own clock may be set to any hour.</summary>
+	public int ElapsedMs => RunningSince is { } since
+		? (int)Math.Clamp((DateTime.UtcNow - since).TotalMilliseconds, 0, int.MaxValue)
+		: 0;
 }
 
 /// <summary>Everything chess-specific inside GameState (null in other families). The position is
@@ -79,6 +101,9 @@ public sealed record ChessState
 	/// offer cannot be repeated until that side has moved again. Null = never offered.</summary>
 	public int? WhiteOfferedAt { get; set; }
 	public int? BlackOfferedAt { get; set; }
+
+	/// <summary>The clocks, or null when the match has none.</summary>
+	public ChessClockState? Clock { get; set; }
 
 	/// <summary>One of <see cref="ChessOutcome"/>, or null while playing and after a resignation
 	/// (which is the shared leave flow and marks the player who left).</summary>

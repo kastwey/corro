@@ -168,7 +168,8 @@ in `.stockfish/` at the repository root (development only) and in the `PATH`. Th
 configuration section holds `Path`, `MoveTimeMs` (700), `SearchTimeoutMs`, `StartTimeoutMs` and
 `IdleMinutes` (negative never stops it). The E2E environment replaces the engine with `ScriptedChessEngine`: queue its
 replies with `POST /e2e/chess/moves`, read the last question from `GET /e2e/chess/last-request`,
-and set up a position with `POST /e2e/games/{id}/chess/position`.
+set up a position with `POST /e2e/games/{id}/chess/position` and leave a timed match short of time
+with `POST /e2e/games/{id}/chess/clock`.
 
 ## Testing the server
 

@@ -32,6 +32,7 @@ public static class E2EExtensions
 
 	/// <summary>Payload for <c>POST /e2e/games/{id}/chess/position</c>.</summary>
 	public sealed record E2EChessPosition(string Fen);
+	public sealed record E2EChessClock(int WhiteMs, int BlackMs);
 
 	/// <summary>
 	/// Overrides the production randomness/persistence with the deterministic E2E doubles.
@@ -148,10 +149,28 @@ public static class E2EExtensions
 					return Results.BadRequest(new { error = "the match would already be over in that position" });
 				}
 
+				ChessClock.Stop(chess, DateTime.UtcNow);
+				replaced.Clock = chess.Clock;
 				state.Chess = replaced;
 				state.CurrentTurn = ChessRulebook.PlayerToMove(replaced);
 				await service.NotifyStateChangedAsync();
 				return Results.Ok(new { fen = replaced.Fen, turn = state.CurrentTurn });
+			});
+
+		// Leave a running chess match short of time, with the clock of the player on turn already
+		// going. From there on it is the real one: it warns, expires and ends the match by itself.
+		app.MapPost("/e2e/games/{gameId}/chess/clock",
+			async (string gameId, E2EChessClock times, GameSessionRegistry registry) =>
+			{
+				if (!registry.TryGetService(gameId, out var service)
+					|| service.GameState is not { Chess: { Clock: { } clock } chess, IsGameOver: false })
+				{
+					return Results.NotFound();
+				}
+
+				chess.Clock = clock with { WhiteMs = times.WhiteMs, BlackMs = times.BlackMs, RunningSince = DateTime.UtcNow };
+				await service.NotifyStateChangedAsync();
+				return Results.Ok(new { times.WhiteMs, times.BlackMs });
 			});
 
 		// Put the current property player past the first lap so a scenario can reach optional

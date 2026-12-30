@@ -49,6 +49,10 @@ public interface IBotPolicy
 	/// taken again within the same pause.</summary>
 	bool StillApplies(GameCommand command, GameState view, string botId) => true;
 
+	/// <summary>How long the bot may take over this decision, pause included: the usual time, or less
+	/// when its own clock is running out. Asked of a policy that <see cref="ThinksDuringPause"/>.</summary>
+	TimeSpan PauseFor(GameState view, string botId, TimeSpan usual) => usual;
+
 	/// <summary>The strengths the host can choose from, or null when this bot has only one.</summary>
 	BotStrengthRange? Strength => null;
 

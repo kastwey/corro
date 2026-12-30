@@ -17,7 +17,7 @@ import {
 } from './lobby/contentLanguage.js';
 import { familyHasBots } from './familyTraits.js';
 import { MentionList } from './mentionList.js';
-import { winningSide } from './endScreen.js';
+import { isDraw, winningSide } from './endScreen.js';
 import {
 	applyHouseRuleValues, readHouseRuleValues, renderHouseRules, syncHouseRuleVisibility,
 	watchHouseRuleVisibility, lockSeatingAtTable, bounceLockedChoice,
@@ -344,7 +344,7 @@ export class TableView {
 		const winner = side.teamName ?? match.winnerName ?? '';
 		this.lastMatchLine.textContent = winner
 			? this.deps.t('table.lastMatchWinner').replace('{{winner}}', winner)
-			: this.deps.t('table.lastMatchNoWinner');
+			: this.deps.t(isDraw(match) ? 'table.lastMatchDraw' : 'table.lastMatchNoWinner');
 	}
 
 	/**

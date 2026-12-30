@@ -54,6 +54,7 @@ function make(options: Parameters<typeof game>[0] = {}): Harness {
 		getGameState: () => g.state,
 		getMyPlayerId: () => g.me,
 		announce: text => spoken.push(text),
+		announceLater: text => spoken.push(text),
 		tSync: (key, vars) => (globalThis as any).window.i18next.t(key, vars),
 		onStep: () => { steps++; },
 		onModeCue: kind => { cues.push(kind); },
@@ -1174,4 +1175,19 @@ test('the menu lists the pieces of each side, and a piece gone since says so', (
 	h.update();
 	pawn.onSelect!();
 	assert.equal(h.last(), 'The piece that was on e2 is no longer there.');
+});
+
+test('T adds the time of both sides to whose turn it is, and leaves the answer to the game without a clock', () => {
+	const h = make();
+	assert.equal(h.board.announceTurn(), false);
+	assert.deepEqual(h.spoken, []);
+	h.state.chess!.clock = { whiteMs: 60_000, blackMs: 120_000, incrementMs: 0, runningSince: null, elapsedMs: 0 };
+	h.update();
+	assert.equal(h.board.announceTurn(), true);
+	assert.equal(h.last(), 'It is your turn. You have 1 minute left. Berto has 2 minutes left. '
+		+ 'The clocks start once each player has made a move.');
+	h.state.isGameOver = true;
+	h.update();
+	h.board.announceTurn();
+	assert.equal(h.last(), 'You have 1 minute left. Berto has 2 minutes left.');
 });

@@ -57,7 +57,7 @@ You cannot make a move that leaves your own king in check. Corro only offers you
 
 ## How the match ends
 
-**You win** by giving checkmate, or when your opponent leaves the match, which counts as resigning.
+**You win** by giving checkmate, when your opponent leaves the match, which counts as resigning, or when they run out of time, if you play with a clock.
 
 **It is a draw**, and nobody wins, in any of these cases. Corro applies all of them except the last by itself, so nobody has to claim anything:
 
@@ -67,7 +67,17 @@ You cannot make a move that leaves your own king in check. Corro only offers you
 - **Not enough pieces**: neither side has enough pieces left to give checkmate, such as a king against a king.
 - **Agreement**: one player offers a draw and the other accepts.
 
-There is no clock: take all the time you need.
+### Playing with a clock
+
+The host can choose a clock when creating the table, or at the table between two matches. There are five ready-made ones, from 3 to 30 minutes for each player, and **Another time** lets you choose the minutes and the seconds that each move adds. Without a clock, take all the time you need.
+
+- The clocks start once each player has made a move, so you can get to know the board first.
+- Only the clock of the player to move runs. Each move you make adds its seconds to yours.
+- **If you run out of time, you lose.** There is one exception: when your opponent does not have enough pieces left to give checkmate, it is a draw.
+- **T** says whose turn it is and how long each player has left. It is also in **More game actions**, as **Time left**, and both clocks are above the board.
+- Corro warns you when you have 1 minute, 30 seconds and 10 seconds left. Your opponent does not hear it.
+- The clock keeps running if you lose the connection.
+- A bot has a clock too, and plays faster when its time is short.
 
 ## Offering a draw and resigning
 
@@ -187,7 +197,7 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 - **L**: the last move. **Shift+L**: the lines it opened or closed.
 - **H**: the list of moves.
 - **C**: which colour you are playing.
-- **T**: whose turn it is.
+- **T**: whose turn it is and, with a clock, the time each player has left.
 - **Q**: resign the match, after asking you to confirm.
 - **Alt+F1** turns on keyboard help: each key you press says what it does, without doing it, until you press **Escape**.
 - **F1** opens this guide, **Ctrl+F1** lists every shortcut and **Ctrl+Shift+F1** reads the rules of this match.

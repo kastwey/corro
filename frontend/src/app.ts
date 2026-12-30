@@ -678,6 +678,7 @@ async function initBoard() {
 	getGameState: () => gameManager.getCurrentGameState(),
 	getMyPlayerId: () => gameManager.getMyPlayerId(),
 	announce: (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true }),
+	announceLater: (text: string) => announce(createAnnouncement('_raw', { text })),
 	tSync: (key, vars) => i18nBinder.tSync(key, vars),
 	onStep: () => playTokenHopSound(),
 	onModeCue: playModeCue,
@@ -1214,6 +1215,7 @@ async function initBoard() {
 		case 'chessMoveList': chessBoard()?.openMoveList(); break;
 		case 'chessOverview': chessBoard()?.openOverview(); break;
 		case 'chessLineChanges': chessBoard()?.speakLineChanges(); break;
+		case 'chessTime': chessBoard()?.announceTurn(); break;
 		case 'chessOfferDraw': void gameManager.chessOfferDraw(); break;
 		case 'chessAcceptDraw': void gameManager.chessAnswerDraw(true); break;
 		case 'chessDeclineDraw': void gameManager.chessAnswerDraw(false); break;

@@ -55,6 +55,8 @@ export interface FamilyDeps {
 	getMyPlayerId: () => string | null;
 	/** Instant, assertive raw-text announcement (cursor narration). */
 	announce: (text: string) => void;
+	/** Raw text that waits its turn instead of interrupting (a clock's warning). */
+	announceLater: (text: string) => void;
 	/** Full-key translator (seat/effect names are package keys). */
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	/** The "move token" earcon, one call per visible hop. */
@@ -568,6 +570,7 @@ const chessFamily: GameFamily = {
 			getGameState: deps.getGameState,
 			getMyPlayerId: deps.getMyPlayerId,
 			announce: deps.announce,
+			announceLater: deps.announceLater,
 			tSync: deps.tSync,
 			onStep: deps.onStep,
 			onModeCue: deps.onModeCue,
@@ -581,6 +584,7 @@ const chessFamily: GameFamily = {
 			const state = deps.getGameState();
 			if (state) chessBoard.update(state);
 		});
+		gameManager.on('roundClockTick', () => chessBoard.tickClock());
 		return {
 			board: chessBoard,
 			chessBoard,
@@ -590,6 +594,7 @@ const chessFamily: GameFamily = {
 			goToPlayer: () => true, // the panel hides the action: a side has many pieces
 			onBoardFocus: () => chessBoard.announceFocus(),
 			onForfeit: () => chessBoard.expectQuietFocus(),
+			announceTurn: () => chessBoard.announceTurn(),
 			helpShortcuts: () => chessBoard.helpShortcuts(),
 			rulesSummary: () => buildChessRulesLines(deps.getGameState()?.chessRules, deps.tSync),
 		};

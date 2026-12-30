@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CorroServer.Models;
 using CorroServer.Models.Corro;
+using CorroServer.Services.Rules;
 
 namespace CorroServer.Services.Corro;
 
@@ -180,8 +181,22 @@ public static class HouseRuleCatalog
 	public static readonly IReadOnlySet<string> ChessWhiteChoices =
 		new HashSet<string> { "random", "host", "guest" };
 
+	/// <summary>What the "chessClock" choice rule accepts: no clock, minutes per player plus seconds
+	/// per move, or the two numbers of a custom one.</summary>
+	public static readonly IReadOnlySet<string> ChessClockChoices =
+		new HashSet<string> { ChessRulesConfig.NoClock, "3+2", "5+3", "10+5", "15+10", "30+20", ChessRulesConfig.CustomClock };
+
 	private static readonly Dictionary<string, Func<ChessRulesConfig, JsonElement, ChessRulesConfig>> ChessAppliers = new()
 	{
+		["chessClock"] = (r, v) => v.ValueKind == JsonValueKind.String && ChessClockChoices.Contains(v.GetString()!)
+			? r with { Clock = v.GetString()! }
+			: r,
+		["chessClockMinutes"] = (r, v) => v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var minutes)
+			? r with { ClockMinutes = (int)Math.Clamp(minutes, ChessClock.MinMinutes, ChessClock.MaxMinutes) }
+			: r,
+		["chessClockIncrement"] = (r, v) => v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var seconds)
+			? r with { ClockIncrement = (int)Math.Clamp(seconds, 0, ChessClock.MaxIncrementSeconds) }
+			: r,
 		["chessWhite"] = (r, v) => v.ValueKind == JsonValueKind.String && ChessWhiteChoices.Contains(v.GetString()!)
 			? r with { White = v.GetString()! }
 			: r,
@@ -210,6 +225,7 @@ public static class HouseRuleCatalog
 			[ForbiddenModeRule] = ForbiddenModes,
 			["categoriesEndMode"] = CategoriesEndModes,
 			["chessWhite"] = ChessWhiteChoices,
+			["chessClock"] = ChessClockChoices,
 		};
 
 	/// <summary>

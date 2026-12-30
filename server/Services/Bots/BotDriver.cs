@@ -259,6 +259,7 @@ public sealed class BotDriver
 		foreach (var botId in attachment.Bots)
 		{
 			var thinking = Stopwatch.StartNew();
+			var allowed = policy.PauseFor(ViewOf(botId), botId, _options.ActionDelay);
 			var command = await policy.DecideAsync(ViewOf(botId), botId, stop);
 			if (command == null)
 			{
@@ -271,7 +272,7 @@ public sealed class BotDriver
 				// draw offer, say) has waited for this pause already and must not wait for another.
 				for (var decided = 1; ; decided++)
 				{
-					var pause = _options.ActionDelay - thinking.Elapsed;
+					var pause = allowed - thinking.Elapsed;
 					if (pause > TimeSpan.Zero)
 					{
 						await Task.Delay(pause, stop);

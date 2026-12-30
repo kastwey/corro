@@ -296,7 +296,7 @@ test('every kind of draw has its reason, and a win has none', () => {
 	}) as unknown as GameState;
 	assert.equal(chessDrawReason(state('stalemate'), t),
 		'The match is a draw by stalemate: Berto has no legal move and is not in check.');
-	for (const outcome of ['repetition', 'fifty_moves', 'insufficient_material', 'agreement']) {
+	for (const outcome of ['repetition', 'fifty_moves', 'insufficient_material', 'agreement', 'timeout_draw']) {
 		assert.match(chessDrawReason(state(outcome), t)!, /^The match is a draw/, outcome);
 	}
 	assert.equal(chessDrawReason(state('checkmate'), t), null);
@@ -313,6 +313,9 @@ test('a won match says how: the mating move, or who resigned', () => {
 	const resigned = ended('w', {});
 	assert.equal(chessWinReason(resigned, 'w', t), 'Berto resigns the match.');
 	assert.equal(chessWinReason(resigned, 'b', t), 'You resign the match.');
+	const late = ended('w', { outcome: 'timeout' });
+	assert.equal(chessWinReason(late, 'w', t), 'Berto runs out of time.');
+	assert.equal(chessWinReason(late, 'b', t), 'You run out of time.');
 	inSpanish(() => {
 		assert.equal(chessWinReason(mate, 'w', t), 'Berto mueve $t(game.chess_the_queen) de d8 a h4. Jaque mate.');
 		assert.equal(chessWinReason(resigned, 'w', t), 'Berto abandona la partida.');

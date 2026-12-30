@@ -57,7 +57,7 @@ No puedes hacer una jugada que deje a tu propio rey en jaque. Corro solo te ofre
 
 ## Cómo termina la partida
 
-**Ganas** si das jaque mate o si tu rival abandona la partida.
+**Ganas** si das jaque mate, si tu rival abandona la partida o si se queda sin tiempo, cuando jugáis con reloj.
 
 **Son tablas**, y no gana nadie, en cualquiera de estos casos. Corro aplica todos menos el último por su cuenta, así que nadie tiene que reclamar nada:
 
@@ -67,7 +67,17 @@ No puedes hacer una jugada que deje a tu propio rey en jaque. Corro solo te ofre
 - **Material insuficiente**: a ninguno le quedan piezas para dar mate, como en un rey contra rey.
 - **Acuerdo**: un jugador ofrece tablas y el otro las acepta.
 
-No hay reloj: tómate todo el tiempo que necesites.
+### Jugar con reloj
+
+El anfitrión puede elegir un reloj al crear la mesa, o en la propia mesa entre una partida y otra. Hay cinco preparados, de 3 a 30 minutos para cada jugador, y con **Otro tiempo** se eligen los minutos y los segundos que suma cada jugada. Sin reloj, tómate todo el tiempo que necesites.
+
+- Los relojes arrancan cuando cada jugador ha hecho una jugada, así que antes puedes conocer el tablero con calma.
+- Solo corre el reloj de quien tiene que mover. Cada jugada que haces suma sus segundos al tuyo.
+- **Si te quedas sin tiempo, pierdes.** Hay una excepción: si a tu rival no le quedan piezas suficientes para dar mate, son tablas.
+- **T** dice de quién es el turno y cuánto tiempo le queda a cada uno. También está en **Más acciones del juego**, como **Tiempo restante**, y los dos relojes se ven encima del tablero.
+- Corro te avisa cuando te quedan 1 minuto, 30 segundos y 10 segundos. Tu rival no lo oye.
+- El reloj sigue corriendo si pierdes la conexión.
+- Los bots también tienen reloj, y juegan más deprisa cuando les queda poco tiempo.
 
 ## Ofrecer tablas y abandonar
 
@@ -187,7 +197,7 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 - **L**: la última jugada. **Shift+L**: las líneas que ha abierto o cerrado.
 - **H**: la lista de jugadas.
 - **C**: con qué color juegas.
-- **T**: de quién es el turno.
+- **T**: de quién es el turno y, con reloj, el tiempo de cada uno.
 - **Q**: abandonar la partida, tras pedirte confirmación.
 - **Alt+F1** activa la ayuda de teclado: cada tecla que pulses dice qué hace, sin hacerlo, hasta que pulses **Escape**.
 - **F1** abre esta guía, **Ctrl+F1** muestra todos los atajos y **Ctrl+Shift+F1** lee las reglas de esta partida.

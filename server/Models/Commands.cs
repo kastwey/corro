@@ -275,6 +275,12 @@ public record ChessAnswerDrawCommand : GameCommand
 	public required bool Accept { get; init; }
 }
 
+/// <summary>Chess family: server-only resolution when the clock of the player on turn runs out.</summary>
+public record ChessExpireClockCommand : GameCommand
+{
+	public override string Type => "CHESS_EXPIRE_CLOCK";
+}
+
 /// <summary>Journey family: draw the top card (the start of your turn).</summary>
 public record JourneyDrawCommand : GameCommand
 {
@@ -693,7 +699,7 @@ public record CategoriesActionResponse : ServerResponse
 public record ChessActionResponse : ServerResponse
 {
 	public override string Type => "CHESS_ACTION";
-	/// <summary>"move" | "offer_draw" | "answer_draw".</summary>
+	/// <summary>"move" | "offer_draw" | "answer_draw" | "timeout".</summary>
 	public required string Action { get; init; }
 	public bool GameEnded { get; init; }
 }
