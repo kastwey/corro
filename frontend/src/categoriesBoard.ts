@@ -1,5 +1,7 @@
 import { RovingToolbarList } from './accessibleList.js';
 import { resetCardBoard, registerStatusKeys, CARD_STATUS_SHORTCUTS } from './cardBoardShell.js';
+import { queryItems, type BoardQuery } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import { buildCategoriesRulesLines } from './rulesSummaries.js';
 import {
 	CATEGORIES_VERDICTS,
@@ -108,6 +110,8 @@ export class CategoriesBoard {
 	/** "<round>:<prompt>" of the review rows currently built, for the same reason. */
 	private reviewKey = '';
 	private timerStartedAt: string | null = null;
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private secondsRemaining = 0;
 	private lastTick = -1;
 
@@ -214,6 +218,7 @@ export class CategoriesBoard {
 			itemSelector: '.categories-answer',
 			toolbarButtonSelector: '.categories-verdict',
 			menuLabel: () => this.t('categories_answer_menu'),
+			closeLabel: () => this.deps.tSync('game.actions.close_menu'),
 			menuClass: 'categories-answer-context-menu',
 			menuItemClass: 'categories-answer-context-menu-item',
 			// Keep the popup inside the active page landmark, never orphaned under body.
@@ -248,13 +253,18 @@ export class CategoriesBoard {
 
 		this.element.addEventListener('keydown', event => this.onSurfaceKeydown(event));
 
-		registerStatusKeys(element, {
+		const status = registerStatusKeys(element, {
 			getGameState: deps.getGameState,
 			getMyPlayerId: deps.getMyPlayerId,
 			announce: deps.announce,
 			mine: (gs, id) => categoriesStatusText(gs, id, deps.tSync),
 			rivals: (gs, id) => categoriesRivalStatus(gs, id, deps.tSync),
 		});
+		this.queries = [
+			{ actionKey: 'letter', labelKey: 'game.help_cmd_categories_letter', run: () => this.sayLetter() },
+			{ actionKey: 'timer', labelKey: 'game.help_cmd_categories_timer', run: () => this.sayTimer() },
+			...status,
+		];
 	}
 
 	// ── Keyboard ──────────────────────────────────────────────────────────────
@@ -299,24 +309,35 @@ export class CategoriesBoard {
 			return;
 		}
 
-		const query = key === 'l' ? 'letter' : key === 'r' ? 'time' : null;
-		if (!query) return;
-
-		const round = this.round();
-		if (!round) return;
+		if ((key !== 'l' && key !== 'r') || !this.round()) return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (query === 'letter') {
-			// There is no letter yet while the clock is stopped, and the server does not send one:
-			// saying "the letter is" followed by nothing would read as a bug.
-			this.say(round.letter
-				? this.t('categories_letter_label', { letter: round.letter })
-				: this.t('categories_letter_waiting'));
-			return;
-		}
-		this.say(round.phase === 'writing'
+		if (key === 'l') this.sayLetter();
+		else this.sayTimer();
+	}
+
+	private sayLetter(): void {
+		const letter = this.round()?.letter;
+		// There is no letter yet while the clock is stopped, and the server does not send one:
+		// saying "the letter is" followed by nothing would read as a bug.
+		this.say(letter
+			? this.t('categories_letter_label', { letter })
+			: this.t('categories_letter_waiting'));
+	}
+
+	private sayTimer(): void {
+		this.say(this.round()?.phase === 'writing'
 			? this.t('categories_timer_label', { seconds: this.secondsRemaining })
 			: this.t('categories_timer_not_running'));
+	}
+
+	/** What this game adds to "More game actions": the way back to this player's job, and the
+	 *  questions the keys answer. */
+	gameMenuItems(): PopupMenuItem[] {
+		return [
+			{ actionKey: 'focusMyTask', label: this.deps.tSync('game.help_cmd_categories_home'), onSelect: () => this.focusHand() },
+			...queryItems(this.queries, this.deps.tSync),
+		];
 	}
 
 	/**

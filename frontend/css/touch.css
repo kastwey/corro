@@ -1,0 +1,100 @@
+/* touch.css — what every game shares on a screen without hover. Loaded last on purpose: a phone
+ * also matches the width breakpoints of each game's own sheet, and these rules must win.
+ *
+ * 44px is the size of a comfortable target, and it is asked of everything that is not a square of
+ * a board. Squares get what the screen can give them, never under the 24px of WCAG 2.5.8. */
+
+/* The squares of the race, track and trivia boards are buttons there (boardSquares.ts): without
+   the button's own look, so that they are drawn exactly as the cells of a desktop board. */
+.board-cell--touch {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.board-cell--touch:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+  z-index: 3;
+}
+
+/* ---- Race: as many columns as fit, and as many rows as they need (raceBoard.ts) ---- */
+
+.board-frame:has(.board-cell--touch) { width: 100%; }
+
+#board.race-board:has(.board-cell--touch) {
+  width: 100%;
+  aspect-ratio: auto;
+  grid-template-rows: repeat(var(--race-rows), minmax(28px, 1fr));
+}
+
+.race-center:has(.board-cell--touch) { padding: 4px; }
+
+.race-zone:has(.board-cell--touch) {
+  gap: 2px;
+  min-height: 44px;
+}
+
+/* ---- Track ---- */
+
+#board.track-board:has(.board-cell--touch) { width: min(100%, 900px); }
+
+.board-cell--touch .track-cell__num { font-size: 0.68rem; }
+
+.board-cell--touch .track-piece {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---- Trivia: squares as large as their neighbours allow, whatever the package's wheel ---- */
+
+#board.trivia-board:has(.board-cell--touch) { width: min(100%, 620px); }
+
+.trivia-cell.board-cell--touch:not(.trivia-cell--center) {
+  width: max(3.4%, min(30px, var(--trivia-spacing) - 2px));
+  height: max(3.4%, min(30px, var(--trivia-spacing) - 2px));
+}
+
+@media (hover: none) {
+  /* One card per line, with its own buttons beside it: the order the screen reader walks. */
+  #board .hand-panel__list {
+    display: flex;
+    flex-flow: column nowrap;
+  }
+
+  .action-bar-button,
+  .hand-panel__draw,
+  .hand-panel__list-actions .hand-card__btn,
+  .hand-context-menu-item,
+  .player-context-menu-item,
+  .categories-answer-context-menu-item,
+  .shedding-toolbar button,
+  .exploding-toolbar button,
+  .player-card__btn,
+  .connection-panel__btn {
+    min-height: 44px;
+  }
+
+  .hand-context-menu,
+  .player-context-menu,
+  .categories-answer-context-menu {
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100vh - 1rem);
+    overflow-y: auto;
+  }
+
+  .hand-card {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

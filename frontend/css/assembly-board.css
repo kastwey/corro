@@ -127,3 +127,17 @@
 @media (prefers-reduced-motion: reduce) {
   .assembly-rack--hit { animation: none; }
 }
+
+/* A phone: the name and the counters share the first line and the bays go below, two by two.
+ * On one line the bays stacked four deep and the hand count left the screen. */
+@media (max-width: 620px) {
+  .assembly-rack { flex-wrap: wrap; }
+  .assembly-rack__name { flex: 1; min-width: 0; }
+  .assembly-rack__slots {
+    order: 1;
+    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .assembly-module, .assembly-bay { width: auto; }
+}

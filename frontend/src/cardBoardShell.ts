@@ -10,6 +10,9 @@ import { owningModalDialog } from './keys.js';
 import type { GameState } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 import type { HandPanel } from './handPanel.js';
+import { clearPropertyGrid } from './boardSquares.js';
+import { queryItems, type BoardQuery } from './boardQueries.js';
+import type { PopupMenuItem } from './popupMenu.js';
 
 /** S / Shift+S — the card families' shared status keys (registerStatusKeys below). Declared
  *  right beside the routing so the shortcuts help can never drift from it; the wording is
@@ -30,6 +33,19 @@ export function cardBoardHelpShortcuts(hand: HandPanel, pileDescriptionKey: stri
 	];
 }
 
+/** What a card family adds to "More game actions": the draw, the way back to the hand and the
+ *  questions its keys answer, so that none of them needs a keyboard. */
+export function cardBoardMenuItems(
+	hand: HandPanel, queries: readonly BoardQuery[], tSync: (key: string, vars?: Record<string, unknown>) => string,
+): PopupMenuItem[] {
+	const draw = hand.drawMenuItem();
+	return [
+		...(draw ? [draw] : []),
+		{ actionKey: 'focusMyHand', label: tSync('game.actions.focus_my_hand'), onSelect: () => hand.focus() },
+		...queryItems(queries, tSync),
+	];
+}
+
 /**
  * Reset #board from the property grid to a card surface: app.ts sizes #board INLINE for
  * the property grid (display:grid + square columns), and inline beats any stylesheet — so
@@ -39,9 +55,7 @@ export function cardBoardHelpShortcuts(hand: HandPanel, pileDescriptionKey: stri
  */
 export function resetCardBoard(element: HTMLElement, modeClass: string): void {
 	element.classList.add(modeClass);
-	element.style.removeProperty('display');
-	element.style.removeProperty('grid-template-columns');
-	element.style.removeProperty('grid-auto-rows');
+	clearPropertyGrid(element);
 	element.removeAttribute('aria-label');
 	element.removeAttribute('data-i18n-attr:aria-label');
 	element.innerHTML = '';
@@ -85,16 +99,18 @@ function whileAModalDialogHasTheKeyboard(answer: (e: KeyboardEvent) => void): vo
 	});
 }
 
-export function registerStatusKeys(element: HTMLElement, deps: StatusKeysDeps): void {
+export function registerStatusKeys(element: HTMLElement, deps: StatusKeysDeps): BoardQuery[] {
+	const statusOf = (which: 'mine' | 'rivals'): string | null => {
+		const gs = deps.getGameState();
+		const myId = deps.getMyPlayerId();
+		return gs && myId ? deps[which](gs, myId) : null;
+	};
 	const answer = (e: KeyboardEvent): void => {
 		if (e.key !== 's' && e.key !== 'S') return;
 		if (e.ctrlKey || e.altKey || e.metaKey) return;
 		// A surface with a text field on it (the categories sheet) types its own letters.
 		if (isTypingTarget(e.target)) return;
-		const gs = deps.getGameState();
-		const myId = deps.getMyPlayerId();
-		if (!gs || !myId) return;
-		const status = e.shiftKey ? deps.rivals(gs, myId) : deps.mine(gs, myId);
+		const status = statusOf(e.shiftKey ? 'rivals' : 'mine');
 		if (!status) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -102,10 +118,17 @@ export function registerStatusKeys(element: HTMLElement, deps: StatusKeysDeps): 
 	};
 	element.addEventListener('keydown', answer);
 	whileAModalDialogHasTheKeyboard(answer);
+	const say = (text: string | null): void => { if (text) deps.announce(text); };
+	return [
+		{ actionKey: 'statusMine', labelKey: 'game.help_cmd_status_mine', run: () => say(statusOf('mine')) },
+		{ actionKey: 'statusRivals', labelKey: 'game.help_cmd_status_rivals', run: () => say(statusOf('rivals')) },
+	];
 }
 
 export interface PileStatusKeyDeps {
 	announce: (text: string) => void;
+	/** What the key does, in the words of the shortcuts help. */
+	descKey: string;
 	/** The localized pile sentence for the current authoritative state. */
 	read: () => string | null;
 	/** The letter to bind; defaults to the family-wide D. */
@@ -119,7 +142,7 @@ export interface PileStatusKeyDeps {
  * while card games have no spatial destination cursor. Modified chords are ignored so
  * Ctrl+D remains the global "focus open dialog" command.
  */
-export function registerPileStatusKey(element: HTMLElement, deps: PileStatusKeyDeps): void {
+export function registerPileStatusKey(element: HTMLElement, deps: PileStatusKeyDeps): BoardQuery {
 	const letter = (deps.key ?? 'd').toLowerCase();
 	const answer = (e: KeyboardEvent): void => {
 		if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
@@ -133,6 +156,14 @@ export function registerPileStatusKey(element: HTMLElement, deps: PileStatusKeyD
 	};
 	element.addEventListener('keydown', answer);
 	whileAModalDialogHasTheKeyboard(answer);
+	return {
+		actionKey: `pile-${letter}`,
+		labelKey: deps.descKey,
+		run: () => {
+			const text = deps.read();
+			if (text) deps.announce(text);
+		},
+	};
 }
 
 /** A player's display name (falls back to the id). */

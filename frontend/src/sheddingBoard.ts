@@ -6,9 +6,10 @@
 // players; the same story speaks through sheddingStatusText (S / Shift+S / the players
 // panel). There is deliberately NO one-card-left shout: counts are on-demand.
 
+import type { BoardQuery } from './boardQueries.js';
 import { HandPanel, type HandCard, type HandSorting } from './handPanel.js';
 import { genericCardArtHtml, genericCardBackHtml, genericEmptyCardHtml } from './cardArt.js';
-import { popupMenu } from './popupMenu.js';
+import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import { escapeHtml } from './escapeHtml.js';
 import { contrastingTextColor } from './colorContrast.js';
 import {
@@ -17,7 +18,7 @@ import {
 } from './sheddingRules.js';
 import { soundEvents } from './soundEvents.js';
 import {
-	cardBoardHelpShortcuts, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
+	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
 } from './cardBoardShell.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildSheddingRulesLines } from './rulesSummaries.js';
@@ -129,6 +130,8 @@ const COLOUR_JUMP_KEYS: Record<string, string> = {
 export class SheddingBoard {
 	private built = false;
 	private readonly hand = new HandPanel();
+	/** The questions this surface answers by key, also offered in the game's menu. */
+	private queries: BoardQuery[] = [];
 	private table!: HTMLElement;
 
 	constructor(
@@ -173,6 +176,11 @@ export class SheddingBoard {
 			);
 		}
 		return shortcuts;
+	}
+
+	/** What this game adds to "More game actions". */
+	gameMenuItems(): PopupMenuItem[] {
+		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
 	}
 
 	/** No piece animation in this family (plays land instantly). */
@@ -275,14 +283,15 @@ export class SheddingBoard {
 		});
 
 		// S — "how am I doing?"; Shift+S — the rivals' counts and scores, on demand.
-		registerStatusKeys(this.element, {
+		const status = registerStatusKeys(this.element, {
 			getGameState: this.deps.getGameState,
 			getMyPlayerId: this.deps.getMyPlayerId,
 			announce: this.deps.announce,
 			mine: (gs, myId) => sheddingStatusText(gs, myId, this.deps.tSync),
 			rivals: (gs, myId) => this.allSeatsStatus(gs, myId),
 		});
-		registerPileStatusKey(this.element, {
+		const piles = registerPileStatusKey(this.element, {
+			descKey: 'game.help_cmd_shedding_piles',
 			announce: this.deps.announce,
 			read: () => this.pileStatusText(),
 		});
@@ -291,7 +300,8 @@ export class SheddingBoard {
 		// C is free here: the engine's own "how am I doing?" (AnnounceMyStatus) repeated S word
 		// for word in a card family, so it is hidden from the shortcuts help AND inert in this
 		// family (keys.ts) — the letter means one thing, wherever focus happens to be.
-		registerPileStatusKey(this.element, {
+		const topCard = registerPileStatusKey(this.element, {
+			descKey: 'game.help_cmd_shedding_top',
 			key: 'c',
 			announce: this.deps.announce,
 			read: () => this.topCardText(),
@@ -364,6 +374,7 @@ export class SheddingBoard {
 			});
 		}
 
+		this.queries = [...status, piles, topCard];
 		this.built = true;
 	}
 

@@ -812,3 +812,44 @@ test('activeShortcuts includes Ctrl+Space only when multi-select is opted in', (
 		{ keys: 'ctrl+space', descKey: 'game.help_cmd_multi_select' },
 	]);
 });
+
+test('the draw is offered to the game menu, refused with the reason the button gives', () => {
+	const item = panel.drawMenuItem()!;
+	assert.equal(item.label, 'game.hand_draw');
+	assert.equal(item.disabled, false);
+	item.onSelect!();
+	assert.equal(drawn, 1);
+
+	canDraw = { ok: false, reason: 'Not your turn' };
+	const refused = panel.drawMenuItem()!;
+	assert.equal(refused.disabled, true);
+	assert.equal(refused.reason, 'Not your turn');
+});
+
+test('a hand that refills itself offers no draw', () => {
+	const other = new HandPanel();
+	document.body.insertAdjacentHTML('beforeend', '<div id="other"></div>');
+	other.init(document.getElementById('other')!, {
+		getCards: () => cards, onPlay: () => {}, announce: () => {}, t: k => k,
+		shortcutText: { play: 'game.help_cmd_play_card' },
+	});
+	assert.equal(other.drawMenuItem(), null);
+});
+
+test('where the browser has an actions rotor, each card carries its own buttons in it', () => {
+	const proto = (globalThis as any).window.HTMLElement.prototype;
+	const linked = new WeakMap<Element, Element[]>();
+	Object.defineProperty(proto, 'ariaActionsElements', {
+		configurable: true,
+		get(this: Element) { return linked.get(this) ?? []; },
+		set(this: Element, value: Element[]) { linked.set(this, value); },
+	});
+	try {
+		panel.update();
+		const row = rows()[0];
+		assert.deepEqual(linked.get(row)!.map(b => (b as HTMLElement).dataset.focusId), ['play', 'discard']);
+		assert.ok(linked.get(row)!.every(b => row.contains(b)));
+	} finally {
+		delete proto.ariaActionsElements;
+	}
+});

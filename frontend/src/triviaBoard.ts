@@ -7,13 +7,18 @@
 // cycle the spokes at the centre and walk the ring outside). On top of the arrows, a
 // board-level key listener adds E (jump to the centre) and the colour letters
 // B/P/Y/R/G/O (jump to a category's headquarters). Cells stay aria-hidden; the exploration
-// cursor is visual (.focused) and voiced through the announcer.
+// cursor is visual (.focused) and voiced through the announcer. On a touch screen the squares
+// are buttons instead (boardSquares.ts), and the keys' questions are in the game's menu.
 //
 // Node ids mirror the server: "C" = centre; "S{i}.{j}" = spoke i (0..5) interior square j
 // (1..spokeLength, from the centre out); "R{k}" = ring slot k.
 
 import type { GameState, TriviaBoardDef } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
+import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
+import { queryItems, type BoardQuery, type SquareMenu } from './boardQueries.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import type { PopupMenuItem } from './popupMenu.js';
 import { tokenIconHtml } from './tokenIcons.js';
 
 export interface TriviaBoardDeps {
@@ -21,6 +26,8 @@ export interface TriviaBoardDeps {
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
+	/** Open the menu of a square; `opener` is where the focus goes back to. */
+	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 }
 
 const CATS = 6;
@@ -104,7 +111,20 @@ export class TriviaBoard {
 	/** The animator's node for a piece (where to DRAW it, mid-walk); null → its authoritative node. */
 	private displayPositionCb: ((playerId: string) => string | null) | null = null;
 
-	constructor(private readonly element: HTMLElement, private readonly deps: TriviaBoardDeps) {}
+	private touch = false;
+	/** Where my piece last came to rest. */
+	private landedOn = 'C';
+
+	constructor(private readonly element: HTMLElement, private readonly deps: TriviaBoardDeps) {
+		installSquareMenus(element, {
+			selector: '.trivia-cell',
+			touch: () => this.touch,
+			cursorCell: () => this.cellEl(this.cursor),
+			select: cell => this.selectQuietly(cell.dataset.node!),
+			choose: cell => this.pickAt(cell.dataset.node!),
+			openMenu: deps.openSquareMenu,
+		});
+	}
 
 	/** The animator supplies the node to draw each piece on while it walks; without it the piece
 	 *  sits on its authoritative node. */
@@ -115,7 +135,20 @@ export class TriviaBoard {
 		if (!board || !gs.trivia) return;
 		if (!this.rendered) this.renderStatic(board);
 		this.renderDynamic(gs);
+		this.nameSquares();
+		if (this.touch) this.followMyPiece();
 		this.applyCursor(false);
+	}
+
+	/** The marked square follows my piece once it lands. Only the mark: moving the focus there would
+	 *  cut VoiceOver off in the middle of the roll. */
+	private followMyPiece(): void {
+		const me = this.deps.getMyPlayerId();
+		const mine = this.nodeOf(me);
+		const drawn = me === null ? null : this.displayPositionCb?.(me) ?? mine;
+		if (!mine || mine === this.landedOn || drawn !== mine) return;
+		this.landedOn = mine;
+		this.selectQuietly(mine);
 	}
 
 	// ── navigation surface (radial invariant) ──────────────────────────────────
@@ -201,8 +234,12 @@ export class TriviaBoard {
 
 	focus(): void { this.element.focus(); }
 
-	/** Jump the cursor onto a specific node (used by "go to player"). */
-	focusNode(node: string): void { this.lastRegion = null; this.cursor = node; this.applyCursor(true); }
+	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
+	visit(node: string): void {
+		this.selectQuietly(node);
+		if (!this.touch) this.applyCursor(true);
+		(this.touch ? this.cellEl(node) : this.element)?.focus();
+	}
 
 	/** Offer the roll's legal landings for direct board selection: highlight them and set the
 	 *  callback fired when the player picks one (Enter on a highlighted square; 'd' cycles them).
@@ -212,9 +249,7 @@ export class TriviaBoard {
 		// normally aria-hidden: the announcer speaks, cells stay silent).
 		this.element.querySelectorAll('.trivia-cell--option').forEach(c => {
 			c.classList.remove('trivia-cell--option');
-			c.removeAttribute('role');
-			c.removeAttribute('aria-label');
-			c.setAttribute('aria-hidden', 'true');
+			offerSquare(c as HTMLElement, null);
 		});
 		this.moveOptions = options ?? [];
 		this.onPickOption = onPick;
@@ -226,12 +261,70 @@ export class TriviaBoard {
 			const cell = this.cellEl(node);
 			if (!cell) continue;
 			cell.classList.add('trivia-cell--option');
-			if (board) {
-				cell.removeAttribute('aria-hidden');
-				cell.setAttribute('role', 'button');
-				cell.setAttribute('aria-label', this.optionLabel(board, node));
-			}
+			if (board) offerSquare(cell, this.optionLabel(board, node));
 		}
+		this.nameSquares();
+	}
+
+	/** On a touch screen each square's name says it all: what it is, where on the wheel, who stands
+	 *  there and whether the roll can take you to it. */
+	private nameSquares(): void {
+		const board = this.board();
+		if (!this.touch || !board) return;
+		for (const { id } of this.nodes) {
+			const cell = this.cellEl(id);
+			if (!cell) continue;
+			nameSquare(cell, [
+				this.optionLabel(board, id),
+				...this.occupantsOf(id),
+				...(this.moveOptions.includes(id) ? [t(this.deps, 'trivia_cell_destination')] : []),
+			].join('. '));
+		}
+	}
+
+	// ── menus ────────────────────────────────────────────────────────────────
+
+	/** What can be done from one square: move there, when the roll allows it, or go to my piece. */
+	squareMenu(cell: HTMLElement): SquareMenu {
+		const node = cell.dataset.node!;
+		const board = this.board();
+		return {
+			title: board ? triviaNodeLabel(board, node, this.deps.tSync) : '',
+			items: [
+				...(this.moveOptions.includes(node)
+					? [{ actionKey: 'move', label: t(this.deps, 'trivia_move_here'), onSelect: () => { this.pickAt(node); } }]
+					: []),
+				this.mySquareItem(),
+			],
+		};
+	}
+
+	/** Where this roll can take me, my piece, and the questions the keyboard asks with S and Shift+S. */
+	gameMenuItems(): PopupMenuItem[] {
+		const board = this.board();
+		const queries: BoardQuery[] = [
+			{ actionKey: 'statusMine', labelKey: 'game.help_cmd_trivia_wedges_mine', run: () => this.announceMyWedges() },
+			{ actionKey: 'statusRivals', labelKey: 'game.help_cmd_trivia_wedges_rivals', run: () => this.announceRivalWedges() },
+		];
+		return [
+			...(board && this.moveOptions.length ? [{
+				label: t(this.deps, 'trivia_choose_destination'),
+				submenu: { items: this.moveOptions.map(node => ({ label: this.optionLabel(board, node), onSelect: () => { this.pickAt(node); } })) },
+			}] : []),
+			this.mySquareItem(),
+			...queryItems(queries, this.deps.tSync),
+		];
+	}
+
+	private mySquareItem(): PopupMenuItem {
+		return {
+			actionKey: 'focusMySquare',
+			label: t(this.deps, 'actions.focus_my_square'),
+			onSelect: () => {
+				const node = this.nodeOf(this.deps.getMyPlayerId());
+				if (node) this.visit(node);
+			},
+		};
 	}
 
 	/** The same text the destination dialog button reads: identity + clock/region anchor. */
@@ -241,18 +334,18 @@ export class TriviaBoard {
 		return pos ? `${base}, ${pos}` : base;
 	}
 
-	/** A click on a highlighted landing selects it (mouse/touch equivalent of Enter on it). */
-	private handleCellClick(ev: Event): void {
-		if (this.moveOptions.length === 0) return;
-		const cell = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.trivia-cell[data-node]');
-		const node = cell?.dataset.node;
-		if (!node || !this.moveOptions.includes(node)) return;
-		ev.preventDefault();
-		ev.stopPropagation();
-		this.cursor = node;
-		this.lastRegion = null;
-		this.moveHighlight();
+	/** Move to a highlighted landing. False when the roll does not reach this square. */
+	private pickAt(node: string): boolean {
+		if (!this.moveOptions.includes(node)) return false;
+		this.selectQuietly(node);
 		this.onPickOption?.(node);
+		return true;
+	}
+
+	private selectQuietly(node: string): void {
+		this.cursor = node;
+		this.lastRegion = null; // a jump: the next arrow says the region again
+		this.moveHighlight();
 	}
 
 	announceCursor(): void {
@@ -378,12 +471,15 @@ export class TriviaBoard {
 			this.lastRegion = null;
 		}
 
-		for (const p of gs.trivia.players) {
-			if (p.node !== nodeId || p.retired) continue;
-			const name = gs.players.find(pl => pl.id === p.playerId)?.name ?? p.playerId;
-			parts.push(t(this.deps, 'trivia_cell_piece_of', { player: name }));
-		}
-		return parts.join('. ');
+		return [...parts, ...this.occupantsOf(nodeId)].join('. ');
+	}
+
+	private occupantsOf(nodeId: string): string[] {
+		const gs = this.deps.getGameState();
+		return (gs?.trivia?.players ?? []).filter(p => p.node === nodeId && !p.retired).map(p => {
+			const name = gs!.players.find(pl => pl.id === p.playerId)?.name ?? p.playerId;
+			return t(this.deps, 'trivia_cell_piece_of', { player: name });
+		});
 	}
 
 	/** L: say the current position ON THE CIRCLE — a clock hour on a radio or a junction, the
@@ -449,9 +545,9 @@ export class TriviaBoard {
 		this.element.setAttribute('role', 'application');
 		this.element.setAttribute('aria-label', t(this.deps, 'trivia_board_label'));
 		this.element.tabIndex = 0;
-		this.element.style.removeProperty('display');
-		this.element.style.removeProperty('grid-template-columns');
-		this.element.style.removeProperty('grid-auto-rows');
+		this.touch = prefersTouchInteraction(document);
+		clearPropertyGrid(this.element);
+		this.element.style.setProperty('--trivia-spacing', `${squareSpacing(this.nodes).toFixed(2)}%`);
 		this.element.innerHTML = '';
 
 		// The decorative wheel (spokes + ring + colour sectors) goes in first, so the cells and
@@ -459,15 +555,13 @@ export class TriviaBoard {
 		this.element.insertAdjacentHTML('beforeend', wheelBackgroundSvg(board));
 
 		for (const node of this.nodes) {
-			const cell = document.createElement('div');
-			cell.className = `trivia-cell trivia-cell--${node.kind}`;
+			const cell = createSquare(`trivia-square-${node.id.replace('.', '-')}`, `trivia-cell trivia-cell--${node.kind}`, this.touch);
 			if (node.wedge) cell.classList.add('trivia-cell--wedge');
 			if (node.rollAgain) cell.classList.add('trivia-cell--roll-again');
 			if (node.category >= 0) cell.classList.add(`trivia-cat-${node.category}`);
 			cell.dataset.node = node.id;
 			cell.style.left = `${node.x}%`;
 			cell.style.top = `${node.y}%`;
-			cell.setAttribute('aria-hidden', 'true');
 			this.element.appendChild(cell);
 		}
 
@@ -487,7 +581,6 @@ export class TriviaBoard {
 			else if (key in KEY_TO_CATEGORY) { ev.preventDefault(); ev.stopPropagation(); this.jumpToCategory(KEY_TO_CATEGORY[key], ev.shiftKey ? -1 : 1); }
 		};
 		this.element.addEventListener('keydown', this.keyListener);
-		this.element.addEventListener('click', (ev) => this.handleCellClick(ev));
 
 		this.rendered = true;
 	}
@@ -675,6 +768,17 @@ function wedgeTokenGradient(wedges: number[]): string {
 		stops.push(`${colour} ${(g * step).toFixed(0)}deg ${((g + 1) * step).toFixed(0)}deg`);
 	}
 	return `conic-gradient(from -90deg, ${stops.join(', ')})`;
+}
+
+/** How far apart the two closest squares are, in percent of the wheel: on a touch screen they grow
+ *  up to that and no further, whatever board a package brings. The hub has a size of its own. */
+function squareSpacing(nodes: WheelNode[]): number {
+	const cells = nodes.filter(node => node.kind !== 'center');
+	let closest = 100;
+	cells.forEach((a, i) => {
+		for (const b of cells.slice(i + 1)) closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y));
+	});
+	return closest;
 }
 
 /** Polar positions (percent) for every wheel node, so the board renders as a wheel. The centre

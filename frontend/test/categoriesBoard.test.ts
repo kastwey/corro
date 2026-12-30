@@ -578,3 +578,17 @@ test('T answers with the round headline and this player\'s own job', () => {
 	assert.match(h.announced.at(-1)!, /Round 1/);
 	assert.match(h.announced.at(-1)!, /Write one answer/i);
 });
+
+test('More game actions: the letter, the clock and the scores, as the keys say them', () => {
+	const { board, element, announced } = harness('p1', 'writing');
+	const items = board.gameMenuItems();
+	for (const [actionKey, key, shiftKey] of [['letter', 'l', false], ['timer', 'r', false], ['statusMine', 's', false], ['statusRivals', 'S', true]] as const) {
+		announced.length = 0;
+		element.dispatchEvent(new (globalThis as any).window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+		items.find(i => i.actionKey === actionKey)!.onSelect!();
+		assert.equal(announced.length, 2, actionKey);
+		assert.equal(announced[0], announced[1], `${actionKey} says what the key says`);
+	}
+	items.find(i => i.actionKey === 'focusMyTask')!.onSelect!();
+	assert.ok(element.contains(document.activeElement));
+});
