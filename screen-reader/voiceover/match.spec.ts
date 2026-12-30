@@ -13,7 +13,7 @@ async function asOnAPhone(page: Page): Promise<void> {
 	});
 }
 
-test('the settings menu: after its last entry comes what is next on screen, not the footer', async ({ page, voiceOver }) => {
+test('the settings menu: it is inside the toolbar that opened it, not down by the footer', async ({ page, voiceOver }) => {
 	await startBotMatch(page, 'snakes-and-ladders');
 	await readerOn(page, voiceOver);
 	await arriveAt(page.locator('#settings-button'), voiceOver);
@@ -25,10 +25,12 @@ test('the settings menu: after its last entry comes what is next on screen, not 
 	// The name of the entry goes by too fast to be sampled: its shortcut is a phrase of its own.
 	expect(spoken(opened)).toContain('menu item');
 
-	// From the first entry: the rest of them, and one step more, which is where it went wrong.
+	// From the first entry: the rest of them, and one step more. On a Mac that one stays in the menu
+	// and says where the menu is, which is what an iPhone walks out into.
 	const names = await entries.evaluateAll(all => all.map(entry => entry.firstChild!.textContent!.trim().toLowerCase()));
 	const walk = (await walkOn(voiceOver, names.length)).join(' ');
 	expect(walk).toContain(names.at(-1));
+	expect(walk).toContain('inside of a toolbar');
 	expect(walk).not.toContain('powered by');
 });
 

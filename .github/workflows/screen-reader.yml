@@ -20,8 +20,6 @@ name: Screen reader
 
 on:
   pull_request:
-  push: # TEMPORARY: first listening rounds of the VoiceOver job
-    branches: [claude/trusting-galileo-jgw8df]
   workflow_dispatch:
   schedule:
     # Nightly, after the day's merges. 03:17 UTC: off the hour, where everybody else's jobs queue.
