@@ -46,16 +46,17 @@ test('track ladder: NVDA hears the whole climb while the piece moves', async ({ 
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await readerOn(page, nvda);
 	expect((await page.request.post('/e2e/random', { data: { values: [4] } })).ok()).toBe(true);
-	const pieceOn = (square: number) => page.locator(`.track-cell[data-square="${square}"] .track-piece`);
 	await page.locator('[data-action-id="rollDice"]').dispatchEvent('click');
-	await pieceOn(1).waitFor(); // seen on the next frame: three hops, 600 ms, are left before the climb
+	// Looked at on every frame, since a hop lasts 200 ms and a locator polls more slowly than that.
+	// From square 1, three hops are left before the climb.
+	await page.waitForFunction(() => document.querySelector('.track-cell[data-square="1"] .track-piece'));
 
 	// The climb is said by itself, once the die has been counted. Guidepup keeps only what is said
 	// in the wake of a key, so it arrives while NVDA reads the focus.
 	await nvda.clearSpokenPhraseLog();
 	await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
 	expect(await heard(nvda)).toContain('you find a ladder and climb from square 4 to 14');
-	await expect(pieceOn(14)).toHaveCount(1);
+	await expect(page.locator('.track-cell[data-square="14"] .track-piece')).toHaveCount(1);
 });
 
 test('hand actions: NVDA hears my status from the menu, and the way to my cards', async ({ page, nvda }) => {
