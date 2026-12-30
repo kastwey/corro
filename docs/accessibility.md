@@ -40,6 +40,16 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   screen reader has usually just read the card you focused; a polite line would queue
   behind it and arrive too late to feel responsive.
 
+- An instant line that answers something the player just did carries **`afterInteraction: true`**. On
+  a touch screen the announcer then waits 100 ms (`AFTER_INTERACTION_DELAY_MS`) before saying it;
+  callers never time it themselves. What arrives by itself does not carry it. VoiceOver on iOS says a
+  button again right after it is activated, even when the focus stays there, and a line that arrives
+  at that moment is lost. The delay was found on a real iPhone; no browser test can hear it.
+
+- **Nothing else may speak when the state repaints.** VoiceOver on iOS reads a change of `aria-current`
+  aloud wherever its cursor is, and it silenced the opponent's move when the players panel marked the
+  new turn. The row label says "Current turn" instead, and is read only when somebody visits it.
+
 ### A live region is a mouth, not a transcript
 
 **Every live region wipes itself once it has been spoken.** This is not tidiness. These regions

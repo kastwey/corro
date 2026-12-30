@@ -159,8 +159,23 @@ test('on a phone the clocks fit over the board and the menu tells the time', asy
 	await ana.locator('#more-game-actions').tap();
 	const item = ana.getByRole('menuitem', { name: appI18n('es').game.actions.chess_time });
 	await flushAxeAudit(ana);
+	// VoiceOver says the button again when the focus comes back to it, and would swallow an answer
+	// that arrived at that moment.
+	await ana.evaluate(() => {
+		const button = document.getElementById('more-game-actions')!;
+		const region = document.getElementById('sr-live-assertive')!;
+		button.addEventListener('focus', () => {
+			const back = performance.now();
+			new MutationObserver((_, observer) => {
+				if (!region.textContent) return;
+				observer.disconnect();
+				button.dataset.answeredAfter = String(performance.now() - back);
+			}).observe(region, { childList: true });
+		}, { once: true });
+	});
 	await item.tap();
 	await expectSpoken(ana, es('chess_time_left', { player: 'Berto', time: '10 minutos' }));
+	expect(Number(await ana.locator('#more-game-actions').getAttribute('data-answered-after'))).toBeGreaterThanOrEqual(95);
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 });
