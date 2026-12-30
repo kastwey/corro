@@ -2,7 +2,7 @@
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { gotoLobbyHome, newPlayerPage } from '../helpers/game';
+import { gotoLobbyHome, newPlayerPage, switchTheme } from '../helpers/game';
 
 /** The stamp the E2E server is started with (see playwright.config.ts). */
 const VERSION = '20260823-001';
@@ -46,7 +46,7 @@ test('the footer states the build, and opening it explains what that means', asy
 	await flushAxeAudit(page);
 
 	// Both palettes: the entry and the dialog are read in whichever one the player chose.
-	await page.locator('#theme-toggle').click();
+	await switchTheme(page);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 	await flushAxeAudit(page);
 

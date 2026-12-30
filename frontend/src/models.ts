@@ -1309,6 +1309,8 @@ export interface SavedGameInfo {
    *  where the table was found by the seat. Absent for the browser's own list, which already
    *  knows: it stored the credentials for that seat itself. */
   yourPlayerId?: string;
+  /** The table exists as far as anybody knows, but could not be read just now. */
+  unavailable?: boolean;
 }
 
 // === COMMANDS ===

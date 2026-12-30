@@ -292,6 +292,17 @@ public class GameHubSavedGamesTests
 	}
 
 	[Fact]
+	public async Task GetGamesInfo_ATableThatCannotBeRead_IsNotPassedOffAsGone()
+	{
+		var game = DocFor(NewId(), hostId: "host", hostSecret: "secret");
+		var (hub, _, _) = BuildHub(new StubRepository(game) { UnreadableGame = "broken" });
+
+		var result = await hub.GetGamesInfo(new List<string> { "broken", game.GameId });
+
+		Assert.Equal(new[] { ("broken", true), (game.GameId, false) }, result.Select(info => (info.GameId, info.Unavailable)));
+	}
+
+	[Fact]
 	public async Task GetGamesInfo_EmptyInput_ReturnsEmpty()
 	{
 		var repo = new StubRepository();
@@ -617,8 +628,11 @@ public class GameHubSavedGamesTests
 		public StubRepository(params GameDocument[] games)
 			=> _games = games.ToDictionary(g => g.GameId);
 
+		/// <summary>The id whose load throws, to simulate a backend failure.</summary>
+		public string? UnreadableGame { get; set; }
+
 		public Task<GameDocument?> LoadGameAsync(string gameId)
-			=> Task.FromResult(_games.TryGetValue(gameId, out var g) ? g : null);
+			=> gameId == UnreadableGame ? throw new InvalidOperationException("Storage is down") : Task.FromResult(_games.TryGetValue(gameId, out var g) ? g : null);
 
 		public Task<bool> DeleteGameAsync(string gameId)
 		{

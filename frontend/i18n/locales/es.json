@@ -280,6 +280,7 @@
     "waitingRoom": "Sala de espera",
     "waitingForHost": "Esperando a que el host inicie el juego...",
     "processing": "Procesando...",
+    "openingInvite": "Abriendo la invitación…",
     "startGame": "Iniciar Partida",
     "waitingForPlayers": "Esperando jugadores...",
     "currentPlayers": "Jugadores Actuales",

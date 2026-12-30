@@ -76,7 +76,9 @@ inside a line in the listener's language, it rides as an i18n key and is resolve
 
 - **Loading never moves the focus.** The home page is usable seconds before its games and tables
   arrive, so what arrives fills its place and leaves the focus, and any view the player has opened,
-  alone (`lobby-startup.spec.ts`).
+  alone (`lobby-startup.spec.ts`). An invitation link opens the join page at once and says it is
+  opening; the focus moves to the form when the server answers, unless the player has gone elsewhere
+  or is in a menu.
 - **Dialogs are always native `<dialog>`** (never `<div role="dialog">`). Native dialogs
   bring correct focus trapping and screen-reader semantics for free. On close, focus
   returns to whatever opened it.
@@ -155,8 +157,8 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
 
 How the game is read is the listener's to choose, and each setting belongs to one kind of game. At a
 table, waiting or in a match, the settings menu of the header offers those of the game being played,
-if it has any. The lobby has a button that opens those of every game, each under a heading
-with its name. A saved choice applies at once, in the middle of a match too, and to every match of
+if it has any. That of the lobby offers those of every game, each under a heading with its
+name. A saved choice applies at once, in the middle of a match too, and to every match of
 that kind of game. It changes only what this player hears.
 
 A game's questions are one entry in `GAMES` (`accessibilityDialog.ts`).
@@ -197,6 +199,8 @@ Ctrl+F6 cycle, so Ctrl+Shift+F6 goes to it straight from the board.
 - A phone's browser keeps the page silent until it is touched. While that lasts, and only then, the
   bar has a button to turn the sound on (`soundUnlockButton.ts`).
 - A button that goes away while it has the focus leaves it on its neighbour, never on the page.
+- The lobby has the settings menu on its own, beside the language, with the same items
+  (`settingsMenu.ts`). Its accessibility settings are those of every game.
 
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 

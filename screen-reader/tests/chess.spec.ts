@@ -262,8 +262,14 @@ test('accessibility settings: NVDA hears the question, both answers and that the
 	await bringWindowToFront(await page.title());
 	await nvda.navigateToWebContent();
 
-	const opener = page.locator('#accessibility-settings-btn');
+	const opener = page.locator('#settings-button');
 	await opener.focus();
+	await nvda.press('Enter');
+	await expect(page.locator('.popup-menu__item').first()).toBeFocused();
+	await nvda.press('ArrowDown');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowDown');
+	expect(await heard(nvda), 'after the sounds and the theme').toContain('accessibility settings');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
 	const answers = page.locator('dialog[open] input[name="square-reading"]');
