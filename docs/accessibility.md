@@ -33,6 +33,10 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   client delivers the complete sentence and delays only the hand's DOM
   reconciliation for a short lead. Focus remains on the real card; when the list eventually
   changes, JAWS/NVDA append its new position after the already-started game sentence.
+  **On a touch screen it is the other way round.** VoiceOver does not append: when the played card
+  takes the focus with it, it drops the sentence and reads the card the focus lands on. So the hand
+  changes at once and the sentence follows 500 ms later (`AFTER_HAND_CHANGE_DELAY_MS`), the last
+  thing said. That length has not been measured on a real iPhone yet.
 - The batch is **paced against animation**: if a piece is still sliding across the board,
   the announcements wait at a "gate" until it settles, so "Ana moves to Mayfair" doesn't
   arrive before the token gets there.
@@ -147,7 +151,8 @@ The rest of the games follow the same pattern, from the same parts:
   beside the card are hidden from the screen reader. Activating the card plays it; if it cannot be played,
   the game says why and offers to discard it where that is allowed. A long press opens all its options, in
   a menu that ends with **Close menu** because a phone has no Escape key, and the actions rotor has them too
-  where the browser supports it.
+  where the browser supports it. The orders and displays of the hand, one Tab stop on a keyboard, are one
+  button too, **Sort and show cards**: its menu says what is chosen in each group.
 - **Shake to take the default action** also rolls the die in the race and track games. It is left out of the
   card games on purpose: a phone moved by accident would draw a card that cannot be given back.
 

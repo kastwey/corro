@@ -1,7 +1,7 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
-import { announceHistoryLast, announceHistoryNext, commitAnnouncerBeforeState, createAnnouncer, setAnnouncerHost, AFTER_INTERACTION_DELAY_MS } from '../src/announcer.js';
+import { announceHistoryLast, announceHistoryNext, commitAnnouncerBeforeState, createAnnouncer, setAnnouncerHost, AFTER_HAND_CHANGE_DELAY_MS, AFTER_INTERACTION_DELAY_MS } from '../src/announcer.js';
 import { managePropertiesDialog } from '../src/managePropertiesDialog.js';
 import { clearHandUpdatePacing, HAND_UPDATE_LEAD_MS, takeHandUpdateDelay } from '../src/handUpdatePacing.js';
 // Regression: a native modal (showModal) makes the page background inert, which silences
@@ -350,6 +350,33 @@ test('a changing hand is paced only after its utterance reaches the live region'
 	} finally {
 		clearHandUpdatePacing();
 	}
+});
+
+test('on a touch screen the hand changes first and the story follows it, whole', async (t) => {
+	const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+	Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
+	t.after(() => {
+		if (original) Object.defineProperty(window, 'matchMedia', original);
+		else Reflect.deleteProperty(window, 'matchMedia');
+	});
+	clearHandUpdatePacing();
+	assertive().textContent = '';
+	const announce = createAnnouncer();
+	const start = performance.now();
+
+	announce({ key: '_raw', vars: { text: 'You play 100 km' } }, { assertive: true });
+	assert.equal(commitAnnouncerBeforeState({ paceChangingHand: true }), undefined, 'the state does not wait');
+	assert.equal(takeHandUpdateDelay(), 0, 'nor does the hand');
+	announce({ key: '_raw', vars: { text: 'It is Berto\'s turn' } });
+	assert.equal(commitAnnouncerBeforeState(), undefined, 'the next state does not send the story out early');
+	assert.equal(assertive().textContent, '');
+
+	assert.equal(await waitForText(assertive(), /100 km/), "You play 100 km. It is Berto's turn.");
+	assert.ok(performance.now() - start >= AFTER_HAND_CHANGE_DELAY_MS - 2);
+
+	announce({ key: '_raw', vars: { text: 'Berto draws' } });
+	await commitAnnouncerBeforeState();
+	assert.equal(polite().textContent, 'Berto draws.', 'a move that leaves the hand alone waits for nothing');
 });
 
 test('native announcements preserve priorities, batching, history and the commit before state', async (t) => {

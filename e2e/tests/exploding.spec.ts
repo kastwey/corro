@@ -9,7 +9,7 @@
 import { test, expect } from '../helpers/test';
 import {
 	createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, scriptDice, startGame,
-	watchAnnouncementBeforeHandUpdate,
+	watchAnnouncementAndHandUpdate,
 	switchTheme,
 } from '../helpers/game';
 import { flushAxeAudit } from '../helpers/axeAudit';
@@ -381,7 +381,7 @@ test('exploding: announces an ordinary draw before adding the card to the hand',
 
 	// The live-region write must complete an event-loop turn before the authoritative
 	// repaint inserts the card; simple mutation order inside one turn is not enough for NVDA.
-	const finishDrawOrder = await watchAnnouncementBeforeHandUpdate(berto, /Robas Cortar la mecha/i);
+	const finishDrawOrder = await watchAnnouncementAndHandUpdate(berto, /Robas Cortar la mecha/i);
 	await berto.keyboard.press(' ');
 	await expectAnnouncement(berto, /Robas Cortar la mecha/i);
 	await expect(cards).toHaveCount(9);

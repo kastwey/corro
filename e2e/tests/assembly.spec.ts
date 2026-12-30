@@ -20,7 +20,7 @@ import {
 	newPlayerPage,
 	resetDice,
 	startGame,
-	watchAnnouncementBeforeHandUpdate,
+	watchAnnouncementAndHandUpdate,
 } from '../helpers/game';
 
 const BOARD = 'galactic-workshop';
@@ -75,7 +75,7 @@ test('assembly: install, auto-targeted breakdown, refusal, face-down discard, re
 	await expect(anaCards.first()).toBeFocused();
 
 	// ── Ana installs her Reactor (Enter, no targeting) and hears her refill privately. ──
-	const finishInstallOrder = await watchAnnouncementBeforeHandUpdate(ana, /Instalas un módulo/);
+	const finishInstallOrder = await watchAnnouncementAndHandUpdate(ana, /Instalas un módulo/);
 	await ana.keyboard.press('Enter');
 	await expectAnnouncement(berto, /Ana instala un módulo/);
 	await expectAnnouncement(berto, /Reactor/);
@@ -116,7 +116,7 @@ test('assembly: install, auto-targeted breakdown, refusal, face-down discard, re
 	await ana.keyboard.press('Enter');
 	const discardOffer = ana.locator('.game-dialog', { hasText: /Ya tienes un módulo de ese sistema/ });
 	await expect(discardOffer).toBeVisible();
-	const finishDiscardOrder = await watchAnnouncementBeforeHandUpdate(ana, /Descartas 1 carta/);
+	const finishDiscardOrder = await watchAnnouncementAndHandUpdate(ana, /Descartas 1 carta/);
 	await discardOffer.locator('.btn-primary').click();
 	await expectAnnouncement(berto, /Ana descarta 1 carta/);
 	const discardOrder = await finishDiscardOrder();

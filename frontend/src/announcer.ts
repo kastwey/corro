@@ -11,6 +11,13 @@ import { getAriaNotify, prefersTouchInteraction, type AnnouncementPriority } fro
  */
 export const AFTER_INTERACTION_DELAY_MS = 100;
 
+/**
+ * How long the story of a move waits on a touch screen for the hand it changed. The card that was
+ * played takes the focus with it, and VoiceOver drops whatever it is saying to read the card the
+ * focus lands on. So there the hand changes first and the story, said last, is the one that stays.
+ */
+export const AFTER_HAND_CHANGE_DELAY_MS = 500;
+
 const SELF_SUFFIX = '_self';
 const VICTIM_SUFFIX = '_victim';
 const VICTIM_TEAM_SUFFIX = '_victim_team';
@@ -173,7 +180,7 @@ export interface AnnounceOptions {
 export type AnnounceFn = (event: AnnouncementEvent, options?: AnnounceOptions) => void;
 
 export interface CommitBeforeStateOptions {
-	/** The paired state changes local cards; give its hand repaint a short speech lead. */
+	/** The paired state changes local cards: keep the story and the hand repaint apart. */
 	paceChangingHand?: boolean;
 }
 
@@ -198,6 +205,8 @@ class AnnouncerQueue {
 	private host: HTMLElement | null = null;
 	private batch: string[] = [];
 	private flushTimer: number | null = null;
+	/** The batch is waiting for a hand to change first; nothing else may send it out early. */
+	private heldUntil = 0;
 	private clearTimer: number | null = null;
 	private liveTextClearTimer: number | null = null;
 	private assertiveTextClearTimer: number | null = null;
@@ -453,9 +462,16 @@ class AnnouncerQueue {
 	 *
 	 * Returns undefined when this action delivered no audible line (for example, every
 	 * resolve-phase event is still held by the movement gate), avoiding needless state lag.
+	 * Also undefined on a touch screen when the hand changes: there the state goes first and the
+	 * line follows it, see {@link AFTER_HAND_CHANGE_DELAY_MS}.
 	 */
 	commitBeforeState(options: CommitBeforeStateOptions = {}): Promise<void> | undefined {
 		if (this.batch.length === 0) return undefined;
+		if (options.paceChangingHand && prefersTouchInteraction(document)) {
+			this.heldUntil = performance.now() + AFTER_HAND_CHANGE_DELAY_MS;
+			this.scheduleFlush();
+		}
+		if (performance.now() < this.heldUntil) return undefined;
 
 		let written: Promise<void>;
 		if (this.batchAssertive) {
@@ -486,11 +502,12 @@ class AnnouncerQueue {
 		if (this.flushTimer !== null) {
 			window.clearTimeout(this.flushTimer);
 		}
-		this.flushTimer = window.setTimeout(() => this.flush(), this.coalesceMs);
+		this.flushTimer = window.setTimeout(() => this.flush(), Math.max(this.coalesceMs, this.heldUntil - performance.now()));
 	}
 
 	private flush(): void {
 		this.flushTimer = null;
+		this.heldUntil = 0;
 		if (this.batch.length === 0) return;
 
 		// Join the burst into a single utterance; periods give the reader natural

@@ -20,7 +20,7 @@ import {
 	newPlayerPage,
 	resetDice,
 	startGame,
-	watchAnnouncementBeforeHandUpdate,
+	watchAnnouncementAndHandUpdate,
 	switchTheme,
 } from '../helpers/game';
 
@@ -178,7 +178,7 @@ test('journey: the hand is home — private draw, playing an immunity, statuses 
 	await expect(anaCards.first()).toBeFocused();
 
 	// ── Ana draws with Space: everyone hears THAT, only Ana hears WHAT. ─────────
-	const finishDrawOrder = await watchAnnouncementBeforeHandUpdate(ana, /Robas:/);
+	const finishDrawOrder = await watchAnnouncementAndHandUpdate(ana, /Robas:/);
 	await ana.keyboard.press(' ');
 	await expectAnnouncement(berto, /Ana roba una carta/);
 	await expectAnnouncement(ana, /Robas:/);

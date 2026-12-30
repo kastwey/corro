@@ -944,3 +944,43 @@ test('touch: where the browser has an actions rotor, the card points at its own 
 		delete proto.ariaActionsElements;
 	}
 });
+
+test('touch: every order and display of the hand is behind one button', () => {
+	touchHand({ t: (k, vars) => vars?.choice ? `${vars.group}=${vars.choice}` : k });
+	const tools = () => [...document.querySelectorAll<HTMLElement>('.hand-panel__list-actions button')];
+	const entries = () => [...document.querySelectorAll<HTMLElement>('.popup-menu__item')];
+	assert.deepEqual(tools().map(b => b.textContent), ['game.hand_tools_label'], 'one flick, not eight');
+	assert.equal(tools()[0].getAttribute('aria-haspopup'), 'menu');
+	assert.equal(document.querySelector('.hand-panel__list-actions')!.hasAttribute('role'), false);
+
+	tools()[0].click();
+	assert.equal(tools()[0].getAttribute('aria-expanded'), 'true');
+	assert.equal(tools()[0].nextElementSibling, document.querySelector('.popup-menu'));
+	assert.deepEqual(entries().map(e => e.textContent), [
+		'game.hand_sort_group=game.hand_sort_by_value', 'game.hand_playability_group=game.hand_show_all', 'game.actions.close_menu',
+	]);
+	entries()[0].click();
+	assert.deepEqual(entries().filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.textContent), ['game.hand_sort_by_value']);
+	entries().find(e => e.textContent === 'game.hand_sort_by_type')!.click();
+	assert.equal(panel.currentSort(), 'type');
+	assert.deepEqual(announced, ['game.hand_sorted_type']);
+	assert.equal(document.activeElement, tools()[0]);
+
+	tools()[0].click();
+	assert.equal(entries()[0].textContent, 'game.hand_sort_group=game.hand_sort_by_type');
+	tools()[0].click();
+	assert.equal(document.querySelector('.popup-menu'), null, 'the same button closes it');
+});
+
+test('touch: with no card left to show, the button that brings them back is still there', () => {
+	cards = cards.map(card => ({ ...card, playable: false }));
+	const { faces } = touchHand();
+	const button = document.querySelector<HTMLElement>('[data-focus-id="view-menu"]')!;
+	const pick = (text: string) => [...document.querySelectorAll<HTMLElement>('.popup-menu__item')].find(e => e.textContent === text)!.click();
+	const show = (text: string) => { button.click(); document.querySelectorAll<HTMLElement>('.popup-menu__item')[1].click(); pick(text); };
+	show('game.hand_filter_playable');
+	assert.equal(faces().length, 0);
+	assert.equal(document.activeElement, button);
+	show('game.hand_show_all');
+	assert.equal(faces().length, 3);
+});
