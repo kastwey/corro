@@ -1,7 +1,7 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
-import { announceHistoryLast, announceHistoryNext, commitAnnouncerBeforeState, createAnnouncer, setAnnouncerHost } from '../src/announcer.js';
+import { announceHistoryLast, announceHistoryNext, commitAnnouncerBeforeState, createAnnouncer, setAnnouncerHost, AFTER_INTERACTION_DELAY_MS } from '../src/announcer.js';
 import { managePropertiesDialog } from '../src/managePropertiesDialog.js';
 import { clearHandUpdatePacing, HAND_UPDATE_LEAD_MS, takeHandUpdateDelay } from '../src/handUpdatePacing.js';
 // Regression: a native modal (showModal) makes the page background inert, which silences
@@ -387,6 +387,27 @@ test('native announcements preserve priorities, batching, history and the commit
 	assert.equal(calls[3].priority, 'high');
 	assert.equal(polite().textContent, '');
 	assert.equal(assertive().textContent, '');
+});
+
+test('a line after an interaction waits on a touch screen, and takes the burst with it', async (t) => {
+	const announce = createAnnouncer();
+	const heardAfter = async (coarse: boolean, afterInteraction: boolean, text: string) => {
+		Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: coarse }) });
+		assertive().textContent = '';
+		const start = performance.now();
+		announce({ key: '_raw', vars: { text: 'Berto leaves' } }, { instant: true });
+		announce({ key: '_raw', vars: { text } }, { instant: true, afterInteraction });
+		assert.equal(await waitForText(assertive(), new RegExp(text)), `Berto leaves. ${text}.`);
+		return performance.now() - start;
+	};
+	const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+	t.after(() => {
+		if (original) Object.defineProperty(window, 'matchMedia', original);
+		else Reflect.deleteProperty(window, 'matchMedia');
+	});
+	assert.ok(await heardAfter(true, true, 'Five minutes left') >= AFTER_INTERACTION_DELAY_MS - 2);
+	assert.ok(await heardAfter(false, true, 'Four minutes left') < AFTER_INTERACTION_DELAY_MS, 'a keyboard waits for nothing');
+	assert.ok(await heardAfter(true, false, 'Three minutes left') < AFTER_INTERACTION_DELAY_MS, 'nor does what nobody asked for');
 });
 
 test('a throwing native API falls back to the live region without leaving state waiting', async (t) => {

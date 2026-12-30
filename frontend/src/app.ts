@@ -294,7 +294,7 @@ async function initBoard() {
 	soundManager.unlock();
 	void initSoundOnFirstInteraction();
 	userInteractionDetected = true;
-	globalAnnounce(createAnnouncement('game.sound_unmuted', {}), { instant: true });
+	globalAnnounce(createAnnouncement('game.sound_unmuted', {}), { instant: true, afterInteraction: true });
 	refreshSoundUnlock();
 	}
 	function toggleSound(): void {
@@ -307,7 +307,7 @@ async function initBoard() {
 	refreshSoundUnlock();
 	// Speak the new state instantly (assertive) so the player gets immediate
 	// feedback even mid-utterance.
-	globalAnnounce(createAnnouncement(muted ? 'game.sound_muted' : 'game.sound_unmuted', {}), { instant: true });
+	globalAnnounce(createAnnouncement(muted ? 'game.sound_muted' : 'game.sound_unmuted', {}), { instant: true, afterInteraction: true });
 	}
 	// Turn-flow commands wait for the story to catch up: while this client is still playing
 	// out the current action (token walking, queued segments), acting on the NEXT thing —
@@ -319,7 +319,7 @@ async function initBoard() {
 	// move being told.
 	const guardSettled = makeSettleGuard(
 	presentationSettling,
-	() => globalAnnounce(createAnnouncement('game.actions.wait_settling', {}), { instant: true }),
+	() => globalAnnounce(createAnnouncement('game.actions.wait_settling', {}), { instant: true, afterInteraction: true }),
 	);
 	// Standing on a buyable property you haven't bought? The turn-ADVANCING key forfeits it (auction or
 	// plain discard, per the house rule) — players do it by mistake and lose the property, so confirm
@@ -381,7 +381,7 @@ async function initBoard() {
 	// A doubles re-roll is owed: Enter can't end the turn — the buy is forfeited by rolling again
 	// (Space), which carries the confirm. Speak the same reason the disabled "End turn" action gives.
 	if (guard === 'blocked') {
-		globalAnnounce(createAnnouncement('game.actions.cannot_end_must_roll', {}), { instant: true });
+		globalAnnounce(createAnnouncement('game.actions.cannot_end_must_roll', {}), { instant: true, afterInteraction: true });
 		return;
 	}
 	// The turn really will end and I'm standing on a buyable property: confirm so an accidental
@@ -465,7 +465,7 @@ async function initBoard() {
 		// outcome so a screen-reader user knows it is safe in the clipboard.
 		onCopyRejoinCode: (code) => {
 		void copyToClipboard(code).then(ok => {
-			announce(createAnnouncement(ok ? 'game.rejoin_code_copied' : 'game.rejoin_code_copy_failed', {}), { instant: true });
+			announce(createAnnouncement(ok ? 'game.rejoin_code_copied' : 'game.rejoin_code_copy_failed', {}), { instant: true, afterInteraction: true });
 		});
 		},
 	});
@@ -475,7 +475,7 @@ async function initBoard() {
 	const announce = createAnnouncer();
 	globalAnnounce = announce;
 	auctionDialog.setUnavailableAnnouncer(text =>
-		announce(createAnnouncement('_raw', { text }), { instant: true }));
+		announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }));
 
 	// Voice is an optional deployment capability. The public probe contains one boolean only;
 	// the authenticated token call returns the relay URL just in time for an explicit join.
@@ -573,7 +573,7 @@ async function initBoard() {
 				onDismissed: () => tableView.show({ focus: true }),
 			});
 		},
-		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
+		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 		// A refused hub call carries its reason as a code; the table speaks the reason.
 		explainError: error => {
 			const code = parseHubErrorCode(error);
@@ -602,7 +602,7 @@ async function initBoard() {
 			const { outcome, inviteCode } = await gameClient.answerTableInvitation(inviteGameId, accept);
 			const result = asInviteResult(outcome);
 			announce(createAnnouncement('_raw', { text: inviteResultText(result, tSync) }),
-				{ instant: true });
+				{ instant: true, afterInteraction: true });
 			if (result === 'joining' && inviteCode) {
 				// Leaving is a navigation, not a command: the lobby is where joining lives.
 				// The lobby's own invite-link parameter, so this walks the join everybody else
@@ -618,7 +618,7 @@ async function initBoard() {
 			const { outcome } = await gameClient.inviteToTable(gameId, handle);
 			announce(createAnnouncement('_raw', {
 				text: sendResultText(asSendInviteResult(outcome), handle, tSync),
-			}), { instant: true });
+			}), { instant: true, afterInteraction: true });
 		},
 		answerJoinRequest: async (handle: string, accept: boolean) => {
 			const { outcome } = await gameClient.answerJoinRequest(gameId, handle, accept);
@@ -627,7 +627,7 @@ async function initBoard() {
 					? 'table.joinRequestAdmitted'
 					: outcome === 'DECLINED' ? 'table.joinRequestRefused' : 'table.inviteRefused',
 					{ handle }),
-			}), { instant: true });
+			}), { instant: true, afterInteraction: true });
 		},
 		askToBeFriends: async (playerId: string) => {
 			const result = await requestFriendAtTable(fetch, gameId, playerId);
@@ -635,7 +635,7 @@ async function initBoard() {
 			// these belong to the table.
 			announce(
 				createAnnouncement('_raw', { text: tSync(`table.befriend_${result}`) }),
-				{ instant: true });
+				{ instant: true, afterInteraction: true });
 		},
 	});
 
@@ -652,7 +652,7 @@ async function initBoard() {
 		}),
 		fillAtRandom: () => gameClient.fillTeamsAtRandom({ gameId, hostId: playerSession.playerId }),
 		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
-		error: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
+		error: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	});
 
 	announce(createAnnouncement('game.loading_board', {}));
@@ -677,7 +677,7 @@ async function initBoard() {
 	boardElement: board,
 	getGameState: () => gameManager.getCurrentGameState(),
 	getMyPlayerId: () => gameManager.getMyPlayerId(),
-	announce: (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true }),
+	announce: (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	announceLater: (text: string) => announce(createAnnouncement('_raw', { text })),
 	tSync: (key, vars) => i18nBinder.tSync(key, vars),
 	onStep: () => playTokenHopSound(),
@@ -960,7 +960,7 @@ async function initBoard() {
 		onMortgage: (i) => gameManager.mortgageProperty(i),
 		onUnmortgage: (i) => gameManager.unmortgageProperty(i),
 		onClose: () => restoreActionFocus(opener),
-		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
+		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	});
 	}
 
@@ -969,7 +969,7 @@ async function initBoard() {
 	// bar and players panel already hide the affordance; this also guards the global Ctrl+T
 	// shortcut — speak a brief reason instead of opening a dialog the server would reject.
 	if (!isMyTurn()) {
-		globalAnnounce(createAnnouncement('game.not_your_turn', {}), { instant: true });
+		globalAnnounce(createAnnouncement('game.not_your_turn', {}), { instant: true, afterInteraction: true });
 		return;
 	}
 	const me = gameManager.getMyPlayer();
@@ -1033,7 +1033,7 @@ async function initBoard() {
 		canProposeTrade: isMyTurn() && playerId !== gameManager.getMyPlayerId(),
 		onProposeTrade: () => openTradeBuilder(playerId),
 		onClose: () => board?.focus(),
-		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
+		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	});
 	}
 
@@ -1051,7 +1051,7 @@ async function initBoard() {
 		gameManager.getMyPlayerId() ?? undefined,
 		)!,
 		onClose: () => restoreActionFocus(opener),
-		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
+		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	});
 	}
 
@@ -1156,7 +1156,7 @@ async function initBoard() {
 				GameSessionStore.removeGame(tableId);
 				window.location.href = '/';
 			} catch {
-				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true });
+				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
 			}
 			},
 		},
@@ -1183,7 +1183,7 @@ async function initBoard() {
 				GameSessionStore.removeGame(tableId);
 				window.location.href = '/';
 			} catch {
-				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true });
+				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
 			}
 			},
 		},
@@ -1228,7 +1228,7 @@ async function initBoard() {
 	// bar speaks a disabled action's reason (e.g. "roll again first") when activated.
 	const gameActionsButton = document.getElementById('more-game-actions') as HTMLButtonElement;
 	actionBar.init(document.getElementById('game-actions-mount')!, activateAction,
-		(text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }));
+		(text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }));
 	gameActionsButton.addEventListener('click', () => openGameActions());
 	gameActionsButton.addEventListener('contextmenu', event => {
 		event.preventDefault();
@@ -1247,7 +1247,7 @@ async function initBoard() {
 			return anchor === gameActionsButton ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener);
 		},
 		restoreActionFocus,
-		text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true }),
+		text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	);
 	const shakeDebug = new URLSearchParams(window.location.search).get('shakeDebug') === '1';
 	const shakeRoll = new ShakeRoll(() => {
@@ -1328,7 +1328,7 @@ async function initBoard() {
 				onSelect: () => {
 					void shakeRoll.toggle().then(result => {
 						popupMenu.refreshChecks(gameActionsButton);
-						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}`, {}), { instant: true });
+						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}`, {}), { instant: true, afterInteraction: true });
 					});
 				},
 			},
@@ -1389,7 +1389,7 @@ async function initBoard() {
 			() => { if (opener === board) chessBoard()?.menuDismissed(); });
 	}
 
-	panelNavigator.init((labelKey, vars) => globalAnnounce(createAnnouncement(labelKey, vars ?? {}), { instant: true }));
+	panelNavigator.init((labelKey, vars) => globalAnnounce(createAnnouncement(labelKey, vars ?? {}), { instant: true, afterInteraction: true }));
 	panelNavigator.register({
 	id: 'board',
 	labelKey: 'game.panels.board',
@@ -1858,7 +1858,7 @@ async function initBoard() {
 	});
 	if (decision === 'cannotAfford') {
 		// Reached via the keyboard shortcut while I can't afford it: speak the reason.
-		globalAnnounce(createAnnouncement('game.actions.cannot_buy_no_money', {}), { instant: true });
+		globalAnnounce(createAnnouncement('game.actions.cannot_buy_no_money', {}), { instant: true, afterInteraction: true });
 		return;
 	}
 	if (decision !== 'open' || !pp) return;
@@ -2665,7 +2665,7 @@ async function initBoard() {
 	// Wrapper that converts already-translated text to AnnouncementEvent.
 	// These are user-initiated info queries (money, release passes, navigation), so
 	// they are announced instantly instead of waiting behind the game-event queue.
-	const announceText = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true });
+	const announceText = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
 
 	const gameCommands = new GameCommands({
 	getPlayers: () => tokenAnimator.visiblePlayers(gameManager.getAllPlayers()),
@@ -2753,13 +2753,13 @@ async function initBoard() {
 		? buildPropertyRulesLines(gs?.settings, (k, v) => i18nBinder.tSync(k, v))
 		: currentFamilyView()?.rulesSummary?.() ?? null;
 		if (lines && lines.length > 0) showGameRulesDialog(lines);
-		else globalAnnounce(createAnnouncement('game.game_rules_none', {}), { instant: true });
+		else globalAnnounce(createAnnouncement('game.game_rules_none', {}), { instant: true, afterInteraction: true });
 	};
 
 	const appToolbar = document.getElementById('app-toolbar');
 	if (appToolbar) {
 		const keyOf = (command: string) => Object.keys(keyMap).find(key => keyMap[key] === command);
-		const sayAtOnce = (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true });
+		const sayAtOnce = (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
 		const toolbar = initHeaderToolbar(appToolbar, [
 			{
 				id: 'help-button',
@@ -2816,7 +2816,7 @@ async function initBoard() {
 		// Always consume the Ctrl+D keystroke to prevent the browser from intercepting it
 		const success = panelNavigator.focusById('dialog');
 		if (!success) {
-			globalAnnounce(createAnnouncement('game.no_dialog', {}), { instant: true });
+			globalAnnounce(createAnnouncement('game.no_dialog', {}), { instant: true, afterInteraction: true });
 		}
 		return true; // Always return true to prevent browser's "add to favorites" on Ctrl+D
 		},
@@ -2854,7 +2854,7 @@ async function initBoard() {
 		if (!gs || !myId || !family) return false;
 		const identity = family.identityAnnouncement?.(gs, myId, id => gameManager.getPlayer(id));
 		if (!identity) return false;
-		announce(createAnnouncement(identity.key, identity.vars), { instant: true });
+		announce(createAnnouncement(identity.key, identity.vars), { instant: true, afterInteraction: true });
 		return true;
 	},
 	onReaction: () => {
@@ -2867,7 +2867,7 @@ async function initBoard() {
 		const deck = gs.explodingDeck ?? [];
 		const nope = hand.find(c => deck.find(d => d.id === c.cardId)?.type === 'nope');
 		if (!nope) {
-		announce(createAnnouncement('game.exploding_no_nope', {}), { instant: true });
+		announce(createAnnouncement('game.exploding_no_nope', {}), { instant: true, afterInteraction: true });
 		return true;
 		}
 		void gameManager.explodingNope(nope.instanceId);
@@ -2876,7 +2876,7 @@ async function initBoard() {
 	onInvalidSquareNumber: () => {
 		// Speak the error so a screen-reader user knows the typed number was out of range,
 		// and flash a transient toast so a sighted player sees the same cue.
-		globalAnnounce(createAnnouncement('game.square_not_found', {}), { instant: true });
+		globalAnnounce(createAnnouncement('game.square_not_found', {}), { instant: true, afterInteraction: true });
 		boardToast.show(tSync('game.square_not_found'), 'loss');
 	}
 	});
