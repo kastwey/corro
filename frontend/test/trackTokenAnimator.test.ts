@@ -13,6 +13,9 @@ import type { GameState } from '../src/models.js';
 function gameState(positions: Record<string, number>): GameState {
 	return {
 		gameType: 'track',
+		trackBoard: { trackLength: 100, effects: [
+			{ from: 28, to: 84, kind: 'ladder' }, { from: 87, to: 24, kind: 'snake' }, { from: 40, to: 43, kind: 'ladder' },
+		] },
 		track: { positions: Object.entries(positions).map(([playerId, square]) => ({ playerId, square })) },
 	} as unknown as GameState;
 }
@@ -77,7 +80,39 @@ test('a move walks square by square, one hop per tick, and settles once at the e
 	assert.equal(h.idleCount(), 2, 'the initial snap plus the single landing settle');
 });
 
-test('a snake (or a bounce) walks the piece BACKWARDS to its final square', () => {
+for (const [name, start, mouth, end] of [['ladder', 26, 28, 84], ['snake', 85, 87, 24]] as const) {
+	test(`a ${name} is one hop from its mouth, after the die has been counted square by square`, () => {
+		const gs = { state: gameState({ A: start }) };
+		const h = makeAnimator(gs);
+		h.animator.syncFromState();
+		gs.state = gameState({ A: mouth });
+		h.animator.syncFromState();
+		h.timers.tick();
+		h.timers.tick();
+		assert.equal(h.animator.displayPosition('A'), mouth);
+		assert.equal(h.animator.isAnimating, false, 'it stops where the die landed');
+
+		gs.state = gameState({ A: end });
+		h.animator.syncFromState();
+		assert.equal(h.animator.displayPosition('A'), mouth, 'it is still there while the line begins');
+		h.timers.tick();
+		assert.equal(h.animator.displayPosition('A'), end);
+		assert.equal(h.animator.isAnimating, false);
+		assert.equal(h.stepCount(), 3, 'two for the die, one for the effect');
+	});
+}
+
+test('a walk that only passes the mouth of a ladder is counted whole', () => {
+	const gs = { state: gameState({ A: 39 }) };
+	const h = makeAnimator(gs);
+	h.animator.syncFromState();
+	gs.state = gameState({ A: 43 }); // over 40, whose ladder also leads to 43
+	h.animator.syncFromState();
+	while (h.animator.isAnimating) h.timers.tick();
+	assert.equal(h.stepCount(), 4);
+});
+
+test('a bounce walks the piece BACKWARDS to its final square', () => {
 	const gs = { state: gameState({ A: 20 }) };
 	const h = makeAnimator(gs);
 	h.animator.syncFromState();
