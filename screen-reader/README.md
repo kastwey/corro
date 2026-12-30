@@ -1,4 +1,4 @@
-# Screen-reader suite (NVDA through Guidepup)
+# Screen-reader suite (NVDA and VoiceOver through Guidepup)
 
 This suite listens to a **real screen reader**. [Guidepup](https://github.com/guidepup/guidepup)
 starts a portable NVDA, sends it keys and returns every phrase it speaks, through the same remote
@@ -65,6 +65,20 @@ server's own build when one already happened.
 - Keep NVDA on its defaults and the page in English. The role words asserted are NVDA's English
   ones; the component's content comes from the gallery, which `?lang=es` can switch when a
   Spanish scenario is wanted.
+
+## VoiceOver on a Mac
+
+`voiceover/` holds the scenarios where VoiceOver behaves unlike NVDA, above all what it drops when the
+focus moves. The `voiceover` job runs them on a macOS runner over WebKit, the engine of Safari; on a
+Mac, `npm run setup:voiceover` once and then `npm run test:voiceover`.
+
+- It is **not an iPhone**. Gestures, the rotor and the timing of iOS still need a person with one, and
+  a phone's page is only imitated, with a coarse pointer.
+- Import from [the VoiceOver fixture](helpers/voiceOverTest.ts). `press` puts the browser in front
+  first: every VoiceOver command leaves VoiceOver as the active application, and it would get the key.
+- `listen(action)` gives each phrase with the moment it began. It samples the last phrase, not the
+  sound: a phrase followed at once by another was cut short, or was too quick to be sampled at all.
+- `arriveAt` and `walkOn` read the page item by item, as a flick does.
 
 ## Keeping it honest
 

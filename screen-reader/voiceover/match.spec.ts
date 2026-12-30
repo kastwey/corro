@@ -22,11 +22,14 @@ test('the settings menu: after its last entry comes what is next on screen, not 
 		await press(voiceOver, 'Enter', { capture: false });
 		await expect(entries.first()).toBeFocused();
 	});
-	expect(spoken(opened)).toContain('sound effects');
+	// The name of the entry goes by too fast to be sampled: its shortcut is a phrase of its own.
+	expect(spoken(opened)).toContain('menu item');
 
-	const steps = await entries.count();
-	const walk = await walkOn(voiceOver, steps);
-	expect(walk.join(' ')).not.toContain('powered by');
+	// From the first entry: the rest of them, and one step more, which is where it went wrong.
+	const names = await entries.evaluateAll(all => all.map(entry => entry.firstChild!.textContent!.trim().toLowerCase()));
+	const walk = (await walkOn(voiceOver, names.length)).join(' ');
+	expect(walk).toContain(names.at(-1));
+	expect(walk).not.toContain('powered by');
 });
 
 test('a hand of cards: a flick from the one button above them reads a card, and the next one another card', async ({ page, voiceOver }) => {

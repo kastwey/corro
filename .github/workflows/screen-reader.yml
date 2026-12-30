@@ -6,7 +6,10 @@
 # None of that can be checked on the DOM: it is Chromium's accessibility tree and NVDA's reading of
 # it, and either can change under an update without a line of this repository changing.
 #
-# It runs on a Windows desktop runner:
+# A second job drives VoiceOver on a Mac over WebKit (screen-reader/voiceover/): not an iPhone, but
+# the same screen reader family, which drops what it is saying when the focus moves; NVDA queues it.
+#
+# NVDA runs on a Windows desktop runner and VoiceOver on a macOS one, both free for a public repo:
 #   * on every pull request that reaches the gallery or game runtime, as checked by
 #     screen-reader/affected.mjs. Errors in that decision mean "run".
 #   * nightly, whatever changed, because the browser and NVDA move without us.
@@ -131,7 +134,7 @@ jobs:
       - run: npm run setup:voiceover
         working-directory: screen-reader
 
-      - run: npm run test:voiceover -- --retries=0 # TEMPORARY
+      - run: npm run test:voiceover
         working-directory: screen-reader
         env:
           SR_PREBUILT: '1'

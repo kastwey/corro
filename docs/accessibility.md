@@ -36,7 +36,8 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   **On a touch screen it is the other way round.** VoiceOver does not append: when the played card
   takes the focus with it, it drops the sentence and reads the card the focus lands on. So the hand
   changes at once and the sentence follows 500 ms later (`AFTER_HAND_CHANGE_DELAY_MS`), the last
-  thing said. That length has not been measured on a real iPhone yet.
+  thing said. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not
+  been measured on a real iPhone yet.
 - The batch is **paced against animation**: if a piece is still sliding across the board,
   the announcements wait at a "gate" until it settles, so "Ana moves to Mayfair" doesn't
   arrive before the token gets there.
