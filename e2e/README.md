@@ -109,6 +109,7 @@ Playwright, while root-level files accumulate stale visual states.
 | `shedding-match-end.spec.ts` | A shedding match that actually ENDS: a whole Four Colours round played out card by card (the deal predicted from `cards.json`, playability read off the hand the server sends), plus the regression for a rounds ending that also announced a loss on the target it was not being played to. |
 | `chess.spec.ts` | Two people at the chess board, one in Spanish and one in English: the colour chosen by the host, told to whoever joins and changed at the table; the board introduced and explored, picking up, putting back and playing by keyboard, the reason for every refusal, whole ranks and files read from any square, the board overview, how far a piece gets, going to the pieces mentioned and back, to a piece by its letter, the lines a move opened, typed moves, capture, check, checkmate and stalemate with their end screens, the draw offer declined, repeated and accepted, resigning, castling, a promotion that is backed out of, a reconnection mid-match and a second match at the same table. |
 | `chess-bot.spec.ts` | A chess bot with scripted engine replies: the strength chosen in the lobby is the one the engine is asked for, the bot answers a move, opens when it has White, declines an early draw offer and accepts a level late one, and plays the next match at once. |
+| `chess-clock.spec.ts` | Chess against the clock: the time control chosen in the lobby, with its two numbers only for a custom one; the clocks waiting for both first moves, T and the menu telling the time, the flag ending the match, a draw when the opponent has a bare king, the low-time warning heard by one player alone, a reload that gives no time back, and the clocks on a phone. |
 | `keyboard-help.spec.ts` | Alt+F1: every key says what it does and does nothing, on the chess board, from the chat and over a hand of cards; what it says is on screen in both themes, and it ends with Escape or when a dialog takes the focus. |
 | `header-toolbar.spec.ts` | The bar at the top of every table: one Tab stop reached with Ctrl+Shift+F6 from the board, the help and settings menus with what each opens, says and gives back, in both themes; and on a phone, with the button that turns the sound on. |
 | `accessibility-settings.spec.ts` | How each game is read, chosen in the lobby under the game's name and in the middle of a match, where a game with nothing to choose offers nothing: kept in the browser without an account, carried by the account to another device, refused by the account and said so, and the dialog on a phone. |
@@ -127,6 +128,8 @@ All the plumbing lives in `helpers/game.ts`:
 - `scriptChessReplies(moves, score?)` / `lastChessRequest()` / `setChessPosition(gameId, fen)` —
   the chess engine's queue, what it was asked, and a running match put in any position. Queue the
   replies BEFORE the bot gets the turn: it never invents a move.
+- `setChessClock(gameId, whiteMs, blackMs)` — leaves a running timed match with a clock short of
+  time, so a spec reaches the warning or the flag without waiting for it.
 - `spoken(lang, key, vars)` + `expectSpoken(page, line)` — a `game.*` sentence from the locale file
   with its blanks filled, and the wait for it. `forgetAnnouncements(page)` makes the next wait
   accept only something new.

@@ -777,6 +777,7 @@ const DRAW_REASONS: Readonly<Record<string, string>> = {
 	fifty_moves: 'game.chess_draw_fifty_moves',
 	insufficient_material: 'game.chess_draw_insufficient_material',
 	agreement: 'game.chess_draw_agreement',
+	timeout_draw: 'game.chess_draw_timeout',
 };
 
 /** Why a chess match was drawn, in the words the server announced; null for anything else. */
@@ -789,7 +790,7 @@ export function chessDrawReason(state: GameState, t: Translate): string | null {
 }
 
 /** How a chess match was won, in the sentences the server announced: the mating move and
- *  "Checkmate.", or who resigned. Null when nobody has won. */
+ *  "Checkmate.", who ran out of time or who resigned. Null when nobody has won. */
 export function chessWinReason(state: GameState, myPlayerId: string | null, t: Translate): string | null {
 	const chess = state.chess;
 	if (!chess || !state.winnerId) return null;
@@ -801,10 +802,14 @@ export function chessWinReason(state: GameState, myPlayerId: string | null, t: T
 		const { key, vars } = moveAnnouncement(mate, nameOf(mover), mover === myPlayerId);
 		return `${t(key, vars)} ${t('game.chess_checkmate')}`;
 	}
+	const loser = state.winnerId === chess.whitePlayerId ? chess.blackPlayerId : chess.whitePlayerId;
+	const mine = loser === myPlayerId;
+	if (chess.outcome === 'timeout') {
+		return t(mine ? 'game.chess_timeout_self' : 'game.chess_timeout', { player: nameOf(loser) });
+	}
 	// The server gives a resignation no outcome of its own: it is the only other way to lose.
 	if (chess.outcome) return null;
-	const loser = state.winnerId === chess.whitePlayerId ? chess.blackPlayerId : chess.whitePlayerId;
-	return t(loser === myPlayerId ? 'game.chess_resigned_self' : 'game.chess_resigned', { player: nameOf(loser) });
+	return t(mine ? 'game.chess_resigned_self' : 'game.chess_resigned', { player: nameOf(loser) });
 }
 
 /** Bots below this strength are weakened past what the engine measures. */

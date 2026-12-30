@@ -13,6 +13,7 @@ import type { ChessState, GameState } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 import { prefersTouchInteraction } from './browserCapabilities.js';
 import { registerStatusKeys, playerName } from './cardBoardShell.js';
+import { ChessClockView } from './chessClock.js';
 import { chessPieceSvg } from './chessPieceArt.js';
 import {
 	afterMove, attackersOf, beforeLastMove, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare, lineChanges,
@@ -32,6 +33,8 @@ export interface ChessBoardDeps {
 	getGameState: () => GameState | null;
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
+	/** The same without cutting short what is being said. */
+	announceLater: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	/** The piece-landing earcon, once per quiet move (a capture has a sound of its own). */
 	onStep: () => void;
@@ -121,8 +124,10 @@ export class ChessBoard implements BoardNavigator {
 	/** Where a visit to other pieces began, and the last one reached. */
 	private visit: { from: number; at: number } | null = null;
 	private readonly sending = makeInFlightGuard();
+	private readonly clock: ChessClockView;
 
 	constructor(private readonly element: HTMLElement, private readonly deps: ChessBoardDeps) {
+		this.clock = new ChessClockView(element, deps);
 		element.addEventListener('keydown', event => this.handleKey(event));
 		// Browsers click a focused button when Space is RELEASED, after the press was handled.
 		element.addEventListener('keyup', event => {
@@ -152,6 +157,7 @@ export class ChessBoard implements BoardNavigator {
 	update(state: GameState): void {
 		const chess = state.chess;
 		if (!chess) return;
+		this.clock.update(state);
 		const white = playsWhite(chess, this.deps.getMyPlayerId());
 		const ply = chess.moves.length;
 		// A shorter history is the next match at the same table, possibly with the colours swapped.
@@ -176,6 +182,29 @@ export class ChessBoard implements BoardNavigator {
 		const last = fresh[fresh.length - 1];
 		this.mention([moveSquares(last.uci).to]); // the server is saying this move
 		if (!last.captured) this.deps.onStep();
+	}
+
+	// ── The clock ────────────────────────────────────────────────────────────
+
+	/** The server's tick, once a second while a clock runs. */
+	tickClock(): void {
+		this.clock.refresh();
+	}
+
+	/** T: whose turn it is and what each side has left. False without a clock, where the answer is
+	 *  the one every game gives. */
+	announceTurn(): boolean {
+		const state = this.deps.getGameState();
+		const times = this.clock.sentence();
+		if (!state?.chess || times === null) return false;
+		this.deps.announce(state.isGameOver ? times : `${this.turnSentence(state, state.chess)} ${times}`);
+		return true;
+	}
+
+	private turnSentence(state: GameState, chess: ChessState): string {
+		const onTurn = parseFen(chess.fen).whiteToMove ? chess.whitePlayerId : chess.blackPlayerId;
+		return onTurn === this.deps.getMyPlayerId() ? this.t('game.chess_turn_self')
+			: this.t('game.chess_turn', { player: playerName(state, onTurn) });
 	}
 
 	// ── BoardNavigator ───────────────────────────────────────────────────────
@@ -783,9 +812,7 @@ export class ChessBoard implements BoardNavigator {
 		const parts = [this.t(`game.chess_status_${side}${mine ? '_self' : ''}`, { player, material })];
 		if (strength) parts.push(`${strength}.`);
 		if (!chess.outcome && !state.isGameOver) {
-			const onTurn = position.whiteToMove ? chess.whitePlayerId : chess.blackPlayerId;
-			parts.push(onTurn === this.deps.getMyPlayerId() ? this.t('game.chess_turn_self')
-				: this.t('game.chess_turn', { player: playerName(state, onTurn) }));
+			parts.push(this.turnSentence(state, chess));
 			parts.push(this.checkSentence(state, chess));
 			if (chess.drawOfferedBy) {
 				parts.push(chess.drawOfferedBy === this.deps.getMyPlayerId() ? this.t('game.chess_draw_pending_self')

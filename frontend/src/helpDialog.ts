@@ -16,7 +16,7 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 		case 'WhoIsOnSquare': return tSync('game.help_cmd_who');
 		case 'ShowPropertyInfo': return tSync('game.help_cmd_property_info');
 		case 'AnnounceOwner': return tSync('game.help_cmd_owner');
-		case 'AnnounceTurn': return tSync('game.help_cmd_turn');
+		case 'AnnounceTurn': return tSync(family === 'chess' ? 'game.help_cmd_chess_turn' : 'game.help_cmd_turn');
 		case 'AnnounceMyStatus':
 			// One key ("how am I doing?"), a different answer per family — describe THAT
 			// family's answer, never the whole multi-game sentence. (Card families hide C

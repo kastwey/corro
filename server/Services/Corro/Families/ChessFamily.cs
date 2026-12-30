@@ -47,8 +47,26 @@ public sealed class ChessFamily : IGameFamily
 			}
 		}
 
-		var white = (manifest.ChessRules ?? new ChessRulesConfig()).White;
-		if (!HouseRuleCatalog.ChessWhiteChoices.Contains(white))
+		var rules = manifest.ChessRules ?? new ChessRulesConfig();
+		if (!HouseRuleCatalog.ChessClockChoices.Contains(rules.Clock))
+		{
+			throw new InvalidOperationException(
+				$"chessRules.clock must be one of {string.Join(", ", HouseRuleCatalog.ChessClockChoices)}.");
+		}
+
+		if (rules.ClockMinutes is < ChessClock.MinMinutes or > ChessClock.MaxMinutes)
+		{
+			throw new InvalidOperationException(
+				$"chessRules.clockMinutes must be between {ChessClock.MinMinutes} and {ChessClock.MaxMinutes}.");
+		}
+
+		if (rules.ClockIncrement is < 0 or > ChessClock.MaxIncrementSeconds)
+		{
+			throw new InvalidOperationException(
+				$"chessRules.clockIncrement must be between 0 and {ChessClock.MaxIncrementSeconds}.");
+		}
+
+		if (!HouseRuleCatalog.ChessWhiteChoices.Contains(rules.White))
 		{
 			throw new InvalidOperationException(
 				$"chessRules.white must be one of {string.Join(", ", HouseRuleCatalog.ChessWhiteChoices)}.");
@@ -79,6 +97,7 @@ public sealed class ChessFamily : IGameFamily
 		};
 		var seated = new[] { start.Players[whiteIndex], start.Players[1 - whiteIndex] };
 		var chess = ChessRulebook.CreateInitialState(seated[0].Id, seated[1].Id);
+		chess.Clock = ChessClock.Create(rules);
 
 		var state = new GameState
 		{
@@ -161,6 +180,33 @@ public sealed class ChessFamily : IGameFamily
 			Message = "This family has no dice",
 			Code = "NO_DICE_IN_FAMILY",
 		});
+
+	/// <summary>What the player on turn has left. The countdown is told in whole seconds, so it begins
+	/// earlier by whatever is missing to complete the last one: the deadline stays exact.</summary>
+	public RoundClock? RoundClock(GameState state)
+	{
+		if (state.Chess is not { Outcome: null, Clock: { RunningSince: { } since } clock } chess)
+		{
+			return null;
+		}
+
+		var left = ChessRulebook.Position(chess).WhiteToMove ? clock.WhiteMs : clock.BlackMs;
+		var seconds = (int)Math.Ceiling(left / 1000d);
+		return new RoundClock(since.AddMilliseconds(left - seconds * 1000), seconds);
+	}
+
+	public GameCommand? ExpireRoundCommand(GameState state)
+		=> state.Chess is { Outcome: null, Clock.RunningSince: not null } chess
+			? new ChessExpireClockCommand { PlayerId = ChessRulebook.PlayerToMove(chess) }
+			: null;
+
+	public void OnRestored(GameState state)
+	{
+		if (state.Chess is { } chess)
+		{
+			ChessClock.Resume(chess, DateTime.UtcNow);
+		}
+	}
 
 	/// <summary>With two players, leaving the match IS resigning it.</summary>
 	public string LeaveAnnouncementKey => "game.chess_resigned";

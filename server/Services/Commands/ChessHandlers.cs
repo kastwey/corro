@@ -79,18 +79,27 @@ internal static class ChessTurnFlow
 		var state = context.GameState;
 		var chess = state.Chess!;
 		var toMove = context.Helper.GetPlayer(ChessRulebook.PlayerToMove(chess))!;
+		ChessClock.Stop(chess, DateTime.UtcNow);
 		ChessRulebook.Finish(chess, outcome);
 		state.IsGameOver = true;
 		state.CurrentTurn = null;
 
-		if (outcome == ChessOutcome.Checkmate)
+		if (outcome is ChessOutcome.Checkmate or ChessOutcome.Timeout)
 		{
 			var winner = context.Helper.GetPlayer(ChessRulebook.OpponentOf(chess, toMove.Id))!;
 			(winner.FinishPlace, toMove.FinishPlace) = (1, 2);
 			winner.Status = toMove.Status = PlayerStatus.Finished;
 			state.WinnerId = winner.Id;
 			state.WinnerName = winner.Name;
-			await context.Announce("game.chess_checkmate", null);
+			if (outcome == ChessOutcome.Checkmate)
+			{
+				await context.Announce("game.chess_checkmate", null);
+			}
+			else
+			{
+				await context.Announce("game.chess_timeout", new() { ["player"] = toMove.Name, ["actorId"] = toMove.Id });
+			}
+
 			await context.Announce("game.game_over", new() { ["winner"] = winner.Name, ["actorId"] = winner.Id });
 			return;
 		}
@@ -108,8 +117,24 @@ internal static class ChessTurnFlow
 			ChessOutcome.Repetition => "game.chess_draw_repetition",
 			ChessOutcome.FiftyMoves => "game.chess_draw_fifty_moves",
 			ChessOutcome.InsufficientMaterial => "game.chess_draw_insufficient_material",
+			ChessOutcome.TimeoutDraw => "game.chess_draw_timeout",
 			_ => "game.chess_draw_agreement",
 		}, new() { ["player"] = toMove.Name });
+	}
+
+	/// <summary>Ends the match if the player on turn has no time left, whoever asked for something and
+	/// whatever it was: a move sent after the flag fell is too late. Null while there is time.</summary>
+	public static async Task<ServerResponse?> TimeOutAsync(GameContext context)
+	{
+		var chess = context.GameState.Chess!;
+		if (!ChessClock.FlagFell(chess, DateTime.UtcNow))
+		{
+			return null;
+		}
+
+		var position = ChessRulebook.Position(chess);
+		await FinishAsync(position.CouldMate(!position.WhiteToMove) ? ChessOutcome.Timeout : ChessOutcome.TimeoutDraw, context);
+		return new ChessActionResponse { Action = "timeout", GameEnded = true };
 	}
 
 	public static Task AnnounceDrawDeclinedAsync(Player decliner, GameContext context)
@@ -124,6 +149,11 @@ public sealed class ChessMoveHandler : PlayerCommandHandler<ChessMoveCommand>
 		if (ChessTurnFlow.RequirePlaying(context, out var chess) is { } refusal)
 		{
 			return refusal;
+		}
+
+		if (await ChessTurnFlow.TimeOutAsync(context) is { } timedOut)
+		{
+			return timedOut;
 		}
 
 		if (ChessRulebook.PlayerToMove(chess) != player.Id)
@@ -144,6 +174,7 @@ public sealed class ChessMoveHandler : PlayerCommandHandler<ChessMoveCommand>
 		}
 
 		var record = ChessRulebook.Play(chess, move);
+		var clocksStarted = ChessClock.Press(chess, DateTime.UtcNow);
 		await ChessTurnFlow.AnnounceMoveAsync(player, record, context);
 
 		if (chess.Outcome is { } outcome)
@@ -166,6 +197,11 @@ public sealed class ChessMoveHandler : PlayerCommandHandler<ChessMoveCommand>
 			await context.Announce("game.chess_check", new() { ["player"] = next.Name, ["actorId"] = next.Id });
 		}
 
+		if (clocksStarted)
+		{
+			await context.Announce("game.chess_clock_started", null);
+		}
+
 		// Only the player on turn is told: with two players who simply alternate, repeating it
 		// to whoever has just moved is noise after every single move.
 		await context.Announcer.ToPlayer(next.Id, "game.turn_of_self",
@@ -181,6 +217,11 @@ public sealed class ChessOfferDrawHandler : PlayerCommandHandler<ChessOfferDrawC
 		if (ChessTurnFlow.RequirePlaying(context, out var chess) is { } refusal)
 		{
 			return refusal;
+		}
+
+		if (await ChessTurnFlow.TimeOutAsync(context) is { } timedOut)
+		{
+			return timedOut;
 		}
 
 		// Two offers that crossed on the wire: both players have asked for the draw, so it is agreed.
@@ -210,6 +251,11 @@ public sealed class ChessAnswerDrawHandler : PlayerCommandHandler<ChessAnswerDra
 			return refusal;
 		}
 
+		if (await ChessTurnFlow.TimeOutAsync(context) is { } timedOut)
+		{
+			return timedOut;
+		}
+
 		if (chess.DrawOfferedBy is not { } offerer || offerer == player.Id)
 		{
 			return new ErrorResponse { Message = "There is no draw offer to answer", Code = "CHESS_NO_DRAW_OFFER" };
@@ -225,4 +271,14 @@ public sealed class ChessAnswerDrawHandler : PlayerCommandHandler<ChessAnswerDra
 		await ChessTurnFlow.AnnounceDrawDeclinedAsync(player, context);
 		return new ChessActionResponse { Action = "answer_draw" };
 	}
+}
+
+/// <summary>The clock service saw a deadline pass. The rules look at the clock again: a move may have
+/// been accepted at the very last moment.</summary>
+public sealed class ChessExpireClockHandler : ICommandHandler<ChessExpireClockCommand>
+{
+	public async Task<ServerResponse> HandleAsync(ChessExpireClockCommand command, GameContext context)
+		=> ChessTurnFlow.RequirePlaying(context, out _)
+			?? await ChessTurnFlow.TimeOutAsync(context)
+			?? new ErrorResponse { Message = "Time remains", Code = "CHESS_TIME_REMAINING" };
 }

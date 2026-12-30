@@ -101,7 +101,7 @@ internal sealed class UciSession : IAsyncDisposable
 
 		_previous = request;
 		await SendAsync(UciProtocol.Position(request.StartFen, request.Moves));
-		await SendAsync(approximate ? "go depth 1" : $"go movetime {_options.MoveTimeMs}");
+		await SendAsync(approximate ? "go depth 1" : $"go movetime {MoveTimeMs(request)}");
 		var lines = await ReadSearchAsync(ct);
 		var opinion = UciProtocol.LatestBestScore(lines);
 		if (approximate && UciProtocol.LatestScores(lines) is { Count: > 0 } scores)
@@ -114,6 +114,9 @@ internal sealed class UciSession : IAsyncDisposable
 			?? throw new ChessEngineException("The chess engine found no move in a position that has some.");
 		return new ChessEngineResult(best, opinion);
 	}
+
+	private int MoveTimeMs(ChessEngineRequest request)
+		=> Math.Max(1, Math.Min(_options.MoveTimeMs, request.MaxMoveTimeMs ?? _options.MoveTimeMs));
 
 	/// <summary>Whether this is a later moment of the match the engine was already playing.</summary>
 	private static bool Continues(ChessEngineRequest? previous, ChessEngineRequest next)

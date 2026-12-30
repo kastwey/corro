@@ -571,6 +571,35 @@ public sealed class ChessPosition
 		}
 	}
 
+	/// <summary>Whether this side could still mate by SOME sequence of legal moves, however poorly the
+	/// other defends: what decides if running out of time loses or draws. The other side's own pieces
+	/// count, because they can smother their king.</summary>
+	public bool CouldMate(bool white)
+	{
+		var others = Enumerable.Range(0, 64).Where(s => _board[s] is not ('\0' or 'K' or 'k')).ToList();
+		var own = others.Where(s => IsWhite(_board[s]) == white).Select(s => char.ToLowerInvariant(_board[s])).ToList();
+		if (own.Count == 0)
+		{
+			return false;
+		}
+
+		if (own.Any(piece => piece is 'p' or 'r' or 'q'))
+		{
+			return true;
+		}
+
+		if (own.Contains('n'))
+		{
+			return own.Count > 1
+				|| others.Any(s => IsWhite(_board[s]) != white && char.ToLowerInvariant(_board[s]) != 'q');
+		}
+
+		// Only bishops: they need another on the other colour, or a pawn or knight in the way.
+		return others.Any(s => char.ToLowerInvariant(_board[s]) is 'p' or 'n')
+			|| others.Where(s => char.ToLowerInvariant(_board[s]) == 'b')
+				.Select(s => (FileOf(s) + RankOf(s)) & 1).Distinct().Count() > 1;
+	}
+
 	// ── Notation ─────────────────────────────────────────────────────────────
 
 	/// <summary>Standard algebraic notation with English piece letters ("Nbd7", "exd6", "O-O+", "e8=Q#").</summary>

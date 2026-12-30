@@ -277,3 +277,53 @@
 	text-align: left;
 	vertical-align: top;
 }
+
+/* ---- The clocks (chessClock.ts) ----
+   The running one has a thick frame and an arrow, and the one short of time a double frame: neither
+   is told by colour alone. A disc in the colour of the pieces says whose it is. */
+
+.chess-clocks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	width: min(100%, 86vh, 760px);
+	margin: 0 auto 8px;
+}
+
+.chess-clocks[hidden] { display: none; }
+
+.chess-clock {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+	/* Three pixels are kept for the thickest frame, so that nothing moves when the turn passes. */
+	padding: 5px 9px;
+	border: 1px solid var(--border-strong);
+	outline: 0 solid transparent;
+	border-radius: var(--radius, 8px);
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+.chess-clock::before {
+	content: '';
+	flex: none;
+	width: 0.9em;
+	height: 0.9em;
+	border: 2px solid var(--text);
+	border-radius: 50%;
+	background: #ffffff;
+}
+
+.chess-clock--black::before { background: #1d212e; }
+
+.chess-clock__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.chess-clock__time { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.chess-clock--running { padding: 3px 7px; border: 3px solid var(--accent); }
+.chess-clock--running .chess-clock__time::before { content: '▶'; margin-right: 6px; font-size: 0.7em; vertical-align: 0.15em; }
+
+.chess-clock--urgent { padding: 2px 6px; border: 4px double var(--danger); }

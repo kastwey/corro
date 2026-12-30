@@ -13,6 +13,8 @@ The host decides who plays White: drawn at random, the host, or the host's oppon
 
 Leaving the match counts as resigning.
 
+The host can also choose a clock. It starts once each player has made a move, and whoever runs out of time loses, unless the opponent does not have enough pieces to give checkmate: then it is a draw. **T** says how long each player has left.
+
 ## Playing against a bot
 
 Add a bot to the free chair and choose its strength in ELO points, from 400 to 3190. Below 1320 the strength is only an approximation.

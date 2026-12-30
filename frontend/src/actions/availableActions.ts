@@ -31,6 +31,7 @@ export type ActionId =
 	| 'chessMoveList'
 	| 'chessOverview'
 	| 'chessLineChanges'
+	| 'chessTime'
 	| 'chessOfferDraw'
 	| 'chessAcceptDraw'
 	| 'chessDeclineDraw'
@@ -96,6 +97,8 @@ export interface ChessActionContext {
 	drawOffer: 'mine' | 'rival' | null;
 	/** Nothing pending and I have moved since my last offer. */
 	canOfferDraw: boolean;
+	/** The match is played with a clock. */
+	timed: boolean;
 }
 
 /** A renderable action. `labelKey` is an i18n key. */
@@ -127,6 +130,7 @@ const DESCRIPTORS: Record<ActionId, ActionDescriptor> = {
 	chessMoveList: { id: 'chessMoveList', labelKey: 'game.actions.chess_move_list', shortcut: 'H', menuOnly: true },
 	chessOverview: { id: 'chessOverview', labelKey: 'game.actions.chess_overview', shortcut: 'V', menuOnly: true },
 	chessLineChanges: { id: 'chessLineChanges', labelKey: 'game.actions.chess_line_changes', shortcut: 'Shift+L', menuOnly: true },
+	chessTime: { id: 'chessTime', labelKey: 'game.actions.chess_time', shortcut: 'T', menuOnly: true },
 	chessOfferDraw: { id: 'chessOfferDraw', labelKey: 'game.actions.chess_offer_draw' },
 	chessAcceptDraw: { id: 'chessAcceptDraw', labelKey: 'game.actions.chess_accept_draw' },
 	chessDeclineDraw: { id: 'chessDeclineDraw', labelKey: 'game.actions.chess_decline_draw' },
@@ -180,6 +184,7 @@ function deriveChessContext(gs: GameState | null, myId: string | null): ChessAct
 		anyMoves: chess.moves.length > 0,
 		drawOffer: !chess.drawOfferedBy ? null : chess.drawOfferedBy === myId ? 'mine' : 'rival',
 		canOfferDraw: canOfferDraw(chess, myId),
+		timed: !!chess.clock,
 	};
 }
 
@@ -201,6 +206,7 @@ function chessActions(chess: ChessActionContext, isMyTurn: boolean): ActionDescr
 		refused('chessMoveList', !chess.anyMoves && 'game.actions.chess_no_moves'),
 		refused('chessOverview', false),
 		refused('chessLineChanges', !chess.anyMoves && 'game.actions.chess_no_moves'),
+		...(chess.timed ? [refused('chessTime', false)] : []),
 		...offer,
 		refused('chessResign', false),
 	];

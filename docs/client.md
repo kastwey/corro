@@ -140,6 +140,9 @@ is split accordingly:
   server instead of being played in the next one.
 - **`takeNextKey`** (`commandPrefix.ts`) is the wait behind its O key, and behind Ctrl+Shift+Space in
   a text box: one keystroke, taken before any other handler sees it, given up when the focus leaves.
+- **`chessClock.ts`** counts the time from the moment a state arrives, never from the date of this
+  computer, and repaints on the server's tick. It answers T and warns a player about their own last
+  minute; the figures themselves are never spoken.
 - **`chessPieceArt.ts`** holds one silhouette per piece; `css/chess-board.css` gives it a side.
   It also draws the king beside each player's name, which `tokenIcons.ts` serves as the engine's own
   token for a side.

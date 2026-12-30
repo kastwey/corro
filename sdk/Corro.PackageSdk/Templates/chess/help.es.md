@@ -13,6 +13,8 @@ El anfitrión decide quién juega con blancas: por sorteo, él mismo o su rival.
 
 Salir de la partida equivale a rendirse.
 
+El anfitrión también puede elegir un reloj. Arranca cuando cada jugador ha hecho una jugada, y quien se queda sin tiempo pierde, salvo que a su rival no le queden piezas suficientes para dar mate: entonces son tablas. **T** dice cuánto tiempo le queda a cada uno.
+
 ## Jugar contra un bot
 
 Añade un bot en la silla libre y elige su nivel en puntos ELO, de 400 a 3190. Por debajo de 1320 el nivel es solo una aproximación.
