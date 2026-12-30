@@ -186,20 +186,33 @@ test('chess clock: NVDA hears the time of both sides when asked, and its own war
 	await nvda.press('ArrowUp');
 	await nvda.press('Enter');
 	await nvda.press('d');
-	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
 	await expect(page.locator('#chess-square-e5')).toHaveAttribute('aria-label', 'Black pawn, e5.');
-	expect(await heard(nvda)).toContain('the clocks are running');
-
-	// Short of time: the warning comes by itself, and the end of the match says why.
-	const gameId = new URL(page.url()).searchParams.get('gameId')!;
 	await nvda.clearSpokenPhraseLog();
-	const left = await page.request.post(`/e2e/games/${gameId}/chess/clock`, { data: { whiteMs: 14_000, blackMs: 200_000 } });
-	expect(left.ok()).toBe(true);
-	await expect(page.locator('.chess-clock--white .chess-clock__time')).toHaveText('0:07', { timeout: 15_000 });
-	expect(await heard(nvda)).toMatch(/you have (30|1\d|10) seconds left/);
+	await nvda.press('t');
+	const running = await heard(nvda);
+	expect(running, 'my clock is already running').toMatch(/you have (5|4) minutes/);
+	expect(running).not.toContain('the clocks start once');
+
+	// Short of time: the warning comes by itself, and so does the end of the match. Guidepup keeps
+	// only what is said in the wake of a key, so each one arrives while NVDA reads the status.
+	const gameId = new URL(page.url()).searchParams.get('gameId')!;
+	const heardWhileReading = async (whiteMs: number) => {
+		await nvda.clearSpokenPhraseLog();
+		const reading = nvda.press('s');
+		await page.waitForTimeout(500);
+		const set = await page.request.post(`/e2e/games/${gameId}/chess/clock`, { data: { whiteMs, blackMs: 200_000 } });
+		await reading;
+		expect(set.ok()).toBe(true);
+		return heard(nvda);
+	};
+	const warned = await heardWhileReading(29_000);
+	expect(warned, 'the status is what NVDA was reading').toContain('you play white');
+	expect(warned).toMatch(/you have 2\d seconds left/);
+
+	const lost = await heardWhileReading(1_500);
 	await expect(page.locator('dialog[open] .end-screen')).toBeVisible({ timeout: 15_000 });
-	expect(await heard(nvda), 'how it was lost').toContain('you run out of time');
+	expect(lost, 'how it was lost').toContain('you run out of time');
 });
 
 test('chess lobby: NVDA hears the colour to choose, and the one that is left for whoever joins', async ({ page, nvda }) => {

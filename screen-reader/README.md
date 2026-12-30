@@ -50,6 +50,8 @@ server's own build when one already happened.
   Guidepup's default keeps only the first phrase after a key, which can miss a delayed result count
   or dialog focus announcement. Speech nobody's key caused is never recorded, so a live-region
   line is heard only inside the window of the key that caused it.
+  To hear a line that comes by itself, make it arrive while NVDA is still reading the answer to a
+  key (`heardWhileReading` in the chess clock scenario).
 - Use `openStory()` from [the gallery helper](helpers/galleryStory.ts) to open the story, bring the
   browser window to the front, and hand control to NVDA. In any scenario, press keys **through
   `nvda.press`** so the screen reader owns the keyboard, exactly as a player's does.
