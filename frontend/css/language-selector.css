@@ -73,12 +73,7 @@
 	box-shadow: var(--focus-ring);
 }
 
-/* Theme toggle sized to match the compact language controls. */
-#theme-toggle-mount {
-	display: flex;
-	gap: 8px;
-}
-
+/* The settings button, sized to match the compact language controls. */
 .language-controls .icon-btn {
 	width: 38px;
 	height: 38px;

@@ -254,6 +254,10 @@ public record SavedGameInfo
 	/// which already knows which seat it holds because it stored the credentials for it.
 	/// </summary>
 	public string? YourPlayerId { get; init; }
+
+	/// <summary>The table could not be read just now, so nothing but its id is known. It is not gone:
+	/// a table that no longer exists is left out of the list instead.</summary>
+	public bool Unavailable { get; init; }
 }
 
 public record SavedGamePlayerInfo

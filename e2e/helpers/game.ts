@@ -650,7 +650,7 @@ export async function openHeaderMenu(page: Page, menu: 'help' | 'settings') {
 	return page.locator('.popup-menu');
 }
 
-/** Change to the other theme from the settings menu of a table. */
+/** Change to the other theme from the settings menu, at a table or in the lobby. */
 export async function switchTheme(page: Page): Promise<void> {
 	const menu = await openHeaderMenu(page, 'settings');
 	await menu.getByRole('menuitemcheckbox').nth(1).click();
