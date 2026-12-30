@@ -2,7 +2,7 @@ import { tSync, i18nBinder } from './i18nBinder.js';
 import { pickLocale } from './localizeSquare.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { armHandUpdateAfterAnnouncement } from './handUpdatePacing.js';
-import { getAriaNotify, prefersTouchInteraction, type AnnouncementPriority } from './browserCapabilities.js';
+import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, type AnnouncementPriority } from './browserCapabilities.js';
 
 /**
  * How long a line said after an interaction waits on a touch screen. VoiceOver on iOS says a
@@ -12,9 +12,9 @@ import { getAriaNotify, prefersTouchInteraction, type AnnouncementPriority } fro
 export const AFTER_INTERACTION_DELAY_MS = 100;
 
 /**
- * How long the story of a move waits on a touch screen for the hand it changed. The card that was
- * played takes the focus with it, and VoiceOver drops whatever it is saying to read the card the
- * focus lands on. So there the hand changes first and the story, said last, is the one that stays.
+ * How long the story of a move waits, on a touch screen or a Mac, for the hand it changed. The card
+ * that was played takes the focus with it, and VoiceOver drops whatever it is saying to read the card
+ * the focus lands on. So there the hand changes first and the story, said last, is the one that stays.
  */
 export const AFTER_HAND_CHANGE_DELAY_MS = 500;
 
@@ -462,12 +462,12 @@ class AnnouncerQueue {
 	 *
 	 * Returns undefined when this action delivered no audible line (for example, every
 	 * resolve-phase event is still held by the movement gate), avoiding needless state lag.
-	 * Also undefined on a touch screen when the hand changes: there the state goes first and the
-	 * line follows it, see {@link AFTER_HAND_CHANGE_DELAY_MS}.
+	 * Also undefined where speech yields to focus and the hand changes: there the state goes first
+	 * and the line follows it, see {@link AFTER_HAND_CHANGE_DELAY_MS}.
 	 */
 	commitBeforeState(options: CommitBeforeStateOptions = {}): Promise<void> | undefined {
 		if (this.batch.length === 0) return undefined;
-		if (options.paceChangingHand && prefersTouchInteraction(document)) {
+		if (options.paceChangingHand && speechYieldsToFocus(document)) {
 			this.heldUntil = performance.now() + AFTER_HAND_CHANGE_DELAY_MS;
 			this.scheduleFlush();
 		}

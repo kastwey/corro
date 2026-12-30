@@ -33,7 +33,7 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   client delivers the complete sentence and delays only the hand's DOM
   reconciliation for a short lead. Focus remains on the real card; when the list eventually
   changes, JAWS/NVDA append its new position after the already-started game sentence.
-  **On a touch screen it is the other way round.** VoiceOver does not append: when the played card
+  **On a touch screen and on a Mac it is the other way round.** VoiceOver does not append: when the played card
   takes the focus with it, it drops the sentence and reads the card the focus lands on. So the hand
   changes at once and the sentence follows 500 ms later (`AFTER_HAND_CHANGE_DELAY_MS`), the last
   thing said. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not

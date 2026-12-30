@@ -364,7 +364,7 @@ export interface AnnouncementHandUpdateOrder {
 
 /**
  * Observe one server action's matching live-region write and the next hand mutation.
- * On a keyboard the line leads and the gap is deliberate; on a touch screen the hand does.
+ * On a keyboard the line leads and the gap is deliberate; on a touch screen or a Mac the hand does.
  */
 export async function watchAnnouncementAndHandUpdate(
 	page: Page,

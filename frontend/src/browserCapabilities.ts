@@ -5,6 +5,17 @@ export function prefersTouchInteraction(doc: Document): boolean {
 	return doc.defaultView?.matchMedia?.('(pointer: coarse)').matches ?? false;
 }
 
+/**
+ * Whether a screen reader here may drop what it is saying to read where the focus lands. VoiceOver
+ * does, on a phone and on a Mac; JAWS and NVDA queue. A page cannot ask which one is running, so the
+ * device decides: every touch screen, and every Mac.
+ */
+export function speechYieldsToFocus(doc: Document): boolean {
+	const navigator = doc.defaultView?.navigator as PlatformNavigator | undefined;
+	return prefersTouchInteraction(doc)
+		|| /^mac/i.test(navigator?.userAgentData?.platform || navigator?.platform || '');
+}
+
 type AriaNotify = (text: string, options: { priority: AnnouncementPriority }) => void;
 type NotifySource = { ariaNotify?: AriaNotify };
 type FeaturePolicyProbe = { features?: () => string[]; allowsFeature: (name: string) => boolean };

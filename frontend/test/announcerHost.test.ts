@@ -352,12 +352,15 @@ test('a changing hand is paced only after its utterance reaches the live region'
 	}
 });
 
-test('on a touch screen the hand changes first and the story follows it, whole', async (t) => {
-	const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-	Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
+for (const [device, target, property, value] of [
+	['a touch screen', window, 'matchMedia', () => ({ matches: true })],
+	['a Mac', window.navigator, 'platform', 'MacIntel'],
+] as const) test(`on ${device} the hand changes first and the story follows it, whole`, async (t) => {
+	const original = Object.getOwnPropertyDescriptor(target, property);
+	Object.defineProperty(target, property, { configurable: true, value });
 	t.after(() => {
-		if (original) Object.defineProperty(window, 'matchMedia', original);
-		else Reflect.deleteProperty(window, 'matchMedia');
+		if (original) Object.defineProperty(target, property, original);
+		else Reflect.deleteProperty(target, property);
 	});
 	clearHandUpdatePacing();
 	assertive().textContent = '';

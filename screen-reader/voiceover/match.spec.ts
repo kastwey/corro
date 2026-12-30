@@ -49,15 +49,15 @@ test('a hand of cards: a flick from the one button above them reads a card, and 
 	expect(walk, 'the painted buttons are not read').not.toContain('discard');
 });
 
-test('playing a card on a phone: what happened is said after the card that takes the focus', async ({ page, voiceOver }) => {
-	await asOnAPhone(page);
+for (const phone of [true, false]) test(`playing a card on a ${phone ? 'phone' : 'Mac'}: what happened is said after the card that takes the focus`, async ({ page, voiceOver }) => {
+	if (phone) await asOnAPhone(page);
 	await startBotMatch(page, 'great-route');
 	await readerOn(page, voiceOver);
 	const cards = page.locator('.hand-card');
 	const count = await cards.count();
 	await page.locator('.hand-panel__draw').click();
 	await expect(cards).toHaveCount(count + 1);
-	await page.locator('.hand-card:not(.hand-card--unplayable) .hand-card__main').first().focus();
+	await page.locator(`.hand-card:not(.hand-card--unplayable)${phone ? ' .hand-card__main' : ''}`).first().focus();
 
 	const said = await listen(async () => {
 		await press(voiceOver, 'Enter', { capture: false });

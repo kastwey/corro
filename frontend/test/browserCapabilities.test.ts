@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prefersTouchInteraction } from '../src/browserCapabilities.js';
+import { prefersTouchInteraction, speechYieldsToFocus } from '../src/browserCapabilities.js';
 import { setupDom } from './helpers/dom.js';
 
 test('touch guidance requires a coarse primary pointer, not a narrow viewport', () => {
@@ -13,4 +13,13 @@ test('touch guidance requires a coarse primary pointer, not a narrow viewport', 
 	coarse = true;
 	assert.equal(prefersTouchInteraction(window.document), true);
 	assert.equal(prefersTouchInteraction(window.document.implementation.createHTMLDocument()), false);
+});
+test('speech yields to focus on a touch screen and on a Mac, and nowhere else', () => {
+	const on = (coarse: boolean, navigator: object) =>
+		speechYieldsToFocus({ defaultView: { matchMedia: () => ({ matches: coarse }), navigator } } as unknown as Document);
+	assert.equal(on(true, { platform: 'iPhone' }), true);
+	assert.equal(on(false, { platform: 'MacIntel' }), true, 'Safari');
+	assert.equal(on(false, { platform: 'MacIntel', userAgentData: { platform: 'macOS' } }), true, 'Chrome');
+	assert.equal(on(false, { platform: 'Win32', userAgentData: { platform: 'Windows' } }), false, 'JAWS and NVDA');
+	assert.equal(on(false, { platform: 'Linux x86_64' }), false);
 });
