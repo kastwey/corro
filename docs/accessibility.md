@@ -46,6 +46,10 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   button again right after it is activated, even when the focus stays there, and a line that arrives
   at that moment is lost. The delay was found on a real iPhone; no browser test can hear it.
 
+- **Nothing else may speak when the state repaints.** VoiceOver on iOS reads a change of `aria-current`
+  aloud wherever its cursor is, and it silenced the opponent's move when the players panel marked the
+  new turn. The row label says "Current turn" instead, and is read only when somebody visits it.
+
 ### A live region is a mouth, not a transcript
 
 **Every live region wipes itself once it has been spoken.** This is not tidiness. These regions

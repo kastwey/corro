@@ -68,14 +68,13 @@ test('each player is a focusable row whose aria-label reads name, money, positio
 	assert.equal(rows[0].dataset.playerId, 'A');
 	// Ann is me and the current turn.
 	assert.equal(rows[0].getAttribute('aria-label'), 'Ann. (you). Current turn. Money: 1500 euros. Position: Brown 1');
-	assert.equal(rows[0].getAttribute('aria-current'), 'true');
 	// Bob is in holding → his accessible name surfaces it.
 	assert.equal(rows[1].getAttribute('aria-label'), 'Bob. Money: 800 euros. Position: Pink 1. In holding');
 });
 
 test('the row holding the turn wears a neutral visible badge; the others none', () => {
-	// The old die was misleading in card games. The localized badge is aria-hidden — the
-	// row label + aria-current already carry the same state for a reader.
+	// The old die was misleading in card games. The localized badge is aria-hidden: the
+	// row label already carries the same state for a reader.
 	makePanel();
 	const rows = Array.from(document.querySelectorAll('.player-card')) as HTMLElement[];
 	const badge = rows[0].querySelector('.player-card__turn')!;
@@ -83,6 +82,13 @@ test('the row holding the turn wears a neutral visible badge; the others none', 
 	assert.equal(badge.textContent, 'Turn');
 	assert.equal(badge.getAttribute('aria-hidden'), 'true');
 	assert.equal(rows[1].querySelector('.player-card__turn'), null, 'other rows show none');
+});
+
+test('the turn is said by the row label alone, because VoiceOver reads aria-current over the move', () => {
+	makePanel();
+	const rows = Array.from(document.querySelectorAll('.player-card')) as HTMLElement[];
+	assert.match(rows[0].getAttribute('aria-label')!, /Current turn/);
+	assert.equal(document.querySelector('.player-card[aria-current]'), null);
 });
 
 test('a player with no live connection shows a Disconnected tag and voices it in the row', () => {
