@@ -1,12 +1,13 @@
 /* track-board.css — the track (snakes-and-ladders style) board: a serpentine grid with a
    start tray under it, and an SVG overlay drawing the connectors (ladders/snakes). */
 
-.track-board {
+#board.track-board {
 	position: relative; /* anchors the connector overlay */
 	display: grid;
 	grid-template-columns: repeat(var(--track-cols), minmax(0, 1fr));
 	grid-template-rows: repeat(var(--track-rows), minmax(0, 1fr));
 	gap: 2px;
+	grid-auto-rows: auto;
 	width: min(92vmin, 900px);
 	aspect-ratio: 1;
 	margin: 0 auto;

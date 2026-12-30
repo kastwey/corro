@@ -109,7 +109,7 @@ import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobb
 import type { RaceBoard } from './raceBoard.js';
 import { familyFor, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
 import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionTitle } from './triviaDialogText.js';
-import { familyBotsHaveStrength, familyHasTrades, familySideRule, isToolbarlessFamily } from './familyTraits.js';
+import { familyBotsHaveStrength, familyHasTrades, familySideRule, isRollOnlyFamily, isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
 import { describeMoveOption, describePieceOrigin, seatDisplayName, type RaceCursor } from './raceGeometry.js';
 import { busDestinationLabel } from './busChoice.js';
 import type { BoardNavigator } from './keys.js';
@@ -688,7 +688,7 @@ async function initBoard() {
 		gameManager.notifyAnimationSettled();
 	},
 	motionDisabled: () => isTokenMotionDisabled(),
-	focusBoard: () => board.focus(),
+	openSquareMenu: (cell, opener) => openFamilySquareMenu(cell, opener),
 	openChessSquareMenu: (cell, opener) => openChessSquareMenu(cell, opener),
 	};
 	function ensureFamilyView(gameType: string | undefined): FamilyView | null {
@@ -1244,6 +1244,7 @@ async function initBoard() {
 	const boardMenus = new BoardActionMenus(
 		(anchor, opener) => {
 			if (chessMatchActive()) return anchor === gameActionsButton ? chessGameItems(opener) : chessSquareItems(anchor, opener);
+			if (!propertyMatchActive()) return anchor === gameActionsButton ? familyGameItems(opener) : familySquareItems(anchor, opener);
 			return anchor === gameActionsButton ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener);
 		},
 		restoreActionFocus,
@@ -1251,7 +1252,7 @@ async function initBoard() {
 	);
 	const shakeDebug = new URLSearchParams(window.location.search).get('shakeDebug') === '1';
 	const shakeRoll = new ShakeRoll(() => {
-		if (!propertyMatchActive() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
+		if (!shakeAdvancesTurn() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
 			turnCommands.busy('advance') || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
 			document.activeElement?.closest('dialog[open], input, textarea, select, [contenteditable="true"]')) return false;
 		const action = shakeTurnAction(buildActionContext());
@@ -1272,6 +1273,17 @@ async function initBoard() {
 		return !!state?.chess && !state.isGameOver;
 	}
 
+	function matchActive(): boolean {
+		const state = gameManager.getCurrentGameState();
+		return !!state && !state.isGameOver;
+	}
+
+	/** Property and the games whose whole turn is the die. In a hand of cards a stray shake would
+	 *  draw one, and the activity games have a shake of their own. */
+	function shakeAdvancesTurn(): boolean {
+		return propertyMatchActive() || (matchActive() && isRollOnlyFamily(gameManager.getCurrentGameState()?.gameType));
+	}
+
 	function restoreActionFocus(opener: HTMLElement): void {
 		const target = opener.isConnected && !opener.closest('[hidden]') ? opener : board;
 		// What was chosen in the menu has something to say; the square under the cursor must not.
@@ -1284,15 +1296,14 @@ async function initBoard() {
 	}
 
 	function refreshBoardMenus(): void {
-		const property = propertyMatchActive();
-		const active = property || chessMatchActive();
+		const active = matchActive();
 		gameActionsButton.hidden = !active;
 		gameActionsHeading.hidden = !active && !actionBar.hasActions;
-		if (property && !motionUnavailable && !shakeRestoreStarted) {
+		if (shakeAdvancesTurn() && !motionUnavailable && !shakeRestoreStarted) {
 			shakeRestoreStarted = true;
 			void shakeRoll.restore().then(() => popupMenu.refreshChecks(gameActionsButton));
 		}
-		boardMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index], .chess-square'))] : []);
+		boardMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index], .chess-square, .board-cell--touch'))] : []);
 	}
 
 	function actionItems(actions: ActionDescriptor[], opener: HTMLElement): PopupMenuItem[] {
@@ -1309,6 +1320,57 @@ async function initBoard() {
 		return { actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } };
 	}
 
+	function shakeItems(opener: HTMLElement): PopupMenuItem[] {
+		return [
+			{
+				label: tSync('game.actions.shake_default_action'), get checked() { return shakeRoll.enabled; }, checkRole: 'menuitemcheckbox',
+				disabled: motionUnavailable, reason: motionUnavailable ? tSync('game.actions.shake_unavailable') : undefined,
+				onSelect: () => {
+					void shakeRoll.toggle().then(result => {
+						popupMenu.refreshChecks(gameActionsButton);
+						// Only property has a turn to end by hand; the other games are told about the roll.
+						const suffix = result === 'disabled' || propertyMatchActive() ? '' : '_roll';
+						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}${suffix}`, {}), { instant: true });
+					});
+				},
+			},
+			...(shakeDebug ? [{ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) }] : []),
+		];
+	}
+
+	/** Everything a player of the other games can do or ask, so that none of it needs a keyboard, a
+	 *  long press or the rotor. */
+	function familyGameItems(opener: HTMLElement): PopupMenuItem[] {
+		return [
+			...actionItems(computeAvailableActions(buildActionContext()), opener),
+			...(currentFamilyView()?.gameMenuItems?.() ?? []),
+			{ actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } },
+			playersItem(),
+			...(shakeAdvancesTurn() ? shakeItems(opener) : []),
+			closeActionsItem(),
+		];
+	}
+
+	function familySquareItems(cell: HTMLElement, opener: HTMLElement): PopupMenuItem[] {
+		return [
+			...(currentFamilyView()?.squareMenu?.(cell).items ?? []),
+			{ actionKey: 'game', label: tSync('game.actions.more'), onSelect: () => openGameActions(opener) },
+			closeActionsItem(),
+		];
+	}
+
+	function openFamilySquareMenu(cell: HTMLElement, opener: HTMLElement): void {
+		const menu = matchActive() ? currentFamilyView()?.squareMenu?.(cell) : undefined;
+		if (menu) boardMenus.open(cell, opener, tSync('game.actions_for', { name: menu.title }));
+	}
+
+	/** T: whose turn it is, as the family playing answers it. */
+	function announceTurn(): boolean {
+		if (currentFamilyView()?.announceTurn?.()) return true;
+		return isSimultaneousFamily(gameManager.getCurrentGameState()?.gameType)
+			? gameCommands.announceNoTurns() : gameCommands.announceTurn();
+	}
+
 	function gameActionItems(opener: HTMLElement): PopupMenuItem[] {
 		const actions = computeAvailableActions(buildActionContext());
 		return [
@@ -1322,17 +1384,7 @@ async function initBoard() {
 			...(!actions.some(action => action.id === 'manageProperties') ? [{
 				actionKey: 'manageProperties', label: tSync('game.actions.manage_properties'), onSelect: () => openManageProperties(opener),
 			}] : []),
-			{
-				label: tSync('game.actions.shake_default_action'), get checked() { return shakeRoll.enabled; }, checkRole: 'menuitemcheckbox',
-				disabled: motionUnavailable, reason: motionUnavailable ? tSync('game.actions.shake_unavailable') : undefined,
-				onSelect: () => {
-					void shakeRoll.toggle().then(result => {
-						popupMenu.refreshChecks(gameActionsButton);
-						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}`, {}), { instant: true });
-					});
-				},
-			},
-			...(shakeDebug ? [{ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) }] : []),
+			...shakeItems(opener),
 			closeActionsItem(),
 		];
 	}

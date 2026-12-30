@@ -57,6 +57,7 @@ function make(): { board: RaceBoard; el: HTMLElement; spoken: string[]; gs: Game
 		getMyPlayerId: () => 'A',
 		announce: text => spoken.push(text),
 		tSync: (key: string, vars?: Record<string, unknown>) => (globalThis as any).window.i18next.t(key, vars),
+		openSquareMenu: () => {},
 	});
 	board.update(gs);
 	return { board, el, spoken, gs };
@@ -104,6 +105,7 @@ test('vacant seats render no zone strip and no start band', () => {
 		getMyPlayerId: () => 'A',
 		announce: () => {},
 		tSync: (key: string, vars?: Record<string, unknown>) => (globalThis as any).window.i18next.t(key, vars),
+		openSquareMenu: () => {},
 	});
 	board.update(gs);
 	assert.equal(el.querySelectorAll('.race-zone').length, 2); // not 3
@@ -210,6 +212,7 @@ test('the exploration cursor starts on MY start square, not square 1', () => {
 		getMyPlayerId: () => 'B',
 		announce: () => {},
 		tSync: (key: string, vars?: Record<string, unknown>) => (globalThis as any).window.i18next.t(key, vars),
+		openSquareMenu: () => {},
 	});
 	board.update(gs);
 	assert.ok(el.querySelector('.race-cell[data-square="11"]')!.classList.contains('focused'));

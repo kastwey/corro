@@ -1,10 +1,11 @@
 /* race-board.css — the race (parcheesi-style) board: a circuit ring around per-seat zones. */
 
-.race-board {
+#board.race-board {
 	display: grid;
 	grid-template-columns: repeat(var(--race-cols), minmax(0, 1fr));
 	grid-template-rows: repeat(var(--race-rows), minmax(0, 1fr));
 	gap: 2px;
+	grid-auto-rows: auto;
 	width: min(92vmin, 900px);
 	aspect-ratio: 1;
 	margin: 0 auto;

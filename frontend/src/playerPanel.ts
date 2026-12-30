@@ -164,6 +164,7 @@ export class PlayerPanel {
 			itemSelector: '.player-card',
 			toolbarButtonSelector: '.player-card__actions button',
 			menuLabel: () => t('player_menu_label'),
+			closeLabel: () => tSync('game.actions.close_menu'),
 			menuClass: 'player-context-menu',
 			menuItemClass: 'player-context-menu-item',
 		});
