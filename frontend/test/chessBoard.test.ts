@@ -182,6 +182,55 @@ test('a second activation while the move travels sends nothing', async () => {
 	await h.settle();
 });
 
+test('my move is on the board before the server answers, and the answer changes nothing more', async () => {
+	const h = make();
+	enter(h, 'g1');
+	const spoken = h.spoken.length;
+	enter(h, 'f3');
+	assert.equal(label(h, 'f3'), 'White knight, f3.');
+	assert.equal(label(h, 'g1'), 'Empty, g1.');
+	assert.ok(cell(h, 'f3').classList.contains('chess-square--last'));
+	assert.equal(h.el.querySelector('.chess-square--held, .chess-square--legal'), null);
+	assert.equal(h.steps(), 1);
+	h.update();
+	assert.equal(label(h, 'f3'), 'White knight, f3.', 'a state from before the move does not undo it');
+	assert.equal(h.spoken.length, spoken, 'only the server says the move');
+
+	play(h, record('g1f3', 'Nf3', 'n'), 'rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1');
+	h.update();
+	await h.settle();
+	assert.equal(label(h, 'f3'), 'White knight, f3.');
+	assert.equal(cursor(h), 'f3');
+	assert.equal(h.steps(), 1, 'one move, one step');
+});
+
+test('a move the server refuses, or never receives, goes back to its square', async () => {
+	const h = make();
+	h.el.focus();
+	enter(h, 'g1');
+	enter(h, 'f3');
+	await h.settle();
+	assert.equal(label(h, 'g1'), 'White knight, g1.');
+	assert.equal(label(h, 'f3'), 'Empty, f3.');
+	assert.equal(cursor(h), 'f3', 'the cursor stays where the player left it');
+	h.el.blur();
+	h.el.focus();
+	assert.equal(h.last(), 'Empty, f3.', 'it is still the same match');
+	enter(h, 'g1');
+	assert.equal(h.last(), 'White knight on g1 picked up, 2 destinations: f3 and h3.');
+});
+
+test('while my move travels, the board answers as if it were already played', async () => {
+	const h = make();
+	enter(h, 'g1');
+	enter(h, 'f3');
+	press(h.el, 'd');
+	assert.equal(h.last(), "It's not your turn");
+	press(h.el, 'l');
+	assert.equal(h.last(), ANNOUNCED);
+	await h.settle();
+});
+
 test('Space acts like Enter and never reaches the dice, and a held key acts once', () => {
 	const h = make();
 	let leaked = 0;
@@ -433,6 +482,28 @@ test('a promotion asks for the piece; the answer sends the whole move', async ()
 	assert.equal(dialog(), null);
 	assert.equal(h.spoken.length, spoken, 'the returning focus does not talk over the move');
 	await h.settle();
+});
+
+test('a piece chosen after the match moved on, or ended, promotes nothing and says why', () => {
+	const stale = make(PROMOTION);
+	enter(stale, 'b7');
+	enter(stale, 'b8');
+	stale.state.chess!.legalMoves = [];
+	dialog()!.querySelector('button')!.click();
+	assert.equal(stale.last(), '“b7b8q” is not a legal move now.');
+
+	const over = make(PROMOTION);
+	enter(over, 'b7');
+	enter(over, 'b8');
+	over.state.chess!.outcome = 'time';
+	dialog()!.querySelector('button')!.click();
+	assert.equal(over.last(), 'This match is over.');
+
+	for (const h of [stale, over]) {
+		assert.equal(h.sent.length, 0);
+		assert.equal(h.steps(), 0);
+		assert.match(label(h, 'b7')!, /^White pawn/);
+	}
 });
 
 test('backing out of the promotion keeps the pawn in hand', () => {

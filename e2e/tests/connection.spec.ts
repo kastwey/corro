@@ -6,6 +6,7 @@
 // rejoin the reconnection is announced (first-person for the returning player) and
 // every flag clears.
 
+import type { Page } from '../helpers/test';
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
@@ -22,6 +23,19 @@ import {
 } from '../helpers/game';
 
 const BOARD = 'galactic-empire';
+
+/** Close the raw websocket under SignalR, as a network blip does. */
+async function dropTransport(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		// Reach the raw socket through SignalR's internals (names vary across builds).
+		const hub: any = (window as any).__corroConnection;
+		const transport = (hub.connection ?? hub._connection)?.transport;
+		// The minified bundle mangles the field name; find the socket by instance.
+		const ws = Object.values(transport ?? {}).find((v): v is WebSocket => v instanceof WebSocket);
+		if (!ws) throw new Error('websocket not found on the SignalR transport');
+		ws.close();
+	});
+}
 
 test.beforeEach(async () => {
 	await resetDice();
@@ -103,15 +117,7 @@ test('a transport blip auto-rejoins: the game stays audible after the reconnecti
 
 	// Berto's transport drops WITHOUT a page reload: closing the raw websocket makes
 	// SignalR start its automatic reconnection (a fresh connection id).
-	await berto.evaluate(() => {
-		// Reach the raw socket through SignalR's internals (names vary across builds).
-		const hub: any = (window as any).__corroConnection;
-		const transport = (hub.connection ?? hub._connection)?.transport;
-		// The minified bundle mangles the field name; find the socket by instance.
-		const ws = Object.values(transport ?? {}).find((v): v is WebSocket => v instanceof WebSocket);
-		if (!ws) throw new Error('websocket not found on the SignalR transport');
-		ws.close();
-	});
+	await dropTransport(berto);
 
 	// The automatic re-join reaches the server: Berto hears his own return first-person
 	// (only an authenticated, re-mapped connection receives the _self variant).
@@ -123,6 +129,49 @@ test('a transport blip auto-rejoins: the game stays audible after the reconnecti
 	const rolledLine = (app.game.dice_rolled as string)
 		.replace('{{player}}', 'Ana').replace('{{die1}}', '2').replace('{{die2}}', '3').replace('{{total}}', '5');
 	await expectAnnouncement(berto, new RegExp(rolledLine.replace(/[+]/g, '\\+')));
+});
+
+// The player who is waiting does nothing that would revive the connection, so it has to come back on
+// its own, and soon: SignalR's default schedule waits 10 s after the second attempt, then 30, then
+// never again.
+test('after a few seconds without network the board comes back by itself, soon', async ({ browser }) => {
+	const app = appI18n('es');
+	const ana = await newPlayerPage(browser);
+	const berto = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', 'snakes-and-ladders');
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+
+	// No new connection can be negotiated until two retries (0 s and 2 s) have failed.
+	let refused = 0;
+	const negotiate = /\/gamehub\/negotiate/;
+	await berto.route(negotiate, route => { refused++; return route.abort('internetdisconnected'); });
+	await dropTransport(berto);
+	await expect.poll(() => refused).toBe(2);
+	await berto.unroute(negotiate);
+
+	const networkBack = Date.now();
+	await expectAnnouncement(berto, new RegExp(app.game.player_reconnected_self));
+	expect(Date.now() - networkBack).toBeLessThan(6000);
+});
+
+test('an action that fails while offline says so, and the connection is still recovered', async ({ browser }) => {
+	const app = appI18n('es');
+	const ana = await newPlayerPage(browser);
+	const berto = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', 'snakes-and-ladders');
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+
+	const negotiate = /\/gamehub\/negotiate/;
+	await ana.route(negotiate, route => route.abort('internetdisconnected'));
+	await dropTransport(ana);
+	await expectAnnouncement(berto, /Ana se ha desconectado/);
+	await actionButton(ana, 'rollDice').click();
+	await expectAnnouncement(ana, new RegExp(app.game.command_lost));
+	await ana.unroute(negotiate);
+
+	await expectAnnouncement(berto, /Ana se ha vuelto a conectar/);
 });
 
 test('an action while disconnected kicks an immediate reconnect and carries through', async ({ browser }) => {

@@ -762,8 +762,6 @@ export class CategoriesBoard {
 
 	// ── Family chassis ────────────────────────────────────────────────────────
 
-	isAnimating(): boolean { return false; }
-
 	/** T answers with the round headline and this player's own job, which is exactly what the
 	 *  round card shows — hearing it and reading it can never diverge. */
 	announceTurn(): boolean {

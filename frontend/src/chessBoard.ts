@@ -5,6 +5,9 @@
 // its whole description as its name, so a swipe reads it and a double tap activates it. Both end
 // in activate(): the first activation picks a piece up, the second puts it on a square.
 //
+// My own move is drawn the moment it is chosen, without waiting for the server's answer: it is one
+// of the legal moves the server sent. The answer then confirms it, or puts the piece back.
+//
 // The board never says what a move did. That sentence is the server's, and it reaches everyone.
 // What is spoken here is what the player is looking at and why a choice was refused.
 
@@ -18,14 +21,13 @@ import { chessPieceSvg } from './chessPieceArt.js';
 import {
 	afterMove, attackersOf, beforeLastMove, boardOverview, botStrengthLabel, capitalize, capturesEnPassant, castlingSide, destinationsFrom, fileOf, fileSentence, isLightSquare, kingSquare, lineChanges,
 	localizedSan, materialLabel, movableSquares, moveAnnouncement, moveInWords, movesBetween, moveSquares,
-	parseFen, parseTypedMove, passedPawn, pieceLabel, describePieceKey, pieceForKey, pieceLetter, pieceListing, pieceNoun, pieceNouns, piecesOfKind, piecesOfSide, playsWhite, PROMOTION_LETTERS,
+	parseFen, parseTypedMove, passedPawn, pieceLabel, describePieceKey, pieceForKey, pieceLetter, pieceListing, pieceNoun, pieceNouns, piecesOfKind, piecesOfSide, playMove, playsWhite, PROMOTION_LETTERS,
 	rankOf, rankSentence, reaches, reachSentence, safetySentence, slideAlong, squareIndex, squareName, squaresNamedIn, targetsSentence, visualOrder, visualStep, type ChessPosition,
 } from './chessRules.js';
 import { matchesCommandPrefix, spokenChord, takeNextKey, type CommandPrefixCue } from './commandPrefix.js';
 import { installContextMenuTouch } from './contextMenuTouch.js';
 import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
-import { makeInFlightGuard } from './inFlightGuard.js';
 import { joinList } from './listFormat.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 
@@ -46,7 +48,8 @@ export interface ChessBoardDeps {
 	/** Open the menu of a square; `opener` is where the focus goes back to. */
 	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 	commands: {
-		/** Send a move chosen when `ply` moves had been played; settles once it was answered. */
+		/** Send a move chosen when `ply` moves had been played; settles once the state that answers
+		 *  it is in getGameState(), or once it is known that none will come. */
 		move: (uci: string, ply: number) => Promise<void>;
 	};
 }
@@ -123,7 +126,8 @@ export class ChessBoard implements BoardNavigator {
 	private mentioned: { square: number; symbol: string }[] = [];
 	/** Where a visit to other pieces began, and the last one reached. */
 	private visit: { from: number; at: number } | null = null;
-	private readonly sending = makeInFlightGuard();
+	/** The match with my move already played, while the server has not answered it. */
+	private preview: ChessState | null = null;
 	private readonly clock: ChessClockView;
 
 	constructor(private readonly element: HTMLElement, private readonly deps: ChessBoardDeps) {
@@ -155,9 +159,14 @@ export class ChessBoard implements BoardNavigator {
 
 	/** Repaint from an authoritative state. Never speaks and never moves the cursor or the focus. */
 	update(state: GameState): void {
-		const chess = state.chess;
+		const chess = this.chess();
 		if (!chess) return;
 		this.clock.update(state);
+		this.show(chess);
+	}
+
+	/** Draw a match: the one the server sent, or that one with my move already played. */
+	private show(chess: ChessState): void {
 		const white = playsWhite(chess, this.deps.getMyPlayerId());
 		const ply = chess.moves.length;
 		// A shorter history is the next match at the same table, possibly with the colours swapped.
@@ -196,8 +205,9 @@ export class ChessBoard implements BoardNavigator {
 	announceTurn(): boolean {
 		const state = this.deps.getGameState();
 		const times = this.clock.sentence();
-		if (!state?.chess || times === null) return false;
-		this.deps.announce(state.isGameOver ? times : `${this.turnSentence(state, state.chess)} ${times}`);
+		const chess = this.chess();
+		if (!state || !chess || times === null) return false;
+		this.deps.announce(state.isGameOver ? times : `${this.turnSentence(state, chess)} ${times}`);
 		return true;
 	}
 
@@ -528,7 +538,7 @@ export class ChessBoard implements BoardNavigator {
 	private activate(square: number): void {
 		const chess = this.chess();
 		const position = this.position();
-		if (!chess || !position || this.sending.busy('move')) return;
+		if (!chess || !position || this.preview) return;
 		const refusal = this.cannotPlay(chess);
 		if (refusal) { this.deps.announce(refusal); return; }
 
@@ -605,9 +615,18 @@ export class ChessBoard implements BoardNavigator {
 	private play(uci: string): void {
 		const chess = this.chess();
 		if (!chess) return;
-		this.held = null;
-		this.paint();
-		void this.sending.run('move', () => this.deps.commands.move(uci, chess.moves.length));
+		this.preview = playMove(chess, uci);
+		this.show(this.preview);
+		void this.deps.commands.move(uci, chess.moves.length).finally(() => this.endPreview());
+	}
+
+	/** The move was answered. If the state still lacks it, it was refused or never arrived. */
+	private endPreview(): void {
+		const refused = this.chess() === this.preview;
+		this.preview = null;
+		if (!refused) return;
+		this.lastPly--; // back to the same match, not on to a new one
+		this.show(this.chess()!);
 	}
 
 	private choosePromotion(square: number, moves: string[]): void {
@@ -627,7 +646,7 @@ export class ChessBoard implements BoardNavigator {
 						this.expectQuietFocus();
 						dialogManager.close();
 						const uci = moves.find(move => moveSquares(move).promotion === letter);
-						if (uci) this.play(uci);
+						if (uci) this.playPromotion(uci);
 					},
 				})),
 				{ label: this.t('game.chess_cancel'), variant: 'secondary' as const, action: () => dialogManager.close() },
@@ -635,10 +654,20 @@ export class ChessBoard implements BoardNavigator {
 		});
 	}
 
+	/** The match may have moved on, or ended, while the dialog was open. */
+	private playPromotion(uci: string): void {
+		const chess = this.chess();
+		if (!chess) return;
+		const refusal = this.cannotPlay(chess)
+			?? (chess.legalMoves.some(move => move.uci === uci) ? null : this.t('game.chess_typed_illegal', { move: uci }));
+		if (refusal) this.deps.announce(refusal);
+		else this.play(uci);
+	}
+
 	/** G and the toolbar button: write the move instead of walking to it. */
 	openTypedMove(): void {
 		const chess = this.chess();
-		if (!chess || this.sending.busy('move')) return;
+		if (!chess || this.preview) return;
 		const refusal = this.cannotPlay(chess);
 		if (refusal) { this.deps.announce(refusal); return; }
 
@@ -756,11 +785,12 @@ export class ChessBoard implements BoardNavigator {
 
 	private speakLastMove(): void {
 		const state = this.deps.getGameState();
-		const move = state?.chess?.moves[state.chess.moves.length - 1];
-		if (!state?.chess || !move) { this.deps.announce(this.t('game.chess_no_moves')); return; }
-		const mover = move.white ? state.chess.whitePlayerId : state.chess.blackPlayerId;
+		const chess = this.chess();
+		const move = chess?.moves[chess.moves.length - 1];
+		if (!state || !chess || !move) { this.deps.announce(this.t('game.chess_no_moves')); return; }
+		const mover = move.white ? chess.whitePlayerId : chess.blackPlayerId;
 		const { key, vars } = moveAnnouncement(move, playerName(state, mover), mover === this.deps.getMyPlayerId());
-		this.tell([this.t(key, vars), this.checkSentence(state, state.chess)].filter(Boolean).join(' '), [moveSquares(move.uci).to]);
+		this.tell([this.t(key, vars), this.checkSentence(state, chess)].filter(Boolean).join(' '), [moveSquares(move.uci).to]);
 	}
 
 	/** Shift+L: which lines the last move opened or closed for the pieces that stayed where they were. */
@@ -801,7 +831,7 @@ export class ChessBoard implements BoardNavigator {
 
 	/** S / Shift+S: colour, material, whose turn it is, check and a waiting draw offer. */
 	private statusOf(state: GameState, playerId: string, mine: boolean): string | null {
-		const chess = state.chess;
+		const chess = this.chess();
 		if (!chess) return null;
 		const position = parseFen(chess.fen);
 		const white = playsWhite(chess, playerId);
@@ -1076,7 +1106,8 @@ export class ChessBoard implements BoardNavigator {
 	// ── State ────────────────────────────────────────────────────────────────
 
 	private chess(): ChessState | null {
-		return this.deps.getGameState()?.chess ?? null;
+		const chess = this.deps.getGameState()?.chess ?? null;
+		return chess && this.preview && chess.moves.length < this.preview.moves.length ? this.preview : chess;
 	}
 
 	private position(): ChessPosition | null {

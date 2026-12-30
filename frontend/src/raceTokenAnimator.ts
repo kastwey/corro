@@ -126,31 +126,17 @@ export class RaceTokenAnimator {
 		// Motion went off mid-walk (typically the window was hidden and its timers are now
 		// clamped to ≥1 s): jump to the destination, silently, instead of limping through
 		// the remaining hops out of rhythm.
-		if (this.options.motionDisabled?.()) {
-		this.animatingPieces.delete(key);
-		this.displayPieces.set(key, { ...to });
+		const motionOff = this.options.motionDisabled?.() ?? false;
+		const hop = path[stepIndex++];
+		const arrived = motionOff || stepIndex === path.length;
+		if (arrived) this.animatingPieces.delete(key);
+		this.displayPieces.set(key, { ...(arrived ? to : hop) });
 		this.options.render();
-		if (this.animatingPieces.size === 0) this.options.onIdle?.();
-		return;
-		}
-		if (stepIndex < path.length) {
-		const nextPiece = path[stepIndex];
-		this.displayPieces.set(key, { ...nextPiece });
-		this.options.render();
-		this.options.onStep?.();
-		stepIndex++;
-		const timer = this.options.setTimer!(animateStep, this.options.stepDelayMs);
-		this.pendingTimers.push(timer);
-		} else {
-		// Done animating this piece
-		this.animatingPieces.delete(key);
-		this.displayPieces.set(key, { ...to });
-		this.options.render();
-
-		// If no more pieces animating, call onIdle
-		if (this.animatingPieces.size === 0) {
+		if (!motionOff) this.options.onStep?.();
+		if (!arrived) {
+			this.pendingTimers.push(this.options.setTimer!(animateStep, this.options.stepDelayMs));
+		} else if (this.animatingPieces.size === 0) {
 			this.options.onIdle?.();
-		}
 		}
 	};
 

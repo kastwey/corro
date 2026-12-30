@@ -5,7 +5,7 @@
 // Between them the positions reach every mark the board draws and both of its dialogs.
 
 import { ChessBoard } from '../../chessBoard.js';
-import { afterMove, moveAnnouncement, moveSquares, parseFen, squareName, type ChessPiece } from '../../chessRules.js';
+import { moveAnnouncement, playMove } from '../../chessRules.js';
 import type { ChessMoveRecord, GameState } from '../../models.js';
 import { popupMenu } from '../../popupMenu.js';
 import { soundEvents } from '../../soundEvents.js';
@@ -74,31 +74,12 @@ function stateFor(setup: Setup): GameState {
 	} as unknown as GameState;
 }
 
-/** The placement field of a FEN, from the 64 squares. */
-function placement(squares: readonly (ChessPiece | null)[]): string {
-	return Array.from({ length: 8 }, (_, row) => squares.slice((7 - row) * 8, (8 - row) * 8)
-		.map(piece => piece ? (piece.white ? piece.letter.toUpperCase() : piece.letter) : '1').join('')
-		.replace(/1+/g, run => String(run.length))).join('/');
-}
-
 /** Put a move on the board, well enough for a page with no server behind it. */
 function answer(state: GameState, uci: string): ChessMoveRecord {
-	const chess = state.chess!;
-	const before = parseFen(chess.fen);
-	const { from, to, promotion } = moveSquares(uci);
-	const piece = before.squares[from]!;
-	const enPassant = piece.letter === 'p' && from % 8 !== to % 8 && !before.squares[to];
-	const captured = enPassant ? 'p' : before.squares[to]?.letter ?? null;
-	const castling = piece.letter === 'k' && Math.abs(to - from) === 2 ? (to > from ? 'short' : 'long') : null;
-	const record: ChessMoveRecord = {
-		uci, white: piece.white, piece: piece.letter, captured, enPassant, castling, promotion,
-		san: chess.legalMoves.find(move => move.uci === uci)?.san ?? squareName(to),
-	};
-	state.currentTurn = piece.white ? chess.blackPlayerId : chess.whitePlayerId;
-	Object.assign(chess, {
-		fen: `${placement(afterMove(before, uci).squares)} ${piece.white ? 'b' : 'w'} - - 0 1`,
-		moves: [...chess.moves, record], legalMoves: [], inCheck: false,
-	});
+	const chess = playMove(state.chess!, uci);
+	const record = chess.moves[chess.moves.length - 1];
+	state.chess = chess;
+	state.currentTurn = record.white ? chess.blackPlayerId : chess.whitePlayerId;
 	return record;
 }
 

@@ -26,7 +26,6 @@ export interface DraftBoardDeps {
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
-	onIdle: () => void;
 	motionDisabled: () => boolean;
 	commands: {
 		/** Commit the secret pick; the second card rides an "extra" on my table. */
@@ -77,11 +76,6 @@ export class DraftBoard {
 	/** The active rules for the rules dialog (Ctrl+Shift+F1). */
 	rulesSummary(): string[] {
 		return buildDraftRulesLines(this.deps.getGameState()?.draftRules, this.deps.tSync);
-	}
-
-	/** No piece animation in this family (reveals land instantly). */
-	isAnimating(): boolean {
-		return false;
 	}
 
 	/** Every RIVAL's status (Shift+S), each led by their name. My own is the plain S. */

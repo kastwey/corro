@@ -170,3 +170,19 @@ test('three segments serialize one hop at a time', () => {
 	r.sequencer.onSettle();
 	assert.deepEqual(r.log, ['event:s1', 'state:1', 'event:s2', 'state:2', 'event:s3', 'state:3']);
 });
+
+test('catching up waits for the state still behind the barrier, and is immediate with none', async () => {
+	const log: string[] = [];
+	const sequencer = new TurnSequencer({
+		deliverEvents: () => undefined,
+		beforeApplyState: () => new Promise<void>(resolve => setTimeout(resolve, 5)),
+		applyState: s => log.push((s as unknown as { label: string }).label),
+		isAnimating: () => false,
+	});
+	await sequencer.whenCaughtUp();
+	sequencer.enqueueState(state('X'));
+	sequencer.enqueueState(state('Y'));
+	assert.deepEqual(log, []);
+	await sequencer.whenCaughtUp();
+	assert.deepEqual(log, ['X', 'Y']);
+});

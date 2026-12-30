@@ -2180,7 +2180,7 @@
     "free_parking_pot_label": "Bote acumulado: {{amount}} {{currencyName}}",
     "game_created": "Partida creada. Código: {{gameId}}",
     "game_has_started": "La partida ha comenzado",
-    "command_error": "Error: {{error}}",
+    "command_lost": "Se ha perdido la conexión y puede que tu acción no haya llegado. Comprueba la partida e inténtalo de nuevo.",
     "player_not_identified": "Jugador no identificado",
     "not_your_turn": "No es tu turno",
     "help_title": "Atajos de teclado",

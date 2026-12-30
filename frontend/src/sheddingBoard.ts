@@ -97,7 +97,6 @@ export interface SheddingBoardDeps {
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
-	onIdle: () => void;
 	motionDisabled: () => boolean;
 	commands: {
 		play: (instanceId: string, chosenColor?: string | null, extraInstanceIds?: string[] | null) => void;
@@ -173,11 +172,6 @@ export class SheddingBoard {
 			);
 		}
 		return shortcuts;
-	}
-
-	/** No piece animation in this family (plays land instantly). */
-	isAnimating(): boolean {
-		return false;
 	}
 
 	/** Every RIVAL's status (Shift+S), each led by their name — the on-demand "who is

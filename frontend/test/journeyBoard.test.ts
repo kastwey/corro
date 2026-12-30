@@ -105,7 +105,6 @@ beforeEach(() => {
 		getMyPlayerId: () => 'me',
 		announce: text => { announced.push(text); },
 		tSync: t,
-		onIdle: () => {},
 		motionDisabled: () => motionOff,
 		commands: {
 			draw: () => { drawn++; },
@@ -375,7 +374,19 @@ test('team mode: with several rival TEAMS the picker offers their colour words',
 	assert.deepEqual(played, [['stop#0', 'r3']]);
 });
 
-test('cars sit at their kilometre share of the strip and snap under reduced motion', () => {
+test('a car goes to its latest kilometres at once, however soon the last ones came', () => {
+	motionOff = false;
+	const car = () => Array.from(boardEl.querySelectorAll<HTMLElement>('.journey-car'))
+		.find(el => el.dataset.playerId === 'r1')!;
+	view.update(gs);
+	for (const km of [200, 300, 0]) {
+		gs.journey!.seats[1].km = km;
+		view.update(gs);
+		assert.equal(car().style.left, `${km / 10}%`);
+	}
+});
+
+test('cars sit at their kilometre share of the strip', () => {
 	gs.journey!.seats[0].km = 250;
 	gs.journey!.seats[1].km = 1000;
 	view.update(gs);
@@ -386,7 +397,6 @@ test('cars sit at their kilometre share of the strip and snap under reduced moti
 	assert.equal(byId.get('me'), '25%');
 	assert.equal(byId.get('r1'), '100%');
 	assert.equal(byId.get('r2'), '0%');
-	assert.equal(view.isAnimating(), false); // reduced motion: never mid-slide
 });
 
 // ── The dashboard's battle-state flag (live-play request: Eric couldn't read his own

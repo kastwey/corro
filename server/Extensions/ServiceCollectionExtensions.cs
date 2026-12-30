@@ -194,7 +194,7 @@ public static class ServiceCollectionExtensions
 
 		// ASP.NET Core transport services.
 		services.AddControllers();
-		services.AddSignalR()
+		services.AddSignalR(options => options.KeepAliveInterval = SignalRKeepAliveInterval)
 			.AddJsonProtocol(options =>
 			{
 				options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -205,6 +205,10 @@ public static class ServiceCollectionExtensions
 
 		return services;
 	}
+
+	/// <summary>How often a quiet connection is pinged. The client takes 15 s of silence for a dead one
+	/// (SERVER_SILENCE_TIMEOUT_MS in gameClient.ts), so this must stay well below that.</summary>
+	internal static readonly TimeSpan SignalRKeepAliveInterval = TimeSpan.FromSeconds(5);
 
 	// The Cosmos DB emulator's fixed, well-known master key. It is identical on every emulator and is
 	// published in Microsoft's docs — it is NOT a secret, and a real account never uses it. Matching it

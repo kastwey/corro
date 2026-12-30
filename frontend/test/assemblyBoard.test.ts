@@ -64,7 +64,6 @@ beforeEach(() => {
 		getMyPlayerId: () => 'me',
 		announce: text => announced.push(text),
 		tSync: t,
-		onIdle: () => {},
 		motionDisabled: () => true,
 		commands: { play: () => {}, discard: () => {} },
 	};

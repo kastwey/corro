@@ -243,6 +243,59 @@ test('a match by keyboard: narration, refusals, a typed move, a capture and a ch
 	await flushAxeAudit(berto);
 });
 
+/** Keep everything the server says from reaching this page until the returned function is called.
+ *  Call it before the page opens the board. */
+async function holdServer(page: Page): Promise<{ hold: () => void; release: () => void }> {
+	let held: (() => void)[] | null = null;
+	await page.routeWebSocket(/gamehub/, socket => {
+		const server = socket.connectToServer();
+		server.onMessage(message => {
+			const deliver = () => socket.send(message);
+			if (held) held.push(deliver); else deliver();
+		});
+	});
+	return {
+		hold: () => { held = []; },
+		release: () => { const waiting = held ?? []; held = null; waiting.forEach(deliver => deliver()); },
+	};
+}
+
+test('my move is on my board before the server answers, and goes back if it is refused', async ({ browser }) => {
+	const ana = await newPlayerPage(browser);
+	const berto = await newPlayerPage(browser, 'en-US');
+	const connection = await holdServer(ana);
+	const code = await createGame(ana, 'Ana', BOARD, { side: 'white' });
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+
+	connection.hold();
+	await chessSquare(ana, 'g1').click();
+	await chessSquare(ana, 'f3').click();
+	await expectOn([ana, berto], 'f3', 'N');
+	await expect(chessSquare(ana, 'g1')).toHaveAttribute('data-piece', '');
+	await flushAxeAudit(ana);
+	connection.release();
+	await expectSpoken(ana, es('chess_moved_self', { piece: 'game.chess_the_knight', from: 'g1', to: 'f3' }));
+	await expectOn([ana], 'f3', 'N');
+
+	// The position changes on the server behind Ana's back: what she plays is no longer legal.
+	await chessSquare(berto, 'g8').click();
+	await chessSquare(berto, 'f6').click();
+	await expectOn([ana], 'f6', 'n');
+	connection.hold();
+	await setChessPosition(gameIdOf(ana), '4k3/8/8/8/8/8/8/4K2R w - - 0 1');
+	await expectOn([berto], 'h1', 'R');
+	await chessSquare(ana, 'f3').click();
+	await chessSquare(ana, 'g5').click();
+	await expectOn([ana], 'g5', 'N');
+	connection.release();
+	await expect(chessSquare(ana, 'g5')).not.toHaveAttribute('data-piece', 'N');
+	await expectOn([ana], 'h1', 'R');
+	await chessSquare(ana, 'h1').click();
+	await chessSquare(ana, 'h8').click();
+	await expectOn([ana, berto], 'h8', 'R');
+});
+
 test('the whole board in words: ranks and files from any square, and the overview', async ({ browser }, testInfo) => {
 	const { ana, berto } = await startChess(browser);
 	await setChessPosition(gameIdOf(ana), 'r4rk1/ppp2ppp/8/3qp3/3P4/5N2/PP3PPP/R4RK1 w - - 0 1');

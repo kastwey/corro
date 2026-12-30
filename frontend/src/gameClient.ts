@@ -34,6 +34,20 @@ function unlockHeaders(candidate?: string): Record<string, string> {
 /** How long a handover warning may hold up the navigation that follows it (see declareHandoff). */
 const HANDOFF_WARNING_TIMEOUT_MS = 1500;
 
+/** How long to wait between attempts to get a dropped connection back. */
+const RECONNECT_INTERVAL_MS = 2000;
+
+/** Silence from the server after which the connection is taken for dead. It must stay well above the
+ *  server's ping (SignalRKeepAliveInterval), or a couple of late pings would read as a drop. */
+const SERVER_SILENCE_TIMEOUT_MS = 15_000;
+
+/** When to try again after a drop: at once, then steadily and without giving up. Somebody waiting for
+ *  a rival's move does nothing that would bring the connection back by hand. */
+export const reconnectPolicy = {
+	nextRetryDelayInMilliseconds: ({ previousRetryCount }: { previousRetryCount: number }): number =>
+		previousRetryCount === 0 ? 0 : RECONNECT_INTERVAL_MS,
+};
+
 // Type for server announcements (frontend translates)
 export interface AnnouncementEvent {
 	key: string;  // Translation key (e.g., "game.dice_rolled")
@@ -115,6 +129,8 @@ export interface GameClientEvents {
 
 export class UnifiedGameClient {
 	private connection: HubConnection | null = null;
+	/** The next attempt of {@link kickReconnect}, when the last one failed. */
+	private kickRetry: ReturnType<typeof setTimeout> | undefined;
 	private eventHandlers = new Map<keyof GameClientEvents, ((data: any) => void)[]>();
 	private isConnected = false;
 	private hubUrl: string;
@@ -131,7 +147,8 @@ export class UnifiedGameClient {
 		try {
 			const connection: HubConnection = new signalR.HubConnectionBuilder()
 				.withUrl(this.hubUrl)
-				.withAutomaticReconnect()
+				.withAutomaticReconnect(reconnectPolicy)
+				.withServerTimeout(SERVER_SILENCE_TIMEOUT_MS)
 				.build();
 			this.connection = connection;
 			// Debug/E2E hook: the live connection must be reachable from the console (and
@@ -680,9 +697,10 @@ export class UnifiedGameClient {
 	 * new connection id is a stranger to the server — waits for the re-auth join (the
 	 * 'reconnected' listeners re-join with stored credentials; 'gameJoined' confirms)
 	 * before letting the action proceed. Returns false if this immediate attempt fails
-	 * too; the automatic policy resumes on the next drop either way.
+	 * too, and keeps trying: the stop() above also cancelled the automatic policy.
 	 */
 	private async kickReconnect(): Promise<boolean> {
+		clearTimeout(this.kickRetry);
 		try {
 			const existing = this.connection;
 			if (existing && existing.state === signalR.HubConnectionState.Reconnecting) {
@@ -712,6 +730,10 @@ export class UnifiedGameClient {
 			return true;
 		} catch (error) {
 			console.warn('Immediate reconnect on user action failed:', error);
+			if (this.connection) {
+				this.emit('reconnecting');
+				this.kickRetry = setTimeout(() => { if (this.connection) void this.kickReconnect(); }, RECONNECT_INTERVAL_MS);
+			}
 			return false;
 		}
 	}

@@ -92,10 +92,10 @@ test('a circuit move walks square by square and settles exactly once at the end'
 	assert.deepEqual(h.animator.displayPosition(0, 0), { location: 'circuit', square: 3, seatIndex: 0 });
 	assert.equal(h.timers.queue[0]!.ms, 200);
 	h.timers.tick(); // → 4
-	h.timers.tick(); // → 5
-	assert.equal(h.animator.isAnimating, true, 'still animating until the settle tick');
+	assert.equal(h.animator.isAnimating, true, 'still animating until the last hop');
 	assert.equal(h.idleCount(), 0, 'consequences must not release mid-hop');
-	h.timers.tick(); // settle
+	h.timers.tick(); // → 5, and settle
+	assert.equal(h.timers.queue.length, 0, 'nothing waits once the piece has landed');
 	assert.equal(h.animator.isAnimating, false);
 	assert.equal(h.idleCount(), 1);
 	assert.deepEqual(h.animator.displayPosition(0, 0), { location: 'circuit', square: 5, seatIndex: 0 });
@@ -148,7 +148,6 @@ test('a retarget mid-hop silences the stale chain: one settle, at the NEW target
 	h.timers.tick(); // → 4
 	h.timers.tick(); // → 5
 	h.timers.tick(); // → 6
-	h.timers.tick(); // settle
 	assert.equal(h.idleCount(), 1);
 	assert.equal(h.animator.isAnimating, false);
 	assert.deepEqual(h.animator.displayPosition(0, 0), { location: 'circuit', square: 6, seatIndex: 0 });
@@ -219,7 +218,7 @@ test('a move across the ring seam walks 19 → 20 → 1 → 2, never a square 0'
 		const pos = h.animator.displayPosition(0, 0)!;
 		walked.push(pos.square);
 	}
-	assert.deepEqual(walked, [19, 20, 1, 2, 2]); // last tick is the settle (position holds)
+	assert.deepEqual(walked, [19, 20, 1, 2]);
 	assert.equal(h.idleCount(), 1);
 });
 
@@ -236,7 +235,6 @@ test('a circuit-to-corridor move walks to the entry and then inside', () => {
 	h.timers.tick(); // → corridor 1
 	assert.deepEqual(h.animator.displayPosition(0, 0), { location: 'corridor', square: 1, seatIndex: 0 });
 	h.timers.tick(); // → corridor 2
-	h.timers.tick(); // settle
 	assert.equal(h.idleCount(), 1);
 	assert.deepEqual(h.animator.displayPosition(0, 0), { location: 'corridor', square: 2, seatIndex: 0 });
 });

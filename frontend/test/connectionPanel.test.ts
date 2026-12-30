@@ -150,3 +150,12 @@ test('init is idempotent (a second call does not duplicate the panel)', () => {
 	panel.init(mount, { onLeaveGame: () => {}, onLeaveTable: () => {}, onDisconnect: () => {} });
 	assert.equal(document.querySelectorAll('#connection-panel').length, 1);
 });
+
+test('a status that is repeated is not written again, so the live region says it once', () => {
+	const { panel } = makePanel();
+	const text = document.querySelector('.connection-panel__status-text')!;
+	panel.setStatus('reconnecting');
+	const node = text.firstChild;
+	panel.setStatus('reconnecting');
+	assert.equal(text.firstChild, node);
+});

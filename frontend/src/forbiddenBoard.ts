@@ -450,8 +450,6 @@ export class ForbiddenBoard {
 		this.updateTimer(secondsRemaining);
 	}
 
-	isAnimating(): boolean { return false; }
-
 	/** T uses the same complete role context that remains visible in the turn card. */
 	announceTurn(): boolean {
 		const gs = this.deps.getGameState();

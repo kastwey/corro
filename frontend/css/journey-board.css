@@ -165,14 +165,15 @@
 
 /* A new authoritative row exists for keyboard/screen-reader interaction immediately, while
  * its decorative sighted presentation waits for the deck/player flight and then settles into
- * the hand. Transform only: no low-contrast opacity phase and no turn gating. */
+ * the hand. The flight starts with the announcement and this row 400 ms later (handUpdatePacing.ts),
+ * which is why both end together. Transform only: no low-contrast opacity phase and no turn gating. */
 .hand-card--arriving {
   transform-origin: 50% 50%;
-  animation: hand-card-arrive 1.05s cubic-bezier(0.22, 0.75, 0.2, 1) both;
+  animation: hand-card-arrive 0.65s cubic-bezier(0.22, 0.75, 0.2, 1) both;
 }
 @keyframes hand-card-arrive {
-  0%, 72% { transform: translateY(-18px) scale(0.08); }
-  88% { transform: translateY(2px) scale(1.08); }
+  0%, 55% { transform: translateY(-18px) scale(0.08); }
+  81% { transform: translateY(2px) scale(1.08); }
   100% { transform: translateY(0) scale(1); }
 }
 
@@ -516,7 +517,7 @@
   top: calc((var(--lane, 0) + 0.5) / var(--journey-lanes, 1) * 100%);
   transform: translate(-50%, -50%);
   width: 46px;
-  transition: left 0.18s linear, top 0.18s ease;
+  transition: left 0.6s ease-in-out, top 0.18s ease;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
   z-index: 2;
 }
