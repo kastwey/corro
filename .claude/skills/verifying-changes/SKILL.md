@@ -178,6 +178,23 @@ works on a state you are still building.
 None of this replaces the Axe gate or a look at the whole page. It is what turns "that looks
 off" into something worth acting on.
 
+## When a test fails
+
+Every failure gets investigated, **including one your change did not cause**. "It also fails on
+main" says where the defect came from, not that it can stay: whoever meets it next pays for it
+again, and a suite with a known red hides the next real one.
+
+1. Read what the failure says was seen or heard, not only the assertion.
+2. Run that test alone, several times (`--repeat-each=5`), and again on `main` in a separate
+   worktree. That tells you whose it is and how often it happens.
+3. Find the cause and show it: print the state at the moment it fails until the explanation
+   accounts for the passes as well as the failures. Say whether the product or the test is wrong. A
+   test that acts before the page has what a person would be waiting for is a race in the test.
+4. Fix it, in a commit of its own when it is not part of your change. Never answer it with a retry,
+   a longer timeout or a skip. If the fix is large or needs a decision, bring the cause and a
+   proposal to the maintainer instead of leaving it out of the summary.
+5. Run it repeatedly again, and report the failure, its cause and what was done about it.
+
 ## Proving a regression test
 
 AGENTS.md requires a regression test for every bug fix. A test that passes both with and
