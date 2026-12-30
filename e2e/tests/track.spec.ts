@@ -71,6 +71,18 @@ test('track: entry walk, a themed ladder climb, roll-again on 6, and board explo
 	// ── Ana rolls 4: walks in to square 4 — a ladder mouth — and climbs to 14. ──
 	// The climb is voiced with the PACKAGE's themed line (its i18n overrides the
 	// engine's track_effect_up), as a consequence after the piece settles.
+	// On the board, the die is walked square by square and the ladder is one hop: from 4 straight
+	// to 14. Berto's page is asked for motion, which the suite turns off by default.
+	await berto.emulateMedia({ reducedMotion: 'no-preference' });
+	await berto.evaluate(() => {
+		const board = document.getElementById('board')!;
+		const stops: number[] = (window as any).__stops = [];
+		new MutationObserver(() => {
+			const furthest = Math.max(...[...board.querySelectorAll('.track-piece')]
+				.map(piece => Number(piece.closest<HTMLElement>('.track-cell')?.dataset.square ?? 0)));
+			if (furthest > 0 && stops.at(-1) !== furthest) stops.push(furthest);
+		}).observe(board, { subtree: true, childList: true });
+	});
 	await roll(ana, 4);
 	await expectAnnouncement(berto, /Ana saca un 4/);
 	await expectAnnouncement(berto, /¡Ana encuentra una escalera y trepa de la casilla 4 a la 14!/);
@@ -78,6 +90,8 @@ test('track: entry walk, a themed ladder climb, roll-again on 6, and board explo
 	await expect(berto.locator('.board-frame > .visual-narrative--track')).toHaveAttribute('data-kind', 'track-effect');
 	await expect(berto.locator('.track-connector[data-from="4"][data-to="14"]')).toHaveCount(1);
 	await expect(cell(berto, 14).locator('.track-piece')).toHaveCount(1);
+	expect(await berto.evaluate(() => (window as any).__stops)).toEqual([1, 2, 3, 4, 14]);
+	await berto.emulateMedia({ reducedMotion: 'reduce' });
 	await expectAnnouncement(ana, /Turno de Berto/);
 
 	// ── Berto rolls 6: enters at 6 and ROLLS AGAIN (the turn stays his). ──────

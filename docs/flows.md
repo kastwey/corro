@@ -136,6 +136,14 @@ Bots are outside the engine:
 
 ## 7. Reconnect / server restart
 
+A connection that drops is retried at once and then every two seconds, for as long as the page is
+open (`reconnectPolicy` in `gameClient.ts`), and each success re-joins the table by itself. A
+connection that dies without closing is noticed after 15 seconds of silence; the server pings every
+5. An action caught in between is never sent again on its own: the player is told it may not have
+arrived.
+
+After a server restart:
+
 1. The full `GameState` is persisted to Cosmos as you play (via the background
    `GameStatePersister`).
 2. After a restart, `RestoreGameAsync` **adopts the saved snapshot verbatim** — no reset,

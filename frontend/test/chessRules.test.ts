@@ -5,7 +5,7 @@ import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState } from '..
 import {
 	afterMove, attackersOf, botStrengthLabel, capturersOf, passedPawn, pinnerOf, slideAlong, targetsOf, canOfferDraw, capturedListing, chessDrawReason, chessIdentity, chessWinReason, destinationsFrom,
 	isLightSquare, kingSquare, localizedSan, materialBalance, materialLabel, movableSquares, moveAnnouncement,
-	moveInWords, parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, reaches, squareIndex,
+	moveInWords, parseFen, parseTypedMove, pieceLabel, pieceLetter, pieceListing, pieceNoun, playMove, reaches, squareIndex,
 	squareName, visualOrder, visualStep,
 } from '../src/chessRules.js';
 
@@ -415,4 +415,23 @@ test('a line is followed to the first piece or to the edge, as the side sees it'
 	assert.deepEqual(slide('h8', -1, 1), ['g7', 0]);
 	assert.equal(slide('h8', 1, -1), null);
 	assert.deepEqual(slide('g7', 1, -1, false), ['d4', 2], 'turned around for Black');
+});
+
+test('a played move leaves the pieces, the turn and its record as the server will send them', () => {
+	const cases: [fen: string, uci: string, san: string, placement: string, record: Partial<ChessMoveRecord>][] = [
+		['4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'e2e4', 'e4', '4k3/8/8/8/4P3/8/8/4K3 b', { piece: 'p', white: true }],
+		['4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', 'e4d5', 'exd5', '4k3/8/8/3P4/8/8/8/4K3 b', { piece: 'p', captured: 'p' }],
+		['4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', 'e5d6', 'exd6', '4k3/8/3P4/8/8/8/8/4K3 b', { captured: 'p', enPassant: true }],
+		['r3k3/8/8/8/8/8/8/4K3 b q - 0 1', 'e8c8', 'O-O-O', '2kr4/8/8/8/8/8/8/4K3 w', { piece: 'k', white: false, castling: 'long' }],
+		['2r1k3/1P6/8/8/8/8/8/4K3 w - - 0 1', 'b7c8n', 'bxc8=N', '2N1k3/8/8/8/8/8/8/4K3 b', { piece: 'p', captured: 'r', promotion: 'n' }],
+	];
+	for (const [fen, uci, san, placement, expected] of cases) {
+		const before = { fen, legalMoves: [{ uci, san }], moves: [], inCheck: true } as unknown as ChessState;
+		const after = playMove(before, uci);
+		assert.ok(after.fen.startsWith(`${placement} `), `${san}: ${after.fen}`);
+		assert.deepEqual([after.legalMoves, after.inCheck, before.moves], [[], false, []], san);
+		const [move] = after.moves;
+		assert.equal(move.san, san);
+		for (const [key, value] of Object.entries(expected)) assert.equal(move[key as keyof ChessMoveRecord], value, `${san}: ${key}`);
+	}
 });

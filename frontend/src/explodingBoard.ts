@@ -74,7 +74,6 @@ export interface ExplodingBoardDeps {
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
-	onIdle: () => void;
 	motionDisabled: () => boolean;
 	/** Injectable timer hooks keep the focus-delay regression deterministic in DOM tests. */
 	setTimer?: (callback: () => void, delayMs: number) => unknown;
@@ -143,10 +142,6 @@ export class ExplodingBoard {
 	/** What this game adds to "More game actions". */
 	gameMenuItems(): PopupMenuItem[] {
 		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
-	}
-
-	isAnimating(): boolean {
-		return false;
 	}
 
 	/** Every RIVAL's status (Shift+S), each led by their name; mine is the plain S. */

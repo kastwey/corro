@@ -2187,7 +2187,7 @@
     "free_parking_pot_label": "Accumulated pot: {{amount}} {{currencyName}}",
     "game_created": "Game created. Code: {{gameId}}",
     "game_has_started": "The game has started",
-    "command_error": "Error: {{error}}",
+    "command_lost": "The connection was lost and your action may not have arrived. Check the game and try again.",
     "player_not_identified": "Player not identified",
     "not_your_turn": "It's not your turn",
     "help_title": "Keyboard Shortcuts",

@@ -216,6 +216,35 @@ export function afterMove(position: ChessPosition, uci: string): ChessPosition {
 	return { squares, whiteToMove: !position.whiteToMove };
 }
 
+/** The match once a legal move has been played on it, as far as a board needs to show it. What only
+ *  the server decides is left out: the rival's moves, check, the outcome, and the castling rights
+ *  and counters of the FEN. */
+export function playMove(chess: ChessState, uci: string): ChessState {
+	const before = parseFen(chess.fen);
+	const { from, to, promotion } = moveSquares(uci);
+	const piece = before.squares[from]!;
+	const enPassant = piece.letter === 'p' && fileOf(from) !== fileOf(to) && !before.squares[to];
+	const castled = piece.letter === 'k' && Math.abs(to - from) === 2;
+	const record: ChessMoveRecord = {
+		uci, white: piece.white, piece: piece.letter, enPassant, promotion,
+		san: chess.legalMoves.find(move => move.uci === uci)?.san ?? squareName(to),
+		captured: enPassant ? 'p' : before.squares[to]?.letter ?? null,
+		castling: castled ? (to > from ? 'short' : 'long') : null,
+	};
+	return {
+		...chess,
+		fen: `${placement(afterMove(before, uci))} ${piece.white ? 'b' : 'w'} - - 0 1`,
+		moves: [...chess.moves, record], legalMoves: [], inCheck: false,
+	};
+}
+
+/** The first field of a FEN: where every piece stands. */
+function placement({ squares }: ChessPosition): string {
+	return Array.from({ length: 8 }, (_, row) => squares.slice((7 - row) * 8, (8 - row) * 8)
+		.map(piece => piece ? (piece.white ? piece.letter.toUpperCase() : piece.letter) : '1').join('')
+		.replace(/1+/g, empty => String(empty.length))).join('/');
+}
+
 /** Whether a piece moves that way at all, leaving the safety of its own king aside. It tells a
  *  refusal apart: "a knight does not go there" from "that leaves your king in check". */
 export function reaches(position: ChessPosition, from: number, to: number): boolean {

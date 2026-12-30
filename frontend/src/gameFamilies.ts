@@ -344,11 +344,10 @@ const triviaFamily: GameFamily = {
 	},
 };
 
-/** The shared shape of a card family's board: repaint, animation state and focus. No
+/** The shared shape of a card family's board: repaint and focus. No
 *  spatial navigation — the hand list owns its own cursor. */
 interface CardFamilyBoard {
 	update(gs: GameState): void;
-	isAnimating(): boolean;
 	focusHand(): void;
 	/** This board's shortcuts for the help dialog: its live hand keys + the status keys
 	*  (cardBoardHelpShortcuts). The keys are declared where they are routed, never here. */
@@ -396,7 +395,7 @@ function makeCardFamily(
 			setActiveIndex: () => false,
 		} as unknown as BoardNavigator,
 		onStateUpdated: gs => board.update(gs),
-		isAnimating: () => board.isAnimating(),
+		isAnimating: () => false, // no pieces: the next action never waits for a drawing
 		goToPlayer: () => true, // nothing spatial to jump to (the surface is a hand)
 		onBoardFocus: focusHand,
 		helpShortcuts: () => board.helpShortcuts(),
@@ -416,7 +415,6 @@ const journeyFamily = makeCardFamily('journey', journeyStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
-	onIdle: deps.onIdle,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		draw: () => { void gameManager.journeyDraw(); },
@@ -433,7 +431,6 @@ const assemblyFamily = makeCardFamily('assembly', assemblyStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
-	onIdle: deps.onIdle,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, targeting) => { void gameManager.assemblyPlay(instanceId, targeting ?? {}); },
@@ -448,7 +445,6 @@ const draftFamily = makeCardFamily('draft', draftStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
-	onIdle: deps.onIdle,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		pick: (instanceId, secondInstanceId) => {
@@ -465,7 +461,6 @@ const sheddingFamily = makeCardFamily('shedding', sheddingStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
-	onIdle: deps.onIdle,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, chosenColor, extraInstanceIds) => {
@@ -486,7 +481,6 @@ const explodingFamily = makeCardFamily('exploding', explodingStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
-	onIdle: deps.onIdle,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, targetId, secondInstanceId) => {

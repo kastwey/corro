@@ -48,8 +48,8 @@ public class WireContractTests
 		["GameState.categoryDeck"] = "holds every letter and category still undealt; CategoriesFamily.ProjectFor removes it",
 		// Server bookkeeping with no display or input meaning.
 		["GameState.consecutiveDoubles"] = "speeding counter; the client only needs mustRollAgain",
-		["GameState.packageCards"] = "the draw piles' catalog; a drawn card arrives via CardDrawn",
-		["GameState.packageDecks"] = "deck ORDER is hidden information; the board shows counts only",
+		["GameState.packageCards"] = "the draw piles' catalog; PropertyFamily.ProjectFor removes it, a drawn card arrives via CardDrawn",
+		["GameState.packageDecks"] = "deck ORDER is hidden information; PropertyFamily.ProjectFor removes it",
 		["Player.isBot"] = "the engine treats a bot as any player; only the lobby distinguishes seats",
 		["Player.lapsCompleted"] = "feeds first-lap rules server-side; nothing is rendered from it",
 		["Player.seatId"] = "the race view reads seats from race.seats, not from the player",

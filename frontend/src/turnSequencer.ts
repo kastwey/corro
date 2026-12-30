@@ -55,6 +55,8 @@ export class TurnSequencer {
 	private preparingState = false;
 	/** True while the current segment's hop is animating: the next segment waits. */
 	private waitingForAnimation = false;
+	/** Who is waiting for every state received so far to be applied. */
+	private readonly caughtUp: (() => void)[] = [];
 
 	private readonly deliverEvents: (events: AnnouncementEvent[]) => void;
 	private readonly beforeApplyState?: (events: AnnouncementEvent[], state: GameState) => void | Promise<void>;
@@ -86,6 +88,13 @@ export class TurnSequencer {
 		if (!this.waitingForAnimation) return;
 		this.waitingForAnimation = false;
 		this.pump();
+	}
+
+	/** Resolves once every state received so far has been applied. A command is acknowledged right
+	 *  after its state is SENT, which may still be crossing the accessibility barrier here. */
+	whenCaughtUp(): Promise<void> {
+		if (!this.preparingState && this.queue.length === 0) return Promise.resolve();
+		return new Promise(resolve => this.caughtUp.push(resolve));
 	}
 
 	private pump(): void {
@@ -124,5 +133,6 @@ export class TurnSequencer {
 		} else {
 			this.pump();
 		}
+		if (!this.preparingState && this.queue.length === 0) this.caughtUp.splice(0).forEach(resolve => resolve());
 	}
 }

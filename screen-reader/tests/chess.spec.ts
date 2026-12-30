@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../helpers/nvdaTest';
 import { openStory } from '../helpers/galleryStory';
-import { heardOnBoard as heard, NVDA } from '../helpers/speech';
+import { heardDuring, heardOnBoard as heard, NVDA } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
 
 /** The create form with chess chosen. */
@@ -194,25 +194,24 @@ test('chess clock: NVDA hears the time of both sides when asked, and its own war
 	expect(running, 'my clock is already running').toMatch(/you have (5|4) minutes/);
 	expect(running).not.toContain('the clocks start once');
 
-	// Short of time: the warning comes by itself, and so does the end of the match. Guidepup keeps
-	// only what is said in the wake of a key, so each one arrives while NVDA reads the status.
+	// Short of time: the warning comes by itself, and so does the end of the match.
 	const gameId = new URL(page.url()).searchParams.get('gameId')!;
-	const heardWhileReading = async (whiteMs: number) => {
-		await nvda.clearSpokenPhraseLog();
-		const reading = nvda.press('s');
-		await page.waitForTimeout(500);
+	const setMyClock = async (whiteMs: number) => {
 		const set = await page.request.post(`/e2e/games/${gameId}/chess/clock`, { data: { whiteMs, blackMs: 200_000 } });
-		await reading;
 		expect(set.ok()).toBe(true);
-		return heard(nvda);
 	};
-	const warned = await heardWhileReading(29_000);
-	expect(warned, 'the status is what NVDA was reading').toContain('you play white');
+	const warned = await heardDuring(nvda, async () => {
+		await setMyClock(29_000);
+		await expect(page.locator('.chess-clock--white .chess-clock__time')).toHaveText(/^0:2\d$/);
+	});
 	expect(warned).toMatch(/you have 2\d seconds left/);
+	expect(warned, 'the time of the other side is not in it').not.toContain('berto');
 
-	// Nothing left at all: the flag falls on the next tick, before the status has been read out.
-	const lost = await heardWhileReading(1);
-	await expect(page.locator('dialog[open] .end-screen')).toBeVisible({ timeout: 15_000 });
+	// Nothing left at all: the flag falls on the next tick.
+	const lost = await heardDuring(nvda, async () => {
+		await setMyClock(1);
+		await expect(page.locator('dialog[open] .end-screen')).toBeVisible({ timeout: 15_000 });
+	});
 	expect(lost, 'how it was lost').toContain('you run out of time');
 });
 

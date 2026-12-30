@@ -4,9 +4,8 @@
 // spoken elsewhere (players panel, S/D status, server announcements), so it stays
 // aria-hidden by design:
 //
-//   - the 0→goal progress STRIP, one car per seat in the player's colour — and the family's
-//     ANIMATOR: distance plays slide the car in steps, holding the announcement gate exactly
-//     like the other families' token animators. The slide itself is SILENT: each distance
+//   - the 0→goal progress STRIP, one car per seat in the player's colour. The stylesheet slides
+//     a car to its new place, and nothing waits for it. The slide is SILENT: each distance
 //     card already carries its own per-value sound (25 km, 100 km…), which IS the move's
 //     audio — a hop earcon on top would double it;
 //   - per-seat DASHBOARDS (km, battle state, immunities) and the table CENTRE (deck count,
@@ -43,8 +42,6 @@ export interface JourneyBoardDeps {
 	/** Instant, assertive raw-text announcement. */
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
-	/** Animation went idle: release gated announcements + advance the turn sequencer. */
-	onIdle: () => void;
 	motionDisabled: () => boolean;
 	commands: {
 		draw: () => void;
@@ -53,11 +50,6 @@ export interface JourneyBoardDeps {
 		coup: (accept: boolean) => void;
 	};
 }
-
-/** Kilometres each car slides per animation step. */
-const KM_PER_STEP = 25;
-const STEP_DELAY_MS = 200;
-const FIRST_STEP_DELAY_MS = 600;
 
 /**
  * The hazard kind that just LANDED on a seat: the one whose count grew between renders
@@ -225,10 +217,6 @@ export class JourneyBoard {
 	private dashboards!: HTMLElement;
 	private centre!: HTMLElement;
 
-	/** The km each car currently SHOWS (may lag the state while sliding). */
-	private readonly displayedKm = new Map<string, number>();
-	private readonly animating = new Set<string>();
-	private readonly generation = new Map<string, number>();
 	/** Hazards per seat at the LAST paint — a growth means "just hit" (the shake). */
 	/** Each seat's hazards at the previous render, to spot the exact attack that landed. */
 	private readonly lastHazards = new Map<string, string[]>();
@@ -287,11 +275,6 @@ export class JourneyBoard {
 			return `${playerName(gs, seat.playerId)}: ${status}`;
 		}).filter((s): s is string => !!s);
 		return lines.length > 0 ? lines.join('. ') : null;
-	}
-
-	/** True while any car is sliding (paces the announcement gate). */
-	isAnimating(): boolean {
-		return this.animating.size > 0;
 	}
 
 	// ── Construction ──────────────────────────────────────────────────────────
@@ -616,7 +599,7 @@ export class JourneyBoard {
 		this.strip.appendChild(finish);
 	}
 
-	/** Reconcile the strip's cars: new seats snap in place, grown kilometres slide. */
+	/** Reconcile the strip's cars: one per seat, each at its kilometres. */
 	private syncCars(gs: GameState): void {
 		const goal = gs.journeyRules?.goalKm ?? 1000;
 		this.ensureRoad(goal);
@@ -627,9 +610,6 @@ export class JourneyBoard {
 
 		// Rebuild markers if the seat set changed (start/new hand), else move the existing.
 		const wanted = new Set(seats.map(s => s.playerId));
-		for (const id of [...this.displayedKm.keys()]) {
-			if (!wanted.has(id)) { this.displayedKm.delete(id); this.animating.delete(id); }
-		}
 		for (const el of Array.from(this.strip.querySelectorAll<HTMLElement>('.journey-car'))) {
 			if (!wanted.has(el.dataset.playerId ?? '')) el.remove();
 		}
@@ -661,17 +641,7 @@ export class JourneyBoard {
 				badgeHost.dataset.rendered = badges;
 			}
 
-			const shown = this.displayedKm.get(seat.playerId);
-			if (shown === undefined || seat.km < shown || this.deps.motionDisabled()) {
-				// First paint, a fresh hand (km dropped) or reduced motion: snap.
-				this.placeCar(car, seat.playerId, seat.km, goal);
-				continue;
-			}
-			if (seat.km > shown && !this.animating.has(seat.playerId)) {
-				this.slideCar(car, seat.playerId, shown, seat.km, goal);
-			} else if (seat.km === shown) {
-				this.positionCar(car, seat.km, goal);
-			}
+			car.style.left = `${Math.min(100, (seat.km / goal) * 100)}%`;
 		}
 	}
 
@@ -743,39 +713,5 @@ export class JourneyBoard {
 				window.setTimeout(() => flash.remove(), 2600);
 			}
 		});
-	}
-
-	private placeCar(car: HTMLElement, playerId: string, km: number, goal: number): void {
-		const wasAnimating = this.animating.delete(playerId);
-		this.generation.set(playerId, (this.generation.get(playerId) ?? 0) + 1);
-		this.displayedKm.set(playerId, km);
-		this.positionCar(car, km, goal);
-		if (wasAnimating) this.deps.onIdle();
-	}
-
-	private positionCar(car: HTMLElement, km: number, goal: number): void {
-		car.style.left = `${Math.min(100, (km / goal) * 100)}%`;
-	}
-
-	/** Slide in KM_PER_STEP chunks — silently: the distance card's own sound is the audio. */
-	private slideCar(car: HTMLElement, playerId: string, from: number, to: number, goal: number): void {
-		const gen = (this.generation.get(playerId) ?? 0) + 1;
-		this.generation.set(playerId, gen);
-		this.animating.add(playerId);
-
-		const step = () => {
-			if (this.generation.get(playerId) !== gen) return; // superseded
-			const shown = this.displayedKm.get(playerId) ?? from;
-			const next = Math.min(to, shown + KM_PER_STEP);
-			this.displayedKm.set(playerId, next);
-			this.positionCar(car, next, goal);
-			if (next < to) {
-				setTimeout(step, STEP_DELAY_MS);
-			} else {
-				this.animating.delete(playerId);
-				this.deps.onIdle();
-			}
-		};
-		setTimeout(step, FIRST_STEP_DELAY_MS);
 	}
 }

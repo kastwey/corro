@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { startBotMatch } from '../helpers/botMatch';
 import { test, expect } from '../helpers/nvdaTest';
-import { heard } from '../helpers/speech';
+import { heard, heardDuring } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
 
 // "More game actions" outside property and chess: a board whose turn is one roll, and a hand of
@@ -38,6 +38,19 @@ test('track actions: NVDA hears the menu, the focus return and the roll', async 
 	await expect(page.locator('.track-cell[data-square="3"] .track-piece')).toHaveCount(1);
 	expect(await heard(nvda)).toContain('you roll a 3');
 	await expect(opener).toBeFocused();
+});
+
+test('track ladder: NVDA hears the roll and then the whole climb while the piece moves', async ({ page, nvda }) => {
+	await startBotMatch(page, 'snakes-and-ladders');
+	// The suite turns motion off; here the climb has to be heard with the piece on its way.
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await readerOn(page, nvda);
+	expect((await page.request.post('/e2e/random', { data: { values: [4] } })).ok()).toBe(true);
+	const spoken = await heardDuring(nvda, async () => {
+		await page.locator('[data-action-id="rollDice"]').dispatchEvent('click');
+		await expect(page.locator('.track-cell[data-square="14"] .track-piece')).toHaveCount(1);
+	});
+	expect(spoken).toMatch(/you roll a 4\. you advance to square 4.*you find a ladder and climb from square 4 to 14/);
 });
 
 test('hand actions: NVDA hears my status from the menu, and the way to my cards', async ({ page, nvda }) => {

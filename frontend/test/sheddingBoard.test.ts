@@ -100,7 +100,6 @@ beforeEach(() => {
 		getMyPlayerId: () => 'me',
 		announce: text => announced.push(text),
 		tSync: t,
-		onIdle: () => {},
 		motionDisabled: () => true,
 		commands: {
 			play: (id, color) => played.push([id, color ?? null]),
@@ -409,7 +408,7 @@ function boardWith(rules: Record<string, unknown>, hand: string[], seats?: Shedd
 	(state as any).sheddingRules = { ...(state as any).sheddingRules, ...rules };
 	const b = new SheddingBoard(el, {
 		getGameState: () => state, getMyPlayerId: () => 'me',
-		announce: t => said.push(t), tSync: t, onIdle: () => {}, motionDisabled: () => true,
+		announce: t => said.push(t), tSync: t, motionDisabled: () => true,
 		commands: {
 			play: (id, color, extras) => plays.push({ id, color: color ?? null, extras: extras ?? [] }),
 			draw: () => {}, keep: () => {},

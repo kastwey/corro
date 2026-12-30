@@ -135,7 +135,9 @@ is split accordingly:
   knowledge of how a piece moves serves the *reason* of a refusal and the answers to a question the
   player asks (X, Shift+X, A: attackers, defenders, pins, reach). It also puts the whole position into words
   (`rankSentence`, `fileSentence`, `boardOverview`). It never volunteers a danger.
-- **`chessBoard.ts`** draws 64 real buttons and owns the board's keys. A move is sent with the
+- **`chessBoard.ts`** draws 64 real buttons and owns the board's keys. My own move is drawn at once,
+  before the server answers: it was chosen among the legal moves the server had sent. The answer
+  confirms it or puts the piece back, and the sentence is still the server's alone. A move is sent with the
   number of moves already played, so an answer to a position that has gone is refused by the
   server instead of being played in the next one.
 - **`takeNextKey`** (`commandPrefix.ts`) is the wait behind its O key, and behind Ctrl+Shift+Space in

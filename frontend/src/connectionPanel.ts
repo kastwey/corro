@@ -147,6 +147,7 @@ export class ConnectionPanel {
 
 	/** Reflect the current connection state in the panel (text + styling hook). */
 	setStatus(status: ConnectionStatus): void {
+		if (status === this.status) return; // every failed retry repeats it; it is news only once
 		this.status = status;
 		if (this.container) this.container.dataset.status = status;
 		if (this.statusText) this.statusText.textContent = t(`conn_status_${status}`);

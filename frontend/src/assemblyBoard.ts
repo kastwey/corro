@@ -26,7 +26,6 @@ export interface AssemblyBoardDeps {
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
-	onIdle: () => void;
 	motionDisabled: () => boolean;
 	commands: {
 		play: (instanceId: string, targeting?: { targetPlayerId?: string | null; targetColor?: string | null; giveColor?: string | null }) => void;
@@ -95,11 +94,6 @@ export class AssemblyBoard {
 			return `${playerName(gs, seat.playerId)}: ${status}`;
 		}).filter((s): s is string => !!s);
 		return lines.length > 0 ? lines.join('. ') : null;
-	}
-
-	/** No piece animation in this family (plays land instantly). */
-	isAnimating(): boolean {
-		return false;
 	}
 
 	// ── Construction ──────────────────────────────────────────────────────────

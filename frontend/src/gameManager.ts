@@ -577,7 +577,8 @@ export class GameManager {
 			return;
 		}
 		try { await gameClient.executeCommand({ ...command, playerId: myId }); }
-		catch (error) { this.announce?.(createAnnouncement('game.command_error', { error: String(error) })); }
+		// The hub answers its own failures; an exception here means the connection died on the way.
+		catch { this.announce?.(createAnnouncement('game.command_lost', {})); }
 	}
 
 	async endTurn(): Promise<void> {
@@ -760,9 +761,11 @@ export class GameManager {
 	}
 
 	/** Chess: play a legal move. `ply` is how many moves had been played when it was chosen, so
-	 *  the server refuses a choice made over a position that has since changed. */
+	 *  the server refuses a choice made over a position that has since changed. Settles once the
+	 *  state that answers it has been applied, or at once if it could not be sent. */
 	async chessMove(move: string, ply: number): Promise<void> {
 		await this.send({ $type: 'CHESS_MOVE', move, ply }, { requireTurn: true });
+		await this.turnSequencer.whenCaughtUp();
 	}
 
 	/** Chess: offer a draw. Not turn-bound. */

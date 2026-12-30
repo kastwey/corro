@@ -87,7 +87,6 @@ beforeEach(() => {
 		getMyPlayerId: () => 'me',
 		announce: text => announcements.push(text),
 		tSync: t,
-		onIdle: () => {},
 		motionDisabled: () => motionDisabled,
 		setTimer: (callback, delayMs) => {
 			const timer = { callback, delayMs, cancelled: false };
