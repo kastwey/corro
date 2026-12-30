@@ -17,6 +17,7 @@
 	<link rel="stylesheet" href="css/modal.css">
 	<!-- The Shift+F10 menu the friends, online, invitation and message lists all open. -->
 	<link rel="stylesheet" href="css/context-menu.css">
+	<link rel="stylesheet" href="css/popup-menu.css">
 </head>
 <body>
 	<main class="container">
@@ -47,7 +48,7 @@
 						<option value="es" data-i18n="language.spanish">Spanish</option>
 					</select>
 					<button type="button" id="language-apply-btn" class="language-apply-btn" data-i18n="language.applyButton">Apply</button>
-					<span id="theme-toggle-mount"></span>
+					<span id="settings-menu-mount"></span>
 				</div>
 			</div>
 		</header>
@@ -426,6 +427,9 @@
 		<section id="view-join" class="lobby-view hidden" aria-labelledby="join-heading" hidden>
 			<button type="button" id="join-back-btn" class="secondary-button lobby-back-btn" data-i18n="lobby.backToHome">Back to home</button>
 			<h2 id="join-heading" data-view-heading tabindex="-1" data-i18n="lobby.joinGame">Join Existing Game</h2>
+
+			<!-- An invitation link lands here at once, and waits for the server to say what it opens. -->
+			<p id="join-opening" class="hidden" data-i18n="lobby.openingInvite">Opening your invitation…</p>
 
 			<!-- Step 1: Enter code -->
 			<form id="join-step1-form">

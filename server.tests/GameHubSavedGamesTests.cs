@@ -292,6 +292,15 @@ public class GameHubSavedGamesTests
 	}
 
 	[Fact]
+	public async Task GetGamesInfo_WhenTheStorageFails_DoesNotPassATableOffAsGone()
+	{
+		var game = DocFor(NewId(), hostId: "host", hostSecret: "secret");
+		var (hub, _, _) = BuildHub(new StubRepository(game) { ThrowOnLoad = true });
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => hub.GetGamesInfo(new List<string> { game.GameId }));
+	}
+
+	[Fact]
 	public async Task GetGamesInfo_EmptyInput_ReturnsEmpty()
 	{
 		var repo = new StubRepository();
@@ -617,8 +626,11 @@ public class GameHubSavedGamesTests
 		public StubRepository(params GameDocument[] games)
 			=> _games = games.ToDictionary(g => g.GameId);
 
+		/// <summary>When true, <see cref="LoadGameAsync"/> throws to simulate a backend failure.</summary>
+		public bool ThrowOnLoad { get; set; }
+
 		public Task<GameDocument?> LoadGameAsync(string gameId)
-			=> Task.FromResult(_games.TryGetValue(gameId, out var g) ? g : null);
+			=> ThrowOnLoad ? throw new InvalidOperationException("Storage is down") : Task.FromResult(_games.TryGetValue(gameId, out var g) ? g : null);
 
 		public Task<bool> DeleteGameAsync(string gameId)
 		{

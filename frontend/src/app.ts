@@ -62,8 +62,9 @@ import { nextAuctionWarning } from './auctionCountdown.js';
 import { diceControl } from './diceControl.js';
 import { playerPanel } from './playerPanel.js';
 import { connectionPanel } from './connectionPanel.js';
-import { currentTheme, switchTheme } from './themeToggle.js';
-import { HELP_ICON, SETTINGS_ICON, initHeaderToolbar } from './headerToolbar.js';
+import { initHeaderToolbar } from './headerToolbar.js';
+import { HELP_ICON } from './menuButton.js';
+import { settingsMenu } from './settingsMenu.js';
 import { fetchSession } from './account.js';
 import { gameAccessibilityItem } from './accessibilityDialog.js';
 import { accessibility } from './accessibilitySettings.js';
@@ -2772,22 +2773,12 @@ async function initBoard() {
 						: [{ label: tSync('game.help_menu_rules'), shortcut: keyOf('ShowGameRules'), onSelect: showGameRules }]),
 				],
 			},
-			{
-				id: 'settings-button',
-				label: tSync('game.settings_menu'),
-				icon: SETTINGS_ICON,
-				items: opener => [
-					{
-						label: tSync('game.settings_sound'), shortcut: keyOf('ToggleSound'), checkRole: 'menuitemcheckbox',
-						checked: !soundEvents.isMuted(), onSelect: toggleSound,
-					},
-					{
-						label: tSync('game.settings_dark'), checkRole: 'menuitemcheckbox', checked: currentTheme() === 'dark',
-						onSelect: () => sayAtOnce(tSync(switchTheme() === 'dark' ? 'game.theme_now_dark' : 'game.theme_now_light')),
-					},
-					...gameAccessibilityItem(tableGame, opener, { announce: sayAtOnce }),
-				],
-			},
+			settingsMenu({
+				announce: sayAtOnce,
+				toggleSound,
+				soundShortcut: keyOf('ToggleSound'),
+				accessibility: opener => gameAccessibilityItem(tableGame, opener, { announce: sayAtOnce }),
+			}),
 		]);
 		showSoundUnlock = initSoundUnlock(appToolbar, unlockSound);
 		soundManager.setOnStateChange(refreshSoundUnlock);

@@ -12,6 +12,7 @@ import {
 	openHeaderMenu,
 	resetDice,
 	startGame,
+	switchTheme,
 } from '../helpers/game';
 
 /**
@@ -22,7 +23,8 @@ import {
 const es = appI18n('es').accessibility;
 const PHONE = { width: 360, height: 740 };
 
-const opener = (page: Page) => page.locator('#accessibility-settings-btn');
+const opener = (page: Page) => page.locator('#settings-button');
+const item = (page: Page) => page.getByRole('menuitem', { name: es.title, exact: true });
 const dialog = (page: Page) => page.getByRole('dialog', { name: es.title });
 const answer = (page: Page, name: string) => dialog(page).getByRole('radio', { name });
 
@@ -35,6 +37,7 @@ async function signIn(page: Page, subject: string): Promise<void> {
 async function chooseSquareFirst(page: Page): Promise<void> {
 	await opener(page).focus();
 	await page.keyboard.press('Enter');
+	await item(page).press('Enter');
 	await expect(answer(page, es.squareReadingContent)).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await expect(answer(page, es.squareReadingSquare)).toBeChecked();
@@ -54,9 +57,9 @@ test('without an account the choice lives in the browser, and applies in the mid
 
 	// Leaving without saving changes nothing.
 	await opener(ana).click();
+	await item(ana).click();
 	await expect(answer(ana, es.squareReadingContent)).toBeChecked();
 	await expect(answer(ana, es.squareReadingContent)).toHaveAccessibleDescription(es.squareReadingContentHint);
-	await expect(opener(ana)).toHaveAccessibleName(es.title);
 	await expect(dialog(ana)).toHaveAccessibleName(es.title);
 	await expect(dialog(ana).getByRole('heading', { name: es.chess })).toBeVisible();
 	await expect(dialog(ana).getByRole('group', { name: es.chess }).getByRole('group', { name: es.squareReading })).toBeVisible();
@@ -71,8 +74,9 @@ test('without an account the choice lives in the browser, and applies in the mid
 	await ana.keyboard.press('Escape');
 	await expect(dialog(ana)).toBeHidden();
 	await expect(opener(ana)).toBeFocused();
-	await ana.locator('#theme-toggle').click();
+	await switchTheme(ana);
 	await opener(ana).click();
+	await item(ana).click();
 	await expect(answer(ana, es.squareReadingContent)).toBeChecked();
 	await flushAxeAudit(ana);
 	await captureScreenshot(ana, testInfo, 'settings-second-theme.png');
@@ -140,6 +144,7 @@ test('signed in, the choice follows the player to another device', async ({ brow
 	await gotoLobbyHome(tablet);
 	await expect(async () => {
 		await opener(tablet).click();
+		await item(tablet).click();
 		await expect(answer(tablet, es.squareReadingSquare)).toBeChecked({ timeout: 500 });
 	}).toPass();
 	await tablet.keyboard.press('Escape');
@@ -168,6 +173,7 @@ test('an account that cannot be reached is said, and the choice still applies', 
 	await chooseSquareFirst(page);
 	await expect(page.locator('#lobby-live')).toHaveText(es.saveFailed);
 	await opener(page).click();
+	await item(page).click();
 	await expect(answer(page, es.squareReadingSquare)).toBeChecked();
 	await flushAxeAudit(page);
 });
@@ -183,6 +189,8 @@ test('on a phone the button and every answer are easy to tap', async ({ browser 
 	};
 	await size(opener(page), 24);
 	await opener(page).tap();
+	await size(item(page), 44);
+	await item(page).tap();
 	const answers = dialog(page).locator('.settings-choice__option');
 	await expect(answers).toHaveCount(2);
 	await size(answers.nth(0), 44);

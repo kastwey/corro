@@ -402,6 +402,10 @@ class PopupMenu {
 		// and still sees Tab, so wrap-around is unaffected.)
 		e.stopPropagation();
 
+		// A screen reader can put the focus on an item without going through the arrows.
+		const focused = this.buttons.indexOf(e.target as HTMLButtonElement);
+		if (focused >= 0) this.activeIndex = focused;
+
 		if (e.key === 'ArrowRight' && this.items[this.activeIndex]?.submenu) {
 			e.preventDefault();
 			this.openSubmenu(this.activeIndex);

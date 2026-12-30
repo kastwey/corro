@@ -76,7 +76,8 @@ inside a line in the listener's language, it rides as an i18n key and is resolve
 
 - **Loading never moves the focus.** The home page is usable seconds before its games and tables
   arrive, so what arrives fills its place and leaves the focus, and any view the player has opened,
-  alone (`lobby-startup.spec.ts`).
+  alone (`lobby-startup.spec.ts`). An invitation link opens the join page at once and says it is
+  opening; the focus moves to the form when the server answers, unless the player has gone elsewhere.
 - **Dialogs are always native `<dialog>`** (never `<div role="dialog">`). Native dialogs
   bring correct focus trapping and screen-reader semantics for free. On close, focus
   returns to whatever opened it.
@@ -197,6 +198,8 @@ Ctrl+F6 cycle, so Ctrl+Shift+F6 goes to it straight from the board.
 - A phone's browser keeps the page silent until it is touched. While that lasts, and only then, the
   bar has a button to turn the sound on (`soundUnlockButton.ts`).
 - A button that goes away while it has the focus leaves it on its neighbour, never on the page.
+- The lobby has the settings menu on its own, beside the language, with the same items
+  (`settingsMenu.ts`). Its accessibility settings are those of every game.
 
 ### Groups of actions are toolbars (`rovingToolbar.ts`)
 

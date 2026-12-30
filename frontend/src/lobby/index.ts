@@ -28,8 +28,10 @@ import { renderSeatSelector, renderSideSelector, openSideKey, getUsedSeats } fro
 import { familySideRule } from '../familyTraits.js';
 import { LatestOnly } from './latestOnly.js';
 import { tokenIconHtml, setPackageTokens } from '../tokenIcons.js';
-import { initThemeToggle } from '../themeToggle.js';
-import { initAccessibilityButton } from '../accessibilityDialog.js';
+import { createMenuButton } from '../menuButton.js';
+import { settingsMenu } from '../settingsMenu.js';
+import { soundEvents } from '../soundEvents.js';
+import { allAccessibilityItem } from '../accessibilityDialog.js';
 import { accessibility } from '../accessibilitySettings.js';
 import { adoptUnlockCodes, initAccountBar, type AccountSession } from '../account.js';
 import { renderAccountSettings, type LinkReturn } from '../accountSettings.js';
@@ -110,7 +112,7 @@ class UnifiedLobbyUI {
 	private async init(): Promise<void> {
 		await this.initializeI18n();
 		await initializeSiteBranding(document, fetch, () => i18nBinder.getCurrentLanguage());
-		this.setupThemeToggle();
+		this.setupSettingsMenu();
 		this.setupAccountBar();
 		dialogManager.init(); // Initialize DialogManager
 		// Keep keyboard focus inside the lobby: Tab / Shift+Tab wrap instead of
@@ -121,6 +123,7 @@ class UnifiedLobbyUI {
 		// (create / join / navigation) dead until it resolved.
 		this.setupEventHandlers();
 		this.setupUI();
+		if (getUrlParam('code')) this.awaitInvite();
 		// Not awaited: a deployment's privacy notice is a footer link, and nothing about the lobby
 		// becoming usable should wait on it. The same goes for how busy the place is — worth
 		// knowing on arrival, never worth making anybody wait for.
@@ -469,11 +472,15 @@ class UnifiedLobbyUI {
 		});
 	}
 
-	private setupThemeToggle(): void {
-		const mount = document.getElementById('theme-toggle-mount');
-		if (!mount) return;
-		initThemeToggle(mount);
-		initAccessibilityButton(mount, { announce: text => this.announceInLobby(text) });
+	/** The settings menu every table has. The lobby plays no sounds, but they are chosen here too. */
+	private setupSettingsMenu(): void {
+		soundEvents.init();
+		const announce = (text: string) => this.announceInLobby(text);
+		document.getElementById('settings-menu-mount')?.append(createMenuButton(settingsMenu({
+			announce,
+			toggleSound: () => announce(i18nBinder.tSync(soundEvents.toggleMute() ? 'game.sound_muted' : 'game.sound_unmuted')),
+			accessibility: opener => [allAccessibilityItem(opener, { announce })],
+		})));
 	}
 
 	private setupCreateGameForm(): void {
@@ -1690,12 +1697,31 @@ class UnifiedLobbyUI {
 
 	// === Session & Reconnection ===
 
+	/** An invitation link says where it goes, so it goes there before the server has answered. */
+	private awaitInvite(): void {
+		// The home page stands behind it, for the button that goes back.
+		if (lobbyViewFromState(window.history.state) !== 'view-join') {
+			const link = window.location.href;
+			clearUrlParams();
+			window.history.pushState({ lobbyView: 'view-join' }, '', link);
+		}
+		hideSection('join-step1-form');
+		showSection('join-opening');
+		showView('view-join');
+		this.announceInLobby(t('lobby.openingInvite'));
+	}
+
+	/** False once the player has gone elsewhere, where the answer must not follow them. */
+	private isAwaitingInvite(): boolean {
+		return getElement('view-join')?.hidden === false
+			&& getElement('join-opening')?.classList.contains('hidden') === false;
+	}
+
 	private checkExistingSession(): void {
 		const inviteCode = getUrlParam('code');
 		const gameIdFromUrl = getUrlParam('gameId');
 
-		if (inviteCode) {
-			showView('view-join');
+		if (inviteCode && this.isAwaitingInvite()) {
 			void this.autoValidateInviteCode(inviteCode);
 			return;
 		}
@@ -1734,19 +1760,14 @@ class UnifiedLobbyUI {
 			saved.length === 0
 				? Promise.resolve<SavedGameInfo[]>([])
 				: gameClient.getGamesInfo(saved.map(g => g.gameId))
-					.catch(error => { console.error('Error loading saved games info:', error); return []; }),
+					.catch(error => { console.error('Error loading saved games info:', error); return null; }),
 			gameClient.getMyTables()
 				.catch(error => { console.error('Error loading the account tables:', error); return []; }),
 		]);
 
 		// Prune games the server no longer knows (deleted / expired). Only the ids the browser
 		// ASKED about: a table missing from the account list is not evidence of anything.
-		const liveIds = new Set(infos.map(i => i.gameId));
-		for (const g of saved) {
-			if (!liveIds.has(g.gameId)) {
-				GameSessionStore.removeGame(g.gameId);
-			}
-		}
+		GameSessionStore.forgetUnknown(saved, infos);
 
 		const remaining = GameSessionStore.getGames();
 		const onTheAccount = new Set(accountTables.map(i => i.gameId));
@@ -1783,7 +1804,7 @@ class UnifiedLobbyUI {
 
 		list.innerHTML = '';
 		for (const game of remaining) {
-			const info = infos.find(i => i.gameId === game.gameId)
+			const info = infos?.find(i => i.gameId === game.gameId)
 				?? accountTables.find(i => i.gameId === game.gameId);
 			list.appendChild(this.renderSavedGameItem(game, info));
 		}
@@ -2012,16 +2033,19 @@ class UnifiedLobbyUI {
 		try {
 			showLoading(true);
 			const resolved = await gameClient.resolveJoinCode(code);
-			if (resolved.kind === 'seat') {
+			if (!this.isAwaitingInvite()) return;
+			hideSection('join-opening');
+			if (resolved.gameOver) {
+				this.recoverFromFailedInvite(translateServerError('GAME_OVER'));
+			} else if (resolved.kind === 'seat') {
 				this.showRejoinConfirm(code.toUpperCase(), resolved);
 			} else if (resolved.game) {
 				this.currentGame = resolved.game;
-				hideSection('join-step1-form');
 				await this.showJoinStep2(resolved.game);
 			}
 		} catch (error) {
 			console.error('Error validating code:', error);
-			this.recoverFromFailedInvite(this.inviteErrorMessage(error));
+			if (this.isAwaitingInvite()) this.recoverFromFailedInvite(this.inviteErrorMessage(error));
 		} finally {
 			showLoading(false);
 		}
@@ -2075,7 +2099,10 @@ class UnifiedLobbyUI {
 			}
 		} catch (error) {
 			console.error('Error reconnecting:', error);
-			GameSessionStore.removeGame(session.gameId);
+			const refused = parseHubErrorCode(error);
+			// Only the server can say the seat is no longer theirs; a dropped connection cannot.
+			if (refused) GameSessionStore.removeGame(session.gameId);
+			else showError(t('lobby.errors.connectionFailed'));
 			clearUrlParams();
 		} finally {
 			showLoading(false);
@@ -2085,6 +2112,7 @@ class UnifiedLobbyUI {
 	// === View Updates ===
 
 	private showJoinStep1(): void {
+		hideSection('join-opening');
 		showSection('join-step1-form');
 		hideSection('join-step2');
 	}
