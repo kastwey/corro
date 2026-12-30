@@ -13,9 +13,8 @@
 // phrase NVDA utters after a key — and the gallery's widgets say their most important things
 // second: the answer button a dialog focuses fifty milliseconds after opening, the tab that a
 // strip selects as the arrow lands, the search count a combobox speaks once the typing pauses.
-// With `true`, every phrase until a second of silence is kept. Speech that nobody's key caused
-// is never recorded either way, so a live-region line is only heard when it arrives inside the
-// window of the key that caused it.
+// With `true`, every phrase until a second of silence is kept. A line that comes by itself, later
+// than that or with no key at all, is outside the log of `press`: `heardDuring` is for those.
 
 import type { TestInfo } from '@playwright/test';
 import type { NVDAPlaywright } from '@guidepup/playwright';
@@ -23,10 +22,23 @@ import type { NVDAPlaywright } from '@guidepup/playwright';
 /** Everything NVDA has said since the log was last cleared, as one normalised line. */
 export async function heard(nvda: NVDAPlaywright): Promise<string> {
 	const phrases = await nvda.spokenPhraseLog();
-	return phrases.join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
+	return normalise(phrases.join(' '));
 }
 
-/** The same, with the squares of a chess board written as squares: NVDA reads "e2" as "e 2". */
+function normalise(speech: string): string {
+	return speech.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Everything NVDA says from the start of `action` until a second of silence after it ends, whether
+ * or not a key caused it. End the action on something the page shows once the line is out.
+ */
+export async function heardDuring(nvda: NVDAPlaywright, action: () => Promise<void>): Promise<string> {
+	const { spokenPhrase } = await nvda.capture(action, { capture: true });
+	return normalise(spokenPhrase);
+}
+
+/** The same as `heard`, with the squares of a chess board written as squares: NVDA reads "e2" as "e 2". */
 export async function heardOnBoard(nvda: NVDAPlaywright): Promise<string> {
 	return (await heard(nvda)).replace(/(?<![a-z])([a-h]) (?=[1-8](?!\d))/g, '$1');
 }
