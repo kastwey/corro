@@ -16,6 +16,10 @@ public sealed class ChessBotPolicy : IBotPolicy
 
 	private const int Mate = 1000;
 
+	/// <summary>A bot on the clock spends this fraction of what it has left on each move, so it slows
+	/// down for the person across the board only while it can afford to.</summary>
+	private const int ClockShare = 30;
+
 	private readonly IChessEngine? _engine;
 	private readonly ILogger<ChessBotPolicy>? _logger;
 
@@ -85,7 +89,10 @@ public sealed class ChessBotPolicy : IBotPolicy
 		try
 		{
 			result = await _engine.SearchAsync(
-				new ChessEngineRequest(chess.StartFen, played.Select(move => move.Uci).ToList(), elo), ct);
+				new ChessEngineRequest(chess.StartFen, played.Select(move => move.Uci).ToList(), elo)
+				{
+					MaxMoveTimeMs = myMove ? ClockBudgetMs(chess, botId) : null,
+				}, ct);
 		}
 		catch (ChessEngineException ex)
 		{
@@ -107,6 +114,24 @@ public sealed class ChessBotPolicy : IBotPolicy
 		_logger?.LogWarning("The chess engine answered an illegal move ({Move}); bot {BotId} plays without it",
 			result.BestMove, botId);
 		return Decide(chess, played, botId);
+	}
+
+	public TimeSpan PauseFor(GameState view, string botId, TimeSpan usual)
+		=> Playing(view) is { } chess && ClockBudgetMs(chess, botId) is { } budget && budget < usual.TotalMilliseconds
+			? TimeSpan.FromMilliseconds(budget)
+			: usual;
+
+	/// <summary>The most this bot should spend on its move, or null when its clock is not running.</summary>
+	private static int? ClockBudgetMs(ChessState chess, string botId)
+	{
+		// Read once: the view may be the live state.
+		if (chess.Clock is not { RunningSince: not null } clock || ChessRulebook.PlayerToMove(chess) != botId)
+		{
+			return null;
+		}
+
+		var left = ChessClock.RemainingMs(chess, chess.WhitePlayerId == botId, DateTime.UtcNow);
+		return Math.Min(left / ClockShare + clock.IncrementMs / 2, left / 4);
 	}
 
 	/// <summary>A move is stale once anything else was played, and also when the rival offered a

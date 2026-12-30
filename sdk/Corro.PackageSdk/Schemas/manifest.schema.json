@@ -373,6 +373,18 @@
         "white": {
           "enum": ["random", "host", "guest"],
           "description": "Who plays White and moves first: drawn at random, the host, or the host's opponent."
+        },
+        "clock": {
+          "enum": ["none", "3+2", "5+3", "10+5", "15+10", "30+20", "custom"],
+          "description": "The time control: no clock, minutes per player plus seconds per move, or custom for clockMinutes and clockIncrement."
+        },
+        "clockMinutes": {
+          "type": "integer", "minimum": 1, "maximum": 180,
+          "description": "With a custom clock, the minutes each player has."
+        },
+        "clockIncrement": {
+          "type": "integer", "minimum": 0, "maximum": 60,
+          "description": "With a custom clock, the seconds each player gains after every move."
         }
       },
       "additionalProperties": false

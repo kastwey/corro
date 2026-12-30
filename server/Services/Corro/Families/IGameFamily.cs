@@ -65,6 +65,13 @@ public interface IGameFamily
 	GameCommand? ExpireRoundCommand(GameState state) => null;
 
 	/// <summary>
+	/// A running match has just been loaded back after the server stopped holding it. A family whose
+	/// clock is a player's own budget (chess) gives back the time in which nobody could play.
+	/// No-op by default.
+	/// </summary>
+	void OnRestored(GameState state) { }
+
+	/// <summary>
 	/// True when the family hides per-player information (hands, deck order…). State updates
 	/// are then projected per player and sent per connection (see <see cref="GameStateFanout"/>)
 	/// — never broadcast whole, which would hand every client the others' secrets.

@@ -185,6 +185,7 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 
 		_gameState = savedState;
 		_gameHelper = new GameStateHelper(_gameState);
+		GameFamilies.For(_gameState.GameType).OnRestored(_gameState);
 		IsGameActive = true;
 
 		_logger?.LogInformation(

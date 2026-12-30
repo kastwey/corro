@@ -778,6 +778,9 @@ public sealed class GameSessionRegistry
 			// broadcast that internal race as a player error.
 			if (response is ErrorResponse)
 			{
+				// The timer that fired is gone. If a clock is still running (a move crossed the
+				// deadline and passed the turn), it needs one of its own.
+				ArmOrCancelRoundClock(gameId, gameService);
 				return;
 			}
 

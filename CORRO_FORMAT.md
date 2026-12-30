@@ -1596,13 +1596,19 @@ rejected.
 
 ```jsonc
 "chessRules": {
-  "white": "random"   // "random" | "host" | "guest": who plays White, and so moves first
+  "white": "random",      // "random" | "host" | "guest": who plays White, and so moves first
+  "clock": "none",        // "none" | "3+2" | "5+3" | "10+5" | "15+10" | "30+20" | "custom"
+  "clockMinutes": 10,     // custom: minutes for each player, 1..180
+  "clockIncrement": 5     // custom: seconds each player gains after every move, 0..60
 }
 ```
 
-`guest` is the host's opponent. The section is optional and defaults to `random`. The only
-house-rule code this family exposes to the host is the choice `chessWhite`, with those same three
-values:
+`guest` is the host's opponent. In a clock such as `5+3`, the first number is the minutes each player
+has and the second the seconds added after each move. The section and each of its fields are optional,
+with the defaults above.
+
+The family exposes four house-rule codes to the host. `chessWhite` is a choice between those same
+three values:
 
 ```jsonc
 "houseRules": [
@@ -1623,8 +1629,13 @@ at random) and does not repeat it among the rules. Whoever joins is told the col
 rule keeps its own wording at the table, where the host may change it between matches. When the
 package does not offer it, `chessRules.white` decides and nothing is asked.
 
+`chessClock` is a choice with the values of `clock`; offer as many of them as you like.
+`chessClockMinutes` and `chessClockIncrement` are numbers that only count with the `custom` option, so
+declare them with `"showWhen": { "rule": "chessClock", "is": "custom" }`.
+
 `players.min` and `players.max` must both be 2. The validator rejects
-any other player range, an unknown rule code and an unknown `white` value.
+any other player range, an unknown rule code, an unknown `white` or `clock` value and numbers out of
+range.
 
 ### Chess rules the engine implements
 
@@ -1638,7 +1649,11 @@ any other player range, an unknown rule code and an unknown `white` value.
   offers that cross agree the draw. The same player cannot offer again until they have made
   another move.
 - Leaving the match is resigning it: the shared retirement flow gives the opponent the win.
-- There is no clock.
+- With a clock, each side's time runs only during its own turn, and starts once **both** sides have
+  made a move. Whoever runs out of time loses, unless no sequence of legal moves could let the
+  opponent give mate, judged by the pieces each side has left: then it is a draw. A move that reaches
+  the server after the deadline is too late. The clock keeps running while a player is disconnected, but
+  not while the server itself is down.
 
 ### Bots and their strength
 
@@ -1655,7 +1670,8 @@ Moves: `chess_moved`, `chess_captured`, `chess_captured_en_passant`, `chess_prom
 offers and resignation: `chess_draw_offered`, `chess_draw_declined`, `chess_resigned`. Each of these
 has a `_self` variant for the listener who acts (or, for `chess_check`, is in check). Endings:
 `chess_checkmate`, `chess_draw_stalemate`, `chess_draw_repetition`, `chess_draw_fifty_moves`,
-`chess_draw_insufficient_material` and `chess_draw_agreement`.
+`chess_draw_insufficient_material`, `chess_draw_agreement`, `chess_draw_timeout` and `chess_timeout`,
+which also has a `_self`. `chess_clock_started` says that the clocks are running.
 
 The move lines receive `{{player}}`, `{{from}}` and `{{to}}`, and nest the piece as
 `$t({{piece}})`, `$t({{captured}})` and `$t({{promotion}})`: the piece arrives as a translation key

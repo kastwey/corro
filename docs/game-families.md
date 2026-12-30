@@ -99,7 +99,10 @@ recomputed from the start stamp and the duration, so a reconnecting player, a re
 every other client agree on the same deadline. The expiry travels the ordinary command pipeline,
 so the rules and the spoken voice of a timeout live in a handler like every other outcome.
 
-Forbidden Words and Categories both use it, and neither has a line of timer code.
+Forbidden Words, Categories and chess use it, and none of them has a line of timer code. In chess the
+round is one player's turn and lasts what that player has left: `ChessClock` keeps the two budgets,
+and a match loaded back from storage begins its turn again (`OnRestored`), so a stopped server costs
+nobody their time.
 
 ## The final table
 

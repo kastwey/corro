@@ -109,7 +109,7 @@ export const chessBoardStory: Story = {
 		+ 'it can go, Enter plays and Escape puts it back. G types a move, H lists them, S reads the status, P '
 		+ 'the pieces, X what attacks a square and Shift+X what its piece attacks. U, I, J and K are the diagonals, and '
 		+ 'Shift with any direction runs to the next piece. A says how far a piece gets, Shift+L what the last move opened, '
-		+ 'E goes to the piece just mentioned and Shift+E back, O and the letter of a piece go to it, and the menu key opens the menu of the square. A position is played once: choose it again to start over.',
+		+ 'T says the time left when there is a clock, E goes to the piece just mentioned and Shift+E back, O and the letter of a piece go to it, and the menu key opens the menu of the square. A position is played once: choose it again to start over.',
 	mount(host, context) {
 		const positions = document.createElement('div');
 		positions.className = 'gallery-list__sort';
@@ -129,6 +129,7 @@ export const chessBoardStory: Story = {
 			getGameState: () => state,
 			getMyPlayerId: () => myId,
 			announce: context.announce,
+			announceLater: context.announce,
 			tSync: context.t,
 			onStep: () => undefined,
 			onModeCue: kind => soundEvents.playModeCue(kind === 'armed'),
@@ -159,7 +160,7 @@ export const chessBoardStory: Story = {
 			arrowleft: () => board.moveLeft(), arrowright: () => board.moveRight(),
 			arrowup: () => board.moveUp(), arrowdown: () => board.moveDown(),
 			home: () => board.goToStart(), m: () => board.goToMe(),
-			n: () => board.goToNextPiece(), 'shift+n': () => board.goToPrevPiece(),
+			t: () => board.announceTurn(), n: () => board.goToNextPiece(), 'shift+n': () => board.goToPrevPiece(),
 		};
 		surface.addEventListener('keydown', event => {
 			const key = `${event.shiftKey ? 'shift+' : ''}${event.key.toLowerCase()}`;
@@ -175,12 +176,21 @@ export const chessBoardStory: Story = {
 			element.addEventListener('click', act);
 			positions.appendChild(element);
 		};
+		let ticking: ReturnType<typeof setInterval> | undefined;
 		const open = (setup: Setup, player: string) => {
+			clearInterval(ticking);
 			myId = player;
 			state = stateFor(setup);
 			board.update(state);
 		};
 		SETUPS.forEach((setup, index) => button(`story-chess-${index}`, setup.name, () => open(setup, ME)));
+		button('story-chess-clock', 'With a clock', () => {
+			open(SETUPS[0], ME);
+			state.chess!.clock = { whiteMs: 62_000, blackMs: 185_000, incrementMs: 0, runningSince: new Date().toISOString(), elapsedMs: 0 };
+			board.update(state);
+			// In a match the server ticks.
+			ticking = setInterval(() => board.tickClock(), 1000);
+		});
 		button('story-chess-black', 'Seen by Black', () => open(SETUPS[0], RIVAL));
 		board.update(state);
 	},

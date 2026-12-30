@@ -76,8 +76,7 @@ public class ChessPackageTests
 	public async Task Each_offered_choice_decides_who_plays_White(string choice, int expectedSeat)
 	{
 		var definition = await Load();
-		var rule = Assert.Single(definition.Manifest.HouseRules);
-		Assert.Equal("chessWhite", rule.Id);
+		var rule = Assert.Single(definition.Manifest.HouseRules, rule => rule.Id == "chessWhite");
 		Assert.Equal(HouseRuleCatalog.ChessWhiteChoices.Order(), rule.Options!.Select(option => option.Id).Order());
 
 		var players = Seats();
@@ -101,7 +100,26 @@ public class ChessPackageTests
 		var definition = await Load();
 
 		Assert.Equal("random", definition.Manifest.ChessRules!.White);
-		Assert.Equal("random", ((JsonElement)definition.Manifest.HouseRules.Single().Default!).GetString());
+		Assert.Equal("random", ((JsonElement)definition.Manifest.HouseRules.Single(rule => rule.Id == "chessWhite").Default!).GetString());
+	}
+
+	[Fact]
+	public async Task The_clock_is_off_until_the_host_asks_for_one_and_offers_every_time_the_engine_has()
+	{
+		var rules = (await Load()).Manifest.HouseRules;
+		var clock = rules.Single(rule => rule.Id == "chessClock");
+		Assert.Equal("none", ((JsonElement)clock.Default!).GetString());
+		Assert.Equal(HouseRuleCatalog.ChessClockChoices.Order(), clock.Options!.Select(option => option.Id).Order());
+		foreach (var (id, min, max) in new[]
+		{
+			("chessClockMinutes", ChessClock.MinMinutes, ChessClock.MaxMinutes),
+			("chessClockIncrement", 0, ChessClock.MaxIncrementSeconds),
+		})
+		{
+			var number = rules.Single(rule => rule.Id == id);
+			Assert.Equal((min, max), ((int)number.Min!, (int)number.Max!));
+			Assert.Equal(("chessClock", "custom"), (number.ShowWhen!.Rule, number.ShowWhen.Is));
+		}
 	}
 
 	[Theory]
@@ -149,8 +167,8 @@ public class ChessPackageTests
 	[Theory]
 	[InlineData("\"max\": 2", "\"max\": 4", "exactly 2 players")]
 	[InlineData("\"min\": 2", "\"min\": 1", "exactly 2 players")]
-	[InlineData("\"chessRules\": { \"white\": \"random\" }", "\"chessRules\": { \"white\": \"loser\" }", "chessRules.white must be one of")]
-	[InlineData("\"id\": \"chessWhite\"", "\"id\": \"chessClock\"", "not a known chess rule code")]
+	[InlineData("\"chessRules\": { \"white\": \"random\", \"clock\": \"none\" }", "\"chessRules\": { \"white\": \"loser\" }", "chessRules.white must be one of")]
+	[InlineData("\"id\": \"chessWhite\"", "\"id\": \"chessColour\"", "not a known chess rule code")]
 	public async Task A_package_the_family_cannot_play_is_refused_with_the_reason(string original, string broken, string reason)
 	{
 		var directory = Directory.CreateTempSubdirectory("chess-package-").FullName;

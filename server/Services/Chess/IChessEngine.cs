@@ -4,7 +4,11 @@ namespace CorroServer.Services.Chess;
 /// One question for a chess engine. The position is always the match's STARTING position plus
 /// every move since, never the bare current one: only then does the engine see repetitions.
 /// </summary>
-public sealed record ChessEngineRequest(string StartFen, IReadOnlyList<string> Moves, int Elo);
+public sealed record ChessEngineRequest(string StartFen, IReadOnlyList<string> Moves, int Elo)
+{
+	/// <summary>The most the search may take, for a player short of time; null for the usual time.</summary>
+	public int? MaxMoveTimeMs { get; init; }
+}
 
 /// <summary>The engine's answer, in UCI notation. <see cref="Score"/> is in centipawns from the
 /// point of view of the side to move (a mate counts as almost 10000), or null when the engine

@@ -229,4 +229,18 @@ test('chess: who plays White, the automatic draws, the offers and the missing cl
 	assert.deepEqual(buildChessRulesLines({ white: 'guest' }, t), ['game.chess_rules_white_guest', ...rest]);
 	assert.deepEqual(buildChessRulesLines({ white: 'random' }, t), ['game.chess_rules_white_random', ...rest]);
 	assert.deepEqual(buildChessRulesLines(null, t), ['game.chess_rules_white_random', ...rest]);
+	assert.deepEqual(buildChessRulesLines({ white: 'random', clock: 'none' }, t).slice(-1), ['game.chess_rules_clock']);
+});
+
+test('chess: a match with a clock says its time, its increment, when it starts and what it costs', () => {
+	const told = (rules: object) => {
+		const seen: [string, Record<string, unknown> | undefined][] = [];
+		buildChessRulesLines({ white: 'random', ...rules }, (key, vars) => { seen.push([key, vars]); return key; });
+		return seen.slice(3);
+	};
+	const rest = [['game.chess_rules_clock_start', undefined], ['game.chess_rules_clock_flag', undefined]];
+	assert.deepEqual(told({ clock: '5+3', clockMinutes: 10, clockIncrement: 5 }),
+		[['game.chess_rules_clock_increment', { time: '5 minutes', increment: '3 seconds' }], ...rest]);
+	assert.deepEqual(told({ clock: 'custom', clockMinutes: 90, clockIncrement: 0 }),
+		[['game.chess_rules_clock_timed', { time: '1 hour and 30 minutes' }], ...rest]);
 });

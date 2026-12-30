@@ -3,6 +3,7 @@
 // lines through the caller's translator, so they unit-test without a DOM. The mechanics are
 // engine-level, so the wording lives in the app i18n (game.<family>_rules_*), not packages.
 
+import { spokenTime } from './chessClock.js';
 import type {
 	GameSettings, RaceRulesConfig, RaceBoardDef, TrackRulesConfig, TrackBoardDef,
 	JourneyRulesConfig, AssemblyRulesConfig, DraftRulesConfig, SheddingRulesConfig,
@@ -106,7 +107,21 @@ export function buildChessRulesLines(rules: ChessRulesConfig | null | undefined,
 	const white = rules?.white === 'host' ? t('game.chess_rules_white_host')
 		: rules?.white === 'guest' ? t('game.chess_rules_white_guest')
 		: t('game.chess_rules_white_random');
-	return [white, t('game.chess_rules_draws'), t('game.chess_rules_offer'), t('game.chess_rules_clock')];
+	return [white, t('game.chess_rules_draws'), t('game.chess_rules_offer'), ...chessClockLines(rules, t)];
+}
+
+function chessClockLines(rules: ChessRulesConfig | null | undefined, t: T): string[] {
+	if (!rules?.clock || rules.clock === 'none') return [t('game.chess_rules_clock')];
+	const [minutes, seconds] = rules.clock === 'custom'
+		? [rules.clockMinutes ?? 0, rules.clockIncrement ?? 0]
+		: rules.clock.split('+').map(Number);
+	const time = spokenTime(minutes * 60_000);
+	return [
+		seconds > 0 ? t('game.chess_rules_clock_increment', { time, increment: spokenTime(seconds * 1000) })
+			: t('game.chess_rules_clock_timed', { time }),
+		t('game.chess_rules_clock_start'),
+		t('game.chess_rules_clock_flag'),
+	];
 }
 
 // ── Forbidden Words ──────────────────────────────────────────────────────────

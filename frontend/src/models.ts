@@ -858,6 +858,20 @@ export interface RaceRulesConfig {
 export interface ChessRulesConfig {
   /** "random" | "host" | "guest". */
   white: string;
+  /** "none", minutes and seconds per move ("5+3"), or "custom" for the two numbers below. */
+  clock?: string;
+  clockMinutes?: number;
+  clockIncrement?: number;
+}
+
+/** The two clocks: what each side had when the turn began, and how long it has lasted since. */
+export interface ChessClockState {
+  whiteMs: number;
+  blackMs: number;
+  incrementMs: number;
+  /** Absent while the clocks are stopped. */
+  runningSince?: string | null;
+  elapsedMs: number;
 }
 
 /** One legal move for the side to move: UCI coordinates and English standard notation. */
@@ -891,10 +905,12 @@ export interface ChessState {
   inCheck: boolean;
   moves: ChessMoveRecord[];
   drawOfferedBy?: string | null;
+  /** Absent when the match has no clock. */
+  clock?: ChessClockState | null;
   whiteOfferedAt?: number | null;
   blackOfferedAt?: number | null;
-  /** "checkmate", "stalemate", "repetition", "fifty_moves", "insufficient_material" or
-   *  "agreement"; absent while playing and after a resignation. */
+  /** "checkmate", "stalemate", "repetition", "fifty_moves", "insufficient_material",
+   *  "agreement", "timeout" or "timeout_draw"; absent while playing and after a resignation. */
   outcome?: string | null;
 }
 

@@ -466,7 +466,7 @@ test('stalemate is a draw that names nobody as the winner', async ({ browser }, 
 
 	// The table remembers it as a draw too.
 	await ana.keyboard.press('Escape');
-	await expect(ana.locator('#table-last-match-line')).toHaveText(appI18n('es').table.lastMatchNoWinner as string);
+	await expect(ana.locator('#table-last-match-line')).toHaveText(appI18n('es').table.lastMatchDraw as string);
 	await flushAxeAudit(ana);
 });
 

@@ -4,7 +4,17 @@
     "chessWhite": "Who plays White and moves first",
     "chessWhiteRandom": "Drawn at random",
     "chessWhiteHost": "The host",
-    "chessWhiteGuest": "The host's opponent"
+    "chessWhiteGuest": "The host's opponent",
+    "chessClock": "Clock",
+    "chessClockNone": "No clock",
+    "chessClock3": "3 minutes each, plus 2 seconds per move",
+    "chessClock5": "5 minutes each, plus 3 seconds per move",
+    "chessClock10": "10 minutes each, plus 5 seconds per move",
+    "chessClock15": "15 minutes each, plus 10 seconds per move",
+    "chessClock30": "30 minutes each, plus 20 seconds per move",
+    "chessClockCustom": "Another time, chosen by the host",
+    "chessClockMinutes": "Minutes for each player (1 to 180)",
+    "chessClockIncrement": "Seconds added after each move (0 to 60)"
   },
   "bots": {
     "forkMaster": "Fork Handler",

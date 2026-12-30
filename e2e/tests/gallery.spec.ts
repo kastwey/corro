@@ -662,6 +662,16 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await expect(board).toBeFocused();
 	await flushAxeAudit(page);
 
+	// With a clock: T reads both sides, and the last minute of my own speaks by itself.
+	await page.locator('#story-chess-clock').click();
+	await expect(page.locator('.chess-clock--running .chess-clock__time')).toHaveText(/^1:0\d$/);
+	await board.focus();
+	await page.keyboard.press('t');
+	await expect(log(page).filter({ hasText: /^It is your turn\. You have 1 minute.* left\. Berto has 3 minutes and 5 seconds left\.$/ }))
+		.toHaveCount(1);
+	await expect(log(page).filter({ hasText: /^You have (1 minute|59 seconds) left\.$/ })).toHaveCount(1);
+	await flushAxeAudit(page);
+
 	// The same position from the other side of the board.
 	await page.locator('#story-chess-black').click();
 	await expect(board.locator('button').first()).toHaveAttribute('data-square', 'h1');

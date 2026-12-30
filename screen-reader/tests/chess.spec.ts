@@ -154,6 +154,54 @@ test('chess board: NVDA hears the squares, a piece in hand, its destinations and
 	// behind an open dialog, while the game's announcer moves into it.
 });
 
+test('chess clock: NVDA hears the time of both sides when asked, and its own warning alone', async ({ page, nvda }) => {
+	await openChessForm(page);
+	await page.locator('#rules-details').evaluate(details => { (details as HTMLDetailsElement).open = true; });
+	const chosen = page.locator('#package-rules [data-rule-id="chessClock"][value="5+3"]');
+	await chosen.dispatchEvent('click');
+	await expect(chosen).toBeChecked();
+	const white = page.locator('#side-list input[value="host"]');
+	await white.dispatchEvent('click');
+	await expect(white).toBeChecked();
+	await page.locator('#create-button').click();
+	await expect(page.locator('#table-code')).not.toBeEmpty();
+	await scriptBotMoves(page, ['e7e5']);
+	await page.locator('#table-add-bot').click();
+	await page.locator('#bot-name-input').fill('Berto');
+	await page.locator('#bot-name-input').press('Enter');
+	await expect(page.locator('#table-players')).toContainText('Berto');
+	await page.bringToFront();
+	await bringWindowToFront(await page.title());
+	await nvda.navigateToWebContent();
+	await page.locator('#table-start-btn').focus();
+	await nvda.press('Enter');
+	await expect(page.locator('#board')).toBeFocused();
+
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('t');
+	const waiting = await heard(nvda);
+	expect(waiting).toContain('it is your turn. you have 5 minutes left. berto has 5 minutes left');
+	expect(waiting, 'nobody is spending time yet').toContain('the clocks start once each player has made a move');
+
+	await nvda.press('ArrowUp');
+	await nvda.press('Enter');
+	await nvda.press('d');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('#chess-square-e5')).toHaveAttribute('aria-label', 'Black pawn, e5.');
+	expect(await heard(nvda)).toContain('the clocks are running');
+
+	// Short of time: the warning comes by itself, and the end of the match says why.
+	const gameId = new URL(page.url()).searchParams.get('gameId')!;
+	await nvda.clearSpokenPhraseLog();
+	const left = await page.request.post(`/e2e/games/${gameId}/chess/clock`, { data: { whiteMs: 14_000, blackMs: 200_000 } });
+	expect(left.ok()).toBe(true);
+	await expect(page.locator('.chess-clock--white .chess-clock__time')).toHaveText('0:07', { timeout: 15_000 });
+	expect(await heard(nvda)).toMatch(/you have (30|1\d|10) seconds left/);
+	await expect(page.locator('dialog[open] .end-screen')).toBeVisible({ timeout: 15_000 });
+	expect(await heard(nvda), 'how it was lost').toContain('you run out of time');
+});
+
 test('chess lobby: NVDA hears the colour to choose, and the one that is left for whoever joins', async ({ page, nvda }) => {
 	await openChessForm(page);
 	await page.bringToFront();

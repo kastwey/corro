@@ -364,6 +364,11 @@ test('chess: an offer from the opponent puts its two answers first, on or off tu
 	assert.ok(!chessBar(chessState({ drawOfferedBy: 'rival' })).some(id => id.startsWith('chessOfferDraw')));
 });
 
+test('chess: the time left is offered only when there is a clock', () => {
+	assert.ok(chessBar(chessState({ clock: { whiteMs: 1, blackMs: 1, incrementMs: 0, elapsedMs: 0 } })).includes('chessTime'));
+	assert.ok(!chessBar(chessState()).includes('chessTime'));
+});
+
 test('chess: a finished match offers nothing', () => {
 	assert.deepEqual(chessBar(chessState({ outcome: 'checkmate' })), []);
 });

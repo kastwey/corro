@@ -60,7 +60,7 @@ test('chess: keys are explained from the board and from the chat, and none of th
 	await box.fill('hola');
 	await ana.keyboard.press('Alt+F1');
 	await ana.keyboard.press('t');
-	await expectSpoken(ana, `T: ${es.help_cmd_turn}.`);
+	await expectSpoken(ana, `T: ${es.help_cmd_chess_turn}.`);
 	await ana.keyboard.press('Alt+F1');
 	await expect(box).toBeFocused();
 	await expect(box).toHaveValue('hola');

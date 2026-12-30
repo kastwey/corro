@@ -89,6 +89,16 @@ export async function setChessPosition(gameId: string, fen: string): Promise<voi
 	if (!res.ok) throw new Error(`setChessPosition(${fen}) failed: HTTP ${res.status} ${await res.text()}`);
 }
 
+/** Leave a running chess match with a clock short of time; whoever is on turn is spending it. */
+export async function setChessClock(gameId: string, whiteMs: number, blackMs: number): Promise<void> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/games/${encodeURIComponent(gameId)}/chess/clock`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ whiteMs, blackMs }),
+	});
+	if (!res.ok) throw new Error(`setChessClock failed: HTTP ${res.status} ${await res.text()}`);
+}
+
 // ── Package / app i18n (assert against the source of truth, don't hardcode) ──
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');

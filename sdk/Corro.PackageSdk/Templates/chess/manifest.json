@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "locales": ["en", "es"],
   "players": { "min": 2, "max": 2 },
-  "chessRules": { "white": "random" },
+  "chessRules": { "white": "random", "clock": "none" },
   "houseRules": [
     {
       "id": "chessWhite",
@@ -21,6 +21,44 @@
       ],
       "editableByHost": true,
       "nameKey": "rules.chessWhite"
+    },
+    {
+      "id": "chessClock",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        { "id": "none", "nameKey": "rules.chessClockNone" },
+        { "id": "3+2", "nameKey": "rules.chessClock3" },
+        { "id": "5+3", "nameKey": "rules.chessClock5" },
+        { "id": "10+5", "nameKey": "rules.chessClock10" },
+        { "id": "15+10", "nameKey": "rules.chessClock15" },
+        { "id": "30+20", "nameKey": "rules.chessClock30" },
+        { "id": "custom", "nameKey": "rules.chessClockCustom" }
+      ],
+      "editableByHost": true,
+      "nameKey": "rules.chessClock"
+    },
+    {
+      "id": "chessClockMinutes",
+      "type": "number",
+      "default": 10,
+      "min": 1,
+      "max": 180,
+      "step": 1,
+      "editableByHost": true,
+      "nameKey": "rules.chessClockMinutes",
+      "showWhen": { "rule": "chessClock", "is": "custom" }
+    },
+    {
+      "id": "chessClockIncrement",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "editableByHost": true,
+      "nameKey": "rules.chessClockIncrement",
+      "showWhen": { "rule": "chessClock", "is": "custom" }
     }
   ],
   "botNames": ["bots.quietMove", "bots.openFile", "bots.lastRank"]

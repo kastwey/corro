@@ -78,6 +78,7 @@ public class CommandDispatcher
 		// Chess family: moves, and offering or answering a draw. Resigning is the shared leave flow.
 		RegisterHandler(new ChessMoveHandler());
 		RegisterHandler(new ChessOfferDrawHandler());
+		RegisterHandler(new ChessExpireClockHandler());
 		RegisterHandler(new ChessAnswerDrawHandler());
 
 		// Holding handlers
