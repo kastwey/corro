@@ -304,6 +304,10 @@ test('shared Spanish cards, per-player UI and authoritative role actions', async
 	await ana.keyboard.press('Escape');
 	await expect(anaCard).toBeFocused();
 
+	// The monitor reports the word on their own screen. Until the new one arrives there, V is about
+	// the word just banked, and the server rightly answers that the card has changed.
+	const reported = (await anaCard.inputValue()).match(/^Target word: (.+)\.$/m)![1];
+	await expect(carlaCard).toHaveValue(new RegExp(`^Palabra objetivo: ${reported}\\.`));
 	await carlaCard.focus();
 	await carla.keyboard.press('v');
 	await expect(carlaCard).toBeFocused();
