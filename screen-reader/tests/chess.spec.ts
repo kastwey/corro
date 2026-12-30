@@ -210,7 +210,8 @@ test('chess clock: NVDA hears the time of both sides when asked, and its own war
 	expect(warned, 'the status is what NVDA was reading').toContain('you play white');
 	expect(warned).toMatch(/you have 2\d seconds left/);
 
-	const lost = await heardWhileReading(1_500);
+	// Nothing left at all: the flag falls on the next tick, before the status has been read out.
+	const lost = await heardWhileReading(1);
 	await expect(page.locator('dialog[open] .end-screen')).toBeVisible({ timeout: 15_000 });
 	expect(lost, 'how it was lost').toContain('you run out of time');
 });
