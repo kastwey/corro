@@ -19,13 +19,16 @@
 import type { TestInfo } from '@playwright/test';
 import type { NVDAPlaywright } from '@guidepup/playwright';
 
-/** Everything NVDA has said since the log was last cleared, as one normalised line. */
-export async function heard(nvda: NVDAPlaywright): Promise<string> {
-	const phrases = await nvda.spokenPhraseLog();
+/** What the log needs of a screen reader: NVDA and VoiceOver both have it. */
+type Reader = Pick<NVDAPlaywright, 'spokenPhraseLog'>;
+
+/** Everything the reader has said since the log was last cleared, as one normalised line. */
+export async function heard(reader: Reader): Promise<string> {
+	const phrases = await reader.spokenPhraseLog();
 	return normalise(phrases.join(' '));
 }
 
-function normalise(speech: string): string {
+export function normalise(speech: string): string {
 	return speech.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
@@ -44,8 +47,8 @@ export async function heardOnBoard(nvda: NVDAPlaywright): Promise<string> {
 }
 
 /** Attach the raw phrase log to the test report, so what was heard can be read on a failure. */
-export async function attachSpeech(nvda: NVDAPlaywright, testInfo: TestInfo, name: string): Promise<void> {
-	const phrases = await nvda.spokenPhraseLog();
+export async function attachSpeech(reader: Reader, testInfo: TestInfo, name: string): Promise<void> {
+	const phrases = await reader.spokenPhraseLog();
 	await testInfo.attach(name, { body: phrases.join('\n'), contentType: 'text/plain' });
 }
 
