@@ -80,3 +80,31 @@ test('hand actions: NVDA hears my status from the menu, and the way to my cards'
 	const name = (await card.getAttribute('aria-label'))!.split('.')[0].toLowerCase();
 	expect(await heard(nvda)).toContain(name);
 });
+
+test('touch hand: NVDA hears each card as one button, and why the one just activated stays', async ({ page, nvda }) => {
+	// The hand a phone gets: what differs is the markup, so a coarse pointer is all it takes.
+	await page.addInitScript(() => {
+		const real = window.matchMedia.bind(window);
+		window.matchMedia = query => real(query === '(pointer: coarse)' ? 'all' : query);
+	});
+	await startBotMatch(page, 'great-route');
+	await readerOn(page, nvda);
+	const stuck = page.locator('.hand-card--unplayable .hand-card__main').first();
+	const count = await page.locator('.hand-card').count();
+	await stuck.focus();
+	await nvda.clearSpokenPhraseLog();
+	// The log keeps what a key caused, not a focus moved by the page: ask for the card.
+	await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
+	const name = (await stuck.getAttribute('aria-label'))!.split('.')[0].toLowerCase();
+	const spoken = await heard(nvda);
+	expect(spoken).toContain(name);
+	expect(spoken).toContain('button');
+	expect(spoken, 'the painted buttons are not read').not.toContain('discard');
+
+	// The first turn starts with a draw, so the answer is that, and the card stays.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toContain('draw a card first');
+	await expect(stuck).toBeFocused();
+	await expect(page.locator('.hand-card')).toHaveCount(count);
+});

@@ -62,7 +62,7 @@ async function measureHand(page: Page) {
 			rows: rows.map(row => {
 				const box = row.getBoundingClientRect();
 				return {
-					card: row.getAttribute('aria-label') ?? '',
+					card: row.querySelector('.hand-card__main')?.getAttribute('aria-label') ?? '',
 					row: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
 					buttons: [...row.querySelectorAll<HTMLElement>('.hand-card__btn')].map(btn => {
 						const b = btn.getBoundingClientRect();
@@ -91,8 +91,8 @@ test('journey on a phone: every card carries its own reachable Play/Discard/Help
 	for (let i = 0; i < count; i++) {
 		const actions = cards.nth(i).locator('.hand-card__actions');
 		await expect(actions).toBeVisible();
-		await expect(actions.getByRole('button', { name: 'Jugar' })).toBeVisible();
-		await expect(actions.getByRole('button', { name: 'Descartar' })).toBeVisible();
+		await expect(actions.locator('[data-focus-id="play"]')).toHaveText('Jugar');
+		await expect(actions.locator('[data-focus-id="discard"]')).toBeVisible();
 	}
 
 	// ── Geometry: on screen, big enough to hit, and inside its own row. ──────────
@@ -130,15 +130,14 @@ test('journey on a phone: every card carries its own reachable Play/Discard/Help
 
 	// ── The trap: tapping the card itself must never discard it. ─────────────────
 	// With the overlay, the second tap in the same spot landed on Discard, because the
-	// toolbar had just appeared under the finger. Done on a card that does NOT already hold
-	// focus, so "the tap moved me here" is a real outcome rather than the starting state.
-	const second = cards.nth(1);
-	const secondFace = second.locator('.jcard');
-	await secondFace.tap();
-	await expect(second).toBeFocused();
-	await secondFace.tap();
+	// toolbar had just appeared under the finger. A card that cannot be played answers why
+	// (hand-touch.spec.ts plays the ones that can), however many times it is tapped.
+	const stuck = ana.locator('.hand-card--unplayable .hand-card__main').first();
+	await stuck.tap();
+	await expect(stuck).toBeFocused();
+	await stuck.tap();
 	await expect(ana.locator('.game-dialog.dialog-confirm')).toBeHidden();
-	await expect(second).toBeFocused();
+	await expect(stuck).toBeFocused();
 	await expect(cards).toHaveCount(6); // nothing was played or thrown away either
 
 	// ── Discarding from a phone, the way a player actually does it. ──────────────
@@ -149,8 +148,8 @@ test('journey on a phone: every card carries its own reachable Play/Discard/Help
 	await expect(cards).toHaveCount(7);
 
 	const doomed = cards.nth(1);
-	const doomedLabel = await doomed.getAttribute('aria-label');
-	await doomed.getByRole('button', { name: 'Descartar' }).tap();
+	const doomedLabel = await doomed.locator('.hand-card__main').getAttribute('aria-label');
+	await doomed.locator('[data-focus-id="discard"]').tap();
 
 	const confirm = ana.locator('.game-dialog.dialog-confirm');
 	await expect(confirm).toBeVisible();
@@ -161,7 +160,7 @@ test('journey on a phone: every card carries its own reachable Play/Discard/Help
 
 	await expect(confirm).toBeHidden();
 	await expect(cards).toHaveCount(6);
-	await expect(ana.locator(`.hand-card[aria-label="${doomedLabel}"]`)).toHaveCount(0);
+	await expect(ana.locator(`.hand-card__main[aria-label="${doomedLabel}"]`)).toHaveCount(0);
 });
 
 test('journey with a mouse: the card keeps its hover overlay', async ({ browser }) => {

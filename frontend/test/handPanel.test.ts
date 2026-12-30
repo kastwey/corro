@@ -1,7 +1,7 @@
-import test, { before, beforeEach } from 'node:test';
+import test, { afterEach, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers/dom.js';
-import { HandPanel, type HandCard } from '../src/handPanel.js';
+import { HandPanel, type HandCard, type HandPanelDeps } from '../src/handPanel.js';
 import { dialogManager } from '../src/dialogManager.js';
 import { armHandUpdateAfterAnnouncement, clearHandUpdatePacing } from '../src/handUpdatePacing.js';
 
@@ -836,19 +836,111 @@ test('a hand that refills itself offers no draw', () => {
 	assert.equal(other.drawMenuItem(), null);
 });
 
-test('where the browser has an actions rotor, each card carries its own buttons in it', () => {
-	const proto = (globalThis as any).window.HTMLElement.prototype;
-	const linked = new WeakMap<Element, Element[]>();
-	Object.defineProperty(proto, 'ariaActionsElements', {
-		configurable: true,
-		get(this: Element) { return linked.get(this) ?? []; },
-		set(this: Element, value: Element[]) { linked.set(this, value); },
+// ── On a touch screen ────────────────────────────────────────────────────────
+
+/** The same hand rebuilt for a phone; one card to a button. */
+function touchHand(over: Partial<HandPanelDeps> = {}): { faces: () => HTMLElement[]; face: (name: string) => HTMLElement } {
+	const w = (globalThis as any).window;
+	w.matchMedia = (query: string) => ({ matches: query === '(pointer: coarse)' });
+	document.getElementById('mount')!.innerHTML = '';
+	panel = new HandPanel();
+	panel.init(document.getElementById('mount')!, {
+		getCards: () => cards, onPlay: c => { played.push(c.id); }, onDiscard: c => { discarded.push(c.id); },
+		canDraw: () => canDraw, onDraw: () => { drawn++; },
+		announce: text => { announced.push(text); }, t: k => k,
+		shortcutText: { play: 'p', draw: 'd', discard: 'x' }, ...over,
 	});
+	const faces = () => [...document.querySelectorAll<HTMLElement>('.hand-card__main')];
+	return { faces, face: name => faces().find(f => f.getAttribute('aria-label')!.startsWith(name))! };
+}
+afterEach(() => { delete (globalThis as any).window.matchMedia; });
+
+test('touch: a screen reader finds one button per card, named after it, and nothing else', () => {
+	// Regression: VoiceOver skipped the name of the row and read only "Play, Discard, Help".
+	const { faces } = touchHand();
+	assert.deepEqual(faces().map(f => f.getAttribute('aria-label')), ['100 km', '25 km', 'Stop. game.hand_unplayable_tag']);
+	for (const row of rows()) {
+		assert.equal(row.getAttribute('role'), 'listitem');
+		assert.ok(!row.hasAttribute('aria-label') && !row.hasAttribute('tabindex'));
+		const exposed = [...row.querySelectorAll('button, [role]')].filter(el => !el.closest('[aria-hidden="true"]'));
+		assert.deepEqual(exposed, [row.querySelector('.hand-card__main')]);
+		assert.equal(exposed[0].getAttribute('role'), 'button');
+		assert.equal(exposed[0].querySelector('button'), null, 'no button inside a button');
+	}
+	assert.deepEqual(faces().map(f => f.tabIndex), [0, -1, -1]);
+});
+
+test('touch: activating a card plays it; one that cannot be played says why and offers the discard', () => {
+	const { face } = touchHand();
+	face('25 km').click();
+	assert.deepEqual(played, ['c1']);
+	face('Stop').click();
+	assert.deepEqual(played, ['c1']);
+	assert.match(confirmDialog()!.textContent!, /No hay rival en marcha game.hand_discard_question/);
+	dialogButton('common.cancel').click();
+	assert.equal(document.activeElement, face('Stop'), 'back on the card that was asked about');
+	assert.deepEqual(discarded, []);
+});
+
+test('touch: while discarding is not allowed, or the game has none, the answer is the reason', () => {
+	touchHand({ canDiscard: () => ({ ok: false, reason: 'Draw first' }) }).face('Stop').click();
+	assert.equal(confirmDialog(), null);
+	assert.deepEqual(announced, ['Draw first']);
+	touchHand({ onDiscard: undefined }).face('Stop').click();
+	assert.equal(confirmDialog(), null);
+	assert.deepEqual(announced, ['Draw first', 'No hay rival en marcha']);
+});
+
+test('touch: the menu of a card has its actions and returns to it', () => {
+	const { face } = touchHand();
+	const w = (globalThis as any).window;
+	face('25 km').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+	const entries = [...document.querySelectorAll<HTMLElement>('.hand-context-menu-item')];
+	assert.deepEqual(entries.slice(0, 2).map(e => e.textContent), ['game.hand_play', 'game.hand_discard']);
+	entries.at(-1)!.click();
+	assert.equal(document.activeElement, face('25 km'));
+});
+
+test('touch: a connected keyboard keeps the keys of the hand and never enters the hidden buttons', () => {
+	const { faces } = touchHand();
+	faces()[0].focus();
+	key(faces()[0], 'ArrowRight');
+	assert.equal(document.activeElement, faces()[0]);
+	key(faces()[0], 'ArrowDown');
+	assert.equal(document.activeElement, faces()[1]);
+	key(faces()[1], ' ');
+	assert.equal(drawn, 1);
+	key(faces()[1], 'Enter');
+	assert.deepEqual(played, ['c1']);
+});
+
+test('touch: while cards are being marked, activating one marks it and plays nothing', () => {
+	const { face } = touchHand({ multiSelect: { validate: () => ({ ok: true }), submit: () => {} } });
+	listAction('multi-toggle').click();
+	face('25 km').click();
+	assert.deepEqual(played, []);
+	assert.equal(face('25 km').getAttribute('aria-label'), '25 km, game.hand_multi_marked_tag');
+	assert.ok(announced.includes('game.hand_multi_on_touch'), 'told without keys');
+});
+
+test('touch: a painted button does its job and hands the focus to its card', async () => {
+	const { face } = touchHand();
+	const button = rows()[1].querySelector<HTMLElement>('[data-focus-id="play"]')!;
+	button.focus();
+	button.click();
+	assert.deepEqual(played, ['c1']);
+	await settled();
+	assert.equal(document.activeElement, face('25 km'));
+});
+
+test('touch: where the browser has an actions rotor, the card points at its own buttons', () => {
+	const proto = (globalThis as any).window.HTMLElement.prototype;
+	Object.defineProperty(proto, 'ariaActionsElements', { configurable: true, get: () => [] });
 	try {
-		panel.update();
-		const row = rows()[0];
-		assert.deepEqual(linked.get(row)!.map(b => (b as HTMLElement).dataset.focusId), ['play', 'discard']);
-		assert.ok(linked.get(row)!.every(b => row.contains(b)));
+		const { faces } = touchHand();
+		const linked = faces()[0].getAttribute('aria-actions')!.split(' ').map(id => document.getElementById(id)!);
+		assert.deepEqual(linked.map(b => b.dataset.focusId), ['play', 'discard']);
+		assert.ok(linked.every(b => rows()[0].contains(b)));
 	} finally {
 		delete proto.ariaActionsElements;
 	}

@@ -142,9 +142,12 @@ The rest of the games follow the same pattern, from the same parts:
 - **Boards take the shape of the screen.** The race circuit folds into as many columns as fit, the track
   fills the width, and the trivia squares grow until they would touch. A square is never under the 24px
   of WCAG 2.5.8, and everything that is not a square is at least 44px. `css/touch.css` holds what they share.
-- **Hands of cards** show one card per line with its buttons beside it. A long press on a card opens its
-  options, and that menu ends with **Close menu**, because a phone has no Escape key. Where the browser has
-  an actions rotor, it offers the buttons of the card.
+- **Hands of cards** show one card per line, and each card is one button named after it. VoiceOver on iOS
+  does not read the name of a list item that has buttons inside, only the buttons, so the ones painted
+  beside the card are hidden from the screen reader. Activating the card plays it; if it cannot be played,
+  the game says why and offers to discard it where that is allowed. A long press opens all its options, in
+  a menu that ends with **Close menu** because a phone has no Escape key, and the actions rotor has them too
+  where the browser supports it.
 - **Shake to take the default action** also rolls the die in the race and track games. It is left out of the
   card games on purpose: a phone moved by accident would draw a card that cannot be given back.
 

@@ -195,6 +195,8 @@ export interface RovingToolbarListOptions {
 	 * &lt;body&gt; would be non-interactive and unreadable (bug #12 — manage-properties dialog).
 	 */
 	menuHost?: () => HTMLElement | null;
+	/** The element that holds an item together with its toolbar, when the item is not that element. */
+	rowSelector?: string;
 	/** Where to send focus when navigation has no item to land on (e.g. the list
 	 *  emptied). Optional. */
 	fallbackFocus?: () => HTMLElement | null;
@@ -229,8 +231,10 @@ export class RovingToolbarList {
 	}
 
 	private itemOf(target: EventTarget | null): HTMLElement | null {
-		const item = (target as Element | null)?.closest?.<HTMLElement>(this.opts.itemSelector) ?? null;
-		return item && this.opts.list.contains(item) ? item : null;
+		const { rowSelector, itemSelector, list } = this.opts;
+		const row = (target as Element | null)?.closest?.<HTMLElement>(rowSelector ?? itemSelector) ?? null;
+		if (!row || !list.contains(row)) return null;
+		return rowSelector ? row.querySelector<HTMLElement>(itemSelector) : row;
 	}
 
 	/** All focusable items currently in the list, in DOM order. */
@@ -240,7 +244,13 @@ export class RovingToolbarList {
 
 	/** Action buttons inside an item's toolbar, in DOM order. */
 	toolbarButtons(item: HTMLElement): HTMLElement[] {
-		return Array.from(item.querySelectorAll<HTMLElement>(this.opts.toolbarButtonSelector));
+		const row = this.opts.rowSelector ? item.closest<HTMLElement>(this.opts.rowSelector) : item;
+		return Array.from(row?.querySelectorAll<HTMLElement>(this.opts.toolbarButtonSelector) ?? []);
+	}
+
+	/** The buttons the arrow keys may enter: never the ones hidden from a screen reader. */
+	private reachableButtons(item: HTMLElement): HTMLElement[] {
+		return this.toolbarButtons(item).filter(button => !button.closest('[aria-hidden="true"]'));
 	}
 
 	/** Make exactly one item the tab stop (tabindex 0); the rest are -1. */
@@ -302,7 +312,7 @@ export class RovingToolbarList {
 			e.key,
 			e.shiftKey,
 			items.length,
-			(i) => this.toolbarButtons(items[i]).length
+			(i) => this.reachableButtons(items[i]).length
 		);
 		if (result === null) return;
 		// Stop here so an enclosing handler (e.g. a modal's Escape-to-close) doesn't
