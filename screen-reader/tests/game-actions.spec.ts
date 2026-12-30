@@ -40,19 +40,22 @@ test('track actions: NVDA hears the menu, the focus return and the roll', async 
 	await expect(opener).toBeFocused();
 });
 
-test('track ladder: NVDA hears the roll and then the whole climb, with the piece moving', async ({ page, nvda }) => {
-	// The suite turns motion off. Here the moving piece, and its earcons, are what could talk over the line.
-	await page.emulateMedia({ reducedMotion: 'no-preference' });
+test('track ladder: NVDA hears the whole climb while the piece moves', async ({ page, nvda }) => {
 	await startBotMatch(page, 'snakes-and-ladders');
+	// The suite turns motion off; here the climb has to be heard with the piece on its way.
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await readerOn(page, nvda);
 	expect((await page.request.post('/e2e/random', { data: { values: [4] } })).ok()).toBe(true);
-	await page.locator('#more-game-actions').focus();
-	await nvda.press('Enter');
-	await expect(page.getByRole('menuitem', { name: 'Roll dice' })).toBeFocused();
+	const pieceOn = (square: number) => page.locator(`.track-cell[data-square="${square}"] .track-piece`);
+	await page.locator('[data-action-id="rollDice"]').dispatchEvent('click');
+	await pieceOn(1).waitFor(); // seen on the next frame: three hops, 600 ms, are left before the climb
+
+	// The climb is said by itself, once the die has been counted. Guidepup keeps only what is said
+	// in the wake of a key, so it arrives while NVDA reads the focus.
 	await nvda.clearSpokenPhraseLog();
-	await nvda.press('Enter');
-	await expect(page.locator('.track-cell[data-square="14"] .track-piece')).toHaveCount(1);
-	expect(await heard(nvda)).toMatch(/you roll a 4.*you find a ladder and climb from square 4 to 14/);
+	await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
+	expect(await heard(nvda)).toContain('you find a ladder and climb from square 4 to 14');
+	await expect(pieceOn(14)).toHaveCount(1);
 });
 
 test('hand actions: NVDA hears my status from the menu, and the way to my cards', async ({ page, nvda }) => {
