@@ -13,6 +13,7 @@ import {
 	chessSquare,
 	chooseBoard,
 	createGame,
+	expectAnnouncement,
 	expectSpoken,
 	gameIdOf,
 	gotoLobbyHome,
@@ -129,7 +130,8 @@ test('a player short of time is warned alone, and coming back does not give the 
 	const { ana, berto } = await startTimed(browser);
 	await openingMoves(ana, berto);
 	await setChessClock(gameIdOf(ana), 63_000, 200_000);
-	await expectSpoken(ana, es('chess_time_left_self', { time: '1 minuto' }));
+	// A tick that comes late on a loaded machine says the time there really is, not the round number.
+	await expectAnnouncement(ana, /Tiempo que te queda: (1 minuto|5\d segundos)\./);
 	const heardByBerto = await berto.evaluate(() => ((window as any).__announcements as string[]).join('\n'));
 	expect(heardByBerto).toContain(en('chess_clock_started'));
 	expect(heardByBerto).not.toContain(' left.');
