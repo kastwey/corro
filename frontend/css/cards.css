@@ -256,7 +256,6 @@
 
 /* Coloured name banner across the top of the card (SUERTE / CAJA DE COMUNIDAD). */
 .deck__label {
-	order: -1;
 	pointer-events: none;
 	padding: clamp(2px, 0.55vw, 5px) 2px;
 	text-align: center;
@@ -273,7 +272,7 @@
 
 /* The emblem sits in the white "window" below the banner: a "?" for Chance and a
    little treasure chest (drawn as an inline SVG) for Treasury. */
-.deck::before {
+.deck::after {
 	content: var(--deck-emblem);
 	flex: 1 1 auto;
 	display: flex;
@@ -313,7 +312,7 @@
 	transform: rotate(-15deg);
 }
 
-.deck--community::before {
+.deck--community::after {
 	background-image: var(--chest-icon);
 }
 

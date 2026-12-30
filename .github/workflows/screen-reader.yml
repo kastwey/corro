@@ -6,7 +6,10 @@
 # None of that can be checked on the DOM: it is Chromium's accessibility tree and NVDA's reading of
 # it, and either can change under an update without a line of this repository changing.
 #
-# It runs on a Windows desktop runner:
+# A second job drives VoiceOver on a Mac over WebKit (screen-reader/voiceover/): not an iPhone, but
+# the same screen reader family, which drops what it is saying when the focus moves; NVDA queues it.
+#
+# NVDA runs on a Windows desktop runner and VoiceOver on a macOS one, both free for a public repo:
 #   * on every pull request that reaches the gallery or game runtime, as checked by
 #     screen-reader/affected.mjs. Errors in that decision mean "run".
 #   * nightly, whatever changed, because the browser and NVDA move without us.
@@ -94,6 +97,50 @@ jobs:
         if: always()
         with:
           name: screen-reader-report
+          path: |
+            screen-reader/playwright-report/
+            screen-reader/test-results/
+          retention-days: 14
+
+  voiceover:
+    name: VoiceOver over real matches
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    # A standard runner, free for a public repository. Pinned: a new macOS is a new VoiceOver.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/hidden-packages
+        with:
+          token: ${{ secrets.HIDDEN_PACKAGES_TOKEN }}
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: screen-reader/package-lock.json
+
+      - run: dotnet build server/CorroServer.csproj --nologo
+
+      - run: npm ci
+        working-directory: screen-reader
+      - run: npx playwright install webkit
+        working-directory: screen-reader
+      - run: npm run setup:voiceover
+        working-directory: screen-reader
+
+      - run: npm run test:voiceover
+        working-directory: screen-reader
+        env:
+          SR_PREBUILT: '1'
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: voiceover-report
           path: |
             screen-reader/playwright-report/
             screen-reader/test-results/

@@ -27,7 +27,7 @@ import { prefersTouchInteraction } from './browserCapabilities.js';
 import { dialogManager } from './dialogManager.js';
 import { reconcileChildren } from './domReconcile.js';
 import { reconcileToolbarButtons, type ToolbarAction } from './toolbarButtons.js';
-import type { PopupMenuItem } from './popupMenu.js';
+import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import type { HelpShortcut } from './shortcuts.js';
 import { isTokenMotionDisabled } from './motion.js';
 import { takeHandUpdateDelay } from './handUpdatePacing.js';
@@ -233,8 +233,10 @@ export class HandPanel {
 		// the Shift+F10 menu of any row mirrors them after the row's own actions.
 		const tools = document.createElement('div');
 		tools.className = 'hand-panel__list-actions';
-		tools.setAttribute('role', 'toolbar');
-		tools.setAttribute('aria-label', deps.t('game.hand_tools_label'));
+		if (!this.touch) {
+			tools.setAttribute('role', 'toolbar');
+			tools.setAttribute('aria-label', deps.t('game.hand_tools_label'));
+		}
 		root.appendChild(tools);
 		this.listActionsEl = tools;
 		this.toolsNav = new RovingCheckboxList({ container: tools, itemSelector: 'button' });
@@ -265,14 +267,11 @@ export class HandPanel {
 			itemSelector: this.touch ? '.hand-card__main' : '.hand-card',
 			rowSelector: this.touch ? '.hand-card' : undefined,
 			toolbarButtonSelector: '.hand-card__actions button',
-			listActionsSelector: '.hand-panel__list-actions button',
+			listActionsSelector: '.hand-panel__list-actions button:not([aria-haspopup])',
 			menuLabel: () => deps.t('game.hand_menu_label'),
 			closeLabel: () => deps.t('game.actions.close_menu'),
 			menuClass: 'hand-context-menu',
 			menuItemClass: 'hand-context-menu-item',
-			// Visible popups belong to the active landmark, never as orphan content under body.
-			menuHost: () => root.closest<HTMLElement>(
-				'dialog[open], main, [role="main"], [role="region"]') ?? root,
 		});
 
 		// Registered AFTER the roving controller so navigation keys are already resolved;
@@ -378,10 +377,11 @@ export class HandPanel {
 		// Keep the list-level tools fresh (ordering/display state shows in the toolbar and
 		// travels into the context menu — even when the filter left no row).
 		if (this.listActionsEl) {
-			reconcileToolbarButtons(this.listActionsEl, this.listLevelSpecs(), {
+			reconcileToolbarButtons(this.listActionsEl, this.touch ? this.touchToolSpecs() : this.listLevelSpecs(), {
 				buttonClass: 'hand-card__btn',
 				keyAttr: 'focusId',
 			});
+			this.viewButton()?.setAttribute('aria-haspopup', 'menu');
 			this.toolsNav?.refreshRovingTabindex();
 		}
 	}
@@ -527,6 +527,7 @@ export class HandPanel {
 	/** A click makes its card the one the focus comes back to, from a dialog or a menu. */
 	private keepPlace(e: MouseEvent): void {
 		const target = e.target as HTMLElement;
+		if (target.closest('[role="menu"]')) return;
 		const row = target.closest<HTMLElement>('.hand-card');
 		const items = this.nav?.getItems() ?? [];
 		const at = items.findIndex(item => row?.contains(item));
@@ -749,6 +750,46 @@ export class HandPanel {
 				variant: 'primary',
 				action: () => { dialogManager.close(); this.focus(); },
 			}],
+		});
+	}
+
+	private viewButton(): HTMLButtonElement | null {
+		return this.listActionsEl?.querySelector<HTMLButtonElement>('[data-focus-id="view-menu"]') ?? null;
+	}
+
+	/** On a phone every button is one more flick between the player and the cards: the orders and
+	 *  the displays, a choice made once in a while, wait together behind one of them. */
+	private touchToolSpecs(): ToolbarAction[] {
+		return [
+			...this.listLevelSpecs().filter(spec => !spec.group),
+			{ key: 'view-menu', label: this.deps!.t('game.hand_tools_label'), onClick: () => this.toggleViewMenu() },
+		];
+	}
+
+	private toggleViewMenu(): void {
+		const button = this.viewButton()!;
+		if (popupMenu.isOpenFor(button)) { popupMenu.close(); return; }
+		const t = this.deps!.t;
+		const close: PopupMenuItem = { label: t('game.actions.close_menu'), onSelect: () => {} };
+		const specs = this.listLevelSpecs().filter(spec => spec.group);
+		const groups = [...new Set(specs.map(spec => spec.group!))];
+		popupMenu.open({
+			ariaLabel: t('game.hand_tools_label'),
+			anchor: button,
+			items: [
+				...groups.map((group): PopupMenuItem => {
+					const choices = specs.filter(spec => spec.group === group);
+					return {
+						label: t('game.hand_view_current', { group, choice: choices.find(spec => spec.pressed)?.label }),
+						submenu: {
+							ariaLabel: group,
+							items: [...choices.map(spec => ({ label: spec.label, checked: !!spec.pressed, onSelect: spec.onClick })), close],
+						},
+					};
+				}),
+				close,
+			],
+			onClose: () => this.viewButton()?.focus(),
 		});
 	}
 

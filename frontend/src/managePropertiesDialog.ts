@@ -234,10 +234,6 @@ class ManagePropertiesDialog {
 			menuLabel: () => t('manage_menu_label'),
 			menuClass: 'manage-context-menu',
 			menuItemClass: 'manage-context-menu-item',
-			// This dialog is modal, so <body> is inert; host the context menu inside the
-			// dialog or Shift+F10 / right-click / Applications key would open an unreachable
-			// menu (bug #12).
-			menuHost: () => this.dialog,
 		});
 	}
 

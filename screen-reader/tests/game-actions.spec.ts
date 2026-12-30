@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { startBotMatch } from '../helpers/botMatch';
 import { test, expect } from '../helpers/nvdaTest';
-import { heard, heardDuring } from '../helpers/speech';
+import { heard, heardDuring, NVDA } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
 
 // "More game actions" outside property and chess: a board whose turn is one roll, and a hand of
@@ -89,6 +89,17 @@ test('touch hand: NVDA hears each card as one button, and why the one just activ
 	});
 	await startBotMatch(page, 'great-route');
 	await readerOn(page, nvda);
+	const view = page.getByRole('button', { name: 'Sort and show cards' });
+	await view.focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(page.locator('.popup-menu [role="menuitem"]').first()).toBeFocused();
+	const orders = await heard(nvda);
+	expect(orders, 'the orders wait in one menu, which says the one in force').toContain('sort by. now');
+	expect(orders).toMatch(NVDA.submenu);
+	await nvda.press('Escape');
+	await expect(view).toBeFocused();
+
 	const stuck = page.locator('.hand-card--unplayable .hand-card__main').first();
 	const count = await page.locator('.hand-card').count();
 	await stuck.focus();

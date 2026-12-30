@@ -3,13 +3,15 @@
   "private": true,
   "author": "kastwey and contributors",
   "license": "AGPL-3.0-only",
-  "description": "Playwright suite that drives a REAL screen reader (NVDA on Windows, through Guidepup) over the component gallery and asserts what it speaks.",
+  "description": "Playwright suite that drives REAL screen readers (NVDA on Windows and VoiceOver on macOS, through Guidepup) over the component gallery and real matches and asserts what it speaks.",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "setup": "guidepup setup --ci && guidepup install nvda",
     "test": "playwright test",
+    "setup:voiceover": "guidepup setup --ci && guidepup install voiceover",
+    "test:voiceover": "playwright test --config playwright.voiceover.config.ts",
     "affected": "node affected.mjs",
     "test:affected-script": "node --test affected.test.mjs",
     "test:headed": "playwright test --headed",

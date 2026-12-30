@@ -321,6 +321,7 @@
   left: 0.3rem;
   z-index: 6;
   background: #fffdf5;
+  color: #263238; /* the theme's own ink is as light as this ground when it is dark */
   border-radius: 0.25rem;
   padding: 0 0.15rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);

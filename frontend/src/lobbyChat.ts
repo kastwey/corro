@@ -182,8 +182,6 @@ export class LobbyChat {
 			menuLabel: () => this.deps.t('lobby.chat.menuLabel'),
 			menuClass: 'player-context-menu',
 			menuItemClass: 'player-context-menu-item',
-			// The popup lives inside the screen that owns the log, never as an orphan under <body>.
-			menuHost: () => this.deps.log.closest('.lobby-view'),
 		});
 	}
 

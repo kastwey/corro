@@ -6,9 +6,9 @@
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { expectAnnouncement, resetDice } from '../helpers/game';
+import { expectAnnouncement, resetDice, watchAnnouncementAndHandUpdate } from '../helpers/game';
 import {
-	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, pretendRotor,
+	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -41,7 +41,7 @@ for (const { board, name, draws } of [
 		// A long press opens the options of the card, whole on screen, with a way out.
 		await hold(cards.first());
 		const cardMenu = ana.locator('.hand-context-menu');
-		await expect(cardMenu).toBeVisible();
+		await expectBesideOpener(cardMenu, faces.first());
 		await expectTargets(cardMenu.locator('.hand-context-menu-item'), 44);
 		const box = (await cardMenu.boundingBox())!;
 		expect(box.y).toBeGreaterThanOrEqual(0);
@@ -50,6 +50,20 @@ for (const { board, name, draws } of [
 		await cardMenu.getByRole('menuitem', { name: labels.actions.close_menu }).tap();
 		await expect(cardMenu).toHaveCount(0);
 		await expect(faces.first()).toBeFocused();
+
+		// Between the player and the cards there is one button for every order and display.
+		const view = ana.getByRole('button', { name: labels.hand_tools_label });
+		await expect(ana.locator('.hand-panel__list-actions button[data-menu-group]')).toHaveCount(0);
+		await view.tap();
+		await expectBesideOpener(menu(ana), view);
+		await expectTargets(menu(ana).locator('[role^="menuitem"]'), 44);
+		await reviewThemes(ana, testInfo, `touch-${name}-view`);
+		await menu(ana).getByRole('menuitem', { name: labels.hand_playability_group }).tap();
+		await expect(ana.getByRole('menuitemradio', { name: labels.hand_show_all })).toBeChecked();
+		await flushAxeAudit(ana);
+		await ana.getByRole('menuitemradio', { name: labels.hand_prioritize_playable }).tap();
+		await expectAnnouncement(ana, labels.hand_prioritize_playable_applied);
+		await expect(view).toBeFocused();
 
 		// The questions the keys answer are in the menu, and so is the draw, where the game has one.
 		await moreActions(ana).tap();
@@ -92,8 +106,13 @@ test('activating a card plays it, or asks about discarding the one that cannot b
 	expect(await stuck.getAttribute('aria-label')).toBe(name);
 
 	// A card that can be played goes to the table with one activation.
+	// It takes the focus with it, which cuts VoiceOver short, so what happened is said after that.
+	const finishPlay = await watchAnnouncementAndHandUpdate(ana, /[Cc]oronas/);
 	await ana.locator('.hand-card:not(.hand-card--unplayable) .hand-card__main').first().tap();
+	const { handUpdateAt, announcementAt } = await finishPlay();
+	expect(announcementAt - handUpdateAt).toBeGreaterThan(300);
 	await expect(faces).toHaveCount(count);
+	await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
 	await expectAnnouncement(berto, /Ana se corona/);
 	await flushAxeAudit(ana);
 });

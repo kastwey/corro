@@ -10,7 +10,7 @@ import { flushAxeAudit } from '../helpers/axeAudit';
 import { expectNoSidewaysScroll } from '../helpers/reflow';
 import { actionButton, expectAnnouncement, resetDice, scriptDice } from '../helpers/game';
 import {
-	labels, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, pretendRotor, shake,
+	labels, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, shake,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -36,7 +36,7 @@ for (const { board, square, smallest, name } of [
 		// A tap and a long press open the same menu, and leaving it goes back to the square.
 		for (const open of [() => squares.nth(2).tap(), () => hold(squares.nth(2))]) {
 			await open();
-			await expect(menu(ana)).toBeVisible();
+			await expectBesideOpener(menu(ana), squares.nth(2));
 			await expectTargets(menu(ana).locator('[role^="menuitem"]'), 44);
 			await flushAxeAudit(ana);
 			await entry(ana, labels.actions.close_menu).tap();

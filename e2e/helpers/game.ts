@@ -364,9 +364,9 @@ export interface AnnouncementHandUpdateOrder {
 
 /**
  * Observe one server action's matching live-region write and the next hand mutation.
- * The gap is the deliberate narration lead before list/focus events are emitted.
+ * On a keyboard the line leads and the gap is deliberate; on a touch screen or a Mac the hand does.
  */
-export async function watchAnnouncementBeforeHandUpdate(
+export async function watchAnnouncementAndHandUpdate(
 	page: Page,
 	pattern: RegExp,
 ): Promise<() => Promise<AnnouncementHandUpdateOrder>> {

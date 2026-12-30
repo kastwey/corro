@@ -75,6 +75,8 @@ This is the most important client subsystem and has its own doc —
   `handUpdatePacing.ts`: authoritative state applies, while `handPanel.ts` alone waits a
   short fixed lead before reconciling its rows. The reader starts the action sentence first
   and naturally appends the later list position, without moving focus out of the hand.
+  On a touch screen and on a Mac the hand goes first and the sentence follows, because VoiceOver cuts it short
+  to read the card that takes the focus.
 - `soundEvents.ts` maps announcement keys to **earcons** (short sounds): dice, card draw,
   a piece hop, a family-specific cue. The package ships the actual `.ogg` files; a missing
   file is simply silent.

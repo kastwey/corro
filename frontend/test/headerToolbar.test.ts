@@ -112,7 +112,7 @@ test('a menu opens with a press or Down, and hands the focus back before it acts
 	assert.equal(help.getAttribute('aria-expanded'), 'true');
 	const menu = document.querySelector('[role="menu"]')!;
 	assert.equal(menu.getAttribute('aria-label'), 'Help');
-	assert.equal(menu.parentElement!.tagName, 'MAIN', 'inside a landmark');
+	assert.equal(menu.parentElement!.tagName, 'DIV', 'inside a landmark');
 	const [guide, shortcuts] = menu.querySelectorAll('[role="menuitem"]');
 	assert.equal(document.activeElement, guide);
 	assert.equal(guide.getAttribute('aria-keyshortcuts'), 'Control+Shift+F1');
@@ -159,4 +159,24 @@ test('a menu opens with a press or Down, and hands the focus back before it acts
 	help.click();
 	assert.equal(document.querySelectorAll('[role="menuitem"]').length, 1, 'asked each time');
 	press('Escape');
+});
+
+test('the open menu is inside the bar and yet not part of it', async () => {
+	make();
+	await settle();
+	const help = button('help');
+	help.focus();
+	help.click();
+	await settle(); // the bar hears that something came into it
+	assert.equal(help.nextElementSibling, document.querySelector('.popup-menu'));
+	assert.equal(document.activeElement!.textContent!.startsWith('Game guide'), true);
+	press('ArrowDown');
+	assert.equal(document.activeElement!.textContent, 'Shortcuts');
+	assert.equal(help.tabIndex, 0, 'still the Tab stop of the bar');
+
+	press('Escape');
+	await settle();
+	assert.equal(document.activeElement, help);
+	press('ArrowRight');
+	assert.equal(document.activeElement, button('settings'), 'the arrows never enter the menu');
 });

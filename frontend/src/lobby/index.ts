@@ -1198,7 +1198,6 @@ class UnifiedLobbyUI {
 		this.invitesRoster ??= new FriendRoster({
 			list,
 			empty: null,
-			menuHost: () => section,
 			menuLabel: () => i18nBinder.tSync('lobby.invites.menuLabel'),
 			rowClass: 'lobby-invite',
 			buttonClass: 'lobby-invite__btn',

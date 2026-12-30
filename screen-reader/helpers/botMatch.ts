@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect } from './nvdaTest';
+import { expect } from '@playwright/test';
 
 /** Ana against a bot in a real match of one board, up to its first turn. */
 export async function startBotMatch(page: Page, board: string) {
