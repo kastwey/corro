@@ -19,6 +19,14 @@ public sealed class PropertyFamily : IGameFamily
 	/// Every other family speaks the neutral retirement line instead.</summary>
 	public string LeaveAnnouncementKey => "game.player_bankrupt";
 
+	/// <summary>The order of the draw piles. A drawn card arrives by its own message.</summary>
+	public bool HasHiddenInformation => true;
+
+	/// <summary>Everybody sees the same: the table without its draw piles or the card catalogue behind
+	/// them, which the client never reads and is most of the size of the whole state.</summary>
+	public GameState ProjectFor(GameState state, string? playerId) =>
+		state with { PackageDecks = new(), PackageCards = null };
+
 	/// <summary>Card effect types the engine understands (see <see cref="CardEffectInterpreter"/>).</summary>
 	private static readonly HashSet<string> KnownCardEffects = new()
 	{

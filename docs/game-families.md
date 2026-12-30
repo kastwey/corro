@@ -8,7 +8,7 @@ and sounds. Different packages can therefore share mechanics without sharing nam
 
 | Family | Interaction model | Hidden information | Primary surface | Package card art |
 | --- | --- | --- | --- | --- |
-| `property` | Roll, move, trade and manage an economy | no | perimeter board | yes, deck-card reveals |
+| `property` | Roll, move, trade and manage an economy | order of the draw piles | perimeter board | yes, deck-card reveals |
 | `race` | Roll and choose one of several pieces | no | shared circuit and final lanes | — |
 | `track` | Roll and advance along a path with square effects | no | linear track | — |
 | `trivia` | Roll, choose a destination and answer by category | question-dependent | hub-and-spoke wheel | — |

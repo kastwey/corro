@@ -15,7 +15,6 @@ namespace CorroServer.Tests;
 public class GameStateProjectionTests
 {
 	[Theory]
-	[InlineData("property")]
 	[InlineData("race")]
 	[InlineData("track")]
 	[InlineData("chess")]
@@ -30,6 +29,27 @@ public class GameStateProjectionTests
 		Assert.Same(state, family.ProjectFor(state, null));
 		// And the fanout planner tells the caller to keep the single group broadcast.
 		Assert.Null(GameStateFanout.PlanPerPlayer(state, family, _ => new[] { "c1" }));
+	}
+
+	[Fact]
+	public void The_property_family_keeps_its_draw_piles_and_card_catalogue_at_home()
+	{
+		var family = GameFamilies.For("property");
+		var state = TestFixtures.NewState(new[] { TestFixtures.NewPlayer("p1") });
+		state.PackageCards = new List<CardDef> { new() { Id = "b7", Deck = "blackmarket" } };
+		state.PackageDecks["blackmarket"] = new CardDeck();
+
+		foreach (var viewer in new[] { "p1", null })
+		{
+			var seen = family.ProjectFor(state, viewer);
+			Assert.Null(seen.PackageCards);
+			Assert.Empty(seen.PackageDecks);
+			Assert.Same(state.Players, seen.Players);
+		}
+
+		// The engine, and what is saved, still have them.
+		Assert.NotNull(state.PackageCards);
+		Assert.Single(state.PackageDecks);
 	}
 
 	[Fact]
