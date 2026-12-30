@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { macOSActivateId } from '@guidepup/guidepup';
 import { voiceOverTest, type VoiceOverPlaywright } from '@guidepup/playwright';
-import { attachSpeech, normalise } from './speech';
+import { attachSpeech, heard, normalise } from './speech';
 
 export { expect } from '@playwright/test';
 
@@ -38,6 +38,11 @@ export async function listen(action: () => Promise<void>, tail = 5_000): Promise
 	return said;
 }
 
+/** What was said, as one line. */
+export function spoken(said: Said[]): string {
+	return said.map(({ phrase }) => phrase).join(' ');
+}
+
 async function lastPhrase(): Promise<string> {
 	try {
 		return (await run('osascript', ['-e', 'tell application "VoiceOver" to return content of last phrase'])).stdout.trim();
@@ -55,6 +60,25 @@ export async function readerOn(page: Page, voiceOver: VoiceOverPlaywright): Prom
 	});
 	await voiceOver.navigateToWebContent();
 	await browserInFront();
+}
+
+/** Put the focus on a control and VoiceOver's own cursor with it; the log starts with its name. */
+export async function arriveAt(control: Locator, voiceOver: VoiceOverPlaywright): Promise<void> {
+	await control.focus();
+	await voiceOver.clearSpokenPhraseLog();
+	await voiceOver.perform(voiceOver.keyboardCommands.moveCursorToKeyboardFocus);
+}
+
+/** Move VoiceOver's cursor on, one item at a time as a flick does, and return what each step said. */
+export async function walkOn(voiceOver: VoiceOverPlaywright, steps: number): Promise<string[]> {
+	const walk: string[] = [];
+	for (let i = 0; i < steps; i++) {
+		await voiceOver.clearSpokenPhraseLog();
+		await voiceOver.next();
+		walk.push(await heard(voiceOver));
+		console.log(`[VoiceOver] flick ${i + 1}: ${walk[i]}`);
+	}
+	return walk;
 }
 
 /** Every VoiceOver command leaves VoiceOver as the active application, and a key goes to that one. */

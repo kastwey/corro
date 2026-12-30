@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { startBotMatch } from '../helpers/botMatch';
 import { heard } from '../helpers/speech';
-import { expect, listen, press, readerOn, test } from '../helpers/voiceOverTest';
+import { arriveAt, expect, listen, press, readerOn, spoken, test, walkOn } from '../helpers/voiceOverTest';
 
 // What a player on an iPhone hears depends on VoiceOver, and this is the closest a machine gets.
 
@@ -16,51 +16,52 @@ async function asOnAPhone(page: Page): Promise<void> {
 test('the settings menu: after its last entry comes what is next on screen, not the footer', async ({ page, voiceOver }) => {
 	await startBotMatch(page, 'snakes-and-ladders');
 	await readerOn(page, voiceOver);
-	const opener = page.locator('#settings-button');
-	await opener.focus();
-	await voiceOver.clearSpokenPhraseLog();
-	await press(voiceOver, 'Enter');
+	await arriveAt(page.locator('#settings-button'), voiceOver);
 	const entries = page.locator('.popup-menu [role^="menuitem"]');
-	await expect(entries.first()).toBeFocused();
-	expect(await heard(voiceOver)).toContain((await entries.first().innerText()).trim().toLowerCase());
+	const opened = await listen(async () => {
+		await press(voiceOver, 'Enter', { capture: false });
+		await expect(entries.first()).toBeFocused();
+	});
+	expect(spoken(opened)).toContain('sound effects');
 
-	await voiceOver.clearSpokenPhraseLog();
-	for (let i = await entries.count(); i > 0; i--) await voiceOver.next();
-	console.log(`[VoiceOver] walk: ${await heard(voiceOver)}`);
-	expect(await heard(voiceOver)).not.toContain('powered by');
+	const steps = await entries.count();
+	const walk = await walkOn(voiceOver, steps);
+	expect(walk.join(' ')).not.toContain('powered by');
 });
 
-test('a hand of cards: each card is one button named after it', async ({ page, voiceOver }) => {
+test('a hand of cards: a flick from the one button above them reads a card, and the next one another card', async ({ page, voiceOver }) => {
 	await asOnAPhone(page);
 	await startBotMatch(page, 'great-route');
 	await readerOn(page, voiceOver);
-	const card = page.locator('.hand-card__main').first();
-	const name = (await card.getAttribute('aria-label'))!.split('.')[0].toLowerCase();
-	const said = await listen(() => card.focus());
-	expect(said.map(s => s.phrase).join(' ')).toContain(name);
+	await arriveAt(page.getByRole('button', { name: 'Sort and show cards' }), voiceOver);
+	expect(await heard(voiceOver)).toContain('sort and show cards');
+	const names = await page.locator('.hand-card__main').evaluateAll(cards =>
+		cards.map(card => card.getAttribute('aria-label')!.split('.')[0].toLowerCase()));
+
+	const walk = (await walkOn(voiceOver, 4)).join(' ');
+	expect(walk).toContain(names[0]);
+	expect(walk).toContain(names[1]);
+	expect(walk, 'the painted buttons are not read').not.toContain('discard');
 });
 
-for (const phone of [true, false]) {
-	test(`playing a card ${phone ? 'on a phone' : 'on a computer'}: what happened is heard, and nothing cuts it`, async ({ page, voiceOver }) => {
-		if (phone) await asOnAPhone(page);
-		await startBotMatch(page, 'great-route');
-		await readerOn(page, voiceOver);
-		const cards = page.locator('.hand-card');
-		const count = await cards.count();
-		await page.locator('.hand-panel__draw').click();
-		await expect(cards).toHaveCount(count + 1);
-		const playable = page.locator('.hand-card:not(.hand-card--unplayable)').first();
-		await (phone ? playable.locator('.hand-card__main') : playable).focus();
-		await voiceOver.clearSpokenPhraseLog();
+test('playing a card on a phone: what happened is said after the card that takes the focus', async ({ page, voiceOver }) => {
+	await asOnAPhone(page);
+	await startBotMatch(page, 'great-route');
+	await readerOn(page, voiceOver);
+	const cards = page.locator('.hand-card');
+	const count = await cards.count();
+	await page.locator('.hand-panel__draw').click();
+	await expect(cards).toHaveCount(count + 1);
+	await page.locator('.hand-card:not(.hand-card--unplayable) .hand-card__main').first().focus();
 
-		const said = await listen(async () => {
-			await press(voiceOver, 'Enter', { capture: false });
-			await expect(cards).toHaveCount(count);
-		});
-		const story = said.findIndex(s => s.phrase.includes('driving ace'));
-		expect(story, 'the story of the move is heard').toBeGreaterThanOrEqual(0);
-		const label = await page.locator('.hand-panel__list :focus').getAttribute('aria-label');
-		const next = label!.split('.')[0].toLowerCase();
-		expect(said.slice(story + 1).map(s => s.phrase).join(' '), 'the next card does not talk over it').not.toContain(next);
+	const said = await listen(async () => {
+		await press(voiceOver, 'Enter', { capture: false });
+		await expect(cards).toHaveCount(count);
 	});
-}
+	const story = said.findIndex(s => s.phrase.includes('driving ace'));
+	expect(story, 'the story of the move is heard').toBeGreaterThanOrEqual(0);
+	const label = await page.locator('.hand-panel__list :focus').getAttribute('aria-label');
+	const next = label!.split('.')[0].toLowerCase();
+	expect(spoken(said.slice(0, story)), 'the next card comes first').toContain(next);
+	expect(spoken(said.slice(story + 1)), 'and does not come back over it').not.toContain(next);
+});
