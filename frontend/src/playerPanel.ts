@@ -214,8 +214,8 @@ export class PlayerPanel {
 		const className = 'player-card' + (isCurrent ? ' is-current' : '') + (isMe ? ' is-me' : '')
 			+ (isSpeaking ? ' is-voice-speaking' : '');
 		if (li.className !== className) li.className = className;
-		if (isCurrent) li.setAttribute('aria-current', 'true');
-		else li.removeAttribute('aria-current');
+		// Never aria-current: the row label already says whose turn it is, and VoiceOver on iOS reads
+		// the change aloud ("current item") over the announcement of the move that passed the turn.
 		if (li.tabIndex !== 0 && li.tabIndex !== -1) li.tabIndex = -1;
 
 		// Token chip (decorative; accessible name comes from the row label).
@@ -235,8 +235,7 @@ export class PlayerPanel {
 			return you;
 		}, () => { refs.youRef = null; });
 		// A neutral visible badge on the row that holds the TURN. A die was misleading in
-		// card families, which have no roll at all. Decorative: the row label already says it
-		// and aria-current marks the row for assistive tech.
+		// card families, which have no roll at all. Decorative: the row label already says it.
 		toggleChild(refs.name, refs.turnRef, isCurrent, () => {
 			const turn = document.createElement('span');
 			turn.className = 'player-card__turn';

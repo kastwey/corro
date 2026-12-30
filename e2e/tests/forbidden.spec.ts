@@ -294,7 +294,6 @@ test('shared Spanish cards, per-player UI and authoritative role actions', async
 
 	// …and Enter from the words does the same thing, so a clue-giver never leaves the card at all.
 	const beforeEnterCorrect = await anaCard.inputValue();
-	const carlaCardBefore = await carlaCard.inputValue();
 	await ana.keyboard.press('Enter');
 	await expect(anaCard).not.toHaveValue(beforeEnterCorrect);
 	await expect(anaCard).toBeFocused();
@@ -305,9 +304,10 @@ test('shared Spanish cards, per-player UI and authoritative role actions', async
 	await ana.keyboard.press('Escape');
 	await expect(anaCard).toBeFocused();
 
-	// Her card changes a moment after Ana's. A report sent before it does is about the previous
-	// word, and the server refuses it on purpose (FORBIDDEN_STALE_CARD).
-	await expect(carlaCard).not.toHaveValue(carlaCardBefore);
+	// The monitor reports the word on their own screen. Until the new one arrives there, V is about
+	// the word just banked, and the server rightly answers that the card has changed.
+	const reported = (await anaCard.inputValue()).match(/^Target word: (.+)\.$/m)![1];
+	await expect(carlaCard).toHaveValue(new RegExp(`^Palabra objetivo: ${reported}\\.`));
 	await carlaCard.focus();
 	await carla.keyboard.press('v');
 	await expect(carlaCard).toBeFocused();

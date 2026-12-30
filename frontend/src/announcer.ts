@@ -2,7 +2,14 @@ import { tSync, i18nBinder } from './i18nBinder.js';
 import { pickLocale } from './localizeSquare.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { armHandUpdateAfterAnnouncement } from './handUpdatePacing.js';
-import { getAriaNotify, type AnnouncementPriority } from './browserCapabilities.js';
+import { getAriaNotify, prefersTouchInteraction, type AnnouncementPriority } from './browserCapabilities.js';
+
+/**
+ * How long a line said after an interaction waits on a touch screen. VoiceOver on iOS says a
+ * button again right after it is activated, and an answer that arrives at that moment is lost,
+ * whether or not the focus moved. Measured on a real iPhone: at once is not heard, 100 ms later is.
+ */
+export const AFTER_INTERACTION_DELAY_MS = 100;
 
 const SELF_SUFFIX = '_self';
 const VICTIM_SUFFIX = '_victim';
@@ -149,6 +156,11 @@ export interface AnnounceOptions {
 	 */
 	instant?: boolean;
 	/**
+	 * This instant line answers something the player just did, such as a button or a menu item.
+	 * On a touch screen it waits AFTER_INTERACTION_DELAY_MS, so that VoiceOver does not lose it.
+	 */
+	afterInteraction?: boolean;
+	/**
 	 * Deliver this line's batch at high priority while keeping the polite
 	 * pipeline's everything else (ordering, coalescing, history, the announcement gate).
 	 * For the player's OWN action feedback: when the played card leaves the hand, the
@@ -200,6 +212,8 @@ class AnnouncerQueue {
 	/** Instant (assertive) messages collected within the current tick, flushed together. */
 	private instantBatch: string[] = [];
 	private instantTimer: number | null = null;
+	/** How long the armed {@link instantTimer} waits, in milliseconds. */
+	private instantWait = 0;
 	/** The current polite batch must flush through the ASSERTIVE region (own-action story). */
 	private batchAssertive = false;
 	/** Resolvers waiting for the next polite delivery before state may repaint. */
@@ -337,7 +351,7 @@ class AnnouncerQueue {
 		// Instant: speak at high priority, bypassing the
 		// coalescing batch entirely.
 		if (options.instant) {
-			this.speakInstant(text);
+			this.speakInstant(text, options.afterInteraction);
 			return;
 		}
 
@@ -353,14 +367,15 @@ class AnnouncerQueue {
 	}
 
 	/** Speak text at high priority, bypassing the game-event batch. */
-	private speakInstant(text: string): void {
+	private speakInstant(text: string, afterInteraction = false): void {
 		const message = this.withPeriod(text);
 		console.debug(`[SR] +${Math.round(performance.now())}ms ASSERTIVE <- "${message}"`);
 		// Coalesce a burst of instant messages that arrive within the same tick into ONE
 		// assertive utterance. Writing several times before the flush makes each write
 		// clobber the previous one (the reader only ever speaks the last value), so e.g. a
 		// navigation command that voices "who" and then "where" would drop the first line.
-		// Collect them and flush once on a 0 ms timer instead.
+		// Collect them and flush once on a timer instead: 0 ms, or longer after a tap. A line that
+		// must wait makes the whole burst wait, so they are still said together.
 		//
 		// We deliberately use setTimeout, NOT requestAnimationFrame: rAF is PAUSED while the
 		// tab is in the background, so an instant announcement made in a backgrounded window
@@ -369,7 +384,12 @@ class AnnouncerQueue {
 		// window regained focus ("I pressed C and heard my money plus a stale 'no auction'").
 		// setTimeout still fires in the background, so each line is spoken promptly.
 		this.instantBatch.push(message);
-		if (this.instantTimer !== null) return;
+		const wait = afterInteraction && prefersTouchInteraction(document) ? AFTER_INTERACTION_DELAY_MS : 0;
+		if (this.instantTimer !== null) {
+			if (wait <= this.instantWait) return;
+			window.clearTimeout(this.instantTimer);
+		}
+		this.instantWait = wait;
 		// Clear the region first, then write on the next tick. The empty → text transition
 		// is a real DOM mutation even when the message is identical to what was just
 		// announced, so the reader reliably re-speaks a repeated line (e.g. querying the
@@ -381,7 +401,7 @@ class AnnouncerQueue {
 			const utterance = this.instantBatch.join(' ');
 			this.instantBatch = [];
 			this.deliver(utterance, 'high');
-		}, 0);
+		}, wait);
 	}
 
 	private translate(event: AnnouncementEvent): string {

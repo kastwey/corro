@@ -293,7 +293,8 @@ Work in this order, because each step is cheaper than the next and any of them c
 hunt:
 
 ```
-- [ ] 1. Is the same job red on main? Then it is not this PR's.
+- [ ] 1. Is the same job red on main? Then it is not this PR's, but it is still investigated:
+         see "When a test fails" in verifying-changes.
 - [ ] 2. Reproduce against the MERGE, not the branch.
 - [ ] 3. Read the job log — the failing assertion, not the summary.
 - [ ] 4. Pull the artefact: the page state and console at the moment of failure.
