@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
+import { macOSActivateId } from '@guidepup/guidepup';
 import { voiceOverTest, type VoiceOverPlaywright } from '@guidepup/playwright';
 import { attachSpeech, normalise } from './speech';
 
@@ -48,7 +49,23 @@ async function lastPhrase(): Promise<string> {
 /** Hand the page to VoiceOver, with a fresh queue of chance on the server. */
 export async function readerOn(page: Page, voiceOver: VoiceOverPlaywright): Promise<void> {
 	await page.request.post('/e2e/reset');
+	page.on('console', message => { if (message.text().startsWith('[key]')) console.log(message.text()); });
+	await page.evaluate(() => {
+		document.addEventListener('keydown', e => console.debug(`[key] ${e.key} on ${(document.activeElement as HTMLElement).outerHTML.slice(0, 80)}`), true);
+	});
 	await voiceOver.navigateToWebContent();
+	await browserInFront();
+}
+
+/** Every VoiceOver command leaves VoiceOver as the active application, and a key goes to that one. */
+async function browserInFront(): Promise<void> {
+	await macOSActivateId('org.webkit.Playwright');
+}
+
+/** A key for the page, typed on the keyboard with VoiceOver running. */
+export async function press(voiceOver: VoiceOverPlaywright, key: string, options?: { capture: boolean }): Promise<void> {
+	await browserInFront();
+	await voiceOver.press(key, options);
 }
 
 export const test = voiceOverTest.extend({

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { startBotMatch } from '../helpers/botMatch';
 import { heard } from '../helpers/speech';
-import { expect, listen, readerOn, test } from '../helpers/voiceOverTest';
+import { expect, listen, press, readerOn, test } from '../helpers/voiceOverTest';
 
 // What a player on an iPhone hears depends on VoiceOver, and this is the closest a machine gets.
 
@@ -19,7 +19,7 @@ test('the settings menu: after its last entry comes what is next on screen, not 
 	const opener = page.locator('#settings-button');
 	await opener.focus();
 	await voiceOver.clearSpokenPhraseLog();
-	await voiceOver.press('Enter');
+	await press(voiceOver, 'Enter');
 	const entries = page.locator('.popup-menu [role^="menuitem"]');
 	await expect(entries.first()).toBeFocused();
 	expect(await heard(voiceOver)).toContain((await entries.first().innerText()).trim().toLowerCase());
@@ -54,7 +54,7 @@ for (const phone of [true, false]) {
 		await voiceOver.clearSpokenPhraseLog();
 
 		const said = await listen(async () => {
-			await voiceOver.press('Enter', { capture: false });
+			await press(voiceOver, 'Enter', { capture: false });
 			await expect(cards).toHaveCount(count);
 		});
 		const story = said.findIndex(s => s.phrase.includes('driving ace'));

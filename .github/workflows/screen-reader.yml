@@ -131,7 +131,7 @@ jobs:
       - run: npm run setup:voiceover
         working-directory: screen-reader
 
-      - run: npm run test:voiceover
+      - run: npm run test:voiceover -- --retries=0 # TEMPORARY
         working-directory: screen-reader
         env:
           SR_PREBUILT: '1'
