@@ -221,8 +221,6 @@ export class CategoriesBoard {
 			closeLabel: () => this.deps.tSync('game.actions.close_menu'),
 			menuClass: 'categories-answer-context-menu',
 			menuItemClass: 'categories-answer-context-menu-item',
-			// Keep the popup inside the active page landmark, never orphaned under body.
-			menuHost: () => this.element.closest('main') ?? this.element,
 			fallbackFocus: () => (visible(this.confirmButton) ? this.confirmButton : this.shell),
 		});
 

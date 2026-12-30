@@ -315,8 +315,6 @@ export class VoicePanel {
 			menuLabel: () => this.deps?.t('game.voice_participant_menu') ?? '',
 			menuClass: 'voice-participant-context-menu',
 			menuItemClass: 'voice-participant-context-menu-item',
-			// Keep the popup inside the active page landmark, never orphaned under body.
-			menuHost: () => this.panel?.closest('main') ?? this.panel,
 			fallbackFocus: () => this.panel?.querySelector<HTMLElement>(
 				'.voice-controls button:not([hidden]), .voice-device-settings:not([hidden]), #voice-panel-title',
 			) ?? null,

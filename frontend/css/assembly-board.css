@@ -134,7 +134,6 @@
   .assembly-rack { flex-wrap: wrap; }
   .assembly-rack__name { flex: 1; min-width: 0; }
   .assembly-rack__slots {
-    order: 1;
     flex: 1 0 100%;
     display: grid;
     grid-template-columns: repeat(2, 1fr);

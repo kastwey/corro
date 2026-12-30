@@ -132,6 +132,13 @@ something genuinely can't be covered, say so explicitly.
   a base key (3rd person) and a `<key>_self` (1st person) in `en.json` AND
   `es.json`. Client command handlers only drive visuals (`context.emit`) and may
   announce local UI — never duplicate the server voice.
+- **The DOM order IS the visual order. No exceptions.** A flick on a phone, a screen reader and Tab
+  walk the DOM; eyes walk the screen; both must meet the same things in the same sequence. Whatever
+  is added to the page goes in the DOM where it is seen: a menu right after what opened it
+  (`placeMenu()` in `popupMenu.ts`, the only way to put one in the page), a message beside what it
+  is about, never "at the end, positioned later". Never reorder with CSS (`order`, `*-reverse`,
+  `direction`, a positive `tabindex`): `visualOrder.test.ts` refuses it. Along a board's path the
+  path is the visual order. Assert the neighbours of anything new in the DOM, not only its looks.
 - Keep the landmark tree flat (no nested regions). Every page has one top-level `main`,
   all visible content belongs to a landmark, heading levels do not skip, and dialog title
   bars use a plain `div` rather than a nested `header`. Popup menus are hosted inside the

@@ -102,7 +102,6 @@ export const actionListStory: Story = {
 			menuLabel: () => 'Player actions',
 			menuClass: 'player-context-menu',
 			menuItemClass: 'player-context-menu-item',
-			menuHost: () => document.querySelector('main'),
 		});
 	},
 };

@@ -270,9 +270,6 @@ export class HandPanel {
 			closeLabel: () => deps.t('game.actions.close_menu'),
 			menuClass: 'hand-context-menu',
 			menuItemClass: 'hand-context-menu-item',
-			// Visible popups belong to the active landmark, never as orphan content under body.
-			menuHost: () => root.closest<HTMLElement>(
-				'dialog[open], main, [role="main"], [role="region"]') ?? root,
 		});
 
 		// Registered AFTER the roving controller so navigation keys are already resolved;
@@ -527,6 +524,7 @@ export class HandPanel {
 	/** A click makes its card the one the focus comes back to, from a dialog or a menu. */
 	private keepPlace(e: MouseEvent): void {
 		const target = e.target as HTMLElement;
+		if (target.closest('[role="menu"]')) return;
 		const row = target.closest<HTMLElement>('.hand-card');
 		const items = this.nav?.getItems() ?? [];
 		const at = items.findIndex(item => row?.contains(item));

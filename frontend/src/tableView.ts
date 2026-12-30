@@ -656,11 +656,6 @@ export class TableView {
 			menuLabel: () => this.deps?.t('table.playerMenuLabel') ?? '',
 			menuClass: 'player-context-menu',
 			menuItemClass: 'player-context-menu-item',
-			// Inside the table's own section, not on <body>: a menu left at the top level is
-			// visible content belonging to no landmark, which is a real Axe violation and, more to
-			// the point, content a reader browsing by landmark would never find. The menu is
-			// position:fixed, so where it hangs changes nothing about where it appears.
-			menuHost: () => this.players?.closest('#table-view') ?? null,
 		});
 	}
 

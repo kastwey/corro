@@ -136,8 +136,6 @@ export class TeamPanel {
 				menuLabel: () => t('lobby.teamMemberActionsMenu'),
 				menuClass: 'team-context-menu',
 				menuItemClass: 'team-context-menu__item',
-				// Keep visible popup content in the active main landmark.
-				menuHost: () => panel.closest<HTMLElement>('main') ?? panel,
 			});
 			navigator.refreshRovingTabindex();
 			this.navigators.push(navigator);

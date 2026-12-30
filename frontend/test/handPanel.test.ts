@@ -642,8 +642,7 @@ test('Shift+F10 menu: sorting and card display are separate radio submenus', () 
 	const entries = () => Array.from(document.querySelector<HTMLElement>('.hand-context-menu')
 		?.querySelectorAll<HTMLElement>(entryQuery) ?? []);
 	assert.ok(document.querySelector('.hand-context-menu'), 'context menu opened');
-	assert.equal(document.querySelector('.hand-context-menu')?.parentElement,
-		document.querySelector('.hand-panel'), 'the popup is hosted in the hand, never orphaned under body');
+	assert.equal(document.querySelector('.hand-context-menu')?.parentElement, items[0], 'in its own card');
 
 	// Root: play, discard, and one submenu for each independent radio choice.
 	assert.deepEqual(entries().map(mi => mi.textContent), [

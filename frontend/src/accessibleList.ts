@@ -14,7 +14,7 @@
 
 import { prefersTouchInteraction } from './browserCapabilities.js';
 import { installContextMenuTouch } from './contextMenuTouch.js';
-import { typeaheadMatch } from './popupMenu.js';
+import { placeMenu, typeaheadMatch } from './popupMenu.js';
 
 // ==========================================
 // KEYBOARD NAVIGATION (pure, testable)
@@ -188,13 +188,6 @@ export interface RovingToolbarListOptions {
 	menuClass: string;
 	/** Class for each context-menu item. */
 	menuItemClass: string;
-	/**
-	 * Where to append the open context menu. Defaults to &lt;body&gt;, which is right for an
-	 * in-page list (players panel, board). A list inside a MODAL &lt;dialog&gt; must pass the
-	 * dialog element: showModal() makes everything outside the dialog inert, so a menu left on
-	 * &lt;body&gt; would be non-interactive and unreadable (bug #12 — manage-properties dialog).
-	 */
-	menuHost?: () => HTMLElement | null;
 	/** The element that holds an item together with its toolbar, when the item is not that element. */
 	rowSelector?: string;
 	/** Where to send focus when navigation has no item to land on (e.g. the list
@@ -213,7 +206,7 @@ export class RovingToolbarList {
 	 *  `actionsFor` yields the mirrored buttons (a row's toolbar, or the list's own). */
 	private contextMenu: {
 		menu: HTMLElement; owner: HTMLElement; group: string | null;
-		actionsFor: () => HTMLElement[];
+		actionsFor: () => HTMLElement[]; release: () => void;
 	} | null = null;
 	private readonly keydownHandler = (e: KeyboardEvent) => this.onListKeydown(e);
 	private readonly contextMenuHandler = (e: MouseEvent) => this.onListContextMenu(e);
@@ -231,6 +224,7 @@ export class RovingToolbarList {
 	}
 
 	private itemOf(target: EventTarget | null): HTMLElement | null {
+		if ((target as Element | null)?.closest?.('[role="menu"]')) return null; // an open menu is in its row, not the row
 		const { rowSelector, itemSelector, list } = this.opts;
 		const row = (target as Element | null)?.closest?.<HTMLElement>(rowSelector ?? itemSelector) ?? null;
 		if (!row || !list.contains(row)) return null;
@@ -245,7 +239,8 @@ export class RovingToolbarList {
 	/** Action buttons inside an item's toolbar, in DOM order. */
 	toolbarButtons(item: HTMLElement): HTMLElement[] {
 		const row = this.opts.rowSelector ? item.closest<HTMLElement>(this.opts.rowSelector) : item;
-		return Array.from(row?.querySelectorAll<HTMLElement>(this.opts.toolbarButtonSelector) ?? []);
+		return Array.from(row?.querySelectorAll<HTMLElement>(this.opts.toolbarButtonSelector) ?? [])
+			.filter(button => !button.closest('[role="menu"]'));
 	}
 
 	/** The buttons the arrow keys may enter: never the ones hidden from a screen reader. */
@@ -373,19 +368,23 @@ export class RovingToolbarList {
 		menu.className = this.opts.menuClass;
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', this.opts.menuLabel());
-		menu.addEventListener('keydown', (e) => this.onMenuKeydown(e, owner));
+		// The menu is inside the list and the board: neither must also act on its keys.
+		menu.addEventListener('keydown', (e) => { e.stopPropagation(); this.onMenuKeydown(e, owner); });
 		// The keyboard Shift+F10 / Applications key fires a separate `contextmenu`
 		// event after our keydown handler has already opened the menu and moved focus
 		// onto a menuitem — swallow it so the browser's native menu never appears.
-		menu.addEventListener('contextmenu', (e) => e.preventDefault());
-		// Host inside the modal dialog when one is given (its ::backdrop makes <body> inert),
-		// otherwise on <body> for an in-page list. position:fixed keeps viewport coords valid either way.
-		(this.opts.menuHost?.() ?? document.body).appendChild(menu);
+		menu.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
 
-		this.contextMenu = { menu, owner, group: null, actionsFor };
+		this.contextMenu = { menu, owner, group: null, actionsFor, release: placeMenu(menu, owner, () => this.onRowGone()) };
 		this.renderMenuItems(null);
 		if (this.touchMenu()) document.addEventListener('pointerdown', this.outsideHandler, true);
 		this.focusFirstMenuItem();
+	}
+
+	/** The row left with its menu open: nothing to act on, and the focus must not fall to the page. */
+	private onRowGone(): void {
+		this.closeContextMenu();
+		if (document.activeElement === document.body && !this.focusItem()) this.opts.fallbackFocus?.()?.focus();
 	}
 
 	/** A menu a finger opened: a touch elsewhere leaves it, and so does its last entry. */
@@ -606,7 +605,7 @@ export class RovingToolbarList {
 	closeContextMenu(): void {
 		if (!this.contextMenu) return;
 		document.removeEventListener('pointerdown', this.outsideHandler, true);
-		this.contextMenu.menu.remove();
+		this.contextMenu.release();
 		this.contextMenu = null;
 	}
 

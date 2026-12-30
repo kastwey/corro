@@ -17,7 +17,8 @@ export function initHeaderToolbar(bar: HTMLElement, menus: readonly MenuButton[]
 	/** The current button took the focus with it when it went away. */
 	let focusLost = false;
 
-	const all = (): HTMLButtonElement[] => Array.from(bar.querySelectorAll('button'));
+	/** The buttons of the bar, without those of the menu one of them has open. */
+	const all = (): HTMLButtonElement[] => Array.from(bar.querySelectorAll('button')).filter(button => !button.closest('[role="menu"]'));
 	const shown = (): HTMLButtonElement[] => all().filter(button => !button.closest('[hidden]'));
 
 	function makeCurrent(button: HTMLButtonElement | undefined): void {
@@ -46,7 +47,7 @@ export function initHeaderToolbar(bar: HTMLElement, menus: readonly MenuButton[]
 
 	bar.addEventListener('focusin', event => {
 		const button = (event.target as HTMLElement).closest('button');
-		if (button) makeCurrent(button);
+		if (button && all().includes(button)) makeCurrent(button);
 	});
 
 	bar.addEventListener('focusout', event => {

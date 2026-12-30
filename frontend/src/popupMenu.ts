@@ -180,8 +180,52 @@ function ariaKeys(spec: string): string {
 	return spec.split('+').map(key => key === 'ctrl' ? 'Control' : key[0].toUpperCase() + key.slice(1)).join('+');
 }
 
+/**
+ * Put a menu in the page right after what opened it, or inside it when it is a row of a list, whose
+ * parent takes nothing but rows. A menu is painted beside its opener, and the order of the page has
+ * to say the same: a flick on a phone follows that order, and from a menu left at the end of the
+ * page it went on to the footer. It is shown as a popover, over everything, so nothing its opener
+ * is inside of can cut it or move it. Returns how to take it away.
+ *
+ * The game can repaint the opener away under an open menu. `onOpenerGone` is for a menu that means
+ * nothing without it; the others are questions that still stand, and stay open in the same region.
+ */
+export function placeMenu(menu: HTMLElement, opener: HTMLElement | null, onOpenerGone?: () => void): () => void {
+	const doc = menu.ownerDocument;
+	const region = opener?.closest<HTMLElement>('dialog, main, [role="main"]')
+		?? doc.querySelector<HTMLElement>('main, [role="main"]')
+		?? doc.body;
+	const show = () => {
+		if (!opener?.isConnected || opener === doc.body) region.append(menu);
+		else if (opener.matches('li, [role="listitem"]')) opener.append(menu);
+		else opener.after(menu);
+		menu.setAttribute('popover', 'manual');
+		menu.showPopover?.();
+	};
+	show();
+
+	let focused: HTMLElement | null = null;
+	menu.addEventListener('focusin', event => { focused = event.target as HTMLElement; });
+	const Observer = doc.defaultView?.MutationObserver;
+	const watch = Observer && new Observer(() => {
+		if (menu.isConnected) return;
+		if (onOpenerGone && !opener?.isConnected) {
+			onOpenerGone();
+			return;
+		}
+		show();
+		focused?.focus();
+	});
+	watch?.observe(doc.body, { childList: true, subtree: true });
+	return () => {
+		watch?.disconnect();
+		menu.remove();
+	};
+}
+
 class PopupMenu {
 	private menu: HTMLElement | null = null;
+	private release?: () => void;
 	private buttons: HTMLButtonElement[] = [];
 	private items: PopupMenuItem[] = [];
 	private anchor: HTMLElement | null = null;
@@ -228,15 +272,9 @@ class PopupMenu {
 		menu.addEventListener('keydown', (e) => this.onKeydown(e));
 		// The keyboard Applications / Shift+F10 key fires a follow-up `contextmenu` event;
 		// swallow it so the browser's native menu never appears over ours.
-		menu.addEventListener('contextmenu', (e) => e.preventDefault());
+		menu.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
 
-		// Keep transient UI inside the closest semantic page/dialog region. Appending directly
-		// to body leaves the menu outside every landmark on the board page; fixed positioning
-		// still uses viewport coordinates regardless of this semantic host.
-		const host = this.anchor?.closest<HTMLElement>('dialog, main, [role="main"], [role="region"]')
-			?? document.querySelector<HTMLElement>('main, [role="main"]')
-			?? document.body;
-		host.appendChild(menu);
+		this.release = placeMenu(menu, this.anchor);
 		this.position(menu, this.anchor);
 
 		this.expansionAnchor?.setAttribute('aria-expanded', 'true');
@@ -284,7 +322,7 @@ class PopupMenu {
 	close(dismissed = true): void {
 		if (!this.menu) return;
 		document.removeEventListener('pointerdown', this.outsideHandler, true);
-		this.menu.remove();
+		this.release?.();
 		this.parkLinkedButtons();
 		this.menu = null;
 		this.buttons = [];

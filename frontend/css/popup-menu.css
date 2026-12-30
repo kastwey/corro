@@ -1,5 +1,11 @@
 /* popup-menu.css - The menu popupMenu.ts opens on every page: over a square, under a button of the
    header, from the account. Placed near what opened it, like a desktop context menu. */
+/* Every menu is a popover (placeMenu): placed by its opener, not centred as browsers would. */
+[role="menu"][popover] {
+	inset: auto;
+	margin: 0;
+}
+
 .popup-menu {
 	position: fixed;
 	min-width: 220px;

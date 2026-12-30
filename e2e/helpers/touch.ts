@@ -86,6 +86,22 @@ export async function hold(target: Locator): Promise<void> {
 	});
 }
 
+/** The menu is in the page where it is seen: right after what opened it, or last in its row. */
+export async function expectBesideOpener(open: Locator, opener: Locator): Promise<void> {
+	await expect(open).toBeVisible();
+	const from = (await opener.elementHandle())!;
+	expect(await open.evaluate((el, from) => {
+		const row = from.closest('li');
+		return el.previousElementSibling === from || (!!row && el.parentElement === row && el === row.lastElementChild);
+	}, from as never), 'a flick from the opener reaches its menu').toBe(true);
+	// Over everything, whatever its opener is inside of.
+	expect(await open.evaluate(el => [...el.querySelectorAll('button')].every(item => {
+		item.scrollIntoView({ block: 'nearest' });
+		const { left, top, width, height } = item.getBoundingClientRect();
+		return item.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+	})), 'nothing covers it').toBe(true);
+}
+
 /** What every game owes its player on a phone, from both seats. */
 export async function expectPhoneReady({ ana, berto }: Seats, name: string): Promise<void> {
 	for (const page of [ana, berto]) {
@@ -95,7 +111,7 @@ export async function expectPhoneReady({ ana, berto }: Seats, name: string): Pro
 	}
 	// Out of turn as well: the menu is the way to ask how the game is going.
 	await moreActions(berto).tap();
-	await expect(menu(berto)).toBeVisible();
+	await expectBesideOpener(menu(berto), moreActions(berto));
 	await expectTargets(menu(berto).locator('[role^="menuitem"]'), 44);
 	await expect(entry(berto, labels.help_cmd_turn)).toBeVisible();
 	await flushAxeAudit(berto);

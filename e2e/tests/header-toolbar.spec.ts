@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { captureScreenshot } from '../helpers/screenshot';
+import { expectBesideOpener } from '../helpers/touch';
 import {
 	appI18n, createGame, expectAnnouncement, expectSpoken, gotoLobbyHome, joinGame, newPlayerPage, openHeaderMenu, resetDice, startGame,
 } from '../helpers/game';
@@ -163,6 +164,10 @@ test('on a phone everything is easy to tap, and the sound asks to be turned on u
 	await ana.locator('#settings-button').tap();
 	await expect(ana.getByRole('menuitemcheckbox', { name: es.game.settings_sound })).toBeChecked();
 	await easyToTap(items(ana));
+	// A flick follows the order of the page: from the button to its menu, not to the footer.
+	await expectBesideOpener(ana.locator('.popup-menu'), ana.locator('#settings-button'));
+	await expect(bar(ana).locator('#settings-button')).toHaveAttribute('tabindex', '0');
+	await captureScreenshot(ana, testInfo, 'header-phone-settings.png');
 	expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
 	await flushAxeAudit(ana);
 });

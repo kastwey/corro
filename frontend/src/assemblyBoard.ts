@@ -409,9 +409,9 @@ export class AssemblyBoard {
 			const progress = seat.retired ? '' : `<span class="assembly-rack__progress">${done}/${goal}</span>`;
 			return `<div class="assembly-rack${seat.retired ? ' assembly-rack--retired' : ''}" data-player-id="${escapeHtml(seat.playerId)}" style="--seat-color:${color}">`
 				+ `<span class="assembly-rack__name">${name}</span>`
-				+ `<span class="assembly-rack__slots">${slots || `<span class="assembly-rack__empty">—</span>`}</span>`
 				+ progress
 				+ cards
+				+ `<span class="assembly-rack__slots">${slots || `<span class="assembly-rack__empty">—</span>`}</span>`
 				+ `</div>`;
 		});
 		this.racks.innerHTML = rows.join('');

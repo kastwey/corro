@@ -8,7 +8,7 @@ import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { expectAnnouncement, resetDice } from '../helpers/game';
 import {
-	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, pretendRotor,
+	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -41,7 +41,7 @@ for (const { board, name, draws } of [
 		// A long press opens the options of the card, whole on screen, with a way out.
 		await hold(cards.first());
 		const cardMenu = ana.locator('.hand-context-menu');
-		await expect(cardMenu).toBeVisible();
+		await expectBesideOpener(cardMenu, faces.first());
 		await expectTargets(cardMenu.locator('.hand-context-menu-item'), 44);
 		const box = (await cardMenu.boundingBox())!;
 		expect(box.y).toBeGreaterThanOrEqual(0);

@@ -319,7 +319,7 @@ test('voice chat: every game offers it, the host closes and reopens it, players 
 	await ana.keyboard.press('Shift+F10');
 	const participantMenu = ana.locator('.voice-participant-context-menu');
 	await expect(participantMenu).toHaveAttribute('role', 'menu');
-	await expect(ana.locator('main > .voice-participant-context-menu')).toHaveCount(1);
+	await expect(ana.locator('.voice-participant:has(.voice-participant-context-menu)'), 'in the row that opened it').toHaveCount(1);
 	await expect(participantMenu.getByRole('menuitem')).toHaveText([
 		interpolate(es.voice_volume, { player: 'Berto', volume: '100' }),
 		interpolate(es.voice_host_mute, { player: 'Berto' }),

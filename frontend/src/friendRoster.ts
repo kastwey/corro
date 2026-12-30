@@ -35,8 +35,6 @@ export interface FriendRosterDeps {
 	list: HTMLElement;
 	/** Shown when there is nobody, hidden when there is somebody. */
 	empty: HTMLElement | null;
-	/** Hosts the row context menu — never <body>, which would leave it outside every landmark. */
-	menuHost: () => HTMLElement | null;
 	menuLabel: () => string;
 	rowClass: string;
 	buttonClass: string;
@@ -106,7 +104,6 @@ export class FriendRoster {
 			menuLabel: this.deps.menuLabel,
 			menuClass: 'player-context-menu',
 			menuItemClass: 'player-context-menu-item',
-			menuHost: this.deps.menuHost,
 		});
 	}
 

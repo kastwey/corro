@@ -29,7 +29,7 @@
 }
 
 /* Checkerboard tint so the eye can follow the serpentine rows. */
-.track-cell:nth-child(even) {
+.track-cell:nth-child(even of .track-cell) {
 	background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
 }
 

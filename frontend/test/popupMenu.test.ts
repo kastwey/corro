@@ -117,6 +117,15 @@ test('the popup is hosted inside the page landmark instead of orphaned under bod
 	assert.equal(document.querySelector('.popup-menu')?.parentElement?.tagName, 'MAIN');
 });
 
+test('the menu of a menu button is right after it, where a flick on a phone looks for it', () => {
+	document.body.innerHTML = '<header><button id="settings" aria-haspopup="menu">Settings</button><button>Next</button></header><main></main>';
+	const anchor = document.getElementById('settings')!;
+	popupMenu.open({ ariaLabel: 'Settings', anchor, items: [{ label: 'Sound', onSelect: () => {} }] });
+	assert.equal(anchor.nextElementSibling, document.querySelector('.popup-menu'));
+	popupMenu.close();
+	assert.equal(anchor.nextElementSibling?.textContent, 'Next');
+});
+
 test('a rotor target is the same button inside the menu, with one selection path at a time', () => {
 	document.body.innerHTML = '<main><button id="square">Square</button></main>';
 	const anchor = document.getElementById('square')!;
@@ -398,4 +407,17 @@ test('an open board menu follows the game: a refusal lifts, and losing its squar
 	popupMenu.close();
 	assert.equal(log.at(-1), 'cancelled');
 	anchor.remove();
+});
+
+test('a question asked from a card outlives the card: it stays open, with its focus', async () => {
+	document.body.innerHTML = '<main><ul><li id="card" tabindex="-1">Card</li><li>Other</li></ul></main>';
+	const card = document.getElementById('card')!;
+	popupMenu.open({ ariaLabel: 'Which rival?', anchor: card, items: [{ label: 'Berto', onSelect: () => {} }, { label: 'Carla', onSelect: () => {} }] });
+	assert.equal(card.lastElementChild, document.querySelector('.popup-menu'));
+	card.remove();
+	await new Promise(resolve => setTimeout(resolve));
+	assert.equal(document.querySelector('.popup-menu')?.parentElement?.tagName, 'MAIN');
+	assert.equal(document.activeElement?.textContent, 'Berto');
+	popupMenu.close();
+	assert.equal(document.querySelector('.popup-menu'), null);
 });

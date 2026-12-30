@@ -188,3 +188,25 @@ test('the menu is kept whole on the screen', () => {
 		Object.defineProperty(w.HTMLElement.prototype, 'offsetHeight', height);
 	}
 });
+
+test('the menu is in the row that opened it, and none of its buttons becomes one of the row', () => {
+	const { controller, list } = buildList();
+	const row = list.querySelector('.row') as HTMLElement;
+	controller.openContextMenu(row);
+	const menu = document.querySelector('.ctx-menu') as HTMLElement;
+	assert.equal(row.lastElementChild, menu);
+	assert.deepEqual(controller.toolbarButtons(row).map(b => b.getAttribute('aria-label')), ['Action 0']);
+	assert.equal(menu.querySelectorAll('.ctx-menu-item').length, 1);
+	controller.destroy();
+});
+
+test('a row that leaves takes its menu with it, and the focus goes to a row that stays', async () => {
+	const { controller, list } = buildList();
+	const [row, other] = list.querySelectorAll<HTMLElement>('.row');
+	controller.openContextMenu(row);
+	row.remove();
+	await new Promise(resolve => setTimeout(resolve));
+	assert.equal(document.querySelector('.ctx-menu'), null);
+	assert.equal(document.activeElement, other);
+	controller.destroy();
+});

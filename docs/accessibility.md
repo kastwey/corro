@@ -227,6 +227,8 @@ Ctrl+F6 cycle, so Ctrl+Shift+F6 goes to it straight from the board.
 
 - Something new for the whole page belongs in one of the two menus, not in another button. A button
   is for what cannot wait, like silencing the microphone.
+- Like every menu (`placeMenu()`), it is in the page right after what opened it, where it is seen: a flick
+  on a phone goes from the button to the first item, and back to the button to close it.
 - A menu is asked for its items each time it opens, and offers only what is true then: no keyboard
   help on a phone, no rules of a match before it starts.
 - An item with a key of its own says it (`shortcut`), so the menu teaches the way that skips it.

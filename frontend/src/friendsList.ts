@@ -99,7 +99,6 @@ export class FriendsList {
 		this.roster = new FriendRoster({
 			list: deps.list,
 			empty: deps.empty,
-			menuHost: () => document.getElementById('view-friends'),
 			menuLabel: () => deps.t('lobby.friends.menuLabel'),
 			rowClass: 'friend-row',
 			buttonClass: 'friend-row__btn',
@@ -109,7 +108,6 @@ export class FriendsList {
 			? new FriendRoster({
 				list: deps.requestsList,
 				empty: deps.requestsEmpty ?? null,
-				menuHost: () => document.getElementById('view-friends'),
 				menuLabel: () => deps.t('lobby.friends.menuLabel'),
 				rowClass: 'friend-row',
 				buttonClass: 'friend-row__btn',

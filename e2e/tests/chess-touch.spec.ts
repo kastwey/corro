@@ -9,6 +9,7 @@ import type { Browser, Locator, Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { captureScreenshot } from '../helpers/screenshot';
 import { expectNoSidewaysScroll } from '../helpers/reflow';
+import { expectBesideOpener } from '../helpers/touch';
 import {
 	actionButton,
 	chessSquare,
@@ -306,7 +307,7 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	await expect(chessSquare(ana, 'a8')).toBeFocused();
 
 	await hold(queen);
-	await expect(menu).toBeVisible();
+	await expectBesideOpener(menu, queen);
 	await reviewThemes(ana, testInfo, 'touch-square-menu');
 	await flushAxeAudit(berto);
 });
