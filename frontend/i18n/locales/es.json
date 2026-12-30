@@ -531,7 +531,7 @@
       "board_touch": "Usa los controles que hay antes del tablero para jugar tu turno, y el botón Más acciones del juego para todo lo demás. Mantén pulsada una casilla para ver sus opciones. Abre la guía de juego si necesitas ayuda.",
       "board_direct": "El foco se coloca automáticamente en el tablero. Usa las flechas para explorarlo e Intro para levantar una pieza y soltarla; tu lector de pantalla anunciará cada casilla. Pulsa Control más F1 para consultar los atajos de este juego.",
       "board_direct_touch": "Explora las casillas del tablero. Activa una pieza para levantarla y después la casilla donde quieras soltarla. Mantén pulsada una casilla para preguntar por ella. Abre la guía de juego si necesitas ayuda.",
-      "hand_touch": "Explora las cartas de tu mano y usa sus botones de acción, o mantén pulsada una carta para ver más opciones. En el botón Más acciones del juego tienes todo lo demás. Abre la guía de juego si necesitas ayuda.",
+      "hand_touch": "Activa una carta de tu mano para jugarla, o mantenla pulsada para ver sus demás opciones. En el botón Más acciones del juego tienes todo lo demás. Abre la guía de juego si necesitas ayuda.",
       "activity_touch": "Consulta tu función y usa los botones de acción disponibles. En el botón Más acciones del juego puedes consultar cómo va la ronda. Abre la guía de juego si necesitas ayuda."
     },
     "actions": {
@@ -1753,11 +1753,13 @@
     "hand_multi_toggle": "Selección múltiple",
     "hand_multi_send": "Enviar ({{count}})",
     "hand_multi_on": "Modo selección múltiple: marca cartas con Espacio y envíalas con Intro.",
+    "hand_multi_on_touch": "Modo selección múltiple: activa cada carta para marcarla y usa después el botón Enviar, que está antes de tus cartas.",
     "hand_multi_off": "Modo carta única.",
     "hand_multi_forced": "Debes elegir {{count}} cartas: modo selección múltiple.",
     "hand_multi_marked": "{{card}}, marcada. Seleccionadas: {{count}}.",
     "hand_multi_unmarked": "{{card}}, desmarcada. Seleccionadas: {{count}}.",
     "hand_multi_none": "No hay ninguna carta marcada. Marca con Espacio y envía con Intro.",
+    "hand_multi_none_touch": "No hay ninguna carta marcada. Activa una carta para marcarla y usa después el botón Enviar.",
     "hand_multi_marked_tag": "marcada",
     "hand_multi_locked": "Ahora mismo la partida exige elegir varias cartas.",
     "exploding_game_started": "Repartidas {{count}} cartas. Hay {{bombs}} bombas escondidas en el mazo.",

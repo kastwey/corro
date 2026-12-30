@@ -16,8 +16,14 @@
 //   - Space draws (turn-gated by the family; spoken refusal otherwise).
 //   - Delete discards — behind a modal yes/no (it is irreversible), same dialog on every
 //     path: the key, the toolbar button, the context menu, and the unplayable-card offer.
+//
+// On a touch screen each card is ONE button, named like the row is elsewhere: VoiceOver does not
+// read the name of a list item that has buttons inside, only the buttons. Activating it plays the
+// card (or offers the discard, when it cannot be played), and its other actions are in the rotor
+// and in the menu of a long press. The painted buttons stay for the eye and the finger.
 
 import { RovingCheckboxList, RovingToolbarList } from './accessibleList.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import { dialogManager } from './dialogManager.js';
 import { reconcileChildren } from './domReconcile.js';
 import { reconcileToolbarButtons, type ToolbarAction } from './toolbarButtons.js';
@@ -167,6 +173,7 @@ export class HandPanel {
 	private deps: HandPanelDeps | null = null;
 	private root: HTMLElement | null = null;
 	private listEl: HTMLUListElement | null = null;
+	private touch = false;
 	private emptyEl: HTMLParagraphElement | null = null;
 	/** Pending narration lead; repeated states coalesce and render the latest cards. */
 	private handUpdateTimer: number | null = null;
@@ -200,6 +207,7 @@ export class HandPanel {
 	/** Build the panel inside `mount`. Idempotent per mount; call update() to render cards. */
 	init(mount: HTMLElement, deps: HandPanelDeps): void {
 		this.deps = deps;
+		this.touch = prefersTouchInteraction(document);
 		this.destroyDom();
 		this.sortMode = this.customSorting()?.defaultId ?? 'value';
 		this.loadPreferences();
@@ -254,7 +262,8 @@ export class HandPanel {
 
 		this.nav = new RovingToolbarList({
 			list,
-			itemSelector: '.hand-card',
+			itemSelector: this.touch ? '.hand-card__main' : '.hand-card',
+			rowSelector: this.touch ? '.hand-card' : undefined,
 			toolbarButtonSelector: '.hand-card__actions button',
 			listActionsSelector: '.hand-panel__list-actions button',
 			menuLabel: () => deps.t('game.hand_menu_label'),
@@ -273,6 +282,7 @@ export class HandPanel {
 		// Mouse projection of the same multi-select state: in multi mode a row click
 		// toggles its mark; Ctrl+click from single mode enters multi with that card marked.
 		list.addEventListener('click', (e) => this.onListClick(e));
+		list.addEventListener('click', (e) => this.keepPlace(e), true);
 
 		this.update();
 	}
@@ -353,7 +363,7 @@ export class HandPanel {
 		});
 		this.nav?.refreshRovingTabindex();
 		for (const id of arrivingIds) {
-			const row = this.nav?.getItems().find(item => item.dataset.focusId === id);
+			const row = Array.from(this.listEl.children).find(item => (item as HTMLElement).dataset.focusId === id) as HTMLElement | undefined;
 			if (!row) continue;
 			row.classList.remove('hand-card--arriving');
 			void row.offsetWidth;
@@ -475,7 +485,7 @@ export class HandPanel {
 		this.userMode = entering ? 'multi' : 'single';
 		if (!entering) this.markedOrder = [];
 		this.deps.playSound?.(entering ? 'hand.mode.multi' : 'hand.mode.single');
-		this.deps.announce(this.deps.t(entering ? 'game.hand_multi_on' : 'game.hand_multi_off'));
+		this.deps.announce(entering ? this.multiOnText() : this.deps.t('game.hand_multi_off'));
 		this.update();
 	}
 
@@ -496,7 +506,7 @@ export class HandPanel {
 		const byId = new Map(this.deps.getCards().map(c => [c.id, c]));
 		const cards = this.markedOrder.map(id => byId.get(id)).filter((c): c is HandCard => !!c);
 		if (cards.length === 0) {
-			this.deps.announce(this.deps.t('game.hand_multi_none'));
+			this.deps.announce(this.deps.t(this.touch ? 'game.hand_multi_none_touch' : 'game.hand_multi_none'));
 			return;
 		}
 		const check = this.deps.multiSelect.validate(cards);
@@ -510,10 +520,29 @@ export class HandPanel {
 		this.deps.multiSelect.submit(cards);
 	}
 
+	private multiOnText(): string {
+		return this.deps!.t(this.touch ? 'game.hand_multi_on_touch' : 'game.hand_multi_on');
+	}
+
+	/** A click makes its card the one the focus comes back to, from a dialog or a menu. */
+	private keepPlace(e: MouseEvent): void {
+		const target = e.target as HTMLElement;
+		const row = target.closest<HTMLElement>('.hand-card');
+		const items = this.nav?.getItems() ?? [];
+		const at = items.findIndex(item => row?.contains(item));
+		if (at < 0) return;
+		this.nav!.setRovingItem(items, at);
+		// A painted button is hidden from the screen reader: the focus must not stay on it, whether a
+		// finger or the actions rotor pressed it. One that moved on, to a dialog, is left alone.
+		const button = this.touch ? target.closest('button') : null;
+		if (button) setTimeout(() => { if (document.activeElement === button) items[at].focus(); }, 0);
+	}
+
 	/** Mouse projection: row click toggles in multi mode; Ctrl+click from single mode
-	 *  ENTERS multi (a deliberate user switch — it sticks) with that card marked. */
+	 *  ENTERS multi (a deliberate user switch — it sticks) with that card marked. On a touch
+	 *  screen the card itself is a button: it plays. */
 	private onListClick(e: MouseEvent): void {
-		if (!this.deps?.multiSelect) return;
+		if (!this.deps) return;
 		const target = e.target as HTMLElement | null;
 		if (target?.closest('button')) return; // row toolbars keep their own clicks
 		const item = target?.closest<HTMLElement>('.hand-card');
@@ -525,12 +554,14 @@ export class HandPanel {
 			this.toggleMark(card);
 			return;
 		}
-		if (e.ctrlKey) {
+		if (e.ctrlKey && this.deps.multiSelect) {
 			this.userMode = 'multi';
 			this.deps.playSound?.('hand.mode.multi');
-			this.deps.announce(this.deps.t('game.hand_multi_on'));
+			this.deps.announce(this.multiOnText());
 			this.toggleMark(card);
+			return;
 		}
+		if (this.touch && target?.closest('.hand-card__main')) this.tryPlay(card);
 	}
 
 	// ── Rendering ─────────────────────────────────────────────────────────────
@@ -575,34 +606,47 @@ export class HandPanel {
 		const item = document.createElement('li');
 		item.className = 'hand-card';
 		item.setAttribute('role', 'listitem');
-		item.tabIndex = -1;
 		item.dataset.focusId = card.id;
+
+		// Where the card is a button, its toolbar has to be beside it, never inside. Not a native
+		// button: a keyboard connected to a tablet keeps the hand's own keys (Space draws).
+		let face: HTMLElement = item;
+		if (this.touch) {
+			face = document.createElement('div');
+			face.className = 'hand-card__main';
+			face.setAttribute('role', 'button');
+			face.setAttribute('aria-describedby', 'square-touch-hint');
+			face.dataset.focusId = card.id;
+			item.appendChild(face);
+		}
+		face.tabIndex = -1;
 
 		// The multi-select checkbox (aria-hidden: the row's aria-label carries the state).
 		const check = document.createElement('span');
 		check.className = 'hand-card__check';
 		check.setAttribute('aria-hidden', 'true');
-		item.appendChild(check);
+		face.appendChild(check);
 
 		// The visual face slot (aria-hidden decoration; the row's aria-label is the card).
 		const art = document.createElement('span');
 		art.className = 'hand-card__art';
 		art.setAttribute('aria-hidden', 'true');
-		item.appendChild(art);
+		face.appendChild(art);
 
 		const name = document.createElement('span');
 		name.className = 'hand-card__name';
 		name.setAttribute('aria-hidden', 'true');
-		item.appendChild(name);
+		face.appendChild(name);
 
 		const availability = document.createElement('span');
 		availability.className = 'hand-card__availability';
 		availability.setAttribute('aria-hidden', 'true');
-		item.appendChild(availability);
+		face.appendChild(availability);
 
 		const actions = document.createElement('div');
 		actions.className = 'hand-card__actions';
-		actions.setAttribute('role', 'toolbar');
+		if (this.touch) actions.setAttribute('aria-hidden', 'true');
+		else actions.setAttribute('role', 'toolbar');
 		item.appendChild(actions);
 
 		this.updateRow(item, card);
@@ -620,7 +664,8 @@ export class HandPanel {
 			? card.label
 			: `${card.label}. ${t('game.hand_unplayable_tag')}`;
 		if (marked) ariaLabel = `${ariaLabel}, ${t('game.hand_multi_marked_tag')}`;
-		if (item.getAttribute('aria-label') !== ariaLabel) item.setAttribute('aria-label', ariaLabel);
+		const named = item.querySelector<HTMLElement>('.hand-card__main') ?? item;
+		if (named.getAttribute('aria-label') !== ariaLabel) named.setAttribute('aria-label', ariaLabel);
 		if (card.cardId) item.dataset.cardId = card.cardId;
 		else delete item.dataset.cardId;
 
@@ -651,7 +696,7 @@ export class HandPanel {
 
 		const actions = item.querySelector('.hand-card__actions') as HTMLElement;
 		const actionsLabel = t('game.actions_for', { name: card.label });
-		if (actions.getAttribute('aria-label') !== actionsLabel) actions.setAttribute('aria-label', actionsLabel);
+		if (!this.touch && actions.getAttribute('aria-label') !== actionsLabel) actions.setAttribute('aria-label', actionsLabel);
 
 		reconcileToolbarButtons(actions, this.actionSpecs(card), {
 			buttonClass: 'hand-card__btn',
@@ -665,7 +710,12 @@ export class HandPanel {
 			else playBtn.setAttribute('aria-disabled', 'true');
 		}
 		// The actions rotor, where the browser has one: the same buttons, one flick from the card.
-		if ('ariaActionsElements' in item) item.ariaActionsElements = Array.from(actions.children);
+		if ('ariaActionsElements' in named) {
+			const buttons = Array.from(actions.children) as HTMLElement[];
+			for (const button of buttons) button.id = `hand-${card.id}-${button.dataset.focusId}`.replace(/\s/g, '_');
+			const references = buttons.map(button => button.id).join(' ');
+			if (named.getAttribute('aria-actions') !== references) named.setAttribute('aria-actions', references);
+		}
 	}
 
 	/** Per-card actions ONLY (play/discard): the list-level ordering/display tools live once

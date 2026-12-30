@@ -1,12 +1,12 @@
 // hand-touch.spec.ts — the games with no board on a PHONE: a touch context (hover: none) of 393 by
 // 727. The journey hand has more of its own in journey-touch.spec.ts.
 //
-// The page never scrolls sideways, every card carries its buttons on its own line, and More game
+// The page never scrolls sideways, every card is one button to a screen reader, and More game
 // actions reaches everything the keyboard does.
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { resetDice } from '../helpers/game';
+import { expectAnnouncement, resetDice } from '../helpers/game';
 import {
 	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, pretendRotor,
 } from '../helpers/touch';
@@ -30,6 +30,11 @@ for (const { board, name, draws } of [
 		// One card per line: each row starts below the one before it.
 		const tops = await cards.evaluateAll(rows => rows.map(row => { const r = row.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
 		for (let i = 1; i < tops.length; i++) expect(tops[i].top).toBeGreaterThanOrEqual(tops[i - 1].bottom - 0.5);
+		// To a screen reader each card is one button with its name: the painted ones are not there.
+		const faces = cards.getByRole('button');
+		await expect(faces).toHaveCount(await cards.count());
+		await expect(faces.first()).toHaveAccessibleName(/\S/);
+		await expect(faces.first()).toHaveAccessibleDescription(labels.square_touch_options_hint);
 		await cards.first().scrollIntoViewIfNeeded();
 		await reviewThemes(ana, testInfo, `touch-${name}`);
 
@@ -44,7 +49,7 @@ for (const { board, name, draws } of [
 		await flushAxeAudit(ana);
 		await cardMenu.getByRole('menuitem', { name: labels.actions.close_menu }).tap();
 		await expect(cardMenu).toHaveCount(0);
-		await expect(cards.first()).toBeFocused();
+		await expect(faces.first()).toBeFocused();
 
 		// The questions the keys answer are in the menu, and so is the draw, where the game has one.
 		await moreActions(ana).tap();
@@ -56,11 +61,58 @@ for (const { board, name, draws } of [
 		await expect(moreActions(ana)).toBeFocused();
 		await moreActions(ana).tap();
 		await entry(ana, labels.actions.focus_my_hand).tap();
-		await expect(ana.locator('.hand-card:focus')).toHaveCount(1);
+		await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
 		await flushAxeAudit(ana);
 		await flushAxeAudit(seats.berto);
 	});
 }
+
+test('activating a card plays it, or asks about discarding the one that cannot be played', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, 'great-route');
+	const faces = ana.locator('.hand-card__main');
+	const stuck = ana.locator('.hand-card--unplayable .hand-card__main').first();
+	const confirm = ana.locator('.game-dialog.dialog-confirm');
+
+	// Before drawing there is nothing to ask yet: the answer is that a card has to be drawn.
+	const count = await faces.count();
+	await stuck.tap();
+	await expectAnnouncement(ana, new RegExp(labels.journey_draw_first));
+	await expect(confirm).toBeHidden();
+	await expect(faces).toHaveCount(count);
+
+	await ana.locator('.hand-panel__draw').tap();
+	await expect(faces).toHaveCount(count + 1);
+	const name = await stuck.getAttribute('aria-label');
+	await stuck.tap();
+	await expect(confirm).toContainText('¿Quieres descartar');
+	await flushAxeAudit(ana);
+	await confirm.getByRole('button', { name: labels.hand_discard }).press('Escape');
+	await expect(confirm).toBeHidden();
+	await expect(stuck).toBeFocused();
+	expect(await stuck.getAttribute('aria-label')).toBe(name);
+
+	// A card that can be played goes to the table with one activation.
+	await ana.locator('.hand-card:not(.hand-card--unplayable) .hand-card__main').first().tap();
+	await expect(faces).toHaveCount(count);
+	await expectAnnouncement(berto, /Ana se corona/);
+	await flushAxeAudit(ana);
+});
+
+test('while cards are being marked, activating one marks it instead of playing it', async ({ browser }, testInfo) => {
+	const { ana } = await startOnPhone(browser, 'grand-tapas-feast');
+	const faces = ana.locator('.hand-card__main');
+	const count = await faces.count();
+	await ana.getByRole('button', { name: labels.hand_multi_toggle }).tap();
+	await expectAnnouncement(ana, labels.hand_multi_on_touch);
+	await faces.nth(1).tap();
+	await expect(faces.nth(1)).toHaveAccessibleName(new RegExp(`, ${labels.hand_multi_marked_tag}$`));
+	await expect(faces.nth(1)).toBeFocused();
+	await expect(faces).toHaveCount(count);
+	await reviewThemes(ana, testInfo, 'touch-draft-marking');
+	await faces.nth(1).tap();
+	await expect(faces.nth(1)).not.toHaveAccessibleName(new RegExp(`, ${labels.hand_multi_marked_tag}$`));
+	await flushAxeAudit(ana);
+});
 
 test('a draw refused from the menu says why and leaves the player where they were', async ({ browser }) => {
 	const { berto } = await startOnPhone(browser, 'great-route');
@@ -95,8 +147,16 @@ for (const { board, name, players, teams, questions } of [
 
 test('the actions rotor finds the buttons of a card', async ({ browser }) => {
 	const { ana } = await startOnPhone(browser, 'great-route', { prepare: pretendRotor });
-	const actions = await ana.locator('.hand-card:not(.hand-card--info)').first()
-		.evaluate(el => (el as unknown as { ariaActionsElements: Element[] }).ariaActionsElements.map(b => (b as HTMLElement).dataset.focusId));
-	expect(actions).toContain('play');
+	const face = ana.locator('.hand-card__main').first();
+	const ids = (await face.getAttribute('aria-actions'))!.split(' ');
+	await expect(ana.locator(`[id="${ids[0]}"]`)).toHaveText(labels.hand_play);
+	const help = ana.locator(`[id="${ids.at(-1)}"]`);
+	await expect(help).toHaveText(labels.hand_help);
+	await help.evaluate(button => (button as HTMLElement).click()); // as the rotor presses it
+	const dialog = ana.locator('.dialog-card-help');
+	await expect(dialog).toBeVisible();
+	await flushAxeAudit(ana);
+	await dialog.locator('.dialog-buttons button').tap();
+	await expect(face).toBeFocused();
 	await flushAxeAudit(ana);
 });
