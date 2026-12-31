@@ -471,4 +471,17 @@ test('chess match: NVDA hears the bot strength, my move, the reply after it and 
 	await nvda.press('Enter');
 	await expect(board).toBeFocused();
 	expect(await heard(nvda)).toContain('black rook, a8');
+
+	// The last move again, from the menu, for whoever does not use its key.
+	const more = page.locator('#more-game-actions');
+	await more.focus();
+	await nvda.press('Enter');
+	await expect(page.getByRole('menuitem').first()).toBeFocused();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('ArrowDown');
+	expect(await heard(nvda)).toContain('hear the last move again');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	await expect(more).toBeFocused();
+	expect(await heard(nvda)).toContain('berto moves the knight from b8 to c6');
 });

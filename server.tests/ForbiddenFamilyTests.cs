@@ -566,6 +566,7 @@ public class ForbiddenFamilyTests
 		})
 		{
 			Assert.Null(everyone.Forbidden!.Turn.Target);
+			Assert.Equal("en", everyone.Forbidden.ContentLanguage); // for the voice that reads the words
 			Assert.Null(everyone.Forbidden.Turn.CardId);
 			Assert.Empty(everyone.Forbidden.Turn.ForbiddenWords);
 			Assert.Null(everyone.ForbiddenDeck);

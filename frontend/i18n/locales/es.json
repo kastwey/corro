@@ -1112,6 +1112,7 @@
     "chess_typed_illegal_in_check": "“{{move}}” no es una jugada legal: estás en jaque y debes evitarlo.",
     "chess_typed_ambiguous": "“{{move}}” puede ser la pieza de {{squares}}. Escribe las dos casillas.",
     "chess_typed_promotion": "Ese peón corona: añade la pieza al final, {{q}}, {{r}}, {{b}} o {{n}}.",
+    "chess_move_sending": "Tu última jugada todavía se está enviando. Espera un momento.",
     "chess_no_moves": "Todavía no se ha hecho ninguna jugada.",
     "chess_move_list_title": "Jugadas de la partida",
     "chess_move_number": "Jugada",

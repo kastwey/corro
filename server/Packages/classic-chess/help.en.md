@@ -4,6 +4,18 @@ Chess is a game of two armies and no luck at all. Two players, White and Black, 
 
 You do not need to know anything about chess to use this guide. If you already play, go straight to **The keyboard** or **On a phone or tablet**.
 
+## On a phone or tablet
+
+You can play the whole match without a keyboard. Tap a piece to pick it up and its legal destinations are marked; tap one of them to move there. Tap the piece again to put it back, or tap another of your pieces to pick that one up instead.
+
+With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says whether the piece you are holding can go there, the piece on it and its name.
+
+Press and hold a square to open its menu; with VoiceOver or TalkBack, double-tap and keep the second tap down. It says who attacks and defends the piece there, what it attacks, how far it gets, and it takes you to the piece you have just heard about and back. Where the browser allows it, VoiceOver offers the same choices in its actions rotor.
+
+The buttons above the board type a move, offer a draw and resign. **More game actions** opens everything else: the menu of the last square you visited, **Hear the last move again**, the state of each side with the material and any check, the pieces of each side to go to any of them, the list of moves, the board overview, the lines changed by the last move and whose turn it is. If you missed something, **Last announcements** repeats it. The players panel says each player's colour, who is ahead and what they have captured.
+
+Shaking the phone does nothing in chess: you always choose the move.
+
 ## The board and the squares
 
 The board has eight columns, called files, and eight rows, called ranks. Files are named with the letters a to h, and ranks with the numbers 1 to 8. A square is named by its file and then its rank: e4 is on file e, rank 4.
@@ -202,20 +214,10 @@ Add **Shift** to one of them, or to an arrow key, to run along the line to the n
 - **Alt+F1** turns on keyboard help: each key you press says what it does, without doing it, until you press **Escape**.
 - **F1** opens this guide, **Ctrl+F1** lists every shortcut and **Ctrl+Shift+F1** reads the rules of this match.
 
-## On a phone or tablet
-
-You need no keyboard for anything. Tap a piece to pick it up and its legal destinations are marked; tap one of them to move there. Tap the piece again to put it back, or tap another of your pieces to pick that one up instead.
-
-With VoiceOver or TalkBack, swipe to go through the squares and double-tap instead of tapping. Each square says whether the piece you are holding can go there, the piece on it and its name.
-
-Press and hold a square to open its menu; with VoiceOver or TalkBack, double-tap and keep the second tap down. It says who attacks and defends the piece there, what it attacks, how far it gets, and it takes you to the piece you have just heard about and back. Where the browser allows it, VoiceOver offers the same choices in its actions rotor.
-
-The buttons above the board type a move, offer a draw and resign. **More game actions** opens everything else: the menu of the last square you visited, the pieces of each side to go to any of them, the list of moves, the board overview and the lines changed by the last move. The players panel says each player's colour, who is ahead and what they have captured.
-
 ## Advice for your first matches
 
 - Start by moving the pawns on files d and e, which gives your other pieces room.
 - Bring out knights and bishops early, and castle soon to keep your king safe.
 - Before each move, ask yourself what your opponent's last move threatens.
-- If you lose track of the position, open the overview with **V**, or read the ranks with the numbers from 8 to 1.
-- Before you put a piece down on a square, press **X** there to find out who could capture it.
+- If you lose track of the position, open the overview with **V** or from **More game actions**, or read the ranks with the numbers from 8 to 1.
+- Before you put a piece down on a square, press **X** there, or open the menu of the square, to find out who could capture it.
