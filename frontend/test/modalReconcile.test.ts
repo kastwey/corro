@@ -72,12 +72,13 @@ test('another player never sees the Bus picker', () => {
 // ── Auction ────────────────────────────────────────────────────────────────
 
 test('an active auction opens the auction modal for a bidding player', () => {
-	const result = desiredModal(state({
+	const running = state({
 		activeAuction: {
 			squareIndex: 2,
 			squareName: 'B',
 			startingPrice: 1,
 			currentBid: 50,
+			highestBidderId: 'ana',
 			highestBidderName: 'Ana',
 			bids: [],
 			passedPlayers: [],
@@ -85,13 +86,17 @@ test('an active auction opens the auction modal for a bidding player', () => {
 			initiatorPlayerId: 'p1',
 			isActive: true,
 		},
-	}), 'me');
+	});
+	const result = desiredModal(running, 'me');
 	assert.equal(result.kind, 'auction');
 	if (result.kind !== 'auction') return;
 	assert.equal(result.data.squareIndex, 2);
 	assert.equal(result.data.squareName, 'B');
 	assert.equal(result.data.currentBid, 50);
 	assert.equal(result.data.highestBidderName, 'Ana');
+	assert.equal(result.data.leading, false);
+	const hers = desiredModal(running, 'ana');
+	assert.equal(hers.kind === 'auction' && hers.data.leading, true, 'the leader is told, also after a reconnect');
 });
 
 test('an inactive auction does not open the modal', () => {

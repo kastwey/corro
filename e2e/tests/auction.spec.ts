@@ -9,6 +9,7 @@
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
+import { expectTargets } from '../helpers/touch';
 import {
 	actionButton,
 	appI18n,
@@ -85,9 +86,9 @@ test('auction: declining opens it for all, a lone bidder wins at once, ownership
 	// The win is voiced with the square's localized name and the board currency.
 	await expectAnnouncement(ana, new RegExp(`Berto.*${sq3}.*10₡`));
 
-	// Ownership propagated (asserted on Berto's page: Ana's cursor rests on square 3,
-	// whose label is deliberately left unrewritten while focused).
+	// Ownership propagated, to the square under Ana's cursor as well.
 	await expect(square(berto, 3)).toHaveAttribute('aria-label', new RegExp(`${sq3}.*${app.game.you_own_property}`));
+	await expect(square(ana, 3)).toHaveAttribute('aria-label', new RegExp(`${sq3}.*Berto`));
 });
 
 test('answering the forfeit twice in a row does not ask again over the auction', async ({ browser }) => {
@@ -188,6 +189,51 @@ test('a rival SEES each bid instantly, and the next auction opens at the minimum
 	await bertoDialog.locator('#auction-bid-input').fill('10');
 	await bertoDialog.locator('.auction-bid-btn').click();
 	await expect(bertoDialog).toBeHidden();
+});
+
+test('passing while my bid leads is refused with its reason, and never leaves me out of the auction', async ({ browser }) => {
+	const app = appI18n('es');
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: { width: 393, height: 727 } });
+	const berto = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', BOARD);
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	await roll(ana, 1, 2);
+	await declineByEndingTurn(ana);
+
+	const dialog = ana.locator('.auction-dialog');
+	const pass = dialog.locator('.auction-pass-btn');
+	const bid = dialog.locator('.auction-bid-btn');
+	const input = dialog.locator('#auction-bid-input');
+	await expect(input).toBeFocused();
+	// The dialog has no description on a phone, so its terms are said.
+	await expectAnnouncement(ana, /Tienes \d+ segundos para pujar\. Puja mínima: 1₡\. Tu dinero: /);
+	await expectTargets(dialog.getByRole('button'), 44);
+
+	await input.fill('0');
+	await bid.tap();
+	await expectAnnouncement(ana, /Tu puja tiene que estar entre 1₡ y /);
+	await expect(input).toHaveAttribute('aria-invalid', 'true');
+	await flushAxeAudit(ana);
+
+	await input.fill('25');
+	await bid.tap();
+	await expect(pass).toHaveAttribute('aria-disabled', 'true');
+	await expect(pass).toHaveAccessibleDescription(app.serverErrors.HIGHEST_BIDDER_CANNOT_PASS);
+	await pass.tap();
+	await expectAnnouncement(ana, new RegExp(app.serverErrors.HIGHEST_BIDDER_CANNOT_PASS));
+	await expect(dialog).toBeVisible();
+	await flushAxeAudit(ana);
+
+	await berto.locator('#auction-bid-input').fill('30');
+	await berto.locator('.auction-bid-btn').click();
+	await expect(pass).not.toHaveAttribute('aria-disabled');
+	await expect(berto.locator('.auction-pass-btn')).toHaveAttribute('aria-disabled', 'true');
+	await flushAxeAudit(berto);
+
+	await pass.tap();
+	await expect(dialog).toBeHidden();
+	await expect(square(berto, 3)).toHaveAttribute('aria-label', new RegExp(app.game.you_own_property));
 });
 
 test('doubles: the "still buyable" confirm moves from End turn to Roll (rolling again forfeits it)', async ({ browser }) => {

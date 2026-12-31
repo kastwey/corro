@@ -28,6 +28,21 @@
 	cursor: pointer;
 }
 
+/* On a phone the card is the only thing a finger can put away: what is seen beside it keeps working,
+   so the first touch on Roll or End turn is not lost to closing it. */
+@media (hover: none) {
+	.card-reveal-overlay.is-visible {
+		align-items: flex-end;
+		background: none;
+		pointer-events: none;
+	}
+
+	.card-reveal-overlay.is-visible .card-reveal {
+		width: min(300px, 76vw);
+		pointer-events: auto;
+	}
+}
+
 /* --- Card shell ---------------------------------------------------------- */
 
 .card-reveal {

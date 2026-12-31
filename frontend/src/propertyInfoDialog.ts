@@ -14,7 +14,7 @@ import { RovingToolbarList } from './accessibleList.js';
 import { ownsWholeColorGroup } from './gameCommands.js';
 import { squareGroupLabel } from './localizeSquare.js';
 import { setAnnouncerHost } from './announcer.js';
-import { operateSurface } from './dialogDescription.js';
+import { operateSurface, sayTitle } from './dialogDescription.js';
 
 const t = (key: string, vars?: Record<string, any>) => tSync(`game.${key}`, vars);
 
@@ -267,7 +267,7 @@ class PropertyInfoDialog {
 		// Land on the first line (the top of the read order); the user then Tabs to Close.
 		this.nav.focusItem(0);
 
-		this.deps.announce?.(data.name);
+		sayTitle(data.name, this.deps.announce);
 	}
 }
 

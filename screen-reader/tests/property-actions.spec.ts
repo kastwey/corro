@@ -38,3 +38,24 @@ test('property actions: NVDA hears menu actions, focus return and the roll', asy
 	expect(await heard(nvda)).toContain('you rolled');
 	await expect(opener).toBeFocused();
 });
+
+test('auction: NVDA hears why a bid is refused', async ({ page, nvda }) => {
+	await startBotMatch(page, 'galactic-empire');
+	expect((await page.request.post('/e2e/reset')).ok()).toBe(true);
+	expect((await page.request.post('/e2e/random', { data: { values: [1, 2] } })).ok()).toBe(true);
+	await page.bringToFront();
+	await bringWindowToFront(await page.title());
+	await nvda.navigateToWebContent();
+
+	await page.locator('[data-action-id="rollDice"]').click();
+	await expect(page.locator('[data-action-id="buyProperty"]')).toBeVisible();
+	await page.locator('[data-action-id="endTurn"]').click();
+	await page.locator('.game-dialog.dialog-confirm .btn-primary').click();
+	const bid = page.locator('#auction-bid-input');
+	await expect(bid).toBeFocused();
+	await bid.fill('0');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toContain('your bid must be between');
+	await expect(bid).toBeFocused();
+});

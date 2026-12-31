@@ -582,3 +582,21 @@ test('announceTurn also flags the disconnected player on the debt-waiting line',
 	assert.match(announced[0], /announce_turn_with_debt:Berto/);
 	assert.match(announced[0], /turn_player_disconnected:Berto/);
 });
+
+test('the release passes announced are mine, whoever has the turn', () => {
+	const announced: string[] = [];
+	new GameCommands({
+		getPlayers: () => [{ id: 'ana' }, { id: 'berto' }] as any[],
+		announce: (m: string) => announced.push(m),
+		t: (key: string, vars?: Record<string, any>) => vars ? `${key} ${vars.count}` : key,
+		getGroupMap: () => new Map(),
+		nextOccupiedFn: () => -1,
+		setActiveIndex: () => {},
+		getCurrentTurn: () => 'berto',
+		getMyPlayerId: () => 'ana',
+		getPlayerMoney: () => 0,
+		getPlayerReleasePasses: id => id === 'ana' ? 2 : 0,
+		getFreeParkingPot: () => 0,
+	}).announceCurrentPlayerReleasePasses();
+	assert.deepEqual(announced, ['announce_release_passes 2']);
+});

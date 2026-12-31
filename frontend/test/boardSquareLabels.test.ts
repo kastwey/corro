@@ -45,10 +45,15 @@ test('updating and explicitly focusing squares preserves the touch zone without 
 	names[1] += ' Owned by Bert.';
 	board.updateLabels();
 	assert.equal(button(0).getAttribute('aria-label'), `${names[0]} Top-left corner.`);
-	assert.equal(button(1).getAttribute('aria-label'), 'Station. Square 2. Middle section of the right edge.');
+	// The one under the cursor too: after a purchase it is mine, and its name is what a finger reads.
+	assert.equal(button(1).getAttribute('aria-label'), `${names[1]} Middle section of the right edge.`);
 	board.focusSquare(1);
 	assert.equal(document.activeElement, button(1));
 	assert.equal(button(1).getAttribute('aria-label'), `${names[1]} Middle section of the right edge.`);
+	names[1] += ' 1 house.';
+	board.updateLabels();
+	assert.equal(document.activeElement, button(1));
+	assert.equal(button(1).getAttribute('aria-label'), `${names[1]} Middle section of the right edge.`, 'even with the focus on it');
 	assert.deepEqual(heard, ['Station. Square 2.']);
 });
 
@@ -61,8 +66,12 @@ test('desktop square names stay identical when rendered, updated and explicitly 
 	suffix = ' Owned by Ana.';
 	board.updateLabels();
 	assert.equal(button(1).getAttribute('aria-label'), 'Square 2. Owned by Ana.');
+	assert.equal(button(0).getAttribute('aria-label'), 'Square 1. Owned by Ana.', 'the cursor alone is not the focus');
 	board.focusSquare(0);
-	assert.equal(button(0).getAttribute('aria-label'), 'Square 1. Owned by Ana.');
+	suffix = ' Mortgaged.';
+	board.updateLabels();
+	assert.equal(button(0).getAttribute('aria-label'), 'Square 1. Owned by Ana.', 'JAWS reads a focused name again when it changes');
+	assert.equal(button(1).getAttribute('aria-label'), 'Square 2. Mortgaged.');
 });
 
 test('a tap on nothing does not bring the focus back to the board on a touch screen; a square that goes away does', async () => {

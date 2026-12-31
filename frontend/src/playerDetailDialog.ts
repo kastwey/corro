@@ -14,7 +14,7 @@ import type { Square } from './models.js';
 import { groupDisplayName } from './localizeSquare.js';
 import { RovingToolbarList } from './accessibleList.js';
 import { setAnnouncerHost } from './announcer.js';
-import { operateSurface } from './dialogDescription.js';
+import { operateSurface, sayTitle } from './dialogDescription.js';
 
 const t = (key: string, vars?: Record<string, any>) => tSync(`game.${key}`, vars);
 
@@ -271,7 +271,7 @@ class PlayerDetailDialog {
 		// down to the property list and the footer buttons.
 		this.summaryNav.focusItem(0);
 
-		this.deps.announce?.(t('player_detail_title', { name: data.name }));
+		sayTitle(t('player_detail_title', { name: data.name }), this.deps.announce);
 	}
 
 	/** The property family's owned-square list, or null when the player owns nothing. */

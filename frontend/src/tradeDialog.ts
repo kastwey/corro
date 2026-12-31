@@ -405,6 +405,7 @@ class TradeDialogClass {
 				clampInt(reqMoney.value, 0, target.money),
 				clampInt(reqReleasePasses.value, 0, target.releasePasses ?? 0));
 			const valuationText = tradeValuationText(giveValue, receiveValue);
+			if (valuationEl.textContent === valuationText) return; // a live region: every write is heard
 			valuationEl.textContent = valuationText;
 			// role="status" is a live region: it announces changes, but exposes no accessible
 			// name on focus, so Tabbing onto this line would read nothing. Mirror the text into
