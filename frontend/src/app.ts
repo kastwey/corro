@@ -2390,12 +2390,17 @@ async function initBoard() {
 		return;
 	}
 	const content = document.createElement('div');
-	if (context) content.appendChild(context);
 	const label = document.createElement('label');
 	label.textContent = tSync('game.trivia_answer_label');
 	const input = document.createElement('input');
 	input.type = 'text';
 	input.autocomplete = 'off';
+	if (context) {
+		// The focus starts on the field, so what is at stake is heard with it.
+		context.id = 'trivia-question-context';
+		input.setAttribute('aria-describedby', context.id);
+		content.appendChild(context);
+	}
 	label.appendChild(input);
 	content.appendChild(label);
 	const submit = (): void => {

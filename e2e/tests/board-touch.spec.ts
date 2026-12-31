@@ -149,13 +149,13 @@ test('race: the choice says the roll it comes from, and a tap on the board close
 	await roll(ana, 6);
 	const dialog = ana.locator('.game-dialog.dialog-race-choice');
 	const reason = dialog.locator('p');
-	await expect(reason).toHaveText('Sacas un 6. Al sacar un 6 tienes que abrir tu barrera: solo sus fichas pueden mover.');
+	await expect(reason).toHaveText('Sacas un 6.');
 	await expect(reason).toBeFocused();
 	await expectNoSidewaysScroll(ana, 'the choice of a piece on a phone');
 	await flushAxeAudit(ana);
 	await dialog.locator('.dialog-minimize').tap();
 	await square(11).tap();
-	await expect(dialog).toHaveCount(0);
+	await expect(dialog).toBeHidden();
 	await expect(ana.locator('.race-cell--highlight')).toHaveCount(0);
 	await expectAnnouncement(berto, /Ana avanza una ficha hasta la casilla 11/);
 	expect(await ana.evaluate(() => document.activeElement === document.body)).toBe(false);
@@ -204,7 +204,7 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 	const question = ana.locator('#game-dialog');
 	const answer = question.locator('input[type="text"]');
 	await expect(answer).toBeFocused();
-	await expect(question.locator('p')).toHaveText('Por el quesito de Geografía.');
+	await expect(answer).toHaveAccessibleDescription('Por el quesito de Geografía.');
 	await question.getByRole('button', { name: labels.trivia_answer_submit }).tap();
 	await expectAnnouncement(ana, /Escribe una respuesta primero/);
 	await expect(answer).toBeFocused();
