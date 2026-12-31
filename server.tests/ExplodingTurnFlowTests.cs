@@ -179,11 +179,32 @@ public class ExplodingTurnFlowTests
 
 		Assert.Equal("b", state.CurrentTurn);
 		Assert.Equal(2, state.Exploding!.DrawsOwed); // the classic "take two turns"
-		var attacked = TestFixtures.Announcer(context).Sent.Single(d => d.Key == "game.exploding_attacked");
+		var attacked = TestFixtures.Announcer(context).Sent.Single(d => d.Key == "game.exploding_attacked_victim");
 		Assert.Equal("attack", attacked.Vars["visualKind"]);
 		Assert.Equal("a", attacked.Vars["visualSourcePlayerId"]);
 		Assert.Equal("b", attacked.Vars["visualTargetPlayerId"]);
 		Assert.Equal(2, attacked.Vars["visualCount"]);
+	}
+
+	[Fact]
+	public async Task An_attack_tells_everybody_who_draws_and_how_many()
+	{
+		var (state, context) = Game(("a", new[] { "attack" }), ("b", new[] { "taco" }), ("c", new[] { "taco" }));
+		await Play(context, state, "a", "attack#0");
+
+		await Resolve(context);
+
+		var announcer = TestFixtures.Announcer(context);
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "a", "game.exploding_attacked_self"));
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "b", "game.exploding_attacked_victim"));
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "c", "game.exploding_attacked"));
+		var lines = announcer.Sent.Where(d => d.Key.StartsWith("game.exploding_attacked")).ToList();
+		Assert.Equal(3, lines.Count);
+		Assert.All(lines, line =>
+		{
+			Assert.Equal(context.Helper.GetPlayer("b")!.Name, line.Vars["target"]);
+			Assert.Equal(2, line.Vars["count"]);
+		});
 	}
 
 	[Fact]

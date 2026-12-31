@@ -186,6 +186,9 @@ The rest of the games follow the same pattern, from the same parts:
   nothing. Its board must offer a way to ask again, as the draw button does for the bomb of the exploding games.
 - **The draw button says what it does now.** Where drawing means something else for a moment (keep the card just
   drawn and pass), `drawLabel()` renames the button and its entry in the menu, and a shake does nothing meanwhile.
+  Where activating a card gives it away instead of playing it, `playLabel()` renames its action.
+- **T says what the table waits for.** A family answers with `announceTurn()` when that is more than a turn: a
+  card somebody was asked for, or the draws an attack left.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
   nothing. It never answers a pending choice, nor gives a turn away: with a drawn card to decide on, it does
@@ -327,7 +330,7 @@ accessible list:
 - **D reads the shared piles on demand** in every card family. The exact sentence follows
   the genre (deck only, deck + discards, or deck + discard top) and focus stays in the hand.
 - An optional **multi-select mode** (Ctrl+Space) for families that need to send several
-  cards at once (draft's "chopsticks", assembly's multi-discard): Space marks, Enter sends,
+  cards at once (draft's "chopsticks"): Space marks, Enter sends,
   and a rules-forced multi-pick switches it on automatically with its own earcon.
 - If a server action adds/removes a local card, the authoritative state and other surfaces
   update normally, but the accessible hand waits briefly after the live-region write. No

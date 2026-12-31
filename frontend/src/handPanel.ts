@@ -135,6 +135,8 @@ export interface HandPanelDeps {
 	 *  the button and the menu entry, and a shake, which only draws, does nothing meanwhile. */
 	drawLabel?(): string | null;
 	onPlay: (card: HandCard) => void;
+	/** What activating a card does NOW, when that is not to play it (give it to somebody). */
+	playLabel?(): string | null;
 	/** OPTIONAL like onDraw: a family whose turn has no discard at all (draft — the pick
 	 *  IS the whole turn) supplies none, and the affordance disappears everywhere (no
 	 *  button, Delete falls through, no unplayable-card discard offer). It returns false when nothing
@@ -778,7 +780,7 @@ export class HandPanel {
 	private actionSpecs(card: HandCard): ToolbarAction[] {
 		const t = this.deps!.t;
 		const specs: ToolbarAction[] = [
-			{ key: 'play', label: t('game.hand_play'), onClick: () => this.tryPlay(card) },
+			{ key: 'play', label: this.deps!.playLabel?.() ?? t('game.hand_play'), onClick: () => this.tryPlay(card) },
 		];
 		if (this.deps!.onDiscard) {
 			specs.push({ key: 'discard', label: t('game.hand_discard'), onClick: () => this.tryDiscard(card) });

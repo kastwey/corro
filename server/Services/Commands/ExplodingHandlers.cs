@@ -228,9 +228,20 @@ public static class ExplodingTurnFlow
 
 			case "attack":
 				var attackedId = ExplodingRulebook.NextPlayer(exploding, pending.ActorId);
-				await context.Announce("game.exploding_attacked", VisualNarrativeVars.Add(new()
-					{ ["player"] = actorName, ["actorId"] = pending.ActorId },
-					"attack", pending.ActorId, attackedId, count: runtime.Rules.AttackDraws));
+				var attackVars = VisualNarrativeVars.Add(new Dictionary<string, object>
+				{
+					["player"] = actorName,
+					["actorId"] = pending.ActorId,
+					["target"] = context.Helper.GetPlayer(attackedId)?.Name ?? attackedId,
+					["count"] = runtime.Rules.AttackDraws,
+				}, "attack", pending.ActorId, attackedId, count: runtime.Rules.AttackDraws);
+				await context.Announcer.ToPlayer(pending.ActorId, "game.exploding_attacked_self", attackVars);
+				await context.Announcer.ToPlayer(attackedId, "game.exploding_attacked_victim", attackVars);
+				foreach (var other in context.GameState.Players
+						 .Where(p => p.Id != pending.ActorId && p.Id != attackedId && !p.IsBot))
+				{
+					await context.Announcer.ToPlayer(other.Id, "game.exploding_attacked", attackVars);
+				}
 				await AdvanceTurnAsync(context, exploding, pending.ActorId);
 				exploding.DrawsOwed = runtime.Rules.AttackDraws; // the next player owes the stack
 				turnEnded = true;

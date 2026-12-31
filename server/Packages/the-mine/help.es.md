@@ -11,6 +11,17 @@ puedes **cortar la mecha**, quedas sepultado y fuera. El último que sigue en la
 - **Ctrl+Shift+F1** muestra las reglas activas, como las cartas iniciales, los ataques y la duración de la reacción.
 - Con una carta de la mano enfocada, **Shift+F1** abre su ayuda y explica qué hace y cuándo puede jugarse.
 
+## En el móvil
+
+Con VoiceOver o TalkBack, toca dos veces donde aquí dice tocar.
+
+- **Toca una carta** para jugarla. Si ahora no se puede, el juego dice por qué. Si va dirigida a alguien y hay varios rivales, un menú pregunta a quién; **Cerrar menú** deja la carta en tu mano.
+- **Mantén pulsada una carta** para abrir su menú, con su ayuda y **Más acciones del juego**. Con lector de pantalla, toca dos veces y mantén el segundo toque.
+- **Robar carta**, encima de tu mano, pica del mazo y termina tu turno. Si cortas una mecha y cierras el menú sin esconder el grisú, el mismo botón vuelve a preguntarlo: el turno espera tu respuesta.
+- Cuando alguien te pida una carta, toca la que quieras darle.
+- **Más acciones del juego** tiene el robo, tus cartas y las de tus rivales, el mazo, de quién es el turno, los últimos anuncios y un salto a tu carta «¡Ni hablar!».
+- **Agitar para ejecutar la acción principal**, en el menú **Ajustes**, roba una carta cuando te toca robar. Agitar nunca juega una carta ni responde a una pregunta.
+
 ## Las cartas
 
 - **Grisú**: si lo picas y no lo cortas, estallas y sales de la mina.
@@ -45,7 +56,7 @@ los atajos.
 
 - **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú y **Escape** vuelve a la mano.
 - **Shift+F1** abre la ayuda de la carta enfocada. **Enter** juega esa carta y **Espacio** pica del mazo para terminar el turno.
-- Si cortas una mecha, se abre un diálogo para elegir dónde esconder el grisú; sus opciones permanecen enfocables y se anuncian por su profundidad.
+- Si cortas una mecha, se abre un menú para elegir dónde esconder el grisú. Si sales de él, **Espacio** vuelve a preguntarlo.
 
 ### Consultar y reaccionar
 

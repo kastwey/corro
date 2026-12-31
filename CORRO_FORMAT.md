@@ -970,7 +970,8 @@ Outcomes: `assembly_hit_afflicted|destroyed|shieldBurned` (+`_victim`),
 `assembly_already_locked`, `assembly_nothing_to_spread|fix|swap|steal`,
 `assembly_no_hands_to_scrap`, `assembly_must_act`, `assembly_discard_too_many`,
 `assembly_card_not_in_hand`, `assembly_unknown_card`, `assembly_no_attackable`,
-`assembly_not_your_turn`. Pickers/status: `assembly_pick_*`, `assembly_pile_*`,
+`assembly_not_your_turn`. Pickers/status: `assembly_pick_*`, `assembly_sort_piece` and
+`assembly_sorted_piece`, `assembly_rules_slots`, `assembly_pile_*`,
 `assembly_status_*`, `assembly_state_ok|afflicted|shielded|locked` (the vocabulary that
 most defines the theme — Galactic Workshop says averiado/blindado/certificado, a medical
 theme says infectado/vacunado/inmunizado). Per-card help: `assembly_help_*` or
@@ -1222,16 +1223,17 @@ cards for the opening hands.
 ### Overridable voice (`game.exploding_*`)
 
 Plays and effects: `exploding_played`, `exploding_played_cat_pair`, `exploding_noped`, `exploding_action_cancelled`,
-`exploding_skipped`, `exploding_attacked`, `exploding_shuffled`, `exploding_drew_bomb_defused`,
+`exploding_skipped`, `exploding_attacked` (+`_victim`), `exploding_shuffled`, `exploding_drew_bomb_defused`,
 `exploding_exploded`, `exploding_again` (each with `_self`). Private lines: `exploding_drew_self`,
-`exploding_tucked_self`, `exploding_future` (+`_2`, `_3`, `_empty`), `exploding_saw_future`,
+`exploding_tucked_self`, `exploding_tucked_top_self`, `exploding_tucked_second_self`, `exploding_future` (+`_2`, `_3`, `_empty`), `exploding_saw_future`,
 `exploding_drew`. Opening: `exploding_game_started`. Refusals: `exploding_window_open`,
 `exploding_resolve_bomb_first`, `exploding_not_seated`, `exploding_card_not_in_hand`,
 `exploding_unknown_card`, `exploding_not_playable`, `exploding_nothing_to_nope`,
 `exploding_not_a_nope`, `exploding_no_bomb_pending`. Surfaces/status: `exploding_status_*`,
 `exploding_pick_target`, `exploding_pick_target_pair`, `exploding_pick_depth`,
 `exploding_depth_*`. Per-card help:
-`exploding_help_*` or `<nameKey>_help`.
+`exploding_help_*` or `<nameKey>_help`. What the table waits for (T): `exploding_favor_waiting`
+(+`_self`/`_victim`), `exploding_turn_draws` (+`_self`).
 
 ---
 

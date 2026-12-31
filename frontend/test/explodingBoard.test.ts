@@ -1,4 +1,4 @@
-import test, { before, beforeEach } from 'node:test';
+import test, { afterEach, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers/dom.js';
 import { ExplodingBoard, type ExplodingBoardDeps } from '../src/explodingBoard.js';
@@ -27,6 +27,8 @@ let view: ExplodingBoard;
 let announcements: string[];
 let played: [string, string | undefined, string | undefined][];
 let defuseDepths: number[];
+let given: string[];
+let deps: ExplodingBoardDeps;
 let motionDisabled: boolean;
 let timers: { callback: () => void; delayMs: number; cancelled: boolean }[];
 
@@ -80,9 +82,10 @@ beforeEach(() => {
 	announcements = [];
 	played = [];
 	defuseDepths = [];
+	given = [];
 	motionDisabled = true;
 	timers = [];
-	const deps: ExplodingBoardDeps = {
+	deps = {
 		getGameState: () => state,
 		getMyPlayerId: () => 'me',
 		announce: text => announcements.push(text),
@@ -99,12 +102,14 @@ beforeEach(() => {
 				played.push([instanceId, targetId, secondInstanceId]);
 			},
 			draw: () => {}, nope: () => {},
-			defuse: depth => defuseDepths.push(depth), give: () => {},
+			defuse: depth => defuseDepths.push(depth), give: instanceId => given.push(instanceId),
 		},
 	};
 	view = new ExplodingBoard(boardElement, deps);
 	view.update(state);
 });
+
+afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; });
 
 test('the real hand rows retain accessible names while mounting illustrated faces', () => {
 	const rows = Array.from(boardElement.querySelectorAll<HTMLElement>('.hand-card:not(.hand-card--info)'));
@@ -401,9 +406,88 @@ test('a targeted card still opens the rival picker when several active targets e
 
 	assert.deepEqual(played, []);
 	const options = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-	assert.deepEqual(options.map(option => option.textContent), ['Berto', 'Carla']);
+	assert.deepEqual(options.map(option => option.textContent), [
+		'game.exploding_pick_target_seat(Berto|game.exploding_status_cards(8))',
+		'game.exploding_pick_target_seat(Carla|game.exploding_status_cards(6))',
+	]);
 	assert.deepEqual(announcements, ['game.exploding_pick_target(cards.favor)']);
 
 	options[1].click();
 	assert.deepEqual(played, [['favor#0', 'rival-2', undefined]]);
+});
+
+test('the picker leaves the bomb line its two seconds where that line starts later', () => {
+	window.matchMedia = (media => ({ media, matches: media === '(pointer: coarse)' })) as typeof window.matchMedia;
+	state.explodingDeck!.push({ id: 'bomb', type: 'bomb', count: 1, nameKey: 'cards.bomb' });
+	state.exploding!.pendingBomb = { playerId: 'me', instanceId: 'bomb#0', cardId: 'bomb' };
+	view.update(state);
+	assert.equal(timers[0].delayMs, 2500);
+});
+
+/** The rival asks me for a card while I hold a Nope. */
+function askMe(): HTMLElement {
+	state.explodingDeck!.push({ id: 'nope', type: 'nope', count: 1, nameKey: 'cards.nope' });
+	const mine = state.exploding!.seats[0];
+	mine.hand.push(instance('nope'));
+	mine.handCount = mine.hand.length;
+	state.currentTurn = 'rival';
+	state.exploding!.pendingAction = { actorId: 'rival', cardId: 'favor', targetId: 'me', nopeCount: 0 };
+	view.update(state);
+	state.exploding!.pendingAction = null;
+	state.exploding!.pendingFavor = { requesterId: 'rival', targetId: 'me' };
+	view.update(state);
+	return Array.from(boardElement.querySelectorAll<HTMLElement>('.hand-card'))
+		.find(row => row.getAttribute('aria-label') === 'cards.nope')!;
+}
+
+test('a Nope that arrives late is not given away, and the request is said again', () => {
+	const nope = askMe();
+	nope.focus();
+	key(nope, 'Enter');
+	assert.deepEqual(given, []);
+	assert.deepEqual(announcements, ['game.exploding_favor_late_nope(Berto)']);
+	key(nope, 'Enter');
+	assert.deepEqual(given, ['nope#0'], 'asked again, it is the card chosen');
+});
+
+test('a Nope is an ordinary card to give once the request has been there for a while', () => {
+	const nope = askMe();
+	timers.at(-1)!.callback();
+	nope.focus();
+	key(nope, 'Enter');
+	assert.deepEqual(given, ['nope#0']);
+});
+
+test('while a card of mine is asked for, a card is given and T says who waits', () => {
+	const playButton = () => boardElement.querySelector<HTMLElement>('.hand-card [data-focus-id="play"]')!;
+	assert.equal(playButton().textContent, 'game.hand_play');
+	assert.equal(view.announceTurn(), false, 'a plain turn has the general answer');
+	askMe();
+	assert.equal(playButton().textContent, 'game.exploding_give');
+	assert.equal(view.announceTurn(), true);
+	assert.deepEqual(announcements, ['game.exploding_favor_waiting_victim(Berto|Ana)']);
+	state.exploding!.pendingFavor = null;
+	view.update(state);
+	assert.equal(playButton().textContent, 'game.hand_play');
+});
+
+test('coming back to a match that waits for my card says it once', () => {
+	askMe();
+	announcements = [];
+	document.body.innerHTML = '<div id="again"></div>';
+	const again = new ExplodingBoard(document.getElementById('again')!, deps);
+	again.update(state);
+	again.update(state);
+	assert.deepEqual(announcements, ['game.exploding_favor_waiting_victim(Berto|Ana)']);
+});
+
+test('whoever asked for a card is told whose card is missing', () => {
+	state.exploding!.pendingFavor = { requesterId: 'me', targetId: 'rival' };
+	view.update(state);
+	boardElement.querySelector<HTMLElement>('.hand-panel__draw')!.click();
+	assert.deepEqual(announcements, ['game.exploding_favor_waiting_self(Ana|Berto)']);
+});
+
+test('the rules say how long a play can be answered', () => {
+	assert.equal(view.rulesSummary().at(-1), 'game.exploding_rules_window(1)');
 });
