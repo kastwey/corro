@@ -33,11 +33,18 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   client delivers the complete sentence and delays only the hand's DOM
   reconciliation for a short lead. Focus remains on the real card; when the list eventually
   changes, JAWS/NVDA append its new position after the already-started game sentence.
-  **On a touch screen and on a Mac it is the other way round.** VoiceOver does not append: when the played card
-  takes the focus with it, it drops the sentence and reads the card the focus lands on. So the hand
-  changes at once and the sentence follows 500 ms later (`AFTER_HAND_CHANGE_DELAY_MS`), the last
-  thing said. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not
-  been measured on a real iPhone yet.
+  **On a touch screen and on a Mac it is the other way round, for every state.** VoiceOver does not append: when
+  the focus moves, it drops the sentence and reads where the focus lands. So the state is applied first and
+  the announcer then looks at the focus itself (`holdForFocus` in `announcer.ts`). If the state moved it, because
+  the played card or the used button went away, a board placed it elsewhere or a dialog opened, the sentence
+  follows 500 ms later (`AFTER_FOCUS_MOVE_DELAY_MS`), the last thing said. If not, the answer to my own move
+  waits the 100 ms of any other answer, and a rival's move waits for nothing. No family has to say that it moves
+  the focus. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not been
+  measured on a real iPhone yet.
+- **The end of a match follows the same order.** The end screen takes the focus and the last lines come after it. The
+  table behind it replaces the board only when the last move has been seen and told.
+- **A refusal gives its reason.** When the server's message is a `game.*` key this client knows, that text is said and
+  shown instead of the general one of the error code.
 - The batch is **paced against animation**: if a piece is still sliding across the board,
   the announcements wait at a "gate" until it settles, so "Ana moves to Mayfair" doesn't
   arrive before the token gets there.
@@ -45,11 +52,24 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   screen reader has usually just read the card you focused; a polite line would queue
   behind it and arrive too late to feel responsive.
 
-- An instant line that answers something the player just did carries **`afterInteraction: true`**. On
+- A line that answers something the player just did, a refusal included, carries **`afterInteraction: true`**. On
   a touch screen the announcer then waits 100 ms (`AFTER_INTERACTION_DELAY_MS`) before saying it;
   callers never time it themselves. What arrives by itself does not carry it. VoiceOver on iOS says a
   button again right after it is activated, even when the focus stays there, and a line that arrives
   at that moment is lost. The delay was found on a real iPhone; no browser test can hear it.
+
+- **Between rounds there is a screen of its own.** A round that ends without ending the match opens a
+  reading dialog (`roundBreak.ts`) with its results: the focus starts on the title and the table behind
+  is neither seen nor reachable. The next round is dealt but not announced, the server refuses every
+  move in it and the bots stay still (`RoundBreaks.cs`). It starts when every person presses Ready, or
+  after thirty seconds at most; the family's `OpenRoundAsync` then says the opening lines and the focus
+  goes to the game. The countdown is text to consult, outside any live region: it is spoken once, at
+  five seconds. A new family with rounds calls `RoundBreaks.BeginAsync` instead of announcing them itself.
+
+- **A card that arrives on a touch screen is attached twice.** VoiceOver on iOS can skip an item added
+  to the list its cursor is in ([WebKit 222613](https://bugs.webkit.org/show_bug.cgi?id=222613), fixed
+  for a later iOS). `handPanel.ts` detaches the new card and puts it back 700 ms later. Not confirmed
+  on an iPhone yet: remove it if it does not help, or once that iOS is the oldest one supported.
 
 - **Nothing else may speak when the state repaints.** VoiceOver on iOS reads a change of `aria-current`
   aloud wherever its cursor is, and it silenced the opponent's move when the players panel marked the
@@ -131,6 +151,15 @@ With a coarse primary pointer, each property-square button's accessible name end
 
 After your token lands, the exploration cursor follows it silently. Keyboard and screen-reader focus does not jump to the square and interrupt the roll's narration. Choose **More game actions → Move focus to my square** when you want to move focus to your token's square and use its actions.
 
+On a phone the names of the squares follow the state even under the focus, because it stays on my square after a
+purchase. With a keyboard the square that has the focus keeps its name until it loses it, so that JAWS does not read it again.
+
+The card that is drawn covers no control that is seen: only the card itself takes the touch that puts it away.
+
+An auction dialog closes with the state of the game, never on its own, because a pass can be refused. While my bid is
+the highest, **Pass** is unavailable and says why. A bid that is out of range says between what amounts it may be. Where
+the description of a dialog is not read, the time, the minimum and my money are said when it opens.
+
 ### Every other game on a phone
 
 The rest of the games follow the same pattern, from the same parts:
@@ -140,10 +169,26 @@ The rest of the games follow the same pattern, from the same parts:
   the status of each player, the piles, the clock, the letter. `gameMenuItems()` in each board builds that
   part, and each question is declared once beside its key (`boardQueries.ts`), so the menu and the key
   always say the same line.
+  In every game it also has **Last announcements** (the last ten, newest first; choosing one says it again)
+  and, while a floating question is open, **Go back to** it. While the game waits for a choice, an answer
+  or a verdict (`pendingChoice`), nothing offers to roll or end the turn.
+- **`#board` is not a place to stand on.** On a touch screen the container is a plain group, not an
+  application (`surfaceRole()`, which the rosters, the chat and the voice room use too), and any focus that
+  reaches it goes on to a square: mine, or the one last visited in chess. With a keyboard it says the square under the
+  cursor of the game being played. Either way, what gives the focus back while a result is on its way does
+  it through `quietly()` or `returnToBoard()` in `app.ts`, so that nothing is said over the result.
 - **The squares of the race, track and trivia boards** (`boardSquares.ts`) are named buttons on a touch
   screen: which square it is, who stands on it, and whether the roll can take you there. Tapping a square
   the roll reaches moves there; any other tap, or a long press, opens the menu of that square. With a
   keyboard they stay silent cells under one cursor, and the menu key opens the menu of the square under it.
+  A piece that is still walking is said where it is painted, and the square with the focus keeps its name
+  until the piece arrives, so that the screen reader does not read a new name over the roll.
+- **A choice after a roll opens when its story has been told** (`openWhenTold()` in `app.ts`): the piece has
+  arrived, its landing is announced, and the choice is still the one the state asks for. The squares it marks
+  and its dialog always go away together. Where speech yields to focus, the dialog also says why it opened
+  (the roll, the bonus, what the question is worth), because opening it may have cut that line; JAWS and NVDA
+  do not get it twice. When the last button of the toolbar goes away with the focus on it, as after a roll,
+  the focus goes to **More game actions** on those same devices.
 - **Boards take the shape of the screen.** The race circuit folds into as many columns as fit, the track
   fills the width, and the trivia squares grow until they would touch. A square is never under the 24px
   of WCAG 2.5.8, and everything that is not a square is at least 44px. `css/touch.css` holds what they share.
@@ -155,9 +200,30 @@ The rest of the games follow the same pattern, from the same parts:
   a phone has no Escape key, and the actions rotor has them too
   where the browser supports it. The orders and displays of the hand, one Tab stop on a keyboard, are one
   button too, **Sort and show cards**: its menu says what is chosen in each group.
+- **The answers a judge rules on** in the categories game are one button each as well. Activating one, or a long press,
+  opens its three verdicts, and the name of the answer says the one in force. The ones painted beside it are for the
+  eye and the finger. When the judge moves to the next category, whoever was reading the answers stays on those of
+  the same player.
+- **A choice about a card** (a target, a colour) is asked with `popupMenu.ask()`: beside the row of that card,
+  never beside whatever has the focus, because Safari does not focus a button that is tapped. On touch it ends
+  with **Close menu**, which cancels as Escape does, and every submenu has **Back** too. A question the game waits
+  for is `mustAnswer`: a touch outside or the start of a scroll leaves it open, and leaving it on purpose answers
+  nothing. Its board must offer a way to ask again, as the draw button does for the bomb of the exploding games.
+- **The draw button says what it does now.** Where drawing means something else for a moment (keep the card just
+  drawn and pass, take a stacked penalty), `drawLabel()` renames the button and its entry in the menu, and a shake
+  does nothing meanwhile. Where activating a card gives it away instead of playing it, `playLabel()` renames its action.
+- **T says what the table waits for.** A family answers with `announceTurn()` when that is more than a turn: a
+  card somebody was asked for, or the draws an attack left.
+- **No line names a key on a phone.** A line that tells which key to press has a second wording, `<key>_touch`,
+  which `touchWording()` takes on a touch screen for whatever the server announces or refuses.
+- **Who has to wait is not told what for.** While a player decides about a coup fourré, the attacker hears only that
+  somebody else has to decide: the reason would say which card that player holds.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
-  nothing. It is one setting for every game: on in one, on in all.
+  nothing. It never answers a pending choice, nor gives a turn away: with a drawn card to decide on, it does
+  nothing. A game with an action of its own for it (the word game) says so with `shake()` on its board and
+  never listens to the motion itself, so the setting and the open dialogs count there too. It is one setting
+  for every game: on in one, on in all.
 - **Sound after the background.** iOS resumes audio only from a gesture, and may hand back a context that
   says it is running and is silent. The first touch after coming back opens a new one (`audioRepair()`).
 - **What a dialog says, it says once.** VoiceOver ignores the description of a dialog on a Mac (WebKit bug
@@ -165,7 +231,8 @@ The rest of the games follow the same pattern, from the same parts:
   with the focus on its message and no description, and the answers are the next stops; a dialog with a
   field still opens on the field. Nor are the answers an application there, which VoiceOver reads as one more
   stop. Elsewhere it opens on the answer, and NVDA and JAWS read the description
-  on entry. `dialogDescription.ts` is the one place that decides.
+  on entry. `dialogDescription.ts` is the one place that decides, also for the dialogs whose whole surface is
+  worked with the arrows (`operateSurface()`). A dialog opens at once on the control it means to, with `autofocus`.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
 
@@ -178,6 +245,9 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
   there, what is on it, and its name ("Legal capture, black pawn, e5"). A player who would rather
   hear the square first says so in the accessibility settings. Whether it is light or dark is left to
   a key of its own.
+- **More game actions** also says the last move again and the state of each side (check, material, a waiting
+  draw), and whose turn it is, in the words of L, S, Shift+S and T.
+- A move chosen while the last one is still on its way to the server is refused in words, never in silence.
 - Picking up a piece says where it can go. D and Shift+D walk those squares, so no player has to
   search 64 of them for the few that matter.
 - Walking square by square gives facts, not a picture. R, Shift+R and the numbers say a whole rank or
@@ -292,7 +362,7 @@ accessible list:
 - **D reads the shared piles on demand** in every card family. The exact sentence follows
   the genre (deck only, deck + discards, or deck + discard top) and focus stays in the hand.
 - An optional **multi-select mode** (Ctrl+Space) for families that need to send several
-  cards at once (draft's "chopsticks", assembly's multi-discard): Space marks, Enter sends,
+  cards at once (draft's "chopsticks"): Space marks, Enter sends,
   and a rules-forced multi-pick switches it on automatically with its own earcon.
 - If a server action adds/removes a local card, the authoritative state and other surfaces
   update normally, but the accessible hand waits briefly after the live-region write. No

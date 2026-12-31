@@ -227,6 +227,26 @@ public class DraftTurnFlowTests
 	}
 
 	[Fact]
+	public async Task The_break_between_rounds_has_no_round_winner_and_ranks_by_total()
+	{
+		var (state, plain) = Game(
+			rules: new DraftRulesConfig { Rounds = 2, HandSizeBase = 3 },
+			hands: new[] { ("a", new[] { "bite1" }), ("b", new[] { "bite3" }) });
+		var context = RoundBreakTests.WithBreak(plain);
+		state.Draft!.DrawPile.Add(Inst("caramel-custard", 6));
+		state.Draft!.DrawPile.Add(Inst("caramel-custard", 7));
+		await Pick(context, state, "a", "bite1#0");
+		await Pick(context, state, "b", "bite3#0");
+
+		var pause = state.RoundBreak!;
+		Assert.Empty(pause.WinnerIds);
+		Assert.Equal(new[] { ("b", (int?)3, 3), ("a", (int?)1, 1) }, pause.Rows.Select(row => (row.MemberIds[0], row.Points, row.Total)));
+		Assert.DoesNotContain("game.draft_round_started", Keys(context));
+		await CorroServer.Services.RoundBreaks.OpenAsync(context);
+		Assert.Equal("game.draft_round_started", Keys(context)[^1]);
+	}
+
+	[Fact]
 	public async Task Emptied_hands_score_the_round_and_redeal_the_next()
 	{
 		var (state, context) = Game(
@@ -324,5 +344,49 @@ public class DraftTurnFlowTests
 		var response = await Pick(context, state, "a", "bite1#0");
 
 		Assert.Equal("GAME_OVER", Assert.IsType<ErrorResponse>(response).Code);
+	}
+
+	[Fact]
+	public async Task The_last_to_pick_is_not_told_to_wait_for_anybody()
+	{
+		var (state, context) = Game(null,
+			("a", new[] { "bite1", "bite3" }), ("b", new[] { "bite1", "bite3" }));
+
+		await Pick(context, state, "a", "bite1#0");
+		await Pick(context, state, "b", "bite3#1");
+
+		var announcer = TestFixtures.Announcer(context);
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "a", "game.draft_picked_self"));
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "b", "game.draft_picked_last_self"));
+		Assert.False(announcer.Has(AnnouncementAudience.Player, "b", "game.draft_picked_self"));
+	}
+
+	[Fact]
+	public async Task Picking_the_same_card_again_is_not_told_as_a_change()
+	{
+		var (state, context) = Game(null,
+			("a", new[] { "bite1", "bite3" }), ("b", new[] { "bite1", "bite3" }));
+
+		await Pick(context, state, "a", "bite1#0");
+		await Pick(context, state, "a", "bite1#0");
+		await Pick(context, state, "a", "bite3#1");
+
+		var mine = TestFixtures.Announcer(context).Sent
+			.Where(a => a.Key.StartsWith("game.draft_repicked")).Select(a => a.Key).ToArray();
+		Assert.Equal(new[] { "game.draft_repicked_same_self", "game.draft_repicked_self" }, mine);
+	}
+
+	[Fact]
+	public async Task The_hand_size_is_counted_on_somebody_who_is_still_playing()
+	{
+		var (state, context) = Game(null,
+			("a", new[] { "bite1", "bite3" }), ("b", new[] { "bite1", "bite3", "bite1" }), ("c", new[] { "bite1", "bite3", "bite1" }));
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[0], context);
+
+		await Pick(context, state, "b", "bite1#0");
+		await Pick(context, state, "c", "bite1#0");
+
+		var passed = TestFixtures.Announcer(context).Sent.Last(a => a.Key.StartsWith("game.draft_hands_passed"));
+		Assert.Equal(2, passed.Vars["count"]);
 	}
 }

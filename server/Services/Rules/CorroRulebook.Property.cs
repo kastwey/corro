@@ -229,7 +229,8 @@ public partial class CorroRulebook
 		await context.Announce("game.auction_started", new Dictionary<string, object>
 		{
 			["property"] = SquareNameVar(square),
-			["player"] = player.Name
+			["player"] = player.Name,
+			["actorId"] = player.Id
 		});
 
 		// And the same fact for the eyes. The decline's own response is private to whoever

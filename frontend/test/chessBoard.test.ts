@@ -168,11 +168,15 @@ test('Enter picks a piece up, naming its destinations, and Enter on one plays it
 	await h.settle();
 });
 
-test('a second activation while the move travels sends nothing', async () => {
+test('a second activation while the move travels sends nothing and says that it is still going', async () => {
 	const h = make();
 	enter(h, 'g1');
 	enter(h, 'f3');
 	enter(h, 'b1');
+	assert.equal(h.last(), 'Your last move is still being sent. Wait a moment.');
+	press(h.el, 'g');
+	assert.equal(dialog(), null);
+	assert.equal(h.spoken.length, 3);
 	enter(h, 'c3');
 	assert.equal(h.sent.length, 1);
 	await h.settle();
@@ -418,6 +422,16 @@ test('on a touch screen the focus stays on the square', () => {
 	assert.match(h.last()!, /picked up/);
 });
 
+test('on a touch screen the focus on the board itself goes on to the square last visited', () => {
+	(globalThis as any).window.matchMedia = () => ({ matches: true });
+	const h = make();
+	cell(h, 'g1').click();
+	const spoken = h.spoken.length;
+	h.board.announceFocus(true);
+	assert.equal(document.activeElement, cell(h, 'g1'));
+	assert.equal(h.spoken.length, spoken, 'the square is read by the screen reader, not said as well');
+});
+
 test('Enter on a focused square acts once, on that square', () => {
 	const h = make();
 	cell(h, 'b1').focus();
@@ -552,6 +566,7 @@ test('G takes a typed move and stays open, explaining, until it is a legal one',
 	assert.ok(dialog());
 	assert.equal(input.getAttribute('aria-invalid'), 'true');
 	assert.equal(dialog()!.querySelector('#chess-typed-move-error')!.textContent, h.last());
+	assert.match(input.getAttribute('aria-describedby')!, /^chess-typed-move-error /, 'the reason before the long hint');
 	await typeMove(h, '  ');
 	assert.equal(h.last(), 'Type a move first.');
 	await typeMove(h, 'castle!');
@@ -974,6 +989,37 @@ test('E with several pieces opens a menu in the order they were heard', () => {
 	assert.equal(cursor(h), 'a8', 'from one to the next without asking again');
 	press(h.el, 'E', { shiftKey: true });
 	assert.equal(h.last(), 'Black queen, a5.');
+});
+
+test('on a touch screen the menu of the pieces mentioned has a way out', () => {
+	(globalThis as any).window.matchMedia = (query: string) => ({ matches: query === '(pointer: coarse)' });
+	const h = make({ fen: QUEEN });
+	go(h, 'a5');
+	const items = h.board.squareMenuItems();
+	items.find(item => item.actionKey === 'reach')!.onSelect!();
+	items.find(item => item.actionKey === 'mentioned')!.onSelect!();
+	assert.equal(menuLabels().at(-1), 'Close menu');
+	const close = [...document.querySelectorAll<HTMLElement>('.popup-menu [role="menuitem"]')].at(-1)!;
+	close.click();
+	assert.equal(document.querySelector('.popup-menu'), null);
+	assert.equal(document.activeElement, cell(h, 'a5'));
+});
+
+test('the last move and the state of each side are in the menu too, in the words of their keys', () => {
+	const h = make();
+	play(h, record('e2e4', 'e4', 'p'), 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+	h.update();
+	const items = h.board.queryMenuItems();
+	assert.deepEqual(items.map(item => item.label),
+		['Hear the last move again', 'Your colour and material, whose turn it is and check', 'The same for your opponent']);
+	[['l', {}], ['s', {}], ['S', { shiftKey: true }]].forEach(([key, init], index) => {
+		press(h.el, key as string, init as KeyboardEventInit);
+		const byKey = h.last();
+		const before = h.spoken.length;
+		items[index].onSelect!();
+		assert.equal(h.spoken.length, before + 1);
+		assert.equal(h.last(), byKey);
+	});
 });
 
 test('a whole rank mentions every piece on it, even a row of pawns said by its ends', () => {

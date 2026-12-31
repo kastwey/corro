@@ -249,6 +249,12 @@ public sealed class BotDriver
 			return true;
 		}
 
+		// Nobody plays between rounds. The state that opens the next one wakes the bots again.
+		if (attachment.Service.GameState?.RoundBreak is not null)
+		{
+			return true;
+		}
+
 		// The bot's own PROJECTED view: no peeking at hands or pile order.
 		GameState ViewOf(string botId)
 		{

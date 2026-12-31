@@ -335,4 +335,24 @@ public class CommandDispatcherTests
 
 		Assert.False(response is ErrorResponse { Code: "AUCTION_IN_PROGRESS" });
 	}
+
+	// The hub removes the seat whatever the dispatcher answers, so a refused departure would leave
+	// a match waiting for somebody who is gone.
+	[Fact]
+	public void No_freeze_stops_a_player_who_leaves()
+	{
+		var leave = new DeclareBankruptcyCommand { PlayerId = "a" };
+		var trading = TestFixtures.NewState(new[] { TestFixtures.NewPlayer("a"), TestFixtures.NewPlayer("b") });
+		trading.ActiveTrade = new TradeState
+		{
+			Id = "t", InitiatorId = "b", InitiatorName = "b", TargetId = "a", TargetName = "a",
+			Initiator = new TradeOffer(), Target = new TradeOffer(),
+		};
+		var choosing = TestFixtures.NewState(new[] { TestFixtures.NewPlayer("a"), TestFixtures.NewPlayer("b") });
+		choosing.PendingBusChoice = new PendingBusChoice { PlayerId = "a", Die1 = 1, Die2 = 2, FromPosition = 0 };
+
+		Assert.Null(CommandDispatcher.CheckTradeFreeze(leave, trading));
+		Assert.Null(CommandDispatcher.CheckAuctionFreeze(leave, AuctioningState()));
+		Assert.Null(CommandDispatcher.CheckBusChoiceFreeze(leave, choosing));
+	}
 }

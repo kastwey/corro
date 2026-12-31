@@ -2,7 +2,7 @@ import { resetCardBoard, registerStatusKeys, CARD_STATUS_SHORTCUTS } from './car
 import { queryItems, type BoardQuery } from './boardQueries.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { buildForbiddenRulesLines } from './rulesSummaries.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import {
 	forbiddenCastLines,
 	forbiddenDutyText,
@@ -14,9 +14,8 @@ import {
 	forbiddenTurnContextText,
 	formatForbiddenCard,
 } from './forbiddenRules.js';
-import { listenForShake, requestShakePermission } from './shakeGesture.js';
 import { forbiddenPlaysSolo } from './models.js';
-import type { GameState } from './models.js';
+import type { ForbiddenTurnState, GameState } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 
 export interface ForbiddenBoardDeps {
@@ -35,8 +34,6 @@ export interface ForbiddenBoardDeps {
 		pass: (cardSequence: number) => void;
 		violation: (cardSequence: number) => void;
 	};
-	/** Where device-motion events come from. Defaults to `window`; tests supply their own. */
-	motionTarget?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null;
 }
 
 const TIMER_SOUND_EVENT = 'forbidden.tick';
@@ -113,17 +110,34 @@ export function protectReadOnlyTextArea(textarea: HTMLTextAreaElement): Protecte
 		setValue(value: string) {
 			lockedValue = value;
 			if (textarea.value === value) return;
-			const start = Math.min(textarea.selectionStart ?? 0, value.length);
-			const end = Math.min(textarea.selectionEnd ?? start, value.length);
 			textarea.value = value;
-			selectionStart = start;
-			selectionEnd = end;
-			textarea.setSelectionRange(start, end);
+			// A new text is read from its beginning, not from where the last one was left.
+			selectionStart = 0;
+			selectionEnd = 0;
+			textarea.setSelectionRange(0, 0);
 		},
 	};
 }
 
 const visible = (element: HTMLElement) => !element.hidden;
+
+/** Writing the same text again would replace the node a screen reader is reading. */
+function setText(element: HTMLElement, text: string): void {
+	if (element.textContent !== text) element.textContent = text;
+}
+
+/** One row per line, keeping the rows that are already there. */
+function syncRows(list: HTMLElement, lines: readonly string[], decorate: (item: HTMLElement, index: number) => void): void {
+	while (list.children.length > lines.length) list.lastElementChild!.remove();
+	lines.forEach((line, index) => {
+		const item = (list.children[index] as HTMLElement | undefined) ?? list.appendChild(document.createElement('li'));
+		decorate(item, index);
+		setText(item, line);
+	});
+}
+
+/** What the card shows: the same key means the same word, or the same wait for one. */
+const cardKey = (turn: ForbiddenTurnState) => `${turn.phase} ${turn.cardSequence}`;
 
 export class ForbiddenBoard {
 	private readonly shell: HTMLElement;
@@ -144,6 +158,9 @@ export class ForbiddenBoard {
 	private readonly passButton: HTMLButtonElement;
 	private readonly violationButton: HTMLButtonElement;
 	private readonly passHint: HTMLElement;
+	private readonly turnTitle: HTMLElement;
+	/** The button just used and the card it was used on, until the next card arrives. */
+	private acted: { button: HTMLButtonElement; card: string } | null = null;
 	private timerStartedAt: string | null = null;
 	/** The questions this surface answers by key, also offered in the game's menu. */
 	private queries: BoardQuery[] = [];
@@ -153,7 +170,7 @@ export class ForbiddenBoard {
 	constructor(private readonly element: HTMLElement, private readonly deps: ForbiddenBoardDeps) {
 		resetCardBoard(element, 'forbidden-board');
 		element.setAttribute('aria-label', this.t('forbidden_surface_label'));
-		element.setAttribute('role', 'application');
+		element.setAttribute('role', surfaceRole(document));
 
 		this.shell = document.createElement('div');
 		this.shell.className = 'forbidden-shell';
@@ -178,7 +195,7 @@ export class ForbiddenBoard {
 			<section class="forbidden-turn-card" aria-labelledby="forbidden-turn-title">
 				<div class="forbidden-turn-card__heading">
 					<div>
-						<h3 id="forbidden-turn-title"></h3>
+						<h3 id="forbidden-turn-title" tabindex="-1"></h3>
 					</div>
 					<!-- Entirely aria-hidden, on purpose. NVDA sonifies a progress bar, and this one
 					     moves every second and runs BACKWARDS, so it beeped its way down the whole
@@ -208,6 +225,7 @@ export class ForbiddenBoard {
 		`;
 		element.appendChild(this.shell);
 
+		this.turnTitle = this.required('#forbidden-turn-title');
 		this.scoreList = this.required('.forbidden-score-list');
 		this.nowLine = this.required('.forbidden-now__line');
 		this.roleList = this.required('.forbidden-role-list');
@@ -226,25 +244,11 @@ export class ForbiddenBoard {
 		this.violationButton = this.required('.forbidden-violation');
 		this.passHint = this.required('#forbidden-pass-hint');
 
-		this.startButton.addEventListener('click', () => {
-			deps.commands.start();
-			this.returnToCard();
-		});
-		this.correctButton.addEventListener('click', () => {
-			const sequence = this.deps.getGameState()?.forbidden?.turn.cardSequence;
-			if (sequence !== undefined) deps.commands.correct(sequence);
-			this.returnToCard();
-		});
-		this.passButton.addEventListener('click', () => this.activate(this.passButton, this.passHint, () => {
-			const sequence = this.deps.getGameState()?.forbidden?.turn.cardSequence;
-			if (sequence !== undefined) deps.commands.pass(sequence);
-			this.returnToCard();
-		}));
-		this.violationButton.addEventListener('click', () => {
-			const sequence = this.deps.getGameState()?.forbidden?.turn.cardSequence;
-			if (sequence !== undefined) deps.commands.violation(sequence);
-			this.returnToCard();
-		});
+		this.startButton.addEventListener('click', () => this.act(this.startButton, () => deps.commands.start()));
+		this.correctButton.addEventListener('click', () => this.act(this.correctButton, deps.commands.correct));
+		this.passButton.addEventListener('click', () => this.activate(this.passButton, this.passHint,
+			() => this.act(this.passButton, deps.commands.pass)));
+		this.violationButton.addEventListener('click', () => this.act(this.violationButton, deps.commands.violation));
 		this.cardText.addEventListener('keydown', event => {
 			if (event.key !== 'Enter' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
 				|| event.repeat) return;
@@ -321,20 +325,6 @@ export class ForbiddenBoard {
 			{ actionKey: 'timer', labelKey: 'game.help_cmd_forbidden_timer', run: () => this.announceTimer() },
 			...status,
 		];
-
-		// On a phone there is no keyboard and no comfortable way to find a button while holding the
-		// device, listening and talking. A shake is the same single action the surface already
-		// offers — whichever one is mine right now — and never the only way to reach it.
-		listenForShake(() => this.handleShake(), { target: deps.motionTarget });
-		// iOS only hands out motion events after the person agrees, and only asks from inside a real
-		// gesture. The first touch or key on the surface is that gesture; it is asked once.
-		const askForMotion = () => {
-			element.removeEventListener('pointerdown', askForMotion);
-			element.removeEventListener('keydown', askForMotion);
-			void requestShakePermission();
-		};
-		element.addEventListener('pointerdown', askForMotion);
-		element.addEventListener('keydown', askForMotion);
 	}
 
 	/** The first of these controls that is on offer AND available, or null. */
@@ -357,25 +347,35 @@ export class ForbiddenBoard {
 	 * A shake, on a phone: the clue-giver starts the clock and then banks each word as it is
 	 * guessed; the monitor reports the slip. A shake is a whole-arm movement nobody makes by
 	 * accident, so unlike Enter it does carry the monitor's action — the one role whose hands are
-	 * otherwise free and whose button is hardest to find while listening. Public so the routing
-	 * can be tested without an accelerometer.
+	 * otherwise free and whose button is hardest to find while listening. The setting and the open
+	 * dialogs are app.ts's to respect. False when this role has nothing to do now.
 	 */
-	handleShake(): void {
-		// A table plays match after match, and each one builds a new surface over the same element
-		// while this listener is on `window`. Without this, a shake in the second match would also
-		// fire the FIRST board's buttons — detached, still holding their handlers, still able to
-		// send a real command. A board that no longer owns the surface does nothing.
-		if (!this.element.contains(this.shell)) return;
-		this.offered(this.startButton, this.correctButton, this.violationButton)?.click();
+	shake(): boolean {
+		const action = this.offered(this.startButton, this.correctButton, this.violationButton);
+		action?.click();
+		return !!action;
+	}
+
+	private act(button: HTMLButtonElement, command: (cardSequence: number) => void): void {
+		const turn = this.deps.getGameState()?.forbidden?.turn;
+		if (!turn) return;
+		this.acted = { button, card: cardKey(turn) };
+		command(turn.cardSequence);
 	}
 
 	/**
 	 * Back to the card after acting. The words ARE the board here: a clue-giver who tabbed to
 	 * "correct" and pressed it was left standing on a button while the next word — the only thing
-	 * they need — sat behind them.
+	 * they need — sat behind them. Only once that word has arrived, or the old one is read again,
+	 * and not when the player has gone elsewhere meanwhile.
 	 */
-	private returnToCard(): void {
-		if (visible(this.cardPanel)) this.cardText.focus();
+	private returnToCard(turn: ForbiddenTurnState): void {
+		if (!this.acted || this.acted.card === cardKey(turn)) return;
+		const { activeElement } = document;
+		// Safari leaves the focus on the page when a button is tapped.
+		const waiting = !activeElement || activeElement === document.body || activeElement === this.acted.button;
+		this.acted = null;
+		if (waiting && visible(this.cardPanel)) this.cardText.focus();
 	}
 
 	update(gs: GameState): void {
@@ -389,9 +389,9 @@ export class ForbiddenBoard {
 
 		this.localizeStatic();
 		this.renderScores(gs);
-		this.nowLine.textContent = forbiddenNowPlayingText(gs, myId, this.deps.tSync) ?? '';
-		this.roleDetail.textContent = forbiddenDutyText(gs, myId, this.deps.tSync,
-			prefersTouchInteraction(this.roleDetail.ownerDocument)) ?? '';
+		setText(this.nowLine, forbiddenNowPlayingText(gs, myId, this.deps.tSync) ?? '');
+		setText(this.roleDetail, forbiddenDutyText(gs, myId, this.deps.tSync,
+			prefersTouchInteraction(this.roleDetail.ownerDocument)) ?? '');
 		this.renderRoles(gs, myId);
 		this.localizeCardLabel();
 
@@ -401,19 +401,22 @@ export class ForbiddenBoard {
 		const holdsCard = role === 'clue-giver' || role === 'monitor';
 		this.cardPanel.hidden = !holdsCard;
 		if (holdsCard) {
+			// The words come in the language of the table's deck, which may not be the interface's.
+			if (turn.target && state.contentLanguage) this.cardText.lang = state.contentLanguage;
+			else this.cardText.removeAttribute('lang');
 			this.protectedCard.setValue(turn.target
 				? formatForbiddenCard(turn.target, turn.forbiddenWords, locale, this.deps.tSync)
 				: this.t('forbidden_card_waiting'));
 		}
 
 		this.renderTimer(turn.startedAt ?? null, turn.durationSeconds, turn.phase === 'active');
-		this.turnSummary.textContent = turn.phase === 'active'
+		setText(this.turnSummary, turn.phase === 'active'
 			? this.t('forbidden_active_summary', {
 				correct: turn.correctCount,
 				passes: turn.passesUsed,
 				violations: turn.violationCount,
 			})
-			: this.t('forbidden_preparing_summary');
+			: this.t('forbidden_preparing_summary'));
 
 		const preparing = turn.phase === 'preparing';
 		const active = turn.phase === 'active';
@@ -429,6 +432,8 @@ export class ForbiddenBoard {
 			this.passHint,
 			turn.passesUsed >= passLimit ? this.t('forbidden_no_passes') : '',
 		);
+
+		this.returnToCard(turn);
 
 		// A timeout or role rotation can hide the card/button that currently owns focus. Keep
 		// keyboard and screen-reader users on the family surface instead of dropping to body.
@@ -473,7 +478,7 @@ export class ForbiddenBoard {
 		}
 		const action = [this.startButton, this.correctButton, this.passButton, this.violationButton]
 			.find(button => visible(button));
-		(action ?? this.shell).focus();
+		(action ?? this.turnTitle).focus();
 	}
 
 	private announceTimer(): void {
@@ -484,7 +489,12 @@ export class ForbiddenBoard {
 
 	/** What this game adds to "More game actions": every control of a role is a button already. */
 	gameMenuItems(): PopupMenuItem[] {
-		return queryItems(this.queries, this.deps.tSync);
+		return [
+			...(visible(this.cardPanel) ? [{
+				actionKey: 'focusCard', label: this.t('help_cmd_forbidden_card'), onSelect: () => this.cardText.focus(),
+			}] : []),
+			...queryItems(this.queries, this.deps.tSync),
+		];
 	}
 
 	helpShortcuts(): HelpShortcut[] {
@@ -504,15 +514,15 @@ export class ForbiddenBoard {
 	}
 
 	private localizeStatic(): void {
-		this.required('.forbidden-title').textContent = this.t('forbidden_title');
-		this.required('.forbidden-subtitle').textContent = this.t('forbidden_subtitle');
-		this.required('#forbidden-now-title').textContent = this.t('forbidden_now_title');
-		this.required('#forbidden-turn-title').textContent = this.t('forbidden_turn_title');
-		this.required('.forbidden-secret__eyebrow').textContent = this.t('forbidden_secret_eyebrow');
-		this.startButton.textContent = this.t('forbidden_start_button');
-		this.correctButton.textContent = this.t('forbidden_correct_button');
-		this.passButton.textContent = this.t('forbidden_pass_button');
-		this.violationButton.textContent = this.t('forbidden_violation_button');
+		setText(this.required('.forbidden-title'), this.t('forbidden_title'));
+		setText(this.required('.forbidden-subtitle'), this.t('forbidden_subtitle'));
+		setText(this.required('#forbidden-now-title'), this.t('forbidden_now_title'));
+		setText(this.turnTitle, this.t('forbidden_turn_title'));
+		setText(this.required('.forbidden-secret__eyebrow'), this.t('forbidden_secret_eyebrow'));
+		setText(this.startButton, this.t('forbidden_start_button'));
+		setText(this.correctButton, this.t('forbidden_correct_button'));
+		setText(this.passButton, this.t('forbidden_pass_button'));
+		setText(this.violationButton, this.t('forbidden_violation_button'));
 	}
 
 	/** The card's label is deliberately one word. Whatever a screen reader repeats on every
@@ -520,40 +530,31 @@ export class ForbiddenBoard {
 	 *  paid on every visit, and worst on a phone; the duty line above says what to do, and F1
 	 *  holds the keys. */
 	private localizeCardLabel(): void {
-		this.cardLabel.textContent = this.t('forbidden_card_label');
+		setText(this.cardLabel, this.t('forbidden_card_label'));
 	}
 
 	/** The three assignments this turn actually has, one row each, in the order they happen. */
 	private renderRoles(gs: GameState, myId: string): void {
-		this.roleList.innerHTML = '';
-		for (const line of forbiddenCastLines(gs, myId, this.deps.tSync)) {
-			const item = document.createElement('li');
-			item.className = 'forbidden-role-item';
-			item.textContent = line;
-			this.roleList.appendChild(item);
-		}
+		syncRows(this.roleList, forbiddenCastLines(gs, myId, this.deps.tSync), item => { item.className = 'forbidden-role-item'; });
 	}
 
 	/** One line per side: the two teams, or — everyone for themselves — every player by name. */
 	private renderScores(gs: GameState): void {
-		const focusedTeam = document.activeElement?.closest<HTMLElement>('[data-team-index]')?.dataset.teamIndex;
 		const solo = forbiddenPlaysSolo(gs.forbiddenRules);
-		this.required('#forbidden-score-title').textContent =
-			this.t(solo ? 'forbidden_scores_title_solo' : 'forbidden_scores_title');
-		this.scoreList.innerHTML = '';
-		for (const side of gs.forbidden!.teams) {
-			const item = document.createElement('li');
-			item.className = `forbidden-score forbidden-score--${side.teamIndex}`;
-			item.dataset.teamIndex = String(side.teamIndex);
+		setText(this.required('#forbidden-score-title'),
+			this.t(solo ? 'forbidden_scores_title_solo' : 'forbidden_scores_title'));
+		const { teams } = gs.forbidden!;
+		const lines = teams.map(side => {
 			const name = forbiddenSideName(gs, side, this.deps.tSync);
-			const line = solo
+			return solo
 				? this.t('forbidden_score_line_player', { player: name, score: side.score })
 				: this.t('forbidden_score_line', { team: name, score: side.score });
-			item.textContent = line;
-			item.setAttribute('aria-label', line);
-			this.scoreList.appendChild(item);
-		}
-		if (focusedTeam) this.scoreList.querySelector<HTMLElement>(`[data-team-index="${focusedTeam}"]`)?.focus();
+		});
+		syncRows(this.scoreList, lines, (item, index) => {
+			item.className = `forbidden-score forbidden-score--${teams[index].teamIndex}`;
+			item.dataset.teamIndex = String(teams[index].teamIndex);
+			if (item.getAttribute('aria-label') !== lines[index]) item.setAttribute('aria-label', lines[index]);
+		});
 	}
 
 	private renderTimer(startedAt: string | null, duration: number, active: boolean): void {

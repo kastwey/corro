@@ -79,13 +79,14 @@ export interface ActionContext {
 	 * Ambient management actions (manage, trade) are unaffected. Defaults to false.
 	 */
 	movementSettling?: boolean;
-	/** Roll-only families (race, track): the toolbar collapses to "roll", gated on the
-	 *  race family's pending piece choice (the track has no player decisions at all). */
+	/** Roll-only families (race, track, trivia): the toolbar collapses to "roll". */
 	rollOnlyFamily?: boolean;
 	/** Toolbar-less families (journey): the whole turn lives in the hand panel, so the
 	 *  action bar offers nothing at all. */
 	toolbarlessFamily?: boolean;
-	racePendingChoice?: boolean;
+	/** The game waits for a choice, an answer or a verdict of this turn, so nothing advances it:
+	 *  a race piece, a bonus-die destination, a trivia landing, question or judge. */
+	pendingChoice?: boolean;
 	/** A chess match in play; null in every other family and once the match is over. */
 	chess?: ChessActionContext | null;
 }
@@ -172,7 +173,8 @@ export function deriveActionContext(
 		movementSettling: isMyTokenMoving,
 		rollOnlyFamily: isRollOnlyFamily(gs?.gameType),
 		toolbarlessFamily: isToolbarlessFamily(gs?.gameType),
-		racePendingChoice: !!gs?.race?.pendingMove && gs?.race?.pendingMove?.playerId === myId,
+		pendingChoice: !!(gs?.race?.pendingMove || gs?.pendingBusChoice
+			|| gs?.trivia?.pendingMove || gs?.trivia?.pendingQuestion || gs?.trivia?.pendingJudgeSetup),
 		chess: deriveChessContext(gs, myId),
 	};
 }
@@ -230,12 +232,12 @@ export function computeAvailableActions(ctx: ActionContext): ActionDescriptor[] 
 	}
 
 	// Roll-only families (race, track): the whole turn is roll → (maybe choose a piece) →
-	// auto-resolve, so the toolbar offers only the roll — hidden while a race piece choice
-	// is pending (the dialog owns it), on other players' turns, and while the previous
+	// auto-resolve, so the toolbar offers only the roll — hidden while a choice or an answer
+	// is pending (its dialog owns it), on other players' turns, and while the previous
 	// move's segments are still playing out (a slide can hand me the turn mid-animation;
 	// my roll waits until that story finishes). No economy actions exist in these families.
 	if (ctx.rollOnlyFamily) {
-		return ctx.isMyTurn && !ctx.racePendingChoice && !ctx.movementSettling
+		return ctx.isMyTurn && !ctx.pendingChoice && !ctx.movementSettling
 			? [{ ...DESCRIPTORS.rollDice }] : [];
 	}
 
@@ -261,7 +263,7 @@ export function computeAvailableActions(ctx: ActionContext): ActionDescriptor[] 
 	// actions tied to that landing (holding exit, roll, buy, end turn): they appear when the
 	// token settles, together with the gated money/announcements. Management actions below
 	// stay available (they are not consequences of this roll).
-	if (ctx.isMyTurn && !ctx.movementSettling) {
+	if (ctx.isMyTurn && !ctx.movementSettling && !ctx.pendingChoice) {
 		// Holding options (only before I have rolled).
 		if (ctx.held && !ctx.hasRolled) {
 			push('payReleaseCost');

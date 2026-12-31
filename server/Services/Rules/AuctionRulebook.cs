@@ -382,6 +382,37 @@ public class AuctionRulebook : IAuctionRulebook
 	}
 
 	/// <summary>
+	/// A player left the match while the property was under the hammer: they are out of the bidding,
+	/// and the bid they led with goes with them, since they can no longer pay it.
+	/// </summary>
+	public async Task WithdrawAsync(string playerId, GameContext context)
+	{
+		if (context.GameState.ActiveAuction is not { IsActive: true } auction)
+		{
+			return;
+		}
+
+		auction.PassedPlayers.Add(playerId);
+		if (auction.HighestBidderId == playerId)
+		{
+			var standing = auction.Bids
+				.Where(bid => !auction.PassedPlayers.Contains(bid.PlayerId))
+				.MaxBy(bid => bid.Amount);
+			auction.CurrentBid = standing?.Amount ?? 0;
+			auction.HighestBidderId = standing?.PlayerId;
+			auction.HighestBidderName = standing?.PlayerName;
+			auction.CurrentPhaseStartedAt = DateTime.UtcNow;
+		}
+
+		var remainingBidders = context.GameState.Players
+			.Count(p => !p.IsBankrupt && !auction.PassedPlayers.Contains(p.Id));
+		if (ShouldAuctionEnd(auction, remainingBidders))
+		{
+			await AuctionVoice.AnnounceResultAsync(context, await EndAuctionAsync(context));
+		}
+	}
+
+	/// <summary>
 	/// Determines if auction should end based on the standard rules.
 	/// </summary>
 	private bool ShouldAuctionEnd(AuctionState auction, int remainingBidders)

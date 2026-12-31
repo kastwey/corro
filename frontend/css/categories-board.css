@@ -21,11 +21,11 @@
 .categories-shell {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 1.6fr);
+  grid-template-columns: auto minmax(0, 1.6fr) minmax(0, 1fr);
   grid-template-areas:
-    "hero title"
-    "scores now"
-    "scores work";
+    "hero title title"
+    "now now scores"
+    "work work scores";
   gap: clamp(14px, 2vw, 24px);
   max-width: 1080px;
   margin: 0 auto;
@@ -236,6 +236,12 @@
   box-shadow: var(--focus-ring);
 }
 
+/* Dashed as well as darker: after "I have finished" the box can be read but not written in. */
+.categories-sheet-input:read-only {
+  border-style: dashed;
+  background: var(--surface-3);
+}
+
 .categories-review__category {
   margin: 14px 0 0;
   color: var(--text);
@@ -268,6 +274,30 @@
 .categories-answer:focus-visible {
   outline: none;
   border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+/* Touch screens only: the answer is one button, with its painted verdicts beside it. */
+.categories-answer__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  border-radius: var(--radius);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.categories-answer__main[role="button"] {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.categories-answer__main:focus {
+  outline: none;
   box-shadow: var(--focus-ring);
 }
 

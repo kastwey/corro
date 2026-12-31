@@ -239,7 +239,7 @@ public sealed class ForbiddenFamily : IGameFamily
 			?? throw new InvalidOperationException(
 				$"forbidden word deck does not provide the selected language '{start.Lang}'.");
 		var deck = OrderDeck(resolved, start.AlreadyDealt, start.Random);
-		var forbidden = ForbiddenRulebook.CreateInitialState(arranged, deck, rules);
+		var forbidden = ForbiddenRulebook.CreateInitialState(arranged, deck, rules) with { ContentLanguage = start.Lang };
 		var teamOf = arranged
 			.SelectMany((team, index) => team.Select(id => (id, index)))
 			.ToDictionary(pair => pair.id, pair => pair.index, StringComparer.Ordinal);
@@ -322,6 +322,8 @@ public sealed class ForbiddenFamily : IGameFamily
 		=> new ForbiddenRuntime(state.ForbiddenRules ?? new ForbiddenRulesConfig());
 
 	public bool SnapshotCarriesRules => true;
+
+	public Task OpenRoundAsync(GameContext context) => AnnouncePreparingTurnAsync(context.Announce, context.GameState);
 
 	public Task<ServerResponse>? ProcessRoll(Func<int> rollSingleDie, Player player, GameContext context)
 		=> null;

@@ -11,6 +11,14 @@ secretly picks one tapa from their tray, all picks are flipped at once, and the 
 - **Ctrl+Shift+F1** shows the active rules, such as rounds, hand size and scoring.
 - With a card in your hand focused, **Shift+F1** opens its help and explains its score or effect.
 
+## On a phone
+
+- **Tap** a card, or double-tap it with a screen reader, to order it. Tap another one to change your mind while anyone is still deciding.
+- A **long press** on a card opens its menu: play it, read what it does, multi-select, the order of the cards and **More game actions**.
+- **Two tapas in one turn**, with serving tongs on your table: tap **Multi-select**, before your cards, tap the two cards in the order you want them served, and then **Send**. Afterwards, tap **Multi-select** again to go back to one card per tap.
+- **More game actions** says how you are doing, how the others are doing, how many cards are left in the deck and the last announcements.
+- **Shaking** the phone does nothing in this game: a pick is never made by accident.
+
 ## How ordering works
 
 1. Pick a card from your hand with **Enter** — your pick is secret and you can **change
@@ -45,6 +53,10 @@ secretly picks one tapa from their tray, all picks are flipped at once, and the 
 
 Press **S** for how you are doing (points, your table and your flans); **Shift+S** sweeps
 the rival tables in one go. Press **Ctrl+F1** for the full keyboard shortcut list.
+
+## Between rounds
+
+When a round ends and the match goes on, a screen opens with everybody's points. Take your time with it: the next round starts when everybody has pressed **Ready** or, at most, after thirty seconds.
 
 ## Playing with a screen reader
 

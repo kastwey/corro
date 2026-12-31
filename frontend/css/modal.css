@@ -49,7 +49,7 @@
 	min-width: 320px;
 	max-width: 90%;
 	max-height: 90vh;
-	overflow: hidden;
+	overflow: hidden auto; /* a long list of answers scrolls here */
 	animation: dialogSlideUp 0.3s ease-out;
 }
 
@@ -154,6 +154,7 @@
 
 .game-dialog .dialog-buttons {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 10px;
 	padding: 0 24px 20px;
 }
@@ -231,6 +232,22 @@
 
 	.game-dialog .dialog-buttons {
 		flex-direction: column;
+	}
+}
+
+@media (hover: none) {
+	.game-dialog {
+		max-height: 90dvh; /* what the bars of the browser leave */
+	}
+
+	.dialog-minimize {
+		width: 44px;
+		height: 44px;
+	}
+
+	.game-dialog[data-modal="false"] .dialog-title {
+		min-height: 50px;
+		padding-right: 56px;
 	}
 }
 
@@ -348,6 +365,12 @@
 	margin: 0;
 	font-size: 0.85rem;
 	color: var(--danger);
+}
+
+.auction-pass-hint {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--text);
 }
 
 /* ==========================================

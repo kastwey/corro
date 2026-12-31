@@ -53,6 +53,16 @@ test('the shortcuts help (Ctrl+F1) opens as a reading dialog: browseable, no app
 	dialogManager.close();
 });
 
+test('a reading dialog opens on its title at once, and the next question does not', () => {
+	showBoardHelpDialog();
+	const title = dialog().querySelector('.dialog-title')!;
+	assert.equal(title.hasAttribute('autofocus'), true, 'the browser itself opens there');
+	dialogManager.close();
+	dialogManager.show({ title: 'Continue?', content: '<p>Sure?</p>', buttons: [{ label: 'Yes', action: () => {} }] });
+	assert.deepEqual(Array.from(dialog().querySelectorAll('[autofocus]')).map(el => el.textContent), ['Yes']);
+	dialogManager.close();
+});
+
 test('the board guide (F1) is a reading dialog too', async () => {
 	showBoardHelpDialog();
 	const dlg = dialog();

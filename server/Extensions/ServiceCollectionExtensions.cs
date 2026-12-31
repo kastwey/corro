@@ -149,6 +149,7 @@ public static class ServiceCollectionExtensions
 		// and plays through the same command pipeline as a human. E2E overrides BotOptions
 		// with a near-zero action delay (last registration wins).
 		services.AddSingleton(new CorroServer.Services.Bots.BotOptions());
+		services.AddSingleton(new CorroServer.Services.RoundBreakOptions());
 		services.AddSingleton(sp => new CorroServer.Services.Bots.BotDriver(
 			sp.GetRequiredService<CorroServer.Services.Bots.BotOptions>(),
 			sp.GetRequiredService<ILogger<CorroServer.Services.Bots.BotDriver>>(),

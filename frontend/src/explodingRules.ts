@@ -104,6 +104,34 @@ export function explodingStatusText(
 		: tSync('game.exploding_status_cards', { count: seat.handCount });
 }
 
+/** What the table waits for, when a plain "whose turn is it" does not tell: a card that was asked
+ *  for, or more than one card still to draw. Null when the plain answer is enough. */
+export function explodingTurnText(
+	gs: GameState,
+	myId: string,
+	tSync: (key: string, vars?: Record<string, unknown>) => string,
+): string | null {
+	const nameOf = (id: string): string => gs.players.find(p => p.id === id)?.name ?? id;
+	// A game that waits for somebody without connection says why.
+	const offline = (id: string): string => gs.players.find(p => p.id === id)?.isConnected === false
+		? `. ${tSync('game.turn_player_disconnected', { player: nameOf(id) })}` : '';
+
+	const favor = gs.exploding?.pendingFavor;
+	if (favor) {
+		const vars = { player: nameOf(favor.requesterId), target: nameOf(favor.targetId) };
+		if (favor.targetId === myId) return tSync('game.exploding_favor_waiting_victim', vars);
+		return tSync(favor.requesterId === myId
+			? 'game.exploding_favor_waiting_self' : 'game.exploding_favor_waiting', vars) + offline(favor.targetId);
+	}
+
+	const count = gs.exploding?.drawsOwed ?? 1;
+	const turn = gs.currentTurn;
+	if (!turn || count < 2 || gs.isGameOver) return null;
+	return turn === myId
+		? tSync('game.exploding_turn_draws_self', { count })
+		: tSync('game.exploding_turn_draws', { player: nameOf(turn), count }) + offline(turn);
+}
+
 /**
  * "What does this card do?" — the hand's per-card Help text. A package may write its own via a
  * `<nameKey>_help` i18n key; otherwise the engine composes one per type.

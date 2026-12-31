@@ -151,6 +151,9 @@ production publish artifacts:
   penalty round with the target score at 1. It exists because that combination cannot be
   reached through a shipped package (the lobby hides the target field under a rounds
   ending), and it turns a whole match into one key press.
+- `coup-at-once/` — a journey deck where everybody rolls from the start, the first player holds
+  the immunity against the one attack, and the second holds that attack. The shipped deck needs
+  some thirty turns to reach a coup fourré, or an attack with two rivals to choose from.
 
 A fixture is a real package and the server validates it on load, but `dotnet test` never
 sees it — `KeyIntegrityTests` walks `server/Packages` only. Check one by hand with

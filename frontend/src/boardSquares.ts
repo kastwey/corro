@@ -39,8 +39,10 @@ export function offerSquare(cell: HTMLElement, label: string | null): void {
 	}
 }
 
-/** Rename a touch square, leaving the accessibility tree alone when nothing changed. */
-export function nameSquare(cell: HTMLElement, name: string): void {
+/** Rename a touch square, leaving the accessibility tree alone when nothing changed. While a piece
+ *  walks, the square with the focus keeps its name: VoiceOver may read a new one over the roll. */
+export function nameSquare(cell: HTMLElement, name: string, walking = false): void {
+	if (walking && cell === document.activeElement) return;
 	if (cell.getAttribute('aria-label') !== name) cell.setAttribute('aria-label', name);
 }
 

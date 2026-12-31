@@ -421,3 +421,90 @@ test('a question asked from a card outlives the card: it stays open, with its fo
 	popupMenu.close();
 	assert.equal(document.querySelector('.popup-menu'), null);
 });
+
+// === On a touch screen: no Escape, no left arrow ===
+
+function onTouch(t: { after: (fn: () => void) => void }): void {
+	const w = (globalThis as any).window;
+	w.matchMedia = (query: string) => ({ matches: query === '(pointer: coarse)' });
+	t.after(() => { delete w.matchMedia; });
+}
+const shown = () => Array.from(document.querySelectorAll<HTMLElement>('.popup-menu__item'));
+const entries = () => shown().map(item => item.textContent);
+const tapOutside = () => document.body.dispatchEvent(new (globalThis as any).window.Event('pointerdown', { bubbles: true }));
+
+function askColour(over: Partial<Parameters<typeof popupMenu.ask>[0]> = {}): string[] {
+	const log: string[] = [];
+	popupMenu.ask({
+		question: 'Which colour?', about: document.getElementById('card'),
+		choices: [{ label: 'Red', onSelect: () => log.push('red') }, { label: 'Blue', onSelect: () => log.push('blue') }],
+		announce: () => {}, onClose: () => log.push('closed'), onCancel: () => log.push('cancelled'), ...over,
+	});
+	return log;
+}
+
+test('a question is asked in the row of its card, wherever the focus is, and leaves no expanded state on it', () => {
+	document.body.innerHTML = '<main><ul><li id="card" tabindex="-1">Wild</li></ul><p>After</p></main>';
+	askColour();
+	const card = document.getElementById('card')!;
+	assert.equal(document.querySelector('.popup-menu')!.parentElement, card);
+	assert.deepEqual(entries(), ['Red', 'Blue'], 'a keyboard has Escape');
+	popupMenu.close();
+	assert.equal(card.hasAttribute('aria-expanded'), false);
+});
+
+test('touch: a question ends with a way out that cancels it', (t) => {
+	onTouch(t);
+	document.body.innerHTML = '<main><button id="card">Wild</button></main>';
+	const log = askColour();
+	assert.deepEqual(entries(), ['Red', 'Blue', 'game.actions.close_menu']);
+	shown()[2].click();
+	assert.deepEqual(log, ['closed', 'cancelled']);
+	assert.equal(popupMenu.isOpen(), false);
+});
+
+test('touch: a submenu has a way back and a way out', (t) => {
+	onTouch(t);
+	let cancelled = 0;
+	const open = () => popupMenu.open({
+		ariaLabel: 'Card', onCancel: () => { cancelled++; },
+		items: [{ label: 'Play', onSelect: () => {} }, { label: 'Sort', submenu: { items: [{ label: 'Name', onSelect: () => {} }] } }],
+	});
+	open();
+	shown()[1].click();
+	assert.deepEqual(entries(), ['Name', 'game.actions.menu_back', 'game.actions.close_menu']);
+	shown()[1].click();
+	assert.deepEqual(entries(), ['Play', 'Sort']);
+	assert.equal(document.activeElement, shown()[1], 'back on the entry it came from');
+	assert.equal(cancelled, 0);
+	shown()[1].click();
+	shown()[2].click();
+	assert.equal(popupMenu.isOpen(), false);
+	assert.equal(cancelled, 1);
+});
+
+test('a touch outside, or another menu, never answers nor cancels a question the game waits for', () => {
+	document.body.innerHTML = '<main><button id="card">Draw</button></main>';
+	const log = askColour({ mustAnswer: true });
+	tapOutside();
+	assert.equal(popupMenu.isOpen(), true);
+	openSimpleMenu();
+	assert.deepEqual(log, ['closed']);
+	popupMenu.close();
+
+	const other = askColour();
+	tapOutside();
+	assert.deepEqual(other, ['closed', 'cancelled'], 'any other question is left with a touch outside');
+
+	const left = askColour({ mustAnswer: true });
+	press('Escape');
+	assert.deepEqual(left, ['closed', 'cancelled'], 'and leaving on purpose is heard');
+});
+
+test('a key held down since before the menu opened chooses nothing', () => {
+	const log = askColour();
+	document.activeElement!.dispatchEvent(new (globalThis as any).window.KeyboardEvent('keydown', { key: ' ', repeat: true, bubbles: true, cancelable: true }));
+	assert.deepEqual(log, []);
+	press(' ');
+	assert.deepEqual(log, ['closed', 'red']);
+});

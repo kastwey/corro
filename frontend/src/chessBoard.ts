@@ -30,6 +30,7 @@ import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
 import { joinList } from './listFormat.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
+import { queryItems, type BoardQuery } from './boardQueries.js';
 
 export interface ChessBoardDeps {
 	getGameState: () => GameState | null;
@@ -129,6 +130,8 @@ export class ChessBoard implements BoardNavigator {
 	/** The match with my move already played, while the server has not answered it. */
 	private preview: ChessState | null = null;
 	private readonly clock: ChessClockView;
+	/** The questions about the match that a key answers, also offered in the game's menu. */
+	private readonly queries: BoardQuery[];
 
 	constructor(private readonly element: HTMLElement, private readonly deps: ChessBoardDeps) {
 		this.clock = new ChessClockView(element, deps);
@@ -145,7 +148,7 @@ export class ChessBoard implements BoardNavigator {
 			this.openMenuAt(event.target);
 		});
 		element.addEventListener('click', event => this.handleClick(event));
-		registerStatusKeys(element, {
+		const [mine, rival] = registerStatusKeys(element, {
 			getGameState: deps.getGameState,
 			getMyPlayerId: deps.getMyPlayerId,
 			announce: deps.announce,
@@ -155,6 +158,11 @@ export class ChessBoard implements BoardNavigator {
 				return rival ? this.statusOf(state, rival.id, false) : null;
 			},
 		});
+		this.queries = [
+			{ actionKey: 'lastMove', labelKey: 'game.help_cmd_chess_last_move', run: () => this.speakLastMove() },
+			{ ...mine, labelKey: 'game.help_cmd_chess_status_mine' },
+			{ ...rival, labelKey: 'game.help_cmd_chess_status_rival' },
+		];
 	}
 
 	/** Repaint from an authoritative state. Never speaks and never moves the cursor or the focus. */
@@ -244,10 +252,17 @@ export class ChessBoard implements BoardNavigator {
 	}
 
 	/** Focus arrived on the board itself: say where the cursor is. */
-	announceFocus(): boolean {
+	announceFocus(resultPending = false): boolean {
 		if (!this.chess()) return false;
-		const quiet = Date.now() < this.quietUntil;
+		const quiet = resultPending || Date.now() < this.quietUntil;
 		this.quietUntil = 0;
+		// The board itself is nothing to stand on without a cursor: on to the square last visited.
+		if (prefersTouchInteraction(document)) {
+			this.cells.get(this.cursor)?.focus({ preventScroll: true });
+			if (!quiet && !this.introduced) this.deps.announce(this.identity());
+			this.introduced ||= !quiet;
+			return true;
+		}
 		if (quiet) return true;
 		const here = this.describe(this.cursor);
 		this.deps.announce(this.introduced ? here : `${this.identity()} ${here}`);
@@ -418,6 +433,7 @@ export class ChessBoard implements BoardNavigator {
 			ariaLabel: this.t('game.chess_mentioned_title'),
 			anchor,
 			reflectAnchorExpansion: false,
+			closeEntry: true,
 			items: mentioned.map(piece => ({ label: this.squareTitle(piece.square), onSelect: () => this.visitPiece(piece) })),
 			onClose: () => { if (touch) anchor.focus({ preventScroll: true }); else this.focusQuietly(); },
 			onCancel: () => this.menuDismissed(),
@@ -502,6 +518,11 @@ export class ChessBoard implements BoardNavigator {
 			: this.t('game.chess_piece_of_several', { there, index: index + 1, count: squares.length }));
 	}
 
+	/** The last move and the state of each side, for the game's menu. */
+	queryMenuItems(): PopupMenuItem[] {
+		return queryItems(this.queries, this.t);
+	}
+
 	/** The same without a keyboard: every piece of each side, for the game's menu. */
 	pieceMenus(): PopupMenuItem[] {
 		const position = this.position();
@@ -538,7 +559,7 @@ export class ChessBoard implements BoardNavigator {
 	private activate(square: number): void {
 		const chess = this.chess();
 		const position = this.position();
-		if (!chess || !position || this.preview) return;
+		if (!chess || !position || this.stillSending()) return;
 		const refusal = this.cannotPlay(chess);
 		if (refusal) { this.deps.announce(refusal); return; }
 
@@ -557,6 +578,12 @@ export class ChessBoard implements BoardNavigator {
 		else if (moves.length > 1) this.choosePromotion(square, moves.map(move => move.uci));
 		else if (mine) this.pickUp(square, chess, position);
 		else this.deps.announce(this.explainRefusal(this.held, square, chess, position));
+	}
+
+	/** My last move is on its way, and says so: on a slow connection, silence reads as a dead board. */
+	private stillSending(): boolean {
+		if (this.preview) this.say('game.chess_move_sending');
+		return !!this.preview;
 	}
 
 	/** Why nothing can be played now, or null when I am on turn. */
@@ -667,7 +694,7 @@ export class ChessBoard implements BoardNavigator {
 	/** G and the toolbar button: write the move instead of walking to it. */
 	openTypedMove(): void {
 		const chess = this.chess();
-		if (!chess || this.preview) return;
+		if (!chess || this.stillSending()) return;
 		const refusal = this.cannotPlay(chess);
 		if (refusal) { this.deps.announce(refusal); return; }
 
@@ -679,7 +706,7 @@ export class ChessBoard implements BoardNavigator {
 		form.innerHTML = `
 			<label for="chess-typed-move">${escapeHtml(this.t('game.chess_typed_label'))}</label>
 			<input type="text" id="chess-typed-move" autocomplete="off" autocapitalize="none" spellcheck="false"
-				aria-describedby="chess-typed-move-hint chess-typed-move-error">
+				aria-describedby="chess-typed-move-error chess-typed-move-hint">
 			<p id="chess-typed-move-hint" class="chess-typed-move__hint">${escapeHtml(this.t('game.chess_typed_hint', letters))}</p>
 			<p id="chess-typed-move-error" class="chess-typed-move__error" hidden></p>`;
 		const input = form.querySelector('input')!;
@@ -1127,7 +1154,7 @@ export class ChessBoard implements BoardNavigator {
 
 	private readonly t = (key: string, vars?: Record<string, unknown>): string => this.deps.tSync(key, vars);
 
-	private say(key: string, vars: Record<string, unknown>): void {
+	private say(key: string, vars?: Record<string, unknown>): void {
 		this.deps.announce(capitalize(this.t(key, vars)));
 	}
 }

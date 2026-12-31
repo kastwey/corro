@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canPlayCard, catPairPartner } from '../src/explodingRules.js';
+import { canPlayCard, catPairPartner, explodingTurnText } from '../src/explodingRules.js';
 import type { ExplodingSeatState, GameState } from '../src/models.js';
 
 const DECK = [
@@ -65,4 +65,22 @@ test('ordinary card playability stays stable off turn and through a reaction win
 		'the temporary window is checked when the card is activated, not by the filter');
 	assert.deepEqual(canPlayCard(gs, 'me', 'nope#0'), { playable: true },
 		'the real off-turn reaction still enters the playable filter while its window is open');
+});
+
+test('what the table waits for: a card somebody owes, or several draws, never a plain turn', () => {
+	const t = (key: string, vars?: Record<string, unknown>) => `${key}(${Object.values(vars ?? {}).join('|')})`;
+	const gs = game([inst('skip', 0)]);
+	assert.equal(explodingTurnText(gs, 'me', t), null);
+
+	gs.exploding!.drawsOwed = 2;
+	assert.equal(explodingTurnText(gs, 'me', t), 'game.exploding_turn_draws_self(2)');
+	assert.equal(explodingTurnText(gs, 'rival', t), 'game.exploding_turn_draws(Me|2)');
+	gs.players[0].isConnected = false;
+	assert.equal(explodingTurnText(gs, 'rival', t),
+		'game.exploding_turn_draws(Me|2). game.turn_player_disconnected(Me)');
+
+	gs.exploding!.pendingFavor = { requesterId: 'me', targetId: 'rival' };
+	assert.equal(explodingTurnText(gs, 'me', t), 'game.exploding_favor_waiting_self(Me|Rival)');
+	assert.equal(explodingTurnText(gs, 'rival', t), 'game.exploding_favor_waiting_victim(Me|Rival)');
+	assert.equal(explodingTurnText(gs, 'third', t), 'game.exploding_favor_waiting(Me|Rival)');
 });

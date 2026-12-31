@@ -131,11 +131,17 @@ export interface HandPanelDeps {
 	 *  draw affordance at all — no button, and Space falls through. */
 	canDraw?(): { ok: true } | { ok: false; reason: string };
 	onDraw?: () => void;
+	/** What the draw does NOW, when that is not to draw (keep the card just drawn and pass). It names
+	 *  the button and the menu entry, and a shake, which only draws, does nothing meanwhile. */
+	drawLabel?(): string | null;
 	onPlay: (card: HandCard) => void;
+	/** What activating a card does NOW, when that is not to play it (give it to somebody). */
+	playLabel?(): string | null;
 	/** OPTIONAL like onDraw: a family whose turn has no discard at all (draft — the pick
 	 *  IS the whole turn) supplies none, and the affordance disappears everywhere (no
-	 *  button, Delete falls through, no unplayable-card discard offer). */
-	onDiscard?: (card: HandCard) => void;
+	 *  button, Delete falls through, no unplayable-card discard offer). It returns false when nothing
+	 *  was sent, or the promise of the command, which settles when the server has answered. */
+	onDiscard?: (card: HandCard) => void | false | Promise<void>;
 	/** May the player discard right now? Gates the discard PROMPT the way {@link canDraw}
 	 *  gates draw: when it refuses (journey's "draw a card first"), the reason is spoken and
 	 *  no "do you want to discard?" dialog opens. Optional — a family without this gate always
@@ -171,6 +177,16 @@ const PLAYABILITY_MODES: readonly PlayabilityMode[] = ['all', 'first', 'only'];
  *  this browser. */
 const PREFS_KEY = 'corro.handPreferences';
 
+/**
+ * VoiceOver on iOS skips a list item that arrives while it is in the list, for as long as the player
+ * stays there (WebKit 222613, fixed for a later iOS than today's). Detached and attached again it is
+ * taken for new. After the arrival has been drawn, which attaching again would restart.
+ */
+const REATTACH_DELAY_MS = 700;
+
+/** From the answer to a discard until the hand without that card is surely painted. */
+const DISCARD_SETTLED_MS = 1000;
+
 export class HandPanel {
 	private deps: HandPanelDeps | null = null;
 	private root: HTMLElement | null = null;
@@ -182,6 +198,7 @@ export class HandPanel {
 	/** The LIST-level tools (sorts + card-display mode): painted ONCE for the whole hand as
 	 *  a visible toolbar — never duplicated on every row — and mirrored into the context menu. */
 	private listActionsEl: HTMLElement | null = null;
+	private drawEl: HTMLButtonElement | null = null;
 	private nav: RovingToolbarList | null = null;
 	/** Single-tab-stop roving over the tools toolbar (arrows move inside it). */
 	private toolsNav: RovingCheckboxList | null = null;
@@ -224,10 +241,11 @@ export class HandPanel {
 			const draw = document.createElement('button');
 			draw.type = 'button';
 			draw.className = 'hand-panel__draw btn btn--primary';
-			draw.textContent = deps.t('game.hand_draw');
+			draw.textContent = this.drawLabel();
 			draw.setAttribute('aria-keyshortcuts', 'Space');
 			draw.addEventListener('click', () => this.tryDraw());
 			root.appendChild(draw);
+			this.drawEl = draw;
 		}
 
 		// The list-level tools (sort + card-display mode) affect the WHOLE hand, so they are
@@ -310,15 +328,20 @@ export class HandPanel {
 		if (!this.deps || !this.listEl || !this.emptyEl) return;
 		this.syncMultiSelect();
 		const all = this.deps.getCards();
-		// A discard has landed once its card is no longer in the hand: release it, so the same
-		// card can be asked about again if the server never took it (a rejected command, a
-		// reconnect) instead of staying silently undiscardable.
+		// A discard has landed once its card is no longer in the hand. When another card has gone the
+		// hand is a different one, and the next hand can deal the same ids again.
 		if (this.discardsInFlight.size) {
 			const present = new Set(all.map(card => card.id));
-			for (const id of this.discardsInFlight) if (!present.has(id)) this.discardsInFlight.delete(id);
+			const gone = [...this.renderedCardIds].filter(id => !present.has(id));
+			if (gone.some(id => !this.discardsInFlight.has(id))) this.discardsInFlight.clear();
+			for (const id of gone) this.discardsInFlight.delete(id);
+		}
+		if (this.drawEl) {
+			const label = this.drawLabel();
+			if (this.drawEl.textContent !== label) this.drawEl.textContent = label;
 		}
 		const visible = this.visibleCards(all);
-		const arrivingIds = this.hasRenderedCards && !isTokenMotionDisabled()
+		const arrivingIds = this.hasRenderedCards
 			? new Set(all.filter(card => !this.renderedCardIds.has(card.id)).map(card => card.id))
 			: new Set<string>();
 
@@ -333,6 +356,7 @@ export class HandPanel {
 		} else {
 			this.listEl.style.removeProperty('--hand-columns');
 		}
+		const leavesEmpty = !allEmpty && document.activeElement === this.emptyEl;
 		this.emptyEl.hidden = !allEmpty;
 		this.emptyEl.textContent = this.deps.t('game.hand_empty');
 		this.listEl.hidden = allEmpty;
@@ -347,6 +371,7 @@ export class HandPanel {
 		const activeCardId = (document.activeElement as HTMLElement | null)
 			?.closest?.<HTMLElement>('.hand-card')?.dataset.focusId ?? null;
 
+		const listed = new Set(Array.from(this.listEl.children));
 		reconcileChildren(this.listEl, {
 			items: visible,
 			key: card => card.id,
@@ -364,9 +389,16 @@ export class HandPanel {
 			},
 		});
 		this.nav?.refreshRovingTabindex();
+		if (leavesEmpty) this.focus();
+		// In a hand that is new from end to end no card was skipped for the one beside it.
+		const added = this.touch ? Array.from(this.listEl.children).filter(row => !listed.has(row)) as HTMLElement[] : [];
+		if (added.length < visible.length) {
+			for (const row of added) window.setTimeout(() => this.reattach(row), REATTACH_DELAY_MS);
+		}
 		for (const id of arrivingIds) {
 			const row = Array.from(this.listEl.children).find(item => (item as HTMLElement).dataset.focusId === id) as HTMLElement | undefined;
 			if (!row) continue;
+			if (isTokenMotionDisabled()) continue;
 			row.classList.remove('hand-card--arriving');
 			void row.offsetWidth;
 			row.classList.add('hand-card--arriving');
@@ -389,11 +421,30 @@ export class HandPanel {
 		}
 	}
 
+	private reattach(row: HTMLElement): void {
+		// The player is already on it, so it was found.
+		if (!row.isConnected || row.contains(document.activeElement)) return;
+		row.classList.remove('hand-card--arriving');
+		const next = row.nextSibling;
+		const parent = row.parentNode!;
+		row.remove();
+		parent.insertBefore(row, next);
+	}
+
 	/** Put keyboard focus on the hand (the current card, else the empty list/message). */
 	focus(): void {
 		if (this.nav?.focusItem()) return;
 		if (this.listEl && !this.listEl.hidden) this.listEl.focus();
 		else this.emptyEl?.focus();
+	}
+
+	/** What a question about a card is asked beside; null when the card is not on show. */
+	cardElement(id: string): HTMLElement | null {
+		return this.nav?.getItems().find(item => item.dataset.focusId === id) ?? null;
+	}
+
+	get drawButton(): HTMLElement | null {
+		return this.drawEl;
 	}
 
 	/** Move roving focus to the next VISIBLE card that satisfies `pred`, searching FORWARD
@@ -434,6 +485,8 @@ export class HandPanel {
 		this.listEl = null;
 		this.emptyEl = null;
 		this.listActionsEl = null;
+		this.drawEl = null;
+		this.discardsInFlight.clear();
 		this.renderedCardIds.clear();
 		this.hasRenderedCards = false;
 		this.sortMode = 'value'; // back to the default ordering
@@ -727,7 +780,7 @@ export class HandPanel {
 	private actionSpecs(card: HandCard): ToolbarAction[] {
 		const t = this.deps!.t;
 		const specs: ToolbarAction[] = [
-			{ key: 'play', label: t('game.hand_play'), onClick: () => this.tryPlay(card) },
+			{ key: 'play', label: this.deps!.playLabel?.() ?? t('game.hand_play'), onClick: () => this.tryPlay(card) },
 		];
 		if (this.deps!.onDiscard) {
 			specs.push({ key: 'discard', label: t('game.hand_discard'), onClick: () => this.tryDiscard(card) });
@@ -773,25 +826,22 @@ export class HandPanel {
 		const button = this.viewButton()!;
 		if (popupMenu.isOpenFor(button)) { popupMenu.close(); return; }
 		const t = this.deps!.t;
-		const close: PopupMenuItem = { label: t('game.actions.close_menu'), onSelect: () => {} };
 		const specs = this.listLevelSpecs().filter(spec => spec.group);
 		const groups = [...new Set(specs.map(spec => spec.group!))];
 		popupMenu.open({
 			ariaLabel: t('game.hand_tools_label'),
 			anchor: button,
-			items: [
-				...groups.map((group): PopupMenuItem => {
-					const choices = specs.filter(spec => spec.group === group);
-					return {
-						label: t('game.hand_view_current', { group, choice: choices.find(spec => spec.pressed)?.label }),
-						submenu: {
-							ariaLabel: group,
-							items: [...choices.map(spec => ({ label: spec.label, checked: !!spec.pressed, onSelect: spec.onClick })), close],
-						},
-					};
-				}),
-				close,
-			],
+			closeEntry: true,
+			items: groups.map((group): PopupMenuItem => {
+				const choices = specs.filter(spec => spec.group === group);
+				return {
+					label: t('game.hand_view_current', { group, choice: choices.find(spec => spec.pressed)?.label }),
+					submenu: {
+						ariaLabel: group,
+						items: choices.map(spec => ({ label: spec.label, checked: !!spec.pressed, onSelect: spec.onClick })),
+					},
+				};
+			}),
 			onClose: () => this.viewButton()?.focus(),
 		});
 	}
@@ -864,6 +914,7 @@ export class HandPanel {
 			// if discard is gated (journey's "draw a card first"), that's the answer, not a
 			// "do you want to discard?" prompt.
 			const can = this.deps!.canDiscard?.() ?? { ok: true as const };
+			if (this.discardTravelling(card)) return;
 			if (!can.ok) { this.deps!.announce(can.reason); return; }
 			// Discarding is the ONLY action left for an unplayable card, so offer it right
 			// here: the dialog reads the refusal reason and asks in one breath.
@@ -880,14 +931,19 @@ export class HandPanel {
 		// Nor while THIS card's discard is still travelling. The confirmation closes before the
 		// command goes out and focus comes straight back to the card, so a repeat activation
 		// (Enter's key auto-repeat is enough) would ask about a card the server is already
-		// taking away, and send the discard twice. Cleared in updateNow() once the card is
-		// actually gone from the hand.
-		if (this.discardsInFlight.has(card.id)) return;
+		// taking away, and send the discard twice.
+		if (this.discardTravelling(card)) return;
 		// Don't even ASK when discarding isn't allowed yet (journey: "draw a card first") —
 		// speak the reason instead of opening a yes/no the server would only reject.
 		const can = this.deps.canDiscard?.() ?? { ok: true as const };
 		if (!can.ok) { this.deps.announce(can.reason); return; }
 		this.confirmDiscard(card, this.deps!.t('game.hand_discard_question', { card: card.label }));
+	}
+
+	private discardTravelling(card: HandCard): boolean {
+		if (!this.discardsInFlight.has(card.id)) return false;
+		this.deps!.announce(this.deps!.t('game.hand_discard_travelling', { card: card.label }));
+		return true;
 	}
 
 	private confirmDiscard(card: HandCard, message: string): void {
@@ -899,9 +955,13 @@ export class HandPanel {
 			// The player ASKED to discard: land on the answer, Cancel is one Tab away.
 			focusConfirm: true,
 			onConfirm: () => {
-				this.discardsInFlight.add(card.id);
 				this.focus(); // back on the hand before the server repaints it
-				this.deps!.onDiscard!(card);
+				const sent = this.deps!.onDiscard!(card);
+				if (sent === false) return;
+				this.discardsInFlight.add(card.id);
+				// Refused, or lost with the connection: the card can be asked about again.
+				const release = () => window.setTimeout(() => this.discardsInFlight.delete(card.id), DISCARD_SETTLED_MS);
+				void Promise.resolve(sent).then(release, release);
 			},
 			onCancel: () => this.focus(),
 		});
@@ -917,13 +977,17 @@ export class HandPanel {
 		this.deps.onDraw();
 	}
 
+	private drawLabel(): string {
+		return this.deps!.drawLabel?.() ?? this.deps!.t('game.hand_draw');
+	}
+
 	/** The draw as an entry of the game's menu; null in a hand that refills itself. */
 	drawMenuItem(): PopupMenuItem | null {
 		if (!this.deps?.onDraw) return null;
 		const can = this.deps.canDraw?.() ?? { ok: true as const };
 		return {
-			actionKey: 'draw',
-			label: this.deps.t('game.hand_draw'),
+			actionKey: this.deps.drawLabel?.() == null ? 'draw' : 'resolveDraw', // a shake looks for 'draw'
+			label: this.drawLabel(),
 			disabled: !can.ok,
 			reason: can.ok ? undefined : can.reason,
 			onSelect: () => this.tryDraw(),
@@ -1028,7 +1092,14 @@ export class HandPanel {
 				if (card) this.toggleMark(card); // in multi mode Space MARKS, never draws
 				return;
 			}
-			this.tryDraw();
+			if (!e.repeat) this.tryDraw(); // one press, one draw
+			return;
+		}
+
+		// The key that answered the dialog of a discard, still held down, says nothing about it.
+		if ((e.key === 'Enter' || e.key === 'Delete') && e.repeat && card && this.discardsInFlight.has(card.id)) {
+			e.preventDefault();
+			e.stopPropagation();
 			return;
 		}
 

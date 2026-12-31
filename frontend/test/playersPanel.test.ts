@@ -483,3 +483,19 @@ test('the roster says it is a widget, without giving up being a list', () => {
 	assert.equal(title.closest('[role="application"]'), null);
 	assert.equal(mount.querySelector('#players-panel')!.closest('[role="application"]'), null);
 });
+
+test('on a touch screen each button says whose it is, and the roster is no application', () => {
+	const real = window.matchMedia;
+	window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+	try {
+		const { mount } = makePanel();
+		const names = Array.from(mount.querySelectorAll('.player-card__btn'), button => button.getAttribute('aria-label'));
+		assert.deepEqual(names, [
+			'Player information: Ann', 'Go to player: Ann',
+			'Player information: Bob', 'Propose trade: Bob', 'Go to player: Bob',
+		]);
+		assert.equal(mount.querySelector('.players-panel__surface')!.getAttribute('role'), 'group');
+	} finally {
+		window.matchMedia = real;
+	}
+});

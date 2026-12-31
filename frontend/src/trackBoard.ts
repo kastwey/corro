@@ -15,8 +15,8 @@
 
 import type { GameState, TrackBoardDef, TrackEffectDef } from './models.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare } from './boardSquares.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
-import type { SquareMenu } from './boardQueries.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
+import { placeItems, type SquareMenu } from './boardQueries.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { tokenIconHtml } from './tokenIcons.js';
 
@@ -51,6 +51,7 @@ export class TrackBoard {
 	private rendered = false;
 	/** Optional callback to get animated piece positions (from the token animator). */
 	private displayPosition: ((playerId: string) => number) | null = null;
+	private walking: () => boolean = () => false;
 	private resizeHandler: (() => void) | null = null;
 
 	private touch = false;
@@ -69,8 +70,9 @@ export class TrackBoard {
 	}
 
 	/** Set a callback to retrieve animated piece positions instead of authoritative state. */
-	setDisplayPositionCallback(cb: (playerId: string) => number): void {
+	setDisplayPositionCallback(cb: (playerId: string) => number, walking: () => boolean = () => false): void {
 		this.displayPosition = cb;
+		this.walking = walking;
 	}
 
 	/** Build the static grid + overlay once, then keep pieces in sync via update(). */
@@ -81,7 +83,7 @@ export class TrackBoard {
 		this.renderDynamic(gs);
 		if (this.touch) {
 			this.followMyPiece(gs);
-			this.element.querySelectorAll<HTMLElement>('.track-cell').forEach(cell => nameSquare(cell, this.describe(Number(cell.dataset.square))));
+			this.element.querySelectorAll<HTMLElement>('.track-cell').forEach(cell => nameSquare(cell, this.describe(Number(cell.dataset.square)), this.walking()));
 		}
 		this.applyCursor(false);
 	}
@@ -96,25 +98,43 @@ export class TrackBoard {
 	}
 
 	squareMenu(cell: HTMLElement): SquareMenu {
-		return { title: this.describe(Number(cell.dataset.square)).split('. ')[0], items: this.gameMenuItems() };
+		return { title: this.describe(Number(cell.dataset.square)).split('. ')[0], items: [this.mySquareItem()] };
 	}
 
-	/** Where to go from the menus: my own piece, wherever it stands. */
+	/** Where to go from the menus: my own piece, and everybody's, each by the square it is on. */
 	gameMenuItems(): PopupMenuItem[] {
-		return [{
+		return [
+			this.mySquareItem(),
+			...placeItems(t(this.deps, 'actions.focus_pieces'), this.occupiedSquares(),
+				square => this.describe(square), square => this.visit(square)),
+		];
+	}
+
+	private mySquareItem(): PopupMenuItem {
+		return {
 			actionKey: 'focusMySquare',
 			label: t(this.deps, 'actions.focus_my_square'),
 			onSelect: () => {
 				const square = this.positionOf(this.deps.getMyPlayerId());
 				if (square !== null) this.visit(square);
 			},
-		}];
+		};
 	}
 
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
 	visit(square: number): void {
-		this.setActiveIndex(square, false, !this.touch);
-		(this.touch ? this.cellEl(square) : this.element)?.focus();
+		this.setActiveIndex(square, false, false);
+		if (this.touch) this.cellEl(square)?.focus();
+		else if (document.activeElement === this.element) this.announceCursor();
+		else this.element.focus(); // which says the square (see arrive)
+	}
+
+	/** The focus reached the board itself. A keyboard explores from the cursor; a touch screen has no
+	 *  cursor, so the focus goes on to the square of my piece. */
+	arrive(quiet: boolean): boolean {
+		if (this.touch) this.visit(this.positionOf(this.deps.getMyPlayerId()) ?? this.cursor);
+		else if (!quiet) this.announceCursor();
+		return true;
 	}
 
 	// ── navigation surface (same shape the keyboard layer drives on the other boards) ──
@@ -265,7 +285,7 @@ export class TrackBoard {
 		this.touch = prefersTouchInteraction(document);
 		clearPropertyGrid(this.element);
 		this.element.classList.add('track-board');
-		this.element.setAttribute('role', 'application');
+		this.element.setAttribute('role', surfaceRole(document));
 		this.element.setAttribute('aria-label', t(this.deps, 'track_board_label'));
 		this.element.tabIndex = 0;
 		this.element.style.setProperty('--track-cols', String(board.gridWidth));

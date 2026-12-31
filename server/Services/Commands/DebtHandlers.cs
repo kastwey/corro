@@ -28,6 +28,8 @@ public class DeclareBankruptcyHandler : PlayerCommandHandler<DeclareBankruptcyCo
 		}
 
 		var outcome = await _rulebook.DeclareBankruptcyAsync(player, context);
+		// The table may have been waiting only for whoever left.
+		await RoundBreaks.OpenIfEverybodyIsReadyAsync(context);
 
 		context.Logger?.LogInformation("{PlayerName} declared bankruptcy. {Count} properties transferred.", player.Name, outcome.PropertiesTransferred.Count + outcome.PropertiesToAuction.Count);
 

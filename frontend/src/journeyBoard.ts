@@ -15,6 +15,7 @@
 // reconnect-safe — it re-opens from PendingCoup) and the victim picker for attacks with
 // more than one legal target.
 
+import { contrastingTextColor } from './colorContrast.js';
 import type { BoardQuery } from './boardQueries.js';
 import { teamDisplayName } from './enginePalette.js';
 import { tokenIconHtml } from './tokenIcons.js';
@@ -27,7 +28,7 @@ import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
 import {
 	attackableRivals, canDraw, canDiscard, canPlayCard, isLimited, isStopped, journeyCardHelp,
-	journeyCatalog, journeyMember, journeySeat,
+	journeyCatalog, journeyMember, journeySeat, turnBlocker,
 } from './journeyRules.js';
 import {
 	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
@@ -47,7 +48,7 @@ export interface JourneyBoardDeps {
 	commands: {
 		draw: () => void;
 		play: (instanceId: string, targetId?: string | null) => void;
-		discard: (instanceId: string) => void;
+		discard: (instanceId: string) => void | Promise<void>;
 		coup: (accept: boolean) => void;
 	};
 }
@@ -332,9 +333,9 @@ export class JourneyBoard {
 			onDiscard: card => {
 				const gs = this.deps.getGameState();
 				const myId = this.deps.getMyPlayerId();
-				if (!gs || !myId || !this.canActNow(gs, myId)) return;
+				if (!gs || !myId || !this.canActNow(gs, myId)) return false;
 				this.flyCardToCentre(card.id);
-				this.deps.commands.discard(card.id);
+				return this.deps.commands.discard(card.id);
 			},
 			announce: text => this.deps.announce(text),
 			t: (key, vars) => this.deps.tSync(key, vars),
@@ -408,15 +409,9 @@ export class JourneyBoard {
 
 	/** Turn/interrupt gate shared by play and discard: spoken, never silently swallowed. */
 	private canActNow(gs: GameState, myId: string): boolean {
-		if (gs.currentTurn !== myId) {
-			this.deps.announce(this.deps.tSync('game.journey_not_your_turn'));
-			return false;
-		}
-		if (gs.journey?.pendingCoup) {
-			this.deps.announce(this.deps.tSync('game.journey_coup_pending'));
-			return false;
-		}
-		return true;
+		const blocked = turnBlocker(gs, myId);
+		if (blocked) this.deps.announce(this.deps.tSync(blocked));
+		return !blocked;
 	}
 
 	/** Enter on a card: attacks pick their victim (auto with one, picker with several). */
@@ -449,12 +444,10 @@ export class JourneyBoard {
 		const nameOf = (seat: JourneySeatState) =>
 			journeyTeamName(gs, seat, this.deps.tSync)
 				?? gs.players.find(p => p.id === seat.playerId)?.name ?? seat.playerId;
-		popupMenu.open({
-			ariaLabel: this.deps.tSync('game.journey_pick_victim', { card: card.label }),
-			openAnnouncement: this.deps.tSync('game.journey_pick_victim', { card: card.label }),
-			// Anchor to the focused hand row (unanchored it popped at the viewport corner).
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: rivals.map(seat => ({
+		popupMenu.ask({
+			question: this.deps.tSync('game.journey_pick_victim', { card: card.label }),
+			about: this.hand.cardElement(card.id),
+			choices: rivals.map(seat => ({
 				label: nameOf(seat),
 				onSelect: () => {
 					this.flyCardToCentre(card.id);
@@ -488,12 +481,15 @@ export class JourneyBoard {
 		const closeAnd = (accept: boolean) => () => {
 			this.coupShownFor = null;
 			dialogManager.closeNonModal();
-			document.getElementById('board')?.focus();
+			// Not through the board: on a phone it keeps a focus that comes from inside it, as this one does.
+			this.hand.focus();
 			this.deps.commands.coup(accept);
 		};
 		dialogManager.show({
 			title: this.deps.tSync('game.journey_coup_title'),
-			content: `<p>${escapeHtml(this.deps.tSync('game.journey_coup_body', { card: hazardName }))}</p>`,
+			content: `<p>${escapeHtml(this.deps.tSync('game.journey_coup_body', {
+				attacker: playerName(gs, coup!.attackerId), card: hazardName,
+			}))}</p>`,
 			className: 'dialog-journey-coup',
 			// Non-modal like the race choice: the decision is state-driven and must be
 			// answered, but the player may go check the table first and come back.
@@ -519,7 +515,8 @@ export class JourneyBoard {
 		const catalog = journeyCatalog(gs);
 		const rows = (gs.journey?.seats ?? []).map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const color = escapeHtml(player?.color ?? '#888');
+			const rawColor = player?.color ?? '#888';
+			const color = escapeHtml(rawColor);
 			// One dashboard per SEAT: a lone player by name, a team by all its members'.
 			const names = seat.members
 				.map(m => gs.players.find(p => p.id === m.playerId)?.name ?? m.playerId)
@@ -546,7 +543,7 @@ export class JourneyBoard {
 			const flag = journeyDashFlag(gs, seat, this.deps.tSync);
 			const flagChip = `<span class="journey-dash__flag journey-dash__flag--${flag.kind}">${escapeHtml(flag.label)}</span>`;
 			const stopped = isStopped(seat, catalog) ? ' journey-dash--stopped' : '';
-			return `<div class="journey-dash${stopped}" style="--seat-color:${color}">`
+			return `<div class="journey-dash${stopped}" style="--seat-color:${color};--seat-ink:${contrastingTextColor(rawColor)}">`
 				+ `<span class="journey-dash__name">${escapeHtml(names)}</span>`
 				+ `<span class="journey-dash__odo">${digits}<span class="journey-dash__odo-unit">km</span></span>`
 				+ flagChip
@@ -662,6 +659,7 @@ export class JourneyBoard {
 
 		const clone = face.cloneNode(true) as HTMLElement;
 		clone.classList.add('jcard-flight');
+		clone.setAttribute('aria-hidden', 'true');
 		clone.style.left = `${from.left}px`;
 		clone.style.top = `${from.top}px`;
 		clone.style.width = `${from.width}px`;

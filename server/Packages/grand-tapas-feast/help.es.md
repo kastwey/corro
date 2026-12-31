@@ -11,6 +11,14 @@ izquierda**. Se juegan **3 rondas**; gana quien más puntos acumule.
 - **Ctrl+Shift+F1** muestra las reglas activas, como las rondas, el tamaño de la mano y la puntuación.
 - Con una carta de la mano enfocada, **Shift+F1** abre su ayuda y explica cómo puntúa o qué efecto tiene.
 
+## En el móvil
+
+- **Toca** una carta, o dos veces seguidas con el lector de pantalla, para pedirla. Toca otra si cambias de idea mientras quede alguien por elegir.
+- **Mantener pulsada** una carta abre su menú: jugarla, leer qué hace, la selección múltiple, el orden de las cartas y **Más acciones del juego**.
+- **Dos tapas en un mismo turno**, con pinzas de servir en tu mesa: toca **Selección múltiple**, antes de tus cartas, toca las dos cartas en el orden en que quieras servirlas y después **Enviar**. Luego toca otra vez **Selección múltiple** para volver a una carta por toque.
+- **Más acciones del juego** dice cómo vas, cómo van los demás, cuántas cartas quedan en el mazo y los últimos anuncios.
+- **Agitar** el teléfono no hace nada en este juego: nunca se elige sin querer.
+
 ## Cómo se pide
 
 1. Elige una carta de tu mano con **Intro** — tu elección es secreta y puedes **cambiarla**
@@ -45,6 +53,10 @@ izquierda**. Se juegan **3 rondas**; gana quien más puntos acumule.
 
 La **S** dice cómo vas (puntos, tu mesa y tus flanes); **Shift+S** repasa las mesas
 rivales de un tirón. Pulsa **Ctrl+F1** para ver la lista completa de atajos de teclado.
+
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
 
 ## Cómo jugar con lector de pantalla
 

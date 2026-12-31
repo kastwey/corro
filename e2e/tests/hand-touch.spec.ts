@@ -70,6 +70,10 @@ for (const { board, name, draws } of [
 		await menu(ana).getByRole('menuitem', { name: labels.hand_playability_group }).tap();
 		await expect(ana.getByRole('menuitemradio', { name: labels.hand_show_all })).toBeChecked();
 		await flushAxeAudit(ana);
+		// There is no Escape nor left arrow: a submenu has its way back.
+		await entry(ana, labels.actions.menu_back).tap();
+		await expect(menu(ana).getByRole('menuitem', { name: labels.hand_playability_group })).toBeFocused();
+		await menu(ana).getByRole('menuitem', { name: labels.hand_playability_group }).tap();
 		await ana.getByRole('menuitemradio', { name: labels.hand_prioritize_playable }).tap();
 		await expectAnnouncement(ana, labels.hand_prioritize_playable_applied);
 		await expect(view).toBeFocused();
@@ -163,6 +167,85 @@ test('while cards are being marked, activating one marks it instead of playing i
 	await faces.nth(1).tap();
 	await expect(faces.nth(1)).not.toHaveAccessibleName(new RegExp(`, ${labels.hand_multi_marked_tag}$`));
 	await flushAxeAudit(ana);
+});
+
+test('exploding: the bomb waits for its place, whatever is touched, and the draw asks again', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser, 'the-mine');
+	const draw = ana.locator('.hand-panel__draw');
+	await draw.tap();
+	await expect(menu(ana)).toBeVisible();
+	await expectBesideOpener(menu(ana), draw);
+	await expect(menu(ana)).toHaveAccessibleName(labels.exploding_pick_depth);
+	await expectTargets(menu(ana).locator('[role="menuitem"]'), 44);
+	await reviewThemes(ana, testInfo, 'touch-exploding-bomb');
+
+	// A touch anywhere else answers nothing and leaves the question where it is.
+	await ana.touchscreen.tap(5, 5);
+	await expect(menu(ana)).toBeVisible();
+	await entry(ana, labels.actions.close_menu).tap();
+	await expect(menu(ana)).toHaveCount(0);
+	await expectAnnouncement(ana, new RegExp(labels.exploding_bomb_waits.slice(0, 30)));
+	await expect(draw).toHaveText(labels.exploding_choose_depth);
+	await flushAxeAudit(ana);
+
+	await moreActions(ana).tap();
+	await entry(ana, labels.exploding_choose_depth).tap();
+	await expect(menu(ana)).toHaveAccessibleName(labels.exploding_pick_depth);
+	await entry(ana, labels.exploding_depth_bottom).tap();
+	await expectAnnouncement(ana, /Escondes el gris/i);
+	await expect(draw).toHaveText(labels.hand_draw);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
+test('exploding: a favor names the hands to choose from, and whoever owes the card knows it', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser, 'the-mine', { players: 3 });
+	await ana.locator('.hand-card__main', { hasText: 'Pico prestado' }).tap();
+	await expect(menu(ana)).toHaveAccessibleName(/Pico prestado/);
+	await expect(entry(ana, 'Carla, 8 cartas')).toBeVisible();
+	await expectTargets(menu(ana).locator('[role="menuitem"]'), 44);
+	await reviewThemes(ana, testInfo, 'touch-exploding-favor');
+	await entry(ana, 'Berto, 8 cartas').tap();
+	await expectAnnouncement(berto, /Ana te pide un favor/);
+
+	// The request can be asked about, and its card is given, not played.
+	await moreActions(berto).tap();
+	await entry(berto, labels.help_cmd_turn).tap();
+	await expectAnnouncement(berto, /Ana espera una carta tuya\. Elige cuál darle/);
+	const cards = berto.locator('.hand-card:not(.hand-card--info)');
+	await hold(cards.first());
+	const cardMenu = berto.locator('.hand-context-menu');
+	await expect(cardMenu.getByRole('menuitem', { name: labels.exploding_give, exact: true })).toBeVisible();
+	await reviewThemes(berto, testInfo, 'touch-exploding-give');
+	await cardMenu.getByRole('menuitem', { name: labels.actions.close_menu }).tap();
+
+	await ana.locator('.hand-panel__draw').tap();
+	await expectAnnouncement(ana, /Esperas una carta de Berto/);
+	await cards.first().locator('.hand-card__main').tap();
+	await expect(cards).toHaveCount(7);
+	await expectAnnouncement(ana, /Berto te da/);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
+test('assembly: a discard out of turn says so at once, and the hand is ordered by system', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser, 'galactic-workshop');
+	await hold(berto.locator('.hand-card').first());
+	await berto.locator('.hand-context-menu').getByRole('menuitem', { name: labels.hand_discard }).tap();
+	await expectAnnouncement(berto, new RegExp(labels.assembly_not_your_turn));
+	await expect(berto.locator('.game-dialog.dialog-confirm')).toHaveCount(0);
+
+	const view = ana.getByRole('button', { name: labels.hand_tools_label });
+	await view.tap();
+	await menu(ana).getByRole('menuitem', { name: labels.hand_sort_group }).tap();
+	const orders = ana.getByRole('menuitemradio');
+	await expect(orders).toHaveText(['Sistema', labels.hand_sort_by_type, labels.hand_sort_hand]);
+	await expect(orders.last()).toBeChecked();
+	await reviewThemes(ana, testInfo, 'touch-assembly-orders');
+	await orders.first().tap();
+	await expectAnnouncement(ana, 'Ordenadas por sistema');
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
 });
 
 test('a draw refused from the menu says why and leaves the player where they were', async ({ browser }) => {

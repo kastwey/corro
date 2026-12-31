@@ -16,6 +16,7 @@ import {
 	chooseBoard,
 	createGame,
 	expectSpoken,
+	forgetAnnouncements,
 	gameIdOf,
 	gotoLobbyHome,
 	joinGame,
@@ -186,10 +187,23 @@ test('the board and its actions fit a phone, and taps play the game', async ({ b
 
 	// Typing waits for the turn, and says so when asked.
 	const typeMove = actionButton(ana, 'chessTypeMove');
+	const ask = async (key: string, answer: string) => {
+		await forgetAnnouncements(ana);
+		await more.tap();
+		await ana.getByRole('menuitem', { name: es(key) }).tap();
+		await expectSpoken(ana, answer);
+		await expect(more).toBeFocused();
+	};
 	await expect(typeMove).toHaveAttribute('aria-disabled', 'true');
 	await typeMove.tap({ force: true }); // Playwright waits for aria-disabled controls; a finger does not
 	await expectSpoken(ana, spoken('es', 'actions.chess_wait_turn'));
+	await ask('help_cmd_turn', 'Berto'); // the same answer as T, here without a clock
 	await typeChessMove(berto, 'e5');
+	// The rival's move is lost to any flick: the menu says it again, and the state of the match.
+	await expect(chessSquare(ana, 'e5')).toHaveAttribute('data-piece', 'p');
+	await ask('help_cmd_chess_last_move', es('chess_moved', { player: 'Berto', piece: pawn, from: 'e7', to: 'e5' }));
+	await ask('help_cmd_chess_status_mine', es('chess_turn_self'));
+	await ask('help_cmd_chess_status_rival', es('chess_turn_self'));
 	await expect(typeMove).not.toHaveAttribute('aria-disabled', 'true');
 	await typeMove.tap();
 	const typed = ana.locator('.dialog-chess-typed-move');
@@ -270,7 +284,7 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	await ana.locator('#more-game-actions').tap();
 	await expectTappable(ana, items, 44);
 	await items.first().tap();
-	await expect(items).toHaveCount(5);
+	await expect(items).toHaveCount(7); // the last two leave the submenu
 	await expectTappable(ana, items, 44);
 	await ana.keyboard.press('Escape');
 	await ana.keyboard.press('Escape');
@@ -292,6 +306,11 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	await expect(mentioned).toBeVisible();
 	await expectTappable(ana, items, 44);
 	await flushAxeAudit(ana);
+	await items.filter({ hasText: spoken('es', 'actions.close_menu') }).tap(); // a finger has no Escape
+	await expect(mentioned).toHaveCount(0);
+	await expect(queen).toBeFocused();
+	await hold(queen);
+	await menu.getByRole('menuitem', { name: es('chess_menu_go_to_mentioned') }).tap();
 	await mentioned.getByRole('menuitem', { name: 'Torre blanca, a8' }).tap();
 	await expect(chessSquare(ana, 'a8')).toBeFocused();
 	await hold(chessSquare(ana, 'a8'));
@@ -300,10 +319,10 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	// To any piece without walking the squares: the reader's focus goes to it.
 	await ana.locator('#more-game-actions').tap();
 	await ana.getByRole('menuitem', { name: es('chess_menu_my_pieces') }).tap();
-	await expect(items).toHaveText(['Rey blanco, g1', 'Torre blanca, a8']);
+	await expect(items).toHaveText(['Rey blanco, g1', 'Torre blanca, a8', spoken('es', 'actions.menu_back'), spoken('es', 'actions.close_menu')]);
 	await expectTappable(ana, items, 44);
 	await flushAxeAudit(ana);
-	await items.last().tap();
+	await items.filter({ hasText: 'Torre blanca, a8' }).tap();
 	await expect(chessSquare(ana, 'a8')).toBeFocused();
 
 	await hold(queen);

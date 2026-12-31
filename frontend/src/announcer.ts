@@ -2,7 +2,7 @@ import { tSync, i18nBinder } from './i18nBinder.js';
 import { pickLocale } from './localizeSquare.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { armHandUpdateAfterAnnouncement } from './handUpdatePacing.js';
-import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, type AnnouncementPriority } from './browserCapabilities.js';
+import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, touchWording, type AnnouncementPriority } from './browserCapabilities.js';
 
 /**
  * How long a line said after an interaction waits on a touch screen. VoiceOver on iOS says a
@@ -12,11 +12,11 @@ import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, type Annou
 export const AFTER_INTERACTION_DELAY_MS = 100;
 
 /**
- * How long the story of a move waits, on a touch screen or a Mac, for the hand it changed. The card
- * that was played takes the focus with it, and VoiceOver drops whatever it is saying to read the card
- * the focus lands on. So there the hand changes first and the story, said last, is the one that stays.
+ * How long a line waits, on a touch screen or a Mac, when the state it belongs to moves the focus: a
+ * played card or a used button goes away, a dialog opens. VoiceOver drops whatever it is saying to read
+ * where the focus lands. So there the page changes first and the line, said last, is the one that stays.
  */
-export const AFTER_HAND_CHANGE_DELAY_MS = 500;
+export const AFTER_FOCUS_MOVE_DELAY_MS = 500;
 
 const SELF_SUFFIX = '_self';
 const VICTIM_SUFFIX = '_victim';
@@ -163,7 +163,7 @@ export interface AnnounceOptions {
 	 */
 	instant?: boolean;
 	/**
-	 * This instant line answers something the player just did, such as a button or a menu item.
+	 * This line answers something the player just did, such as a button or a menu item.
 	 * On a touch screen it waits AFTER_INTERACTION_DELAY_MS, so that VoiceOver does not lose it.
 	 */
 	afterInteraction?: boolean;
@@ -182,6 +182,10 @@ export type AnnounceFn = (event: AnnouncementEvent, options?: AnnounceOptions) =
 export interface CommitBeforeStateOptions {
 	/** The paired state changes local cards: keep the story and the hand repaint apart. */
 	paceChangingHand?: boolean;
+	/** One of them leaves, and may take the focus with it to the next card. */
+	cardLeavesHand?: boolean;
+	/** The state opens or closes a screen that takes the focus, which silences a line said before. */
+	movesFocus?: boolean;
 }
 
 /**
@@ -205,8 +209,12 @@ class AnnouncerQueue {
 	private host: HTMLElement | null = null;
 	private batch: string[] = [];
 	private flushTimer: number | null = null;
-	/** The batch is waiting for a hand to change first; nothing else may send it out early. */
+	/** The batch is waiting for the page or the focus to settle; nothing else may send it out early. */
 	private heldUntil = 0;
+	/** Pending look at whether the focus moved since a line was queued, see {@link holdForFocus}. */
+	private focusTimer: number | null = null;
+	/** How long the batch waits if the focus did not move. */
+	private batchWait = 0;
 	private clearTimer: number | null = null;
 	private liveTextClearTimer: number | null = null;
 	private assertiveTextClearTimer: number | null = null;
@@ -372,7 +380,33 @@ class AnnouncerQueue {
 		// One assertive line upgrades its WHOLE coalesced batch (a batch is one action's
 		// story — splitting it across regions would read out of order).
 		if (options.assertive) this.batchAssertive = true;
-		this.scheduleFlush();
+		if (speechYieldsToFocus(document)) {
+			this.holdForFocus(options.assertive || options.afterInteraction ? AFTER_INTERACTION_DELAY_MS : 0);
+		} else {
+			this.scheduleFlush();
+		}
+	}
+
+	/**
+	 * Say the batch only after the state that comes with it is on the page, and later still if that
+	 * state moved the focus. Looking at the focus itself covers every board, toolbar and dialog
+	 * without any of them having to say so.
+	 */
+	private holdForFocus(wait: number): void {
+		this.batchWait = Math.max(this.batchWait, wait);
+		if (this.focusTimer !== null) return;
+		// A batch already on hold must not leave between the new line and its state.
+		if (this.flushTimer !== null) { window.clearTimeout(this.flushTimer); this.flushTimer = null; }
+		const focused = document.activeElement;
+		const settled = (): void => {
+			this.focusTimer = null;
+			const holdMs = document.activeElement === focused ? this.batchWait : AFTER_FOCUS_MOVE_DELAY_MS;
+			this.batchWait = 0;
+			this.heldUntil = Math.max(this.heldUntil, performance.now() + holdMs);
+			this.scheduleFlush();
+		};
+		// Two turns, because some views place the focus from a timer of their own.
+		this.focusTimer = window.setTimeout(() => { this.focusTimer = window.setTimeout(settled, 0); }, 0);
 	}
 
 	/** Speak text at high priority, bypassing the game-event batch. */
@@ -427,7 +461,7 @@ class AnnouncerQueue {
 				resolveLocalizedVars(event.vars, i18nBinder.getCurrentLanguage()),
 				(key, v) => tSync(key, v)),
 			key => tSync(key));
-		const translated = translateWithSelfFallback(event.key, vars, tSync);
+		const translated = translateWithSelfFallback(event.key, vars, touchWording(tSync));
 
 		if (translated === event.key) {
 			console.warn(`Translation not found for: "${event.key}", language: ${window.i18next?.language}`);
@@ -462,16 +496,18 @@ class AnnouncerQueue {
 	 *
 	 * Returns undefined when this action delivered no audible line (for example, every
 	 * resolve-phase event is still held by the movement gate), avoiding needless state lag.
-	 * Also undefined where speech yields to focus and the hand changes: there the state goes first
-	 * and the line follows it, see {@link AFTER_HAND_CHANGE_DELAY_MS}.
+	 * Also undefined where speech yields to focus, or the state moves it on purpose: there the state goes first and the line follows
+	 * it, see {@link holdForFocus}.
 	 */
 	commitBeforeState(options: CommitBeforeStateOptions = {}): Promise<void> | undefined {
 		if (this.batch.length === 0) return undefined;
-		if (options.paceChangingHand && speechYieldsToFocus(document)) {
-			this.heldUntil = performance.now() + AFTER_HAND_CHANGE_DELAY_MS;
-			this.scheduleFlush();
+		if (speechYieldsToFocus(document) || options.movesFocus) {
+			// The VoiceOver cursor can be on a card without the DOM focus, so a card that leaves counts
+			// as a focus move. A drawn card leaves it where it is and waits like any other answer.
+			this.holdForFocus(options.cardLeavesHand ? AFTER_FOCUS_MOVE_DELAY_MS
+				: options.paceChangingHand ? AFTER_INTERACTION_DELAY_MS : 0);
+			return undefined;
 		}
-		if (performance.now() < this.heldUntil) return undefined;
 
 		let written: Promise<void>;
 		if (this.batchAssertive) {
@@ -642,6 +678,8 @@ class AnnouncerQueue {
 		this.readHistoryEntry(this.historyCursor + 1);
 	}
 
+	get recorded(): readonly string[] { return this.history; }
+
 	/** Jump to the oldest message in history. */
 	historyFirst(): void {
 		if (this.history.length === 0) { this.speakInstant(tSync('game.history_empty')); return; }
@@ -709,4 +747,9 @@ export function announceHistoryLast(): void {
  */
 export function recordAnnouncementHistory(text: string): void {
 	queue?.recordHistory(text);
+}
+
+/** The recorded lines, oldest first, for a list to read them from. */
+export function announcementHistory(): readonly string[] {
+	return queue?.recorded ?? [];
 }

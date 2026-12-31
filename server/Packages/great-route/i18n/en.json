@@ -3,7 +3,7 @@
     "group": {
       "journey": "Match rules"
     },
-    "journeyTargetScore": "Points to win the match (0: a single hand)",
+    "journeyTargetScore": "Points to win the match (0: a single round)",
     "journeyGoalKm": "Kilometres to the goal",
     "journeyStackHazards": "Stack hazards on an already stopped rival",
     "journeyAllImmunitiesBonus": "Bonus for playing all four immunities"

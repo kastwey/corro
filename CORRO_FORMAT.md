@@ -970,7 +970,8 @@ Outcomes: `assembly_hit_afflicted|destroyed|shieldBurned` (+`_victim`),
 `assembly_already_locked`, `assembly_nothing_to_spread|fix|swap|steal`,
 `assembly_no_hands_to_scrap`, `assembly_must_act`, `assembly_discard_too_many`,
 `assembly_card_not_in_hand`, `assembly_unknown_card`, `assembly_no_attackable`,
-`assembly_not_your_turn`. Pickers/status: `assembly_pick_*`, `assembly_pile_*`,
+`assembly_not_your_turn`. Pickers/status: `assembly_pick_*`, `assembly_sort_piece` and
+`assembly_sorted_piece`, `assembly_rules_slots`, `assembly_pile_*`,
 `assembly_status_*`, `assembly_state_ok|afflicted|shielded|locked` (the vocabulary that
 most defines the theme — Galactic Workshop says averiado/blindado/certificado, a medical
 theme says infectado/vacunado/inmunizado). Per-card help: `assembly_help_*` or
@@ -1148,10 +1149,13 @@ flow: `shedding_drew`, `shedding_drew_playable`, `shedding_drew_unplayable`,
 `shedding_round_banked` (+`_self`) per rival, closing on `shedding_match_lost` (+`_self`).
 Refusals:
 `shedding_not_playable`, `shedding_wild_needs_no_match`, `shedding_only_drawn`,
-`shedding_bad_color`, `shedding_pending_decision`, `shedding_nothing_pending`,
+`shedding_must_stack` (`shedding_must_stack_count` with the amount), `shedding_bad_color`,
+`shedding_pending_decision`, `shedding_nothing_pending`,
 `shedding_card_not_in_hand`, `shedding_unknown_card`, `shedding_not_seated`,
 `shedding_not_your_turn`, `shedding_game_over`. Surfaces/status:
-`shedding_card_drawn`, `shedding_pick_color`, `shedding_status_*`. Per-card help:
+`shedding_card_drawn`, `shedding_pick_color`, `shedding_status_*`, `shedding_piles_penalty`,
+`shedding_draw_penalty`. A line that names keys (`shedding_drew_playable`, `shedding_only_drawn`,
+`shedding_pending_decision`) also has a `_touch` wording for phones: override both. Per-card help:
 `shedding_help_*` or `<nameKey>_help`.
 
 ---
@@ -1222,16 +1226,17 @@ cards for the opening hands.
 ### Overridable voice (`game.exploding_*`)
 
 Plays and effects: `exploding_played`, `exploding_played_cat_pair`, `exploding_noped`, `exploding_action_cancelled`,
-`exploding_skipped`, `exploding_attacked`, `exploding_shuffled`, `exploding_drew_bomb_defused`,
+`exploding_skipped`, `exploding_attacked` (+`_victim`), `exploding_shuffled`, `exploding_drew_bomb_defused`,
 `exploding_exploded`, `exploding_again` (each with `_self`). Private lines: `exploding_drew_self`,
-`exploding_tucked_self`, `exploding_future` (+`_2`, `_3`, `_empty`), `exploding_saw_future`,
+`exploding_tucked_self`, `exploding_tucked_top_self`, `exploding_tucked_second_self`, `exploding_future` (+`_2`, `_3`, `_empty`), `exploding_saw_future`,
 `exploding_drew`. Opening: `exploding_game_started`. Refusals: `exploding_window_open`,
 `exploding_resolve_bomb_first`, `exploding_not_seated`, `exploding_card_not_in_hand`,
 `exploding_unknown_card`, `exploding_not_playable`, `exploding_nothing_to_nope`,
 `exploding_not_a_nope`, `exploding_no_bomb_pending`. Surfaces/status: `exploding_status_*`,
 `exploding_pick_target`, `exploding_pick_target_pair`, `exploding_pick_depth`,
 `exploding_depth_*`. Per-card help:
-`exploding_help_*` or `<nameKey>_help`.
+`exploding_help_*` or `<nameKey>_help`. What the table waits for (T): `exploding_favor_waiting`
+(+`_self`/`_victim`), `exploding_turn_draws` (+`_self`).
 
 ---
 

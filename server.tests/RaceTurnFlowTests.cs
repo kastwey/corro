@@ -100,7 +100,7 @@ public class RaceTurnFlowTests
 
 		Assert.Equal(RacePieceLocation.Home, Piece(state, "B", 0).Location);
 		// The +20 bonus was auto-played with the only movable piece: 5 + 20 → wraps to 5 on a 20-circuit.
-		var captured = TestFixtures.Announcer(ctx).Sent.Single(d => d.Key == "game.race_captured");
+		var captured = TestFixtures.Announcer(ctx).Sent.Single(d => d.Key == "game.race_captured_self");
 		Assert.Equal("capture", captured.Vars["visualKind"]);
 		Assert.Equal("A", captured.Vars["visualSourcePlayerId"]);
 		Assert.Equal("B", captured.Vars["visualTargetPlayerId"]);
@@ -198,6 +198,7 @@ public class RaceTurnFlowTests
 		await RaceTurnFlow.ProcessRollAsync(6, state.Players[0], ctx);
 
 		Assert.Contains(TestFixtures.Announcer(ctx).Sent, d => d.Key == "game.race_forced_barrier");
+		Assert.Equal("barrier", state.Race!.PendingMove!.Mandate); // so the choice can say it too
 	}
 
 	[Fact]
@@ -483,7 +484,9 @@ public class RaceTurnFlowTests
 		{
 			piece.Location = RacePieceLocation.Goal; piece.Square = 0;
 		}
-		st.Players.First(p => p.Id == player).FinishPlace = place;
+		var finisher = st.Players.First(p => p.Id == player);
+		finisher.FinishPlace = place;
+		finisher.Status = PlayerStatus.Finished;
 	}
 
 	[Fact]
@@ -563,5 +566,41 @@ public class RaceTurnFlowTests
 			a => Assert.Equal(AnnouncementPhase.Resolve, a.Phase));
 		Assert.All(sent.Where(a => a.Key.StartsWith("game.race_moved")),
 			a => Assert.Equal(AnnouncementPhase.Move, a.Phase));
+	}
+
+	[Fact]
+	public async Task Each_player_hears_a_capture_once_and_the_bonus_travels_after_it()
+	{
+		var (state, ctx) = Game(new RaceRulesConfig { CaptureBonus = 4 });
+		Piece(state, "A", 0).Location = RacePieceLocation.Circuit;
+		Piece(state, "A", 0).Square = 2;
+		Piece(state, "B", 0).Location = RacePieceLocation.Circuit;
+		Piece(state, "B", 0).Square = 5;
+
+		await RaceTurnFlow.ProcessRollAsync(3, state.Players[0], ctx);
+
+		var captures = TestFixtures.Announcer(ctx).Sent.Where(a => a.Key.StartsWith("game.race_captured")).ToList();
+		Assert.Equal(new[] { ("A", "game.race_captured_self"), ("B", "game.race_captured_victim") },
+			captures.Select(a => (a.PlayerId!, a.Key)).ToArray());
+		Assert.Equal(1, TestFixtures.Presenter(ctx).CheckpointCount); // the roll ships before the bonus moves
+	}
+
+	[Fact]
+	public async Task The_first_home_wins_although_somebody_left_before()
+	{
+		var players = new[] { TestFixtures.NewPlayer("A"), TestFixtures.NewPlayer("B"), TestFixtures.NewPlayer("C") };
+		var (state, ctx) = Game();
+		state.Players.Add(players[2]);
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[2], ctx);
+		var home = Piece(state, "A", 0);
+		home.Location = RacePieceLocation.Goal;
+		var last = Piece(state, "A", 1);
+		last.Location = RacePieceLocation.Corridor;
+		last.Square = 3;
+
+		await RaceTurnFlow.ProcessRollAsync(1, state.Players[0], ctx);
+
+		Assert.Equal(1, state.Players[0].FinishPlace);
+		Assert.Equal("A", state.WinnerId);
 	}
 }

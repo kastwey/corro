@@ -298,7 +298,10 @@ class DialogManagerClass {
 		const answer = buttonsEl.children[Math.max(flagged, 0)] as HTMLButtonElement | undefined ?? null;
 		const opensOn = options.documentMode ? titleEl
 			: options.initialFocus ?? (described ? messageToFocus(contentEl) : null) ?? answer;
-		if (!options.documentMode && opensOn && dialog.contains(opensOn)) opensOn.setAttribute('autofocus', '');
+		// These two outlive the dialog that was shown before.
+		titleEl.removeAttribute('autofocus');
+		contentEl.removeAttribute('autofocus');
+		if (opensOn && dialog.contains(opensOn)) opensOn.setAttribute('autofocus', '');
 		dialog.dataset.modal = isModal ? 'true' : 'false';
 		if (isModal) {
 			this.currentOnClose = options.onClose ?? null;

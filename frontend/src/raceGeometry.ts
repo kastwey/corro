@@ -10,7 +10,7 @@
 // A cursor is either a circuit square or a cell in a seat's zone (home, corridor 1..L, goal).
 // Everything here is DOM-free so the whole model is unit-testable; raceBoard.ts renders it.
 
-import type { GameState, RaceBoardDef, RaceState, RaceMoveOption } from './models.js';
+import type { GameState, PendingRaceMove, RaceBoardDef, RaceState, RaceMoveOption } from './models.js';
 
 export type RaceCursor =
 	| { zone: 'circuit'; square: number }
@@ -193,6 +193,32 @@ export function describePieceOrigin(
 	}
 	if (piece.location === 'corridor') return t('race_option_from_corridor', { square: piece.square });
 	return null; // home (the exit option says it) or goal (never movable)
+}
+
+/** Why there is something to move, for the dialogs that open over the line that told it. */
+export function describeChoiceReason(
+	pending: PendingRaceMove, t: (key: string, vars?: Record<string, unknown>) => string,
+): string {
+	if (pending.kind === 'captureBonus') return t('race_bonus_from_capture');
+	if (pending.kind === 'goalBonus') return t('race_bonus_from_goal');
+	const value = { value: pending.rolled };
+	const rolled = `${t('race_rolled_self', value)}.`;
+	return pending.mandate === 'barrier' ? `${rolled} ${t('race_forced_barrier_self', value)}.` : rolled;
+}
+
+/** The words that say "your", when the pieces to move are a partner's. */
+const PARTNER_WORDS: Record<string, string> = {
+	race_option_from_start: 'race_option_from_start_partner',
+	race_option_from_corridor: 'race_option_from_corridor_partner',
+	race_option_corridor: 'race_option_corridor_partner',
+	race_option_corridor_move: 'race_option_corridor_move_partner',
+	race_option_breaks_barrier: 'race_option_breaks_barrier_partner',
+};
+
+export function partnerWords(
+	t: (key: string, vars?: Record<string, unknown>) => string,
+): (key: string, vars?: Record<string, unknown>) => string {
+	return (key, vars) => t(PARTNER_WORDS[key] ?? key, vars);
 }
 
 /** The spoken/visible label of one legal move option in the piece-choice dialog. */

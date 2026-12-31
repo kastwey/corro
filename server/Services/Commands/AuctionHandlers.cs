@@ -3,6 +3,24 @@ using CorroServer.Services.Rules;
 
 namespace CorroServer.Services.Commands;
 
+/// <summary>How an auction ended, said the same way however it ended.</summary>
+internal static class AuctionVoice
+{
+	public static Task AnnounceResultAsync(GameContext context, AuctionFinalOutcome final)
+	{
+		var property = AnnouncementVariables.SquareName(context, final.SquareIndex, final.SquareName);
+		return final.PropertySold
+			? context.Announce("game.auction_won", new Dictionary<string, object>
+			{
+				["actorId"] = final.WinnerId!,
+				["player"] = final.WinnerName!,
+				["property"] = property,
+				["amount"] = final.WinningBid!
+			})
+			: context.Announce("game.auction_no_bids", new Dictionary<string, object> { ["property"] = property });
+	}
+}
+
 /// <summary>
 /// Handles the PlaceBid command - player places a bid in an auction.
 /// Validates and delegates to AuctionRulebook.
@@ -33,6 +51,7 @@ public class PlaceBidHandler : ICommandHandler<PlaceBidCommand>
 		await context.Announce("game.bid_placed", new Dictionary<string, object>
 		{
 			["player"] = outcome.BidderName!,
+			["actorId"] = command.PlayerId,
 			["amount"] = outcome.Amount,
 			["property"] = AnnouncementVariables.SquareName(context, outcome.SquareIndex, outcome.SquareName)
 		});
@@ -41,16 +60,7 @@ public class PlaceBidHandler : ICommandHandler<PlaceBidCommand>
 		if (outcome.AuctionEnded && outcome.FinalResult != null)
 		{
 			var final = outcome.FinalResult;
-			if (final.PropertySold)
-			{
-				await context.Announce("game.auction_won", new Dictionary<string, object>
-				{
-					["actorId"] = final.WinnerId!,
-					["player"] = final.WinnerName!,
-					["property"] = AnnouncementVariables.SquareName(context, final.SquareIndex, final.SquareName),
-					["amount"] = final.WinningBid!
-				});
-			}
+			await AuctionVoice.AnnounceResultAsync(context, final);
 
 			return new AuctionEndedResponse
 			{
@@ -105,7 +115,8 @@ public class PassAuctionHandler : ICommandHandler<PassAuctionCommand>
 		// Announce pass
 		await context.Announce("game.auction_pass", new Dictionary<string, object>
 		{
-			["player"] = outcome.PlayerName!
+			["player"] = outcome.PlayerName!,
+			["actorId"] = command.PlayerId
 		});
 
 		// If auction ended, return final result
@@ -114,23 +125,7 @@ public class PassAuctionHandler : ICommandHandler<PassAuctionCommand>
 			var final = outcome.FinalResult;
 
 			// Announce result
-			if (final.PropertySold)
-			{
-				await context.Announce("game.auction_won", new Dictionary<string, object>
-				{
-					["actorId"] = final.WinnerId!,
-					["player"] = final.WinnerName!,
-					["property"] = AnnouncementVariables.SquareName(context, final.SquareIndex, final.SquareName),
-					["amount"] = final.WinningBid!
-				});
-			}
-			else
-			{
-				await context.Announce("game.auction_no_bids", new Dictionary<string, object>
-				{
-					["property"] = AnnouncementVariables.SquareName(context, final.SquareIndex, final.SquareName)
-				});
-			}
+			await AuctionVoice.AnnounceResultAsync(context, final);
 
 			return new AuctionEndedResponse
 			{
@@ -178,23 +173,7 @@ public class EndAuctionHandler : ICommandHandler<EndAuctionCommand>
 		var outcome = await _rulebook.EndAuctionAsync(context);
 
 		// Announce result
-		if (outcome.PropertySold)
-		{
-			await context.Announce("game.auction_won", new Dictionary<string, object>
-			{
-				["actorId"] = outcome.WinnerId!,
-				["player"] = outcome.WinnerName!,
-				["property"] = AnnouncementVariables.SquareName(context, outcome.SquareIndex, outcome.SquareName),
-				["amount"] = outcome.WinningBid!
-			});
-		}
-		else
-		{
-			await context.Announce("game.auction_no_bids", new Dictionary<string, object>
-			{
-				["property"] = AnnouncementVariables.SquareName(context, outcome.SquareIndex, outcome.SquareName)
-			});
-		}
+		await AuctionVoice.AnnounceResultAsync(context, outcome);
 
 		return new AuctionEndedResponse
 		{

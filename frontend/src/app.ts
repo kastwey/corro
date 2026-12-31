@@ -12,7 +12,7 @@ import {
 	announceHistoryNext,
 	announceHistoryFirst,
 	announceHistoryLast,
-	recordAnnouncementHistory,
+	announcementHistory, recordAnnouncementHistory,
 } from './announcer.js';
 import { attachKeyHandlers, hasNumberedSquares, hiddenHelpCommands } from './keys.js';
 import { attachCommandPrefix, type CommandPrefixCue } from './commandPrefix.js';
@@ -25,19 +25,20 @@ import { makeInFlightGuard } from './inFlightGuard.js';
 import { holdingTeleports } from './holdingMovement.js';
 import { isTokenMotionDisabled } from './motion.js';
 import { AnnouncementGate } from './announcementGate.js';
-import { GameCommands, bankBuildingInventory, ownsWholeColorGroup } from './gameCommands.js';
+import { GameCommands, bankBuildingInventory, nextOwnedSquare, nextUnownedSquare, ownsWholeColorGroup } from './gameCommands.js';
 import { i18nBinder, tSync, localizeColor, money } from './i18nBinder.js';
 import { soundManager, playSound } from './sound.js';
 import { soundEvents } from './soundEvents.js';
 import { boardToast } from './boardToast.js';
 import { visualNarrative } from './visualNarrative.js';
 import { dialogManager } from './dialogManager.js';
-import { describeShortcuts, showHelpDialog, type ShortcutOptions } from './helpDialog.js';
+import { describeCommand, describeShortcuts, showHelpDialog, type ShortcutOptions } from './helpDialog.js';
 import { createKeyboardHelp, describeCommonKeys } from './keyboardHelp.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildPropertyRulesLines } from './rulesSummaries.js';
 import { loadBoardHelp, showBoardHelpDialog } from './boardHelp.js';
 import { resetEndScreen, showEndScreen } from './endScreen.js';
+import { RoundBreakScreen } from './roundBreak.js';
 import { tableView } from './tableView.js';
 import { teamPanel } from './teamPanel.js';
 import { promptForBotName } from './lobby/botNameForm.js';
@@ -51,12 +52,12 @@ import { squareGroupLabel } from './localizeSquare.js';
 import { boardPageTitle } from './boardTitle.js';
 import { initializeSiteBranding } from './siteBranding.js';
 import { updateGameSurfaceHeading, updateGameSurfaceIntro } from './gameSurfaceIntro.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { easeStaticSurfaces, prefersTouchInteraction, speechYieldsToFocus } from './browserCapabilities.js';
 import { setPackageTokens } from './tokenIcons.js';
 import { setBoardVocabulary } from './boardVocabulary.js';
 import { cardFlight } from './cardFlight.js';
 import { setCardArtPackageToken } from './cardArt.js';
-import { auctionDialog } from './auctionDialog.js';
+import { auctionDialog, minimumBid } from './auctionDialog.js';
 import { tradeDialog } from './tradeDialog.js';
 import { nextAuctionWarning } from './auctionCountdown.js';
 import { diceControl } from './diceControl.js';
@@ -71,7 +72,7 @@ import { accessibility } from './accessibilitySettings.js';
 import { initSoundUnlock } from './soundUnlockButton.js';
 import { groupStatusMessage } from './groupStatus.js';
 import {
-	busChoiceKey as busChoiceKeyOf, desiredModal, desiredTriviaDialog,
+	auctionInState, busChoiceKey as busChoiceKeyOf, desiredModal, desiredTriviaDialog,
 	raceChoiceKey as raceChoiceKeyOf, triviaDialogKey as triviaDialogKeyOf,
 } from './modalReconcile.js';
 import type {
@@ -102,16 +103,17 @@ import { squareMenuActions } from './squareMenu.js';
 import type { SquareMenuAction } from './squareMenu.js';
 import { popupMenu } from './popupMenu.js';
 import type { PopupMenuItem } from './popupMenu.js';
-import { BoardActionMenus } from './boardActionMenus.js';
+import { BoardActionMenus, enterDialog, lastAnnouncementsItem, openDialogItems } from './boardActionMenus.js';
 import { ShakeRoll } from './shakeRoll.js';
 import { motionUnavailable, refreshShakeSetting, shakeSettingItems } from './shakeSetting.js';
 import { FocusTrap } from './focusTrap.js';
 import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
 import type { RaceBoard } from './raceBoard.js';
-import { familyFor, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
-import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionTitle } from './triviaDialogText.js';
+import { familyFor, playerDetailLines, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
+import { clockwise } from './triviaBoard.js';
+import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionContext, triviaQuestionTitle } from './triviaDialogText.js';
 import { familyBotsHaveStrength, familyHasTrades, familySideRule, isRollOnlyFamily, isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
-import { describeMoveOption, describePieceOrigin, seatDisplayName, type RaceCursor } from './raceGeometry.js';
+import { describeChoiceReason, describeMoveOption, describePieceOrigin, partnerWords, seatDisplayName, type RaceCursor } from './raceGeometry.js';
 import { busDestinationLabel } from './busChoice.js';
 import type { BoardNavigator } from './keys.js';
 import type { PendingRaceMove, TriviaPendingQuestion } from './models.js';
@@ -211,10 +213,24 @@ board.style.display = 'grid';
 board.style.gridTemplateColumns = `repeat(${GRID_SIZE}, var(--square-size))`;
 board.style.gridAutoRows = 'var(--square-size)';
 
+let resultPending = false;
+/** Give the focus back while something else is about to be said: nothing is said about the square. */
+function quietly(giveBack: () => void): void {
+	resultPending = true;
+	try { giveBack(); } finally { resultPending = false; }
+}
+
+/** Back to the board after a choice. On a touch screen a finger already on a square stays there. */
+function returnToBoard(): void {
+	if (prefersTouchInteraction(document) && board !== document.activeElement && board.contains(document.activeElement)) return;
+	quietly(() => board.focus());
+}
+
 async function initBoard() {
 	const gameActionsHeading = document.getElementById('game-actions-heading')!;
 	const gameSurfaceHeading = document.getElementById('game-surface-heading')!;
 	const touch = prefersTouchInteraction(document);
+	easeStaticSurfaces(document);
 
 	// Initialize DialogManager
 	dialogManager.init();
@@ -417,6 +433,7 @@ async function initBoard() {
 		send: text => gameClient.sendChatMessage(gameId, playerSession.playerId, playerSession.playerSecretId, text),
 		focusBoard: () => board.focus(),
 		beforeOpen: () => { if (voicePanel.isOpen()) voicePanel.closePanel(); },
+		announce: text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 		recordHistory: recordAnnouncementHistory,
 	});
 	}
@@ -447,7 +464,8 @@ async function initBoard() {
 		const gs = gameManager.getCurrentGameState();
 		if (ensureFamilyView(gs?.gameType)?.goToPlayer(pid)) return;
 		const player = gameManager.getPlayer(pid);
-		if (player) { gameBoard.setActiveIndex(player.position, true); board.focus(); }
+		if (player && touch) gameBoard.focusSquare(player.position);
+		else if (player) { gameBoard.setActiveIndex(player.position, true); board.focus(); }
 		},
 	});
 	}
@@ -491,7 +509,7 @@ async function initBoard() {
 			setEnabled: enabled => gameClient.setVoiceChatEnabled(enabled),
 			muteParticipant: playerId => gameClient.muteVoiceParticipant(playerId),
 			announce: (key, vars = {}, instant = false) =>
-				announce(createAnnouncement(key, vars), { instant }),
+				announce(createAnnouncement(key, vars), { instant, afterInteraction: instant }),
 			onPresenceChanged: participants => playerPanel.setVoiceParticipants(participants),
 			beforeOpen: () => { if (chatPanel.isOpen()) chatPanel.closePanel(); },
 		});
@@ -948,8 +966,11 @@ async function initBoard() {
 	}
 
 	function refreshActionBar(): void {
+	const held = speechYieldsToFocus(document) && !!actionBar.element?.contains(document.activeElement);
 	actionBar.render(computeAvailableActions(buildActionContext()));
 	refreshBoardMenus();
+	// The last action went away under the finger: the next control is a place to stand on.
+	if (held && !actionBar.hasActions && !gameActionsButton.hidden) gameActionsButton.focus({ preventScroll: true });
 	if (managePropertiesDialog.isOpen()) managePropertiesDialog.refresh();
 	}
 
@@ -1011,6 +1032,8 @@ async function initBoard() {
 	function openPlayerDetail(playerId: string): void {
 	const player = gameManager.getPlayer(playerId);
 	if (!player) return;
+	const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+		? document.activeElement : board;
 	playerDetailDialog.open({
 		getData: () => {
 		const p = gameManager.getPlayer(playerId)!;
@@ -1033,17 +1056,13 @@ async function initBoard() {
 			properties: projectPlayerProperties(squares, p.properties),
 			// A family that is not the property economy describes its own players: money,
 			// board position and owned squares mean nothing in a game that has none of them.
-			familyLines: familyFor(gameManager.getCurrentGameState()?.gameType)
-				?.playerDetailLines?.(
-					gameManager.getCurrentGameState()!,
-					playerId,
-					id => gameManager.getPlayer(id),
-				) ?? null,
+			familyLines: playerDetailLines(gameManager.getCurrentGameState(), playerId, id => gameManager.getPlayer(id)),
 		};
 		},
-		canProposeTrade: isMyTurn() && playerId !== gameManager.getMyPlayerId(),
+		canProposeTrade: isMyTurn() && playerId !== gameManager.getMyPlayerId()
+			&& familyHasTrades(gameManager.getCurrentGameState()?.gameType),
 		onProposeTrade: () => openTradeBuilder(playerId),
-		onClose: () => board?.focus(),
+		onClose: () => restoreActionFocus(opener),
 		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	});
 	}
@@ -1146,6 +1165,9 @@ async function initBoard() {
 	});
 	}
 
+	/** This page asked to leave or to end its table, and goes home by itself. */
+	let leavingTable = false;
+
 	/**
 	 * Giving up the seat for good — not the same as forfeiting a match (which leaves you at the
 	 * table) or going back to the lobby (which keeps your seat). Confirmed, because the re-entry
@@ -1160,6 +1182,7 @@ async function initBoard() {
 			label: 'Leave', i18nKey: 'table.abandonConfirmYes', variant: 'danger',
 			action: async () => {
 			dialogManager.close();
+			leavingTable = true;
 			try {
 				await gameClient.leaveTable();
 				// The seat is gone, so this browser's note about it must go too — otherwise the
@@ -1167,6 +1190,7 @@ async function initBoard() {
 				GameSessionStore.removeGame(tableId);
 				window.location.href = '/';
 			} catch {
+				leavingTable = false;
 				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
 			}
 			},
@@ -1189,11 +1213,13 @@ async function initBoard() {
 			label: 'Delete', i18nKey: 'table.deleteConfirmYes', variant: 'danger',
 			action: async () => {
 			dialogManager.close();
+			leavingTable = true;
 			try {
 				await gameClient.deleteGame(tableId, session.playerId, session.playerSecretId);
 				GameSessionStore.removeGame(tableId);
 				window.location.href = '/';
 			} catch {
+				leavingTable = false;
 				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
 			}
 			},
@@ -1265,7 +1291,12 @@ async function initBoard() {
 	const shakeRoll = new ShakeRoll(() => {
 		if (!shakeAdvancesTurn() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
 			turnCommands.busy('advance') || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
-			document.activeElement?.closest('dialog[open], input, textarea, select, [contenteditable="true"]')) return false;
+			document.activeElement?.closest('dialog[open]')) return false;
+		// Somebody is typing. A field of the board itself is what is being played, not a text.
+		const field = document.activeElement?.closest('input, textarea, select, [contenteditable="true"]');
+		if (field && !board.contains(field)) return false;
+		const view = currentFamilyView();
+		if (view?.shake) return view.shake();
 		const draw = familyDraw();
 		if (draw) {
 			if (draw.disabled) return false;
@@ -1299,18 +1330,20 @@ async function initBoard() {
 		return matchActive() ? currentFamilyView()?.gameMenuItems?.().find(item => item.actionKey === 'draw') : undefined;
 	}
 
-	/** Property, the games whose whole turn is the die, and the hands with a card to draw. The
-	 *  activity games have a shake of their own. */
+	/** Property, the games whose whole turn is the die, the hands with a card to draw, and the
+	 *  games with an action of their own for it. */
 	function shakeAdvancesTurn(): boolean {
-		return propertyMatchActive() || !!familyDraw()
+		return propertyMatchActive() || !!familyDraw() || (matchActive() && !!currentFamilyView()?.shake)
 			|| (matchActive() && isRollOnlyFamily(gameManager.getCurrentGameState()?.gameType));
 	}
 
 	function restoreActionFocus(opener: HTMLElement): void {
 		const target = opener.isConnected && !opener.closest('[hidden]') ? opener : board;
+		if (document.activeElement === target) return;
 		// What was chosen in the menu has something to say; the square under the cursor must not.
-		if (target === board) chessBoard()?.expectQuietFocus();
-		if (document.activeElement !== target) target.focus({ preventScroll: true });
+		const giveBack = () => target.focus({ preventScroll: true });
+		if (target === board && currentFamilyView()) quietly(giveBack);
+		else giveBack();
 	}
 
 	function closeActionsItem(): PopupMenuItem {
@@ -1342,8 +1375,17 @@ async function initBoard() {
 		return { actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } };
 	}
 
+	function turnItem(): PopupMenuItem {
+		return { actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } };
+	}
+
+	const say = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
+
+	function announcementsItem(): PopupMenuItem {
+		return lastAnnouncementsItem(announcementHistory(), say, tSync);
+	}
+
 	function shakeItems(opener: HTMLElement): PopupMenuItem[] {
-		const say = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
 		const items = shakeSettingItems(shakeRoll, say);
 		if (shakeDebug && items.length > 0) items.push({ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) });
 		return items;
@@ -1353,12 +1395,35 @@ async function initBoard() {
 	 *  long press or the rotor. */
 	function familyGameItems(opener: HTMLElement): PopupMenuItem[] {
 		return [
+			...openDialogItems(document, tSync),
 			...actionItems(computeAvailableActions(buildActionContext()), opener),
 			...(currentFamilyView()?.gameMenuItems?.() ?? []),
-			{ actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } },
+			...identityItem(),
+			turnItem(),
+			announcementsItem(),
 			playersItem(),
 			closeActionsItem(),
 		];
+	}
+
+	/** C, in the games where the board says who I am. */
+	function identityItem(): PopupMenuItem[] {
+		const gameType = gameManager.getCurrentGameState()?.gameType;
+		return familyFor(gameType)?.identityAnnouncement
+			? [{ actionKey: 'identity', label: describeCommand('AnnounceMyStatus', undefined, gameType), onSelect: () => { announceIdentity(); } }]
+			: [];
+	}
+
+	/** Which side or piece I play. False where the game has no such thing. */
+	function announceIdentity(): boolean {
+		const gs = gameManager.getCurrentGameState();
+		const myId = gameManager.getMyPlayerId();
+		const family = gs && familyFor(gs.gameType);
+		if (!gs || !myId || !family) return false;
+		const identity = family.identityAnnouncement?.(gs, myId, id => gameManager.getPlayer(id));
+		if (!identity) return false;
+		announce(createAnnouncement(identity.key, identity.vars), { instant: true, afterInteraction: true });
+		return true;
 	}
 
 	function familySquareItems(cell: HTMLElement, opener: HTMLElement): PopupMenuItem[] {
@@ -1381,15 +1446,53 @@ async function initBoard() {
 			? gameCommands.announceNoTurns() : gameCommands.announceTurn();
 	}
 
+	/** The walks of the keyboard from one kind of square to the next, from the last one visited. */
+	function nextSquareItems(): PopupMenuItem[] {
+		const squares = gameManager.getSquares();
+		const from = gameBoard.getActiveIndex();
+		const walk = (actionKey: string, labelKey: string, next: number): PopupMenuItem[] => next < 0 ? [] : [
+			{ actionKey, label: tSync(labelKey), onSelect: () => gameBoard.focusSquare(next) },
+		];
+		return [
+			...walk('nextOwned', 'game.help_cmd_next_owned', nextOwnedSquare(squares, gameManager.getMyPlayerId() ?? undefined, from)),
+			...walk('nextUnowned', 'game.help_cmd_next_unowned', nextUnownedSquare(squares, from)),
+			...walk('nextOccupied', 'game.help_cmd_next_occupied',
+				gameBoard.nextOccupied(from, true, tokenAnimator.visiblePlayers(gameManager.getAllPlayers()))),
+		];
+	}
+
+	/** What the keys of this game answer, only while there is something to answer. */
+	function propertyQuestions(): PopupMenuItem[] {
+		const state = gameManager.getCurrentGameState();
+		return [
+			turnItem(),
+			{ actionKey: 'money', label: tSync('game.help_cmd_my_status_property'), onSelect: () => { gameCommands.announceCurrentPlayerMoney(); } },
+			{ actionKey: 'releasePasses', label: tSync('game.help_cmd_release_passes'), onSelect: () => { gameCommands.announceCurrentPlayerReleasePasses(); } },
+			...(state?.activeAuction?.isActive ? [
+				{ actionKey: 'auction', label: tSync('game.help_cmd_auction'), onSelect: () => { gameCommands.announceAuctionStatus(); } },
+			] : []),
+			...(gameManager.isFreeParkingJackpot() || gameManager.getFreeParkingPot() > 0 ? [
+				{ actionKey: 'pot', label: tSync('game.help_cmd_free_parking'), onSelect: () => { gameCommands.announceFreeParkingPot(); } },
+			] : []),
+			...(bankBuildingInventory(state?.squares ?? [], state?.settings).limited ? [
+				{ actionKey: 'bankBuildings', label: tSync('game.help_cmd_bank_buildings'), onSelect: () => { gameCommands.announceBankBuildingInventory(); } },
+			] : []),
+		];
+	}
+
 	function gameActionItems(opener: HTMLElement): PopupMenuItem[] {
 		const actions = computeAvailableActions(buildActionContext());
 		return [
+			...openDialogItems(document, tSync),
 			...actionItems(actions, opener),
 			{ actionKey: 'focusMySquare', label: tSync('game.actions.focus_my_square'), onSelect: () => {
 				const me = gameManager.getMyPlayer();
 				// As with keyboard navigation, don't reveal a destination the token hasn't reached.
 				if (me) gameBoard.focusSquare(tokenAnimator.displayPosition(me.id, me.position));
 			} },
+			...nextSquareItems(),
+			...propertyQuestions(),
+			announcementsItem(),
 			playersItem(),
 			...(!actions.some(action => action.id === 'manageProperties') ? [{
 				actionKey: 'manageProperties', label: tSync('game.actions.manage_properties'), onSelect: () => openManageProperties(opener),
@@ -1419,10 +1522,15 @@ async function initBoard() {
 	function chessGameItems(opener: HTMLElement): PopupMenuItem[] {
 		const chess = chessBoard();
 		if (!chess) return [];
+		const actions = computeAvailableActions(buildActionContext());
 		return [
 			{ label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
+			...chess.queryMenuItems(),
 			...chess.pieceMenus(),
-			...actionItems(computeAvailableActions(buildActionContext()), opener),
+			...actionItems(actions, opener),
+			// With a clock, "Time left" gives the turn as well.
+			...(actions.some(action => action.id === 'chessTime') ? [] : [turnItem()]),
+			announcementsItem(),
 			playersItem(),
 			{ label: tSync('game.actions.close_menu'), onSelect: () => { if (opener === board) chess.menuDismissed(); } },
 		];
@@ -1495,20 +1603,7 @@ async function initBoard() {
 	getElement: openNonModalDialog,
 	focus: () => {
 		const dlg = openNonModalDialog();
-		if (!dlg) return false;
-		// Re-entering the picker RESTORES it: if it was minimized to its title bar (Escape or the
-		// corner button), its buttons are display:none and can't take focus, so expand it first.
-		if (dlg.classList.contains('dialog--minimized')) {
-		dlg.classList.remove('dialog--minimized');
-		(dlg as unknown as { syncMinimize?: () => void }).syncMinimize?.();
-		}
-		// First focusable in DOCUMENT order — including tabindex="0" stops (the trade
-		// review's offer lines come before its buttons and re-read the deal on entry,
-		// matching where the dialog itself lands focus when it opens).
-		const target = dlg.querySelector<HTMLElement>('[tabindex="0"], button, [href], input, select, textarea');
-		if (!target) return false;
-		target.focus();
-		return true;
+		return !!dlg && enterDialog(dlg);
 	},
 	isAvailable: () => !!openNonModalDialog(),
 	});
@@ -1544,6 +1639,24 @@ async function initBoard() {
 	 * always did — and re-armed when a match begins at a table (see the gameStarted handler).
 	 */
 	let focusGameOnNextState = true;
+	function focusGame(): void {
+		// Property and chess tell a new player where they stand; elsewhere the opening lines do.
+		if (!currentFamilyView() || chessMatchActive()) { board.focus(); return; }
+		quietly(() => board.focus());
+		// On a touch screen, focus that comes from inside the board (a closed dialog gives it back there)
+		// is taken for somebody leaving, and stays on the container instead of going to its home.
+		if (document.activeElement === board) currentFamilyView()?.onBoardFocus?.(true);
+	}
+
+	const roundBreak = new RoundBreakScreen({
+		getMyPlayerId: () => gameManager.getMyPlayerId(),
+		ready: round => { void gameManager.roundReady(round); },
+		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
+		answer: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
+		// At once, while the lines that open the round still wait: a focus that moves after them
+		// silences them in NVDA.
+		onClosed: () => focusGame(),
+	});
 
 	/**
 	 * A package brings its own WORDS (the board's vocabulary and announcements) and its own GUIDE
@@ -1598,7 +1711,7 @@ async function initBoard() {
 	setBoardVocabulary(gs, i18nBinder.getCurrentLanguage());
 	if (gs.packageToken && !packageI18nLoaded) {
 		packageI18nLoaded = true;
-		void loadPackageAssets(gs.packageToken).then(() => {
+		packageWords = loadPackageAssets(gs.packageToken).then(() => {
 		setBoardVocabulary(gs, i18nBinder.getCurrentLanguage()); // now resolve package group names
 		void i18nBinder.applyI18n();
 		if (hasRenderedWithServerData) {
@@ -1734,11 +1847,12 @@ async function initBoard() {
 			onDismissed: () => tableView.show({ focus: true }),
 		});
 		}
+		roundBreak.update(gs);
 		// A match that started while this page was at its table: the surface is built now, so
 		// focus can go through the board container, which forwards it to the family's home.
 		if (focusGameOnNextState && !gs.isGameOver) {
 		focusGameOnNextState = false;
-		setTimeout(() => board.focus(), 0);
+		setTimeout(focusGame, 0);
 		}
 	});
 	// Now that authoritative state is applied (and any token hop has started), let the gate
@@ -1748,6 +1862,8 @@ async function initBoard() {
 	// that synthetic emit must never flush a movement armed but not yet applied.
 	announcementGate?.onStateApplied(gs);
 	});
+
+	gameManager.on('roundClockTick', ({ secondsRemaining }) => roundBreak.tick(secondsRemaining));
 
 	// Reflect the live SignalR connection state in the connection panel.
 	gameManager.on('connectionStatusChanged', ({ status }) => {
@@ -1976,16 +2092,49 @@ async function initBoard() {
 	// Grace before the choice dialog takes focus, so the screen reader finishes the roll
 	// announcement ("sacas un 6") before the dialog entry interrupts it. Short: field
 	// testing found a longer pause reads as a hang.
-	const RACE_CHOICE_OPEN_DELAY_MS = 800;
-	let raceChoiceOpenTimer: number | null = null;
-	// The square index of an auction I just passed. Guards against a stale in-flight broadcast
-	// (generated before the server recorded my pass) reopening the modal I just left.
-	let myPassedAuctionSquare: number | null = null;
+	const CHOICE_OPEN_DELAY_MS = 800;
+	let choiceOpenTimer: number | null = null;
+	/** Settled once the package's names exist: a page reloaded in the middle of a choice builds it from them. */
+	let packageWords: Promise<void> = Promise.resolve();
+
+	/** Open what the state asks for when its story has been told: the piece has arrived and its landing
+	 *  is announced. By then the state may ask for something else. */
+	function openWhenTold(stillWanted: () => boolean, open: () => void): void {
+	const told = () => { if (stillWanted()) open(); };
+	const queue = () => { if (announcementGate) announcementGate.deferVisual(told); else told(); };
+	void packageWords.then(queue, queue);
+	}
+
+	function openChoiceSoon(open: () => void): void {
+	cancelChoiceOpening();
+	choiceOpenTimer = window.setTimeout(() => {
+		choiceOpenTimer = null;
+		open();
+	}, CHOICE_OPEN_DELAY_MS);
+	}
+
+	/** A delayed choice must never open after it was answered. */
+	function cancelChoiceOpening(): void {
+	if (choiceOpenTimer !== null) window.clearTimeout(choiceOpenTimer);
+	choiceOpenTimer = null;
+	}
+
+	/** What a dialog is about, inside it, where opening it cuts the line that told it. JAWS and NVDA have
+	 *  heard that line and would hear it twice. */
+	function reasonToRead(text: string): HTMLElement | undefined {
+	if (!speechYieldsToFocus(document)) return undefined;
+	const reason = document.createElement('p');
+	reason.textContent = text;
+	return reason;
+	}
+	// The auction has just opened where its description is not read: say its terms with the next state,
+	// so that they follow the server's own line about it.
+	let auctionTermsPending = false;
 
 	// ── Idempotent open/close helpers (shared by the live events and reconcileModals) ──
 
 	function openAuctionModal(d: AuctionModalData): void {
-	if (auctionDialog.isOpen() || d.squareIndex === myPassedAuctionSquare) return;
+	if (auctionDialog.isOpen()) return;
 	lastAuctionWarnSecond = d.secondsRemaining;
 	const squareIndex = d.squareIndex;
 	const localizedSquareName = gameManager.getSquares()[squareIndex]?.name || d.squareName;
@@ -1995,25 +2144,21 @@ async function initBoard() {
 		squareName: localizedSquareName,
 		currentBid: d.currentBid,
 		highestBidderName: d.highestBidderName,
+		leading: d.leading,
 		secondsRemaining: d.secondsRemaining,
 		playerMoney: myPlayer?.money ?? 0,
 		onBid: async (amount: number) => { await gameManager.placeBid(squareIndex, amount); },
-		onPass: async () => {
-		myPassedAuctionSquare = squareIndex;
-		await gameManager.passAuction(squareIndex);
-		}
+		onPass: () => gameManager.passAuction(squareIndex),
 	});
+	auctionTermsPending = speechYieldsToFocus(document);
 	// The countdown clock ticks while I'm in the auction; it stops in closeAuctionModal.
 	soundEvents.startLoop('auction.tick');
 	}
 
 	function closeAuctionModal(): void {
-	// Clearing the pass guard is safe here: the authoritative "auction over / I passed" state
-	// that triggers this always arrives after any stale pre-pass broadcast (SignalR preserves
-	// per-connection order), so no in-flight message can reopen the modal afterwards.
-	myPassedAuctionSquare = null;
+	auctionTermsPending = false;
 	soundEvents.stopLoop('auction.tick');
-	if (auctionDialog.isOpen()) auctionDialog.end();
+	if (auctionDialog.isOpen()) quietly(() => auctionDialog.end());
 	}
 
 	// Get back INTO the auction I'm still part of. Driven from the action bar and a keyboard
@@ -2063,7 +2208,7 @@ async function initBoard() {
 	function closeTradeModal(): void {
 	if (tradeModalMode === null) return; // not a review/waiting modal (e.g. the builder)
 	tradeModalMode = null;
-	tradeDialog.close();
+	quietly(() => tradeDialog.close());
 	}
 
 	function openBusChoiceModal(data: BusChoiceModalData): void {
@@ -2091,7 +2236,7 @@ async function initBoard() {
 			});
 		};
 		// Let the server-authored roll and choice sentence begin before focus enters the picker.
-		busChoiceOpenTimer = window.setTimeout(show, RACE_CHOICE_OPEN_DELAY_MS);
+		busChoiceOpenTimer = window.setTimeout(show, CHOICE_OPEN_DELAY_MS);
 	}
 
 	function closeBusChoiceModal(): void {
@@ -2117,6 +2262,8 @@ async function initBoard() {
 	const gs = gameManager.getCurrentGameState();
 	const moverId = pending.moverId ?? pending.playerId;
 	const mover = gameManager.getAllPlayers().find(p => p.id === moverId) ?? null;
+	const own = (k: string, v?: Record<string, unknown>) => tSync(`game.${k}`, v);
+	const words = moverId === pending.playerId ? own : partnerWords(own);
 	const playerName = (id: string) => gameManager.getAllPlayers().find(p => p.id === id)?.name ?? id;
 	const tokenName = mover ? getTokenName(mover.token, (key, fallback) => {
 		const v = i18nBinder.tSync(key);
@@ -2126,14 +2273,14 @@ async function initBoard() {
 		? (i: number) => tSync('game.race_option_piece_named', { token: tokenName, number: i + 1 })
 		: undefined;
 	const origin = (i: number) => (gs?.raceBoard && gs.race)
-		? describePieceOrigin(gs.raceBoard, gs.race, moverId, i, (k, v) => tSync(`game.${k}`, v))
+		? describePieceOrigin(gs.raceBoard, gs.race, moverId, i, words)
 		: null;
 	const moverSeatIdx = gs?.raceBoard && gs.race
 		? gs.raceBoard.seats.findIndex(st => st.id === gs.race!.seats.find(x => x.playerId === moverId)?.seatId)
 		: -1;
 	const seatName = moverSeatIdx >= 0 ? seatDisplayName(gs!.raceBoard!, moverSeatIdx, k => i18nBinder.tSync(k)) : null;
 	const label = (option: PendingRaceMove['options'][number]) => describeMoveOption(option, {
-		t: (k, v) => tSync(`game.${k}`, v),
+		t: words,
 		playerName,
 		pieceLabel,
 		origin,
@@ -2149,9 +2296,23 @@ async function initBoard() {
 	function openRaceChoiceModal(pending: PendingRaceMove): void {
 	const key = raceChoiceKeyOf(pending);
 	if (raceChoiceKey === key) return; // already showing exactly this choice
+	// Options of an earlier choice would be answered against the new one.
+	closeRaceChoiceModal();
 	raceChoiceKey = key;
-	if (raceChoiceOpenTimer !== null) { clearTimeout(raceChoiceOpenTimer); raceChoiceOpenTimer = null; }
+	openWhenTold(() => raceChoiceKey === key, () => {
+		offerRaceMoves(pending);
+		openChoiceSoon(() => renderRaceChoiceDialog(pending));
+	});
+	}
 
+	function chooseRacePiece(pieceIndex: number): void {
+	closeRaceChoiceModal();
+	// A closed non-modal dialog drops the focus, so hand it back to the board.
+	returnToBoard();
+	void gameManager.moveRacePiece(pieceIndex);
+	}
+
+	function offerRaceMoves(pending: PendingRaceMove): void {
 	// Highlight valid move destinations (direct manipulation — phase 2)
 	const rb = ensureRaceBoard();
 	const gs = gameManager.getCurrentGameState();
@@ -2166,27 +2327,8 @@ async function initBoard() {
 			: { zone: 'seat', seatIndex: board.seats.findIndex(s => s.id === gs.race!.seats.find(x => x.playerId === moverId)?.seatId), cell: option.toSquare };
 		return { cursor, pieceIndex: option.pieceIndex, label: label(option) };
 		});
-		rb.setMoveOptions(moveOptions, pieceIndex => {
-		document.getElementById('board')?.focus();
-		void gameManager.moveRacePiece(pieceIndex);
-		});
+		rb.setMoveOptions(moveOptions, chooseRacePiece);
 	}
-
-	// FIRST open after a roll: wait before taking focus. The screen reader's dialog
-	// entry (title + content) CUTS OFF whatever is being spoken, and the player must
-	// hear what they rolled before being asked what to move. A re-render of an already
-	// open dialog (a chained bonus) updates in place instead: leaving the stale options
-	// on screen for the delay would invite a click the server resolves against the NEW
-	// pending move.
-	const alreadyOpen = !!document.querySelector('dialog[open][data-modal="false"]');
-	if (alreadyOpen) {
-		renderRaceChoiceDialog(pending);
-		return;
-	}
-	raceChoiceOpenTimer = window.setTimeout(() => {
-		raceChoiceOpenTimer = null;
-		renderRaceChoiceDialog(pending);
-	}, RACE_CHOICE_OPEN_DELAY_MS);
 	}
 
 	function renderRaceChoiceDialog(pending: PendingRaceMove): void {
@@ -2199,6 +2341,7 @@ async function initBoard() {
 		? tSync('game.race_choose_title_seat', { seat: seatName, steps: pending.steps })
 		: tSync('game.race_choose_title', { steps: pending.steps }),
 		className: 'dialog-race-choice',
+		contentElement: reasonToRead(describeChoiceReason(pending, (k, v) => tSync(`game.${k}`, v))),
 		// Non-modal: focus starts on the options but the player can leave to explore the
 		// board (the choice needs the board!) and come back with Ctrl+F6 / Ctrl+D. Escape does
 		// not dismiss it — the pending move is state-driven and must be resolved.
@@ -2206,14 +2349,7 @@ async function initBoard() {
 		buttons: pending.options.map((option, i) => ({
 		label: label(option),
 		variant: i === 0 ? 'primary' as const : 'secondary' as const,
-		action: () => {
-			dialogManager.closeNonModal();
-			raceChoiceKey = null;
-			// Closing a non-modal dialog does not restore focus by itself (only showModal
-			// remembers the opener), so hand it back to the board explicitly.
-			document.getElementById('board')?.focus();
-			void gameManager.moveRacePiece(option.pieceIndex);
-		},
+		action: () => chooseRacePiece(option.pieceIndex),
 		})),
 	});
 	// Focus in the dialog and the board tell the same story: the option holding focus
@@ -2234,8 +2370,7 @@ async function initBoard() {
 	function closeRaceChoiceModal(): void {
 	if (raceChoiceKey === null) return;
 	raceChoiceKey = null;
-	// A pending delayed open must never fire after the server resolved the choice.
-	if (raceChoiceOpenTimer !== null) { clearTimeout(raceChoiceOpenTimer); raceChoiceOpenTimer = null; }
+	cancelChoiceOpening();
 	// Clear move highlights (direct manipulation — phase 2). Only if the race board was
 	// ever built — never create it just to clear it.
 	(familyViews.get('race') as RaceFamilyView | undefined)?.raceBoard.setMoveOptions(null, null);
@@ -2245,7 +2380,7 @@ async function initBoard() {
 	const dlg = document.querySelector('dialog[open][data-modal="false"]');
 	const hadFocus = !!dlg && dlg.contains(document.activeElement);
 	dialogManager.closeNonModal();
-	if (hadFocus) document.getElementById('board')?.focus();
+	if (hadFocus) returnToBoard();
 	}
 
 	// ── Trivia family: state-driven dialogs (judge setup → destination → answer → verdict) ──
@@ -2263,14 +2398,16 @@ async function initBoard() {
 	});
 	}
 
-	function openTriviaMove(gs: GameState, options: string[]): void {
+	function openTriviaMove(gs: GameState, landings: string[]): void {
 	const board = gs.triviaBoard ?? null;
+	const options = board ? clockwise(board, landings) : landings;
 	const triviaBoard = (familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard;
 	const pick = (node: string): void => {
+		cancelChoiceOpening();
 		dialogManager.closeNonModal();
 		triviaBoard?.setMoveOptions(null, null);
 		openTriviaDialogKey = null;
-		document.getElementById('board')?.focus();
+		returnToBoard();
 		// Arm the gate NOW (the move is a separate action from the roll): the landing announcement
 		// and the question dialog then pace to the piece's walk, releasing when it arrives.
 		announcementGate?.armForMove();
@@ -2279,8 +2416,9 @@ async function initBoard() {
 	// Direct manipulation: highlight the legal landings on the board so the player can Escape the
 	// (non-modal) dialog, cycle them with 'd', and press Enter on the one they want.
 	triviaBoard?.setMoveOptions(options, pick);
-	dialogManager.show({
+	openChoiceSoon(() => dialogManager.show({
 		title: tSync('game.trivia_choose_destination'),
+		contentElement: reasonToRead(tSync('game.trivia_rolled_self', { value: gs.trivia?.pendingMove?.rolled })),
 		modal: false,
 		plainButtons: true,
 		buttons: options.map((node, i) => ({
@@ -2288,14 +2426,17 @@ async function initBoard() {
 		variant: i === 0 ? 'primary' as const : 'secondary' as const,
 		action: () => pick(node),
 		})),
-	});
+	}));
 	}
 
 	function openTriviaAnswer(gs: GameState, q: TriviaPendingQuestion): void {
 	const mode = gs.triviaRules?.answerMode ?? 'judge';
+	const wedges = gs.trivia?.players.find(p => p.playerId === q.playerId)?.wedges ?? [];
+	const context = reasonToRead(triviaQuestionContext(q, wedges, tSync));
 	if (mode === 'choice') {
 		dialogManager.show({
 		title: triviaQuestionTitle(q, 'game.trivia_choice_title', tSync),
+		contentElement: context,
 		plainButtons: true,
 		dismissable: false, // mandatory: you must answer, so Escape can't strand your own turn
 		buttons: q.choices.map((choice, i) => ({
@@ -2312,11 +2453,21 @@ async function initBoard() {
 	const input = document.createElement('input');
 	input.type = 'text';
 	input.autocomplete = 'off';
+	if (context) {
+		// The focus starts on the field, so what is at stake is heard with it.
+		context.id = 'trivia-question-context';
+		input.setAttribute('aria-describedby', context.id);
+		content.appendChild(context);
+	}
 	label.appendChild(input);
 	content.appendChild(label);
 	const submit = (): void => {
 		const value = input.value.trim();
-		if (!value) return;
+		if (!value) {
+		input.focus();
+		say(tSync('serverErrors.TRIVIA_EMPTY_ANSWER'));
+		return;
+		}
 		dialogManager.close();
 		openTriviaDialogKey = null;
 		void gameManager.triviaAnswer(value, -1);
@@ -2380,19 +2531,14 @@ async function initBoard() {
 	if (desiredKey === openTriviaDialogKey) return;
 	if (openTriviaDialogKey !== null) closeTriviaDialog(openTriviaDialogKey);
 	openTriviaDialogKey = desiredKey;
-	// Pace the dialog to the piece's walk: deferVisual holds the open until the move settles when
-	// the gate is armed (a move just happened), and runs it immediately otherwise (roll, judge…).
-	if (open) {
-		const show = open;
-		if (announcementGate) announcementGate.deferVisual(show);
-		else show();
-	}
+	if (open) openWhenTold(() => openTriviaDialogKey === desiredKey, open);
 	}
 
 	// The destination picker is NON-modal (you can leave it to explore the board); the rest are
 	// modal. Close each the right way, and clear the board's move highlights when leaving the picker.
 	function closeTriviaDialog(key: string): void {
 	if (key.startsWith('move:')) {
+		cancelChoiceOpening();
 		dialogManager.closeNonModal();
 		(familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard.setMoveOptions(null, null);
 	} else {
@@ -2415,7 +2561,15 @@ async function initBoard() {
 		else closeRaceChoiceModal();
 	}
 
-	if (desired.kind === 'auction') openAuctionModal(desired.data);
+	if (desired.kind === 'auction') {
+		openAuctionModal(desired.data);
+		if (auctionTermsPending) {
+			auctionTermsPending = false;
+			announce(createAnnouncement('game.auction_terms', {
+				seconds: desired.data.secondsRemaining, minimum: minimumBid(desired.data.currentBid), money: gameManager.getMyPlayer()?.money ?? 0,
+			}));
+		}
+	}
 	else closeAuctionModal();
 
 	if (desired.kind === 'tradeReview') openTradeReviewModal(desired.data);
@@ -2433,6 +2587,7 @@ async function initBoard() {
 		squareName: data.squareName,
 		currentBid: 0,
 		highestBidderName: null,
+		leading: false,
 		secondsRemaining: data.bidTimeoutSeconds,
 	});
 	});
@@ -2452,6 +2607,7 @@ async function initBoard() {
 		secondsRemaining: data.bidTimeoutSeconds,
 		currentBid: data.amount,
 		highestBidderName: data.bidderName,
+		leading: data.isMe,
 		playerMoney: myPlayer?.money ?? 0
 	});
 	});
@@ -2462,6 +2618,7 @@ async function initBoard() {
 		secondsRemaining: data.secondsRemaining,
 		currentBid: data.currentBid,
 		highestBidderName: data.highestBidderName ?? null,
+		leading: !!data.highestBidderId && data.highestBidderId === gameManager.getMyPlayerId(),
 		playerMoney: myPlayer?.money ?? 0
 	});
 
@@ -2506,6 +2663,7 @@ async function initBoard() {
 	gameClient.on('gameDeleted', (data) => {
 	if (data?.gameId && data.gameId !== gameId) return;
 	GameSessionStore.removeGame(gameId);
+	if (leavingTable) return; // whoever ended it is already on the way out
 	dialogManager.init();
 	dialogManager.showInfo({
 		title: 'Game deleted',
@@ -2580,6 +2738,9 @@ async function initBoard() {
 		tableGame = table.gameType ?? undefined;
 	};
 
+	/** The table of a match that just ended, while its last move is still being told. */
+	let endedTable: GameInfo | null = null;
+
 	/** Hand the page to the table: its own controls in, the match's out. */
 	const enterTableView = (table: GameInfo, options: { focus?: boolean } = {}): void => {
 		applyTable(table);
@@ -2602,6 +2763,7 @@ async function initBoard() {
 	});
 	// Someone arrived or left, the host changed the shared deck or moved somebody between teams.
 	gameClient.on('lobbyUpdated', table => {
+		if (endedTable) endedTable = table;
 		if (!tableView.isVisible()) return;
 		applyTable(table);
 	});
@@ -2642,12 +2804,6 @@ async function initBoard() {
 		}), { instant: true });
 		if (currentTable) applyTable(currentTable);
 	});
-	// The table is gone — the host ended it, or its last player left. Nobody stays on a page that
-	// no longer has anything behind it.
-	gameClient.on('gameDeleted', () => {
-		GameSessionStore.removeGame(gameId);
-		window.location.href = '/';
-	});
 	// A team move is silent in the repaint that carries it, so the table is told out loud.
 	gameClient.on('teamAssigned', data => teamPanel.announceAssigned(data));
 	gameClient.on('teamsFilled', () => teamPanel.announceFilled(currentTable));
@@ -2657,13 +2813,24 @@ async function initBoard() {
 		text: tSync('lobby.contentLanguageChanged')
 			.replace('{{language}}', contentLanguageName(data.language, key => tSync(key))),
 	}), { instant: true }));
-	// The match is over and its table is back at rest. The end screen is already up (the final
-	// state raised it); the table is revealed BEHIND it, so dismissing the dialog lands on it
-	// rather than on an empty board.
-	gameClient.on('matchEnded', table => enterTableView(table));
+	// The match is over and its table is back at rest. The table is revealed BEHIND the end screen,
+	// so dismissing the dialog lands on it rather than on an empty board. It waits, as the end screen
+	// does, for the last move to be seen and told; the server sends this right after the final state.
+	gameClient.on('matchEnded', table => {
+		endedTable = table;
+		const revealTable = (): void => {
+			if (endedTable) enterTableView(endedTable);
+			endedTable = null;
+		};
+		void gameManager.whenCaughtUp().then(() => {
+			if (announcementGate) announcementGate.deferVisual(revealTable);
+			else revealTable();
+		});
+	});
 	// The host started the next one: the board takes the page back, and the end screen of the
 	// PREVIOUS match is forgotten so this one can raise its own.
 	gameClient.on('gameStarted', () => {
+		endedTable = null;
 		resetEndScreen();
 		tableView.hide();
 		// Focus must ENTER the game, exactly as it does on a fresh page load. It is claimed on the
@@ -2754,14 +2921,15 @@ async function initBoard() {
 	},
 	formatNumber: (value) => i18nBinder.formatNumber(value),
 	getActiveAuction: () => {
-		const a = auctionDialog.getStatus();
-		if (!a) return null;
+		const open = auctionDialog.getStatus();
+		if (open) return open;
+		// Whoever passed has no dialog, and may still ask how it goes.
+		const auction = gameManager.getCurrentGameState()?.activeAuction;
+		if (!auction?.isActive) return null;
 		return {
-		squareName: a.squareName,
-		currentBid: a.currentBid,
-		highestBidderName: a.highestBidderName,
-		secondsRemaining: a.secondsRemaining,
-		playerMoney: a.playerMoney
+			...auctionInState(auction, gameManager.getMyPlayerId()),
+			squareName: gameManager.getSquares()[auction.squareIndex]?.name || auction.squareName,
+			playerMoney: gameManager.getMyPlayer()?.money ?? 0,
 		};
 	}
 	});
@@ -2909,16 +3077,7 @@ async function initBoard() {
 	// C off the property board: "how am I doing?" is your board identity there —
 	// the race squadron, or the track piece and its colour. The family owns the phrasing.
 	// A card family answers with S instead and never gets here (the key layer stops C).
-	onAnnounceIdentity: () => {
-		const gs = gameManager.getCurrentGameState();
-		const myId = gameManager.getMyPlayerId();
-		const family = gs && familyFor(gs.gameType);
-		if (!gs || !myId || !family) return false;
-		const identity = family.identityAnnouncement?.(gs, myId, id => gameManager.getPlayer(id));
-		if (!identity) return false;
-		announce(createAnnouncement(identity.key, identity.vars), { instant: true, afterInteraction: true });
-		return true;
-	},
+	onAnnounceIdentity: announceIdentity,
 	onReaction: () => {
 		// The exploding reaction key (N): play my Nope on the pending action, from anywhere. A
 		// silent-ish miss (no Nope in hand) still consumes the key and says so.
@@ -2975,8 +3134,18 @@ board.addEventListener('focus', (e) => {
 	// A family whose home surface lives INSIDE the container (journey's hand) takes the
 	// focus — there is no perimeter cursor to narrate there. ESC-parks-to-board and every
 	// "back to the board" flow land on the hand through this same door.
-	if (currentFamilyView()?.onBoardFocus?.()) return;
+	// Tabbing backwards out of the board's own controls stops here, and must be able to go on.
+	const touch = prefersTouchInteraction(document);
+	if (touch && e.relatedTarget instanceof Node && board.contains(e.relatedTarget)) return;
+	const family = currentFamilyView();
+	if (family?.onBoardFocus?.(resultPending) || family) return;
 	if (!gameBoard) return;
+	if (touch) {
+		const me = gameManager.getMyPlayer();
+		gameBoard.focusSquare(me ? tokenAnimator.displayPosition(me.id, me.position) : Math.max(0, gameBoard.getActiveIndex()));
+		return;
+	}
+	if (resultPending) return;
 	// Entering the board: place the cursor if unset, then narrate where we are.
 	if (gameBoard.getActiveIndex() === -1) gameBoard.setActiveIndex(0, false, false);
 	gameBoard.announceCursor();

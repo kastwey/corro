@@ -12,6 +12,14 @@ puedes jugarla al momento (Intro) o quedártela y pasar (Espacio otra vez).
 - **Ctrl+Shift+F1** muestra las reglas activas, como la puntuación, las cadenas de robo, los dobles y la llamada de última carta.
 - Con una carta de la mano enfocada, **Shift+F1** abre su ayuda y explica qué hace y cuándo puede jugarse.
 
+## En el móvil
+
+- **Toca una carta** (doble toque con VoiceOver o TalkBack) para jugarla. Si no encaja, el juego dice por qué. Un comodín pregunta el color junto a la carta.
+- **Mantén pulsada una carta** (doble toque y mantener) para ver sus opciones: jugar, ayuda y **Más acciones del juego**.
+- **Robar carta** es un botón encima de la mano. Si la carta robada encaja, el mismo botón pasa a ser **Quedarse la carta y pasar**; si te llega un castigo apilado, dice cuántas cartas robarías.
+- Con **Agitar para ejecutar la acción principal** activado en Ajustes, agitar el móvil roba una carta. Nunca pasa el turno ni se lleva un castigo por ti.
+- **Más acciones del juego** también roba, dice cómo vas y cómo van los rivales, y lee la carta de la mesa. Con la regla de la última carta, empieza por declarar la tuya, pillar a un rival y la lista de vigilancia, que también son botones encima de la mano.
+
 ## Las cartas
 
 - **Números (0–9)**: valen su número al recuento.
@@ -45,6 +53,10 @@ Aquí nadie grita: el número de cartas de cada jugador se **consulta cuando qui
 la **S** dice cómo vas (cartas, color en vigor, carta de arriba y puntos) y **Shift+S**
 repasa a los rivales de un tirón. Fijarte en quién anda corto de cartas es parte del
 juego. Pulsa **Ctrl+F1** para ver todos los atajos.
+
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
 
 ## Cómo jugar con lector de pantalla
 

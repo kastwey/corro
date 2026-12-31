@@ -30,12 +30,16 @@ const t = (key: string, vars?: Record<string, any>): string => tSync(`game.${key
 
 /**
  * Who actually WON: the winnerId alone, every member of a winning Journey seat, or every
- * member of the winning Forbidden Words team, plus the team name for the banner. A Forbidden
+ * member of the winning Forbidden Words team, plus the team name for the banner. Race partners
+ * win together too, though the server names only the one who brought the last piece home. A Forbidden
  * Words side of ONE (everyone for themselves) is a lone winner, not a team.
  */
 export function winningSide(state: GameState): { ids: Set<string>; teamName: string | null } {
 	const ids = new Set<string>();
 	if (state.winnerId) ids.add(state.winnerId);
+	if (state.winnerId && state.race?.teamsMode) {
+		for (const player of state.players ?? []) if (player.finishPlace === 1) ids.add(player.id);
+	}
 	const forbiddenTeam = state.winnerId
 		? state.forbidden?.teams.find(team => team.memberIds.includes(state.winnerId!)) ?? null
 		: null;
@@ -109,6 +113,14 @@ export function computeStandings(state: GameState, winnerIds?: Set<string>): Sta
 	return rows;
 }
 
+/** One side of a match in words: a name, or "the red team: Ana and Berto". */
+export function sideName(state: GameState, memberIds: string[], teamIndex?: number | null): string {
+	const members = joinList(memberIds.map(id => state.players?.find(p => p.id === id)?.name ?? id));
+	return teamIndex != null && memberIds.length > 1
+		? tSync('game.end_team_members', { team: teamDisplayName(teamIndex, (k, v) => tSync(k, v)), members })
+		: members;
+}
+
 /**
  * The rows to show: the server's sealed table when the family sealed one, and the plain ranked
  * list of players otherwise. A team row names the team first and its members after — the same
@@ -122,19 +134,11 @@ export function standingsRows(state: GameState, winnerIds?: Set<string>): Standi
 	if (!sides || sides.length === 0) return computeStandings(state, winners);
 
 	const players = state.players ?? [];
-	const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? id;
 	return sides.map(side => {
-		const members = joinList(side.memberIds.map(nameOf));
-		const named = side.teamIndex != null && side.memberIds.length > 1
-			? tSync('game.end_team_members', {
-				team: teamDisplayName(side.teamIndex, (k, v) => tSync(k, v)),
-				members,
-			})
-			: members;
 		return {
 			playerId: side.memberIds[0] ?? '',
 			memberIds: side.memberIds,
-			name: named,
+			name: sideName(state, side.memberIds, side.teamIndex),
 			place: side.place,
 			isBankrupt: side.memberIds.every(id => players.find(p => p.id === id)?.isBankrupt === true),
 			isWinner: side.memberIds.some(id => winners.has(id)),

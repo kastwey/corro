@@ -8,6 +8,16 @@ Answer questions from six categories, earn a wedge at each colour headquarters, 
 - **Ctrl+F1** opens the complete list of shortcuts available in this game.
 - **Ctrl+Shift+F1** shows the active rules, including judge type, difficulty and winning conditions.
 
+## On a phone
+
+With VoiceOver or TalkBack, double-tap where this says tap, and double-tap keeping the second tap down for a long press.
+
+- **Tap Roll dice**, above the wheel. A list opens with the squares you can reach, clockwise from 12 o'clock: tap one. **Minimize** leaves the list for later, so you can look at the wheel; **More game actions** goes back to it.
+- **Tap a square** that says you can move there to go to it. Any other tap, or a **long press**, opens the menu of that square.
+- **The question** says what it is worth, and the cursor is already in the box for your answer.
+- **More game actions** takes you to your square and to every square with pieces, and says the current question and who it waits for, your wedges, everyone else's, whose turn it is and the last announcements.
+- **Shake to take the default action**, in the **Settings** menu, lets you roll by shaking the phone, never past a choice or a question that is waiting.
+
 ## Your turn
 - **Space**: roll the die.
 - After rolling, a list of the possible destinations opens (you can **drag** it by its title or **minimize** it to see the whole board): confirm one there, or press **Escape** to go to the board — the reachable squares are highlighted — cycle them with **D** (**Shift+D** to go back) and press **Enter** on the one you want. With a mouse, just **click the highlighted square**.

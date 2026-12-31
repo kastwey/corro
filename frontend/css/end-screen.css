@@ -85,3 +85,27 @@
   flex-direction: column;
   gap: 0.25rem;
 }
+
+/* Between rounds: the table behind is a round that has not started, so it is not shown. */
+.game-dialog.dialog-round-break {
+  width: 37rem;
+  overflow-y: auto;
+}
+
+.game-dialog.dialog-round-break::backdrop {
+  background: var(--bg);
+}
+
+.round-break__results th:first-child {
+  text-align: left;
+  width: auto;
+}
+
+.round-break__results :is(th, td):not(:first-child) {
+  text-align: right;
+}
+
+.round-break__countdown,
+.round-break__waiting {
+  margin: 0;
+}

@@ -59,6 +59,7 @@ public static class ForbiddenTurnFlow
 
 		var deck = context.GameState.ForbiddenDeck
 			?? throw new InvalidOperationException("forbidden deck missing from authoritative state");
+		var cycle = state.Cycle;
 		var advance = ForbiddenRulebook.CompleteTurn(state, deck, runtime.Rules);
 		if (advance.GameOver && advance.WinnerTeamIndex is { } winnerIndex)
 		{
@@ -95,7 +96,21 @@ public static class ForbiddenTurnFlow
 			});
 		}
 		context.GameState.CurrentTurn = state.Turn.ClueGiverId;
-		await ForbiddenFamily.AnnouncePreparingTurnAsync(context.Announce, context.GameState);
+		if (state.Cycle == cycle)
+		{
+			await ForbiddenFamily.AnnouncePreparingTurnAsync(context.Announce, context.GameState);
+		}
+		else
+		{
+			// Everybody has given clues once more: that is a round here.
+			await RoundBreaks.BeginAsync(context, cycle, state.Teams.OrderByDescending(side => side.Score)
+				.Select(side => new RoundBreakRow
+				{
+					MemberIds = side.MemberIds.ToList(),
+					TeamIndex = solo ? null : side.TeamIndex,
+					Total = side.Score,
+				}));
+		}
 		return new ForbiddenActionResponse { Action = "timeout", TurnEnded = true };
 	}
 

@@ -22,11 +22,15 @@ import type {
 	CategoriesVerdict, GameState,
 } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
+import { reconcileChildren } from './domReconcile.js';
 
 export interface CategoriesBoardDeps {
 	getGameState: () => GameState | null;
 	getMyPlayerId: () => string | null;
 	announce: (text: string) => void;
+	/** Opens "More game actions" from the menu of an answer, and comes back to it. */
+	openGameActions?: (opener: HTMLElement) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	sounds: {
 		playEvent: (eventKey: string) => void;
@@ -64,7 +68,13 @@ const URGENT_SAVE_SECONDS = 5;
  */
 const ECHO_LIFETIME_MS = 12_000;
 
-const visible = (element: HTMLElement) => !element.hidden;
+/** A button inside a hidden section cannot take the focus, whatever its own attribute says. */
+const visible = (element: HTMLElement) => !element.closest('[hidden]');
+
+/** Everybody's typing repaints everybody. Text put back as it was makes VoiceOver lose its place. */
+function setText(element: HTMLElement, text: string): void {
+	if (element.textContent !== text) element.textContent = text;
+}
 
 type Verdict = Exclude<CategoriesVerdict, 'pending'>;
 
@@ -91,6 +101,7 @@ export class CategoriesBoard {
 	private readonly confirmButton: HTMLButtonElement;
 	private readonly lastRuling: HTMLElement;
 	private readonly reviewNav: RovingToolbarList;
+	private readonly touch = prefersTouchInteraction(document);
 
 	/** The sheet as this player has typed it, keyed by category id. It is the client's own copy:
 	 *  the server's projection of my answers can lag a keystroke behind, and re-rendering from it
@@ -107,6 +118,8 @@ export class CategoriesBoard {
 	/** The round whose sheet is currently built, so typing is never re-rendered out from under
 	 *  the caret. */
 	private sheetRound = -1;
+	/** The box last written in, which is where "your answers" are for this player. */
+	private lastBox: HTMLInputElement | null = null;
 	/** "<round>:<prompt>" of the review rows currently built, for the same reason. */
 	private reviewKey = '';
 	private timerStartedAt: string | null = null;
@@ -118,7 +131,7 @@ export class CategoriesBoard {
 	constructor(private readonly element: HTMLElement, private readonly deps: CategoriesBoardDeps) {
 		resetCardBoard(element, 'categories-board');
 		element.setAttribute('aria-label', this.t('categories_surface_label'));
-		element.setAttribute('role', 'application');
+		element.setAttribute('role', surfaceRole(document));
 
 		this.shell = document.createElement('div');
 		this.shell.className = 'categories-shell';
@@ -135,10 +148,6 @@ export class CategoriesBoard {
 				<h2 class="categories-title"></h2>
 				<p class="categories-subtitle"></p>
 			</div>
-			<section class="categories-scoreboard" aria-labelledby="categories-score-title">
-				<h3 id="categories-score-title"></h3>
-				<ol class="categories-score-list"></ol>
-			</section>
 			<section class="categories-now" aria-labelledby="categories-now-title">
 				<h3 id="categories-now-title"></h3>
 				<p class="categories-now__line"></p>
@@ -189,6 +198,10 @@ export class CategoriesBoard {
 				     this must never read a third time over the next category. -->
 				<div class="categories-last-ruling" aria-hidden="true" hidden></div>
 			</section>
+			<section class="categories-scoreboard" aria-labelledby="categories-score-title">
+				<h3 id="categories-score-title"></h3>
+				<ol class="categories-score-list"></ol>
+			</section>
 		`;
 		element.appendChild(this.shell);
 
@@ -215,10 +228,12 @@ export class CategoriesBoard {
 
 		this.reviewNav = new RovingToolbarList({
 			list: this.reviewList,
-			itemSelector: '.categories-answer',
+			itemSelector: this.touch ? '.categories-answer__main' : '.categories-answer',
+			rowSelector: this.touch ? '.categories-answer' : undefined,
 			toolbarButtonSelector: '.categories-verdict',
 			menuLabel: () => this.t('categories_answer_menu'),
 			closeLabel: () => this.deps.tSync('game.actions.close_menu'),
+			touchExit: deps.openGameActions && { label: () => this.deps.tSync('game.actions.more'), open: deps.openGameActions },
 			menuClass: 'categories-answer-context-menu',
 			menuItemClass: 'categories-answer-context-menu-item',
 			fallbackFocus: () => (visible(this.confirmButton) ? this.confirmButton : this.shell),
@@ -244,6 +259,9 @@ export class CategoriesBoard {
 			if (!(input instanceof HTMLInputElement)) return;
 			this.sheet.set(input.dataset.categoryId ?? '', input.value);
 			this.scheduleSave();
+		});
+		this.sheetList.addEventListener('focusin', event => {
+			if (event.target instanceof HTMLInputElement) this.lastBox = event.target;
 		});
 		// Leaving a field is a decision: never let the debounce outlive it.
 		this.sheetList.addEventListener('focusout', () => this.saveNow());
@@ -467,9 +485,9 @@ export class CategoriesBoard {
 
 		this.localizeStatic();
 		this.renderScores(gs);
-		this.nowLine.textContent = categoriesNowPlayingText(gs, myId, this.deps.tSync) ?? '';
-		this.dutyLine.textContent = categoriesDutyText(gs, myId, this.deps.tSync) ?? '';
-		this.progressLine.textContent = categoriesProgressText(gs, this.deps.tSync) ?? '';
+		setText(this.nowLine, categoriesNowPlayingText(gs, myId, this.deps.tSync) ?? '');
+		setText(this.dutyLine, categoriesDutyText(gs, myId, this.deps.tSync) ?? '');
+		setText(this.progressLine, categoriesProgressText(gs, this.deps.tSync) ?? '');
 		this.renderDie(round.letter, round.roundNumber);
 
 		// The sheet is the writers' surface; the judge never has one. Both are hidden during
@@ -533,12 +551,25 @@ export class CategoriesBoard {
 		// The sheet is on screen during the preparing phase so the categories can be READ before
 		// the clock runs, which is the whole point of that phase. Its heading cannot promise a
 		// letter that has not been dealt, so until then it says what it is waiting for.
-		this.sheetHeading.textContent = round.letter
+		setText(this.sheetHeading, round.letter
 			? this.t('categories_sheet_title', { letter: round.letter })
-			: this.t('categories_sheet_title_waiting');
-		if (this.sheetRound === round.roundNumber) return;
+			: this.t('categories_sheet_title_waiting'));
+		if (this.sheetRound !== round.roundNumber) this.buildSheet(round);
+		this.lockSheet(round.phase === 'writing' && !categoriesCanWrite(round, this.deps.getMyPlayerId() ?? ''));
+	}
 
+	/** What is written after "I have finished" is never sent, so the boxes stop taking it. */
+	private lockSheet(locked: boolean): void {
+		for (const input of Array.from(this.sheetList.querySelectorAll<HTMLInputElement>('.categories-sheet-input'))) {
+			input.readOnly = locked;
+			if (locked) input.setAttribute('aria-describedby', this.finishHint.id);
+			else input.removeAttribute('aria-describedby');
+		}
+	}
+
+	private buildSheet(round: CategoriesRoundState): void {
 		this.sheetRound = round.roundNumber;
+		this.lastBox = null;
 		this.sheet.clear();
 		this.sheetList.innerHTML = '';
 		const myId = this.deps.getMyPlayerId();
@@ -561,6 +592,8 @@ export class CategoriesBoard {
 			input.value = mine?.text ?? '';
 			input.autocomplete = 'off';
 			input.spellcheck = false;
+			input.setAttribute('autocorrect', 'off');
+			input.setAttribute('enterkeyhint', 'next');
 			input.maxLength = 60;
 			item.append(label, input);
 			this.sheetList.appendChild(item);
@@ -578,15 +611,15 @@ export class CategoriesBoard {
 		const prompt = round.prompts[round.reviewIndex];
 		if (!prompt) return;
 
-		this.reviewHeading.textContent = this.t('categories_review_title');
-		this.reviewCategory.textContent = this.t('categories_review_category', {
+		setText(this.reviewHeading, this.t('categories_review_title'));
+		setText(this.reviewCategory, this.t('categories_review_category', {
 			category: prompt.name,
 			position: round.reviewIndex + 1,
 			count: round.prompts.length,
 			letter: round.letter,
-		});
+		}));
 		this.confirmButton.hidden = !judging;
-		this.confirmButton.textContent = this.t('categories_confirm_button');
+		setText(this.confirmButton, this.t('categories_confirm_button'));
 		this.renderLastRuling(gs, round);
 
 		// The answers themselves are part of the key. They are frozen when the review opens, but
@@ -611,23 +644,36 @@ export class CategoriesBoard {
 		}
 		this.reviewKey = key;
 
+		// Whoever is reading the answers stays on those of the same player in the next category.
+		const readingId = document.activeElement?.closest<HTMLElement>('.categories-answer')?.dataset.playerId;
 		this.reviewList.innerHTML = '';
 		for (const answer of prompt.answers) {
 			const item = document.createElement('li');
 			item.className = 'categories-answer';
-			item.tabIndex = -1;
 			item.dataset.playerId = answer.playerId;
+			const judged = judging && answer.text.trim().length > 0;
+			// VoiceOver does not read the name of a list item that has buttons inside, so on a touch
+			// screen the answer is itself the one button, as a card of the hand is.
+			let face: HTMLElement = item;
+			if (this.touch) {
+				face = document.createElement('div');
+				face.className = 'categories-answer__main';
+				if (judged) this.opensVerdicts(face);
+				item.appendChild(face);
+			}
+			face.tabIndex = -1;
 
 			const text = document.createElement('span');
 			text.className = 'categories-answer__text';
 			text.textContent = categoriesAnswerLabel(gs, answer, round.letter, this.deps.tSync);
-			item.appendChild(text);
+			face.appendChild(text);
 
 			// A blank answer has nothing to rule on, so it carries no actions: the judge walks
 			// past it instead of being asked a question with one possible answer.
-			if (judging && answer.text.trim().length > 0) {
+			if (judged) {
 				const actions = document.createElement('span');
 				actions.className = 'categories-answer__actions';
+				if (this.touch) actions.setAttribute('aria-hidden', 'true');
 				for (const verdict of CATEGORIES_VERDICTS) {
 					const button = document.createElement('button');
 					button.type = 'button';
@@ -637,6 +683,7 @@ export class CategoriesBoard {
 					button.textContent = categoriesVerdictLabel(verdict, this.deps.tSync);
 					button.addEventListener('click', () => {
 						this.verdicts.set(answer.playerId, verdict);
+						if (this.touch) face.focus(); // never left on a button hidden from the screen reader
 						this.refreshVerdictButtons(gs, prompt, round.letter);
 						// Spoken only. The judge can SEE which verdict is in force — the buttons
 						// carry it — and what a category finally decided has its own panel. The
@@ -653,7 +700,27 @@ export class CategoriesBoard {
 			this.reviewList.appendChild(item);
 		}
 		this.refreshVerdictButtons(gs, prompt, round.letter);
-		this.reviewNav.refreshRovingTabindex();
+		const items = this.reviewNav.getItems();
+		this.reviewNav.setRovingItem(items, Math.max(0,
+			items.findIndex(item => item.closest<HTMLElement>('.categories-answer')!.dataset.playerId === readingId)));
+	}
+
+	/** Not a native button: its painted verdicts are beside it, and it takes its keys from here. */
+	private opensVerdicts(face: HTMLElement): void {
+		face.setAttribute('role', 'button');
+		face.setAttribute('aria-haspopup', 'menu');
+		const open = () => {
+			const items = this.reviewNav.getItems();
+			this.reviewNav.setRovingItem(items, items.indexOf(face));
+			this.reviewNav.openContextMenu(face);
+		};
+		face.addEventListener('click', open);
+		face.addEventListener('keydown', event => {
+			if ((event.key !== 'Enter' && event.key !== ' ') || event.repeat) return;
+			event.preventDefault();
+			event.stopPropagation();
+			open();
+		});
 	}
 
 	/**
@@ -697,7 +764,9 @@ export class CategoriesBoard {
 			if (!answer) continue;
 			const verdict = this.verdicts.get(playerId);
 			const line = categoriesAnswerLabel(gs, answer, letter, this.deps.tSync);
-			item.setAttribute('aria-label', answer.text.trim() && verdict
+			// On a touch screen a row with no verdict to give is plain text, and that is its name.
+			const named = this.touch ? item.querySelector<HTMLElement>('.categories-answer__main[role="button"]') : item;
+			named?.setAttribute('aria-label', answer.text.trim() && verdict
 				? `${line} ${this.t('categories_verdict_in_force', { verdict: categoriesVerdictLabel(verdict, this.deps.tSync) })}`
 				: line);
 			for (const button of Array.from(item.querySelectorAll<HTMLButtonElement>('.categories-verdict'))) {
@@ -707,22 +776,27 @@ export class CategoriesBoard {
 	}
 
 	private renderScores(gs: GameState): void {
-		const focused = document.activeElement?.closest<HTMLElement>('[data-score-player]')?.dataset.scorePlayer;
-		this.scoreList.innerHTML = '';
 		const ranked = (gs.categories?.players ?? []).slice().sort((a, b) => b.score - a.score);
-		for (const player of ranked) {
-			const item = document.createElement('li');
-			item.className = 'categories-score';
-			item.dataset.scorePlayer = player.playerId;
-			item.textContent = this.t('categories_score_line', {
-				player: categoriesPlayerName(gs, player.playerId),
-				score: player.score,
-			});
-			this.scoreList.appendChild(item);
-		}
-		if (focused) {
-			this.scoreList.querySelector<HTMLElement>(`[data-score-player="${focused}"]`)?.focus();
-		}
+		reconcileChildren(this.scoreList, {
+			items: ranked,
+			key: player => player.playerId,
+			keyOf: item => (item as HTMLElement).dataset.scorePlayer,
+			create: player => {
+				const item = document.createElement('li');
+				item.className = 'categories-score';
+				item.dataset.scorePlayer = player.playerId;
+				setText(item, this.scoreLine(gs, player));
+				return item;
+			},
+			update: (item, player) => setText(item, this.scoreLine(gs, player)),
+		});
+	}
+
+	private scoreLine(gs: GameState, player: { playerId: string; score: number }): string {
+		return this.t('categories_score_line', {
+			player: categoriesPlayerName(gs, player.playerId),
+			score: player.score,
+		});
 	}
 
 	// ── Clock ─────────────────────────────────────────────────────────────────
@@ -797,7 +871,7 @@ export class CategoriesBoard {
 	/** Home is wherever this player's job is: the sheet while writing, the answers while ruling. */
 	focusHand(): void {
 		if (visible(this.reviewSection) && this.reviewNav.focusItem()) return;
-		const input = this.sheetList.querySelector<HTMLInputElement>('.categories-sheet-input');
+		const input = this.lastBox ?? this.sheetList.querySelector<HTMLInputElement>('.categories-sheet-input');
 		if (visible(this.sheetSection) && input) {
 			input.focus();
 			return;
@@ -829,12 +903,12 @@ export class CategoriesBoard {
 	}
 
 	private localizeStatic(): void {
-		this.required('.categories-title').textContent = this.t('categories_title');
-		this.required('.categories-subtitle').textContent = this.t('categories_subtitle');
-		this.required('#categories-score-title').textContent = this.t('categories_scores_title');
-		this.required('#categories-now-title').textContent = this.t('categories_now_title');
-		this.startButton.textContent = this.t('categories_start_button');
-		this.finishButton.textContent = this.t('categories_finish_button');
+		setText(this.required('.categories-title'), this.t('categories_title'));
+		setText(this.required('.categories-subtitle'), this.t('categories_subtitle'));
+		setText(this.required('#categories-score-title'), this.t('categories_scores_title'));
+		setText(this.required('#categories-now-title'), this.t('categories_now_title'));
+		setText(this.startButton, this.t('categories_start_button'));
+		setText(this.finishButton, this.t('categories_finish_button'));
 	}
 
 	private availability(button: HTMLButtonElement, available: boolean, hint: HTMLElement, reason: string): void {
@@ -846,7 +920,7 @@ export class CategoriesBoard {
 		}
 		button.setAttribute('aria-disabled', String(!available));
 		hint.hidden = available;
-		hint.textContent = available ? '' : reason;
+		setText(hint, available ? '' : reason);
 		if (available) button.removeAttribute('aria-describedby');
 		else button.setAttribute('aria-describedby', hint.id);
 	}

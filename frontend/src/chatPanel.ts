@@ -26,6 +26,7 @@ import {
 	completeMention as replaceMentionText, mentionAtCaret, TABLE_NAME_SHAPE,
 } from './mentions.js';
 import { MentionList } from './mentionList.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import { soundEvents } from './soundEvents.js';
 import type { ChatMessageDto, Player } from './models.js';
 
@@ -38,6 +39,8 @@ export interface ChatPanelDeps {
 	focusBoard: () => void;
 	/** Close another floating utility (currently voice chat) before text chat opens. */
 	beforeOpen?: () => void;
+	/** Say something about the panel itself, at once. */
+	announce?: (text: string) => void;
 	/** Store the rendered line in the global announcement history without speaking it twice. */
 	recordHistory?: (text: string) => void;
 }
@@ -114,7 +117,7 @@ export class ChatPanel {
 		panel.className = 'game-dialog chat-panel';
 		panel.hidden = true;
 		panel.innerHTML = `
-			<div class="chat-application" role="application" aria-labelledby="chat-panel-title">
+			<div class="chat-application" role="${surfaceRole(document)}" aria-labelledby="chat-panel-title">
 				<h2 class="dialog-title" id="chat-panel-title"></h2>
 				<div class="chat-disclaimer" id="chat-panel-disclaimer" hidden>
 					<p id="chat-disclaimer-text" tabindex="0"></p>
@@ -168,6 +171,8 @@ export class ChatPanel {
 			input: this.input!,
 			onChoose: name => this.insertMention(name),
 			onTyped: () => this.refreshMentions(),
+			announce: text => this.deps?.announce?.(text),
+			countText: count => t('lobby.chat.matchesTouch', { count }),
 		});
 
 		this.sendBtn.addEventListener('click', () => void this.sendCurrent());
@@ -444,9 +449,11 @@ export class ChatPanel {
 		if (this.mentionOptions.length === 0) { this.closeMentions(); return; }
 
 		this.mentionStart = caret - typed.length - 1;
-		// Typing lands focus on the list, as this panel's contract has always said: the reader
-		// hears the current best match, and ←/→ go back to the text.
-		this.mentions!.show(this.mentionOptions.map(p => p.name));
+		// With a keyboard, typing lands focus on the list: the reader hears the current best match,
+		// and ←/→ go back to the text. On a touch screen that would put the on-screen keyboard away
+		// in the middle of a name, so the focus stays and the number of names is said instead.
+		const touch = prefersTouchInteraction(document);
+		this.mentions!.show(this.mentionOptions.map(p => p.name), { takeFocus: !touch, silent: !touch });
 	}
 
 	private closeMentions(): void {

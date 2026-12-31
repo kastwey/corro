@@ -41,6 +41,13 @@ test('a card that moves you after landing resolves cleanly and the turn complete
 	await expect(reveal).toBeVisible();
 	await expect(reveal.locator('svg[data-card-art="package"]')).toBeVisible();
 	await expect(reveal.locator('.card-reveal__deck-label')).toBeVisible();
+	// The card is no obstacle on a phone: the first touch on what is seen beside it works.
+	const endTurn = actionButton(ana, 'endTurn');
+	await expect(endTurn).toBeVisible();
+	expect(await endTurn.evaluate(button => {
+		const { left, top, width, height } = button.getBoundingClientRect();
+		return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+	})).toBe(true);
 	for (const theme of ['light', 'dark']) {
 		await ana.locator('html').evaluate((html, theme) => { html.dataset.theme = theme; }, theme);
 		await flushAxeAudit(ana);
@@ -55,10 +62,7 @@ test('a card that moves you after landing resolves cleanly and the turn complete
 	await expect(square(ana, 0)).toHaveClass(/\bfocused\b/);
 	await expect(square(ana, 0)).not.toBeFocused();
 
-	// The visual card covers the toolbar at this viewport. Dismiss it, then pass play to Berto.
-	await ana.keyboard.press('Escape');
-	await expect(reveal).toBeHidden();
-	await actionButton(ana, 'endTurn').tap();
+	await endTurn.tap();
 	await expect(actionButton(berto, 'rollDice')).toBeVisible();
 });
 

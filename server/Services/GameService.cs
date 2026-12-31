@@ -58,6 +58,8 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 		_settings = settings ?? new GameSettings();
 	}
 
+	private readonly RoundBreakOptions? _roundBreak;
+
 	public string GameId { get; private set; }
 	public bool IsGameActive { get; private set; }
 
@@ -74,8 +76,10 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 		IAuctionRulebook auctionRulebook,
 		string? gameId = null,
 		ILogger<GameService>? logger = null,
-		IRandomSource? randomSource = null)
+		IRandomSource? randomSource = null,
+		RoundBreakOptions? roundBreak = null)
 	{
+		_roundBreak = roundBreak;
 		_rulebook = rulebook ?? throw new ArgumentNullException(nameof(rulebook));
 		_commandDispatcher = new CommandDispatcher(rulebook, auctionRulebook);
 		_logger = logger;
@@ -222,6 +226,7 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 				Helper = _gameHelper,
 				Settings = _settings,
 				Random = _random,
+				RoundBreak = _roundBreak?.Duration ?? TimeSpan.Zero,
 				// A restored game whose package wasn't re-attached falls back to the snapshot's
 				// board (with the family's default rules), like it always did.
 				FamilyRuntime = _familyRuntime ?? GameFamilies.For(_gameState.GameType).RuntimeFromState(_gameState),

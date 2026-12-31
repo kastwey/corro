@@ -16,6 +16,34 @@ export function speechYieldsToFocus(doc: Document): boolean {
 		|| /^mac/i.test(navigator?.userAgentData?.platform || navigator?.platform || '');
 }
 
+/**
+ * A translator that takes the `<key>_touch` wording on a touch screen, where there is one: a line that
+ * names keys is no use without a keyboard. A missing key comes back as itself.
+ */
+export function touchWording(
+	translate: (key: string, vars?: any) => string,
+): (key: string, vars?: any) => string {
+	return (key, vars) => {
+		if (!prefersTouchInteraction(document)) return translate(key, vars);
+		const touch = translate(`${key}_touch`, vars);
+		return touch === `${key}_touch` ? translate(key, vars) : touch;
+	};
+}
+
+/**
+ * The role of a surface whose arrows do something: a board, a roster. A keyboard screen reader hands
+ * those keys over inside an application. A touch screen has no arrows, and there VoiceOver only reads
+ * the application as one more stop before what is inside it.
+ */
+export function surfaceRole(doc: Document): 'application' | 'group' {
+	return prefersTouchInteraction(doc) ? 'group' : 'application';
+}
+
+/** The same, for the surfaces the page already comes with. */
+export function easeStaticSurfaces(doc: Document): void {
+	doc.querySelectorAll('[role="application"]').forEach(surface => surface.setAttribute('role', surfaceRole(doc)));
+}
+
 type AriaNotify = (text: string, options: { priority: AnnouncementPriority }) => void;
 type NotifySource = { ariaNotify?: AriaNotify };
 type FeaturePolicyProbe = { features?: () => string[]; allowsFeature: (name: string) => boolean };

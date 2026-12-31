@@ -16,8 +16,8 @@
 import type { GameState, TriviaBoardDef } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
-import { queryItems, type BoardQuery, type SquareMenu } from './boardQueries.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { placeItems, queryItems, type BoardQuery, type SquareMenu } from './boardQueries.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { tokenIconHtml } from './tokenIcons.js';
 
@@ -43,7 +43,7 @@ const t = (deps: TriviaBoardDeps, key: string, vars?: Record<string, unknown>) =
 	deps.tSync(`game.${key}`, vars);
 
 /** The i18n key for a category's (themeable) name — letter-suffixed a..f, matching the server. */
-const catKey = (category: number) => `game.trivia_cat_${String.fromCharCode(97 + category)}`;
+export const catKey = (category: number) => `game.trivia_cat_${String.fromCharCode(97 + category)}`;
 
 /** The i18n key for a category's fixed colour NAME (blue/pink/…). The colour is engine-level
  *  (index → colour, same as the CSS and the colour-jump letters), so it is not themed. */
@@ -110,6 +110,7 @@ export class TriviaBoard {
 	private pieceEls = new Map<string, HTMLElement>();
 	/** The animator's node for a piece (where to DRAW it, mid-walk); null → its authoritative node. */
 	private displayPositionCb: ((playerId: string) => string | null) | null = null;
+	private walking: () => boolean = () => false;
 
 	private touch = false;
 	/** Where my piece last came to rest. */
@@ -128,7 +129,10 @@ export class TriviaBoard {
 
 	/** The animator supplies the node to draw each piece on while it walks; without it the piece
 	 *  sits on its authoritative node. */
-	setDisplayPositionCallback(cb: (playerId: string) => string | null): void { this.displayPositionCb = cb; }
+	setDisplayPositionCallback(cb: (playerId: string) => string | null, walking: () => boolean = () => false): void {
+		this.displayPositionCb = cb;
+		this.walking = walking;
+	}
 
 	update(gs: GameState): void {
 		const board = gs.triviaBoard;
@@ -143,10 +147,8 @@ export class TriviaBoard {
 	/** The marked square follows my piece once it lands. Only the mark: moving the focus there would
 	 *  cut VoiceOver off in the middle of the roll. */
 	private followMyPiece(): void {
-		const me = this.deps.getMyPlayerId();
-		const mine = this.nodeOf(me);
-		const drawn = me === null ? null : this.displayPositionCb?.(me) ?? mine;
-		if (!mine || mine === this.landedOn || drawn !== mine) return;
+		const mine = this.nodeOf(this.deps.getMyPlayerId());
+		if (!mine || mine === this.landedOn || this.walking()) return;
 		this.landedOn = mine;
 		this.selectQuietly(mine);
 	}
@@ -237,8 +239,17 @@ export class TriviaBoard {
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
 	visit(node: string): void {
 		this.selectQuietly(node);
-		if (!this.touch) this.applyCursor(true);
-		(this.touch ? this.cellEl(node) : this.element)?.focus();
+		if (this.touch) this.cellEl(node)?.focus();
+		else if (document.activeElement === this.element) this.announceCursor();
+		else this.element.focus(); // which says the square (see arrive)
+	}
+
+	/** The focus reached the board itself. A keyboard explores from the cursor; a touch screen has no
+	 *  cursor, so the focus goes on to the square of my piece. */
+	arrive(quiet: boolean): boolean {
+		if (this.touch) this.visit(this.nodeOf(this.deps.getMyPlayerId()) ?? this.cursor);
+		else if (!quiet) this.announceCursor();
+		return true;
 	}
 
 	/** Offer the roll's legal landings for direct board selection: highlight them and set the
@@ -275,11 +286,14 @@ export class TriviaBoard {
 			const cell = this.cellEl(id);
 			if (!cell) continue;
 			nameSquare(cell, [
-				this.optionLabel(board, id),
-				...this.occupantsOf(id),
+				this.squareName(board, id),
 				...(this.moveOptions.includes(id) ? [t(this.deps, 'trivia_cell_destination')] : []),
-			].join('. '));
+			].join('. '), this.walking());
 		}
+	}
+
+	private squareName(board: TriviaBoardDef, node: string): string {
+		return [this.optionLabel(board, node), ...this.occupantsOf(node)].join('. ');
 	}
 
 	// ── menus ────────────────────────────────────────────────────────────────
@@ -299,10 +313,11 @@ export class TriviaBoard {
 		};
 	}
 
-	/** Where this roll can take me, my piece, and the questions the keyboard asks with S and Shift+S. */
+	/** Where this roll can take me, the pieces, what the table waits for, and the wedges. */
 	gameMenuItems(): PopupMenuItem[] {
 		const board = this.board();
 		const queries: BoardQuery[] = [
+			{ actionKey: 'question', labelKey: 'game.actions.trivia_question', run: () => this.announceQuestion() },
 			{ actionKey: 'statusMine', labelKey: 'game.help_cmd_trivia_wedges_mine', run: () => this.announceMyWedges() },
 			{ actionKey: 'statusRivals', labelKey: 'game.help_cmd_trivia_wedges_rivals', run: () => this.announceRivalWedges() },
 		];
@@ -312,6 +327,8 @@ export class TriviaBoard {
 				submenu: { items: this.moveOptions.map(node => ({ label: this.optionLabel(board, node), onSelect: () => { this.pickAt(node); } })) },
 			}] : []),
 			this.mySquareItem(),
+			...(board ? placeItems(t(this.deps, 'actions.focus_pieces'), this.occupiedNodes(),
+				node => this.squareName(board, node), node => this.visit(node)) : []),
 			...queryItems(queries, this.deps.tSync),
 		];
 	}
@@ -424,14 +441,19 @@ export class TriviaBoard {
 	private occupiedNodes(): string[] {
 		const gs = this.deps.getGameState();
 		if (!gs?.trivia) return [];
-		const set = new Set(gs.trivia.players.filter(p => !p.retired).map(p => p.node));
+		const set = new Set(gs.trivia.players.filter(p => !p.retired).map(p => this.drawnOn(p)));
 		// Order by their position in the node list, so cycling walks the wheel predictably.
 		return this.nodes.map(n => n.id).filter(id => set.has(id));
 	}
 
 	private nodeOf(playerId: string | null): string | null {
-		const gs = this.deps.getGameState();
-		return gs?.trivia?.players.find(p => p.playerId === playerId)?.node ?? null;
+		const player = this.deps.getGameState()?.trivia?.players.find(p => p.playerId === playerId);
+		return player ? this.drawnOn(player) : null;
+	}
+
+	/** Where a piece is painted: one that is still walking has not arrived. */
+	private drawnOn(player: { playerId: string; node: string }): string {
+		return this.displayPositionCb?.(player.playerId) ?? player.node;
 	}
 
 	private moveHighlight(): void {
@@ -476,7 +498,7 @@ export class TriviaBoard {
 
 	private occupantsOf(nodeId: string): string[] {
 		const gs = this.deps.getGameState();
-		return (gs?.trivia?.players ?? []).filter(p => p.node === nodeId && !p.retired).map(p => {
+		return (gs?.trivia?.players ?? []).filter(p => this.drawnOn(p) === nodeId && !p.retired).map(p => {
 			const name = gs!.players.find(pl => pl.id === p.playerId)?.name ?? p.playerId;
 			return t(this.deps, 'trivia_cell_piece_of', { player: name });
 		});
@@ -505,6 +527,27 @@ export class TriviaBoard {
 				: t(this.deps, `trivia_region_${REGION_KEYS[octant(ringAngle(k, board.ring.length))]}`);
 		}
 		if (text) this.deps.announce(text);
+	}
+
+	/** What the table waits for: the question, who answers it, what was answered and who judges. */
+	private announceQuestion(): void {
+		const gs = this.deps.getGameState();
+		if (!gs?.trivia) return;
+		const nameOf = (id: string) => gs.players.find(p => p.id === id)?.name ?? id;
+		const question = gs.trivia.pendingQuestion;
+		if (!question) {
+			this.deps.announce(t(this.deps, gs.trivia.pendingJudgeSetup ? 'trivia_waiting_judge_setup' : 'trivia_no_question'));
+			return;
+		}
+		const self = question.playerId === this.deps.getMyPlayerId() ? '_self' : '';
+		const player = nameOf(question.playerId);
+		const lines = [t(this.deps, `${question.isFinal ? 'trivia_final' : 'trivia_question'}${self}`,
+			{ player, cat: catKey(question.category), prompt: question.prompt })];
+		if (question.submitted) {
+			lines.push(t(this.deps, `trivia_answered${self}`, { player, answer: question.submitted }));
+			if (question.judgeId) lines.push(t(this.deps, 'trivia_waiting_judge', { judge: nameOf(question.judgeId) }));
+		}
+		this.deps.announce(lines.map(line => /[.!?]$/.test(line) ? line : `${line}.`).join(' '));
 	}
 
 	/** S: your own wedges (how many, which categories). */
@@ -542,7 +585,7 @@ export class TriviaBoard {
 		this.nodes = layoutWheel(board);
 
 		this.element.classList.add('trivia-board');
-		this.element.setAttribute('role', 'application');
+		this.element.setAttribute('role', surfaceRole(document));
 		this.element.setAttribute('aria-label', t(this.deps, 'trivia_board_label'));
 		this.element.tabIndex = 0;
 		this.touch = prefersTouchInteraction(document);
@@ -598,7 +641,7 @@ export class TriviaBoard {
 		for (const p of gs.trivia!.players) {
 			if (p.retired) continue;
 			const player = gs.players.find(pl => pl.id === p.playerId);
-			const node = this.displayPositionCb?.(p.playerId) ?? p.node;
+			const node = this.drawnOn(p);
 			const list = byNode.get(node) ?? [];
 			list.push({ playerId: p.playerId, color: player?.color, token: player?.token ?? '', wedges: p.wedges });
 			byNode.set(node, list);
@@ -706,6 +749,14 @@ export function triviaPositionSuffix(
 	const slot = board.ring[k];
 	if (!slot || slot.wedge) return '';
 	return tSync(`game.trivia_region_${REGION_KEYS[octant(ringAngle(k, board.ring.length))]}`);
+}
+
+/** The landings of a roll as they lie on the wheel: from 12 o'clock on, and from the centre outwards. */
+export function clockwise(board: TriviaBoardDef, options: readonly string[]): string[] {
+	const turn = (node: string) => node === 'C' ? -1
+		: node.startsWith('S') ? parseSpoke(node).spoke / CATS : parseRing(node) / board.ring.length;
+	const out = (node: string) => node.startsWith('S') ? parseSpoke(node).index : Infinity;
+	return [...options].sort((a, b) => turn(a) - turn(b) || out(a) - out(b));
 }
 
 function parseSpoke(node: string): { spoke: number; index: number } {

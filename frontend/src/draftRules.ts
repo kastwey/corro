@@ -117,6 +117,7 @@ export function draftCardHelp(
 	gs: GameState,
 	cardId: string,
 	tSync: (key: string, vars?: Record<string, unknown>) => string,
+	touch = false,
 ): string | null {
 	const def = draftCatalog(gs).get(cardId);
 	if (!def) return null;
@@ -144,6 +145,8 @@ export function draftCardHelp(
 			const penalty = gs.draftRules?.dessertPenalty ?? 6;
 			return tSync('game.draft_help_dessert', { bonus, penalty });
 		}
+		case 'extra':
+			return tSync(touch ? 'game.draft_help_extra_touch' : 'game.draft_help_extra');
 		default:
 			return null;
 	}

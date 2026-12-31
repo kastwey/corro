@@ -2,6 +2,14 @@
 
 Un pueblo ficticio de la a11yConf donde todas las barreras del juego están en los nombres, no en los mandos. Las situaciones de las cartas son sátira ficticia y no describen hechos reales.
 
+## En el móvil
+
+- **Toca** una casilla para leer toda su información. Si ahí puedes hacer algo, como comprar, construir o hipotecar, se abre su menú. Con VoiceOver o TalkBack, toca dos veces.
+- **Mantén pulsada** una casilla para abrir siempre su menú. Con VoiceOver o TalkBack, toca dos veces y mantén el segundo toque.
+- Los botones que hay antes del tablero son lo que puedes hacer ahora: tirar, comprar, terminar el turno.
+- **Más acciones del juego** tiene todo lo demás: tu dinero, de quién es el turno, cómo va una subasta, tus propiedades, los últimos anuncios y la forma de ir a la casilla de tu ficha o a la siguiente casilla libre.
+- **Agitar el móvil** tira los dados o, si ya has tirado, termina el turno. Antes pregunta si vas a perder una casilla que aún puedes comprar. Se activa en **Ajustes**, con **Agitar para ejecutar la acción principal**.
+
 ## Cómo se juega
 
 - Empiezas con 1.000 € y cobras 150 € al pasar por Salida.

@@ -54,15 +54,27 @@ public static class DraftTurnFlow
 			VisualNarrativeVars.AddPrivateCardIds(cardVars, new[] { result.Card.Id, result.SecondCard.Id });
 		}
 
-		if (result.Replaced)
+		if (result.Unchanged)
+		{
+			await context.Announcer.ToPlayer(player.Id,
+				two ? "game.draft_repicked_same_two_self" : "game.draft_repicked_same_self", cardVars);
+		}
+		else if (result.Replaced)
 		{
 			await context.Announcer.ToPlayer(player.Id,
 				two ? "game.draft_repicked_two_self" : "game.draft_repicked_self", cardVars);
 		}
 		else
 		{
-			await context.Announcer.ToPlayer(player.Id,
-				two ? "game.draft_picked_two_self" : "game.draft_picked_self", cardVars);
+			// The last to pick waits for nobody: the reveal follows in the same breath.
+			var pickedKey = (two, result.AllCommitted) switch
+			{
+				(false, false) => "game.draft_picked_self",
+				(true, false) => "game.draft_picked_two_self",
+				(false, true) => "game.draft_picked_last_self",
+				(true, true) => "game.draft_picked_last_two_self",
+			};
+			await context.Announcer.ToPlayer(player.Id, pickedKey, cardVars);
 			await context.Announcer.ToAllExcept(player.Id, "game.draft_picked",
 				VisualNarrativeVars.Add(new() { ["player"] = player.Name },
 					"state-change", player.Id, player.Id, count: two ? 2 : 1));
@@ -140,14 +152,15 @@ public static class DraftTurnFlow
 
 		if (!reveal.RoundEnded)
 		{
-			var handSize = draft.Seats.FirstOrDefault()?.Hand.Count ?? 0;
+			var handSize = DraftRulebook.ActiveSeats(draft).FirstOrDefault()?.Hand.Count ?? 0;
 			await context.Announce("game.draft_hands_passed", VisualNarrativeVars.Add(
 				new() { ["count"] = handSize }, "hands-pass", count: handSize));
 			return (false, false);
 		}
 
 		// The hands ran out: score the round out loud, one line per seat.
-		foreach (var score in DraftRulebook.ScoreRound(draft, runtime.Catalog, runtime.Rules))
+		var scores = DraftRulebook.ScoreRound(draft, runtime.Catalog, runtime.Rules).ToList();
+		foreach (var score in scores)
 		{
 			var name = context.GameState.Players.FirstOrDefault(p => p.Id == score.Seat.PlayerId)?.Name
 				?? score.Seat.PlayerId;
@@ -165,16 +178,29 @@ public static class DraftTurnFlow
 		{
 			draft.Round++;
 			DraftRulebook.DealRound(draft, runtime.Rules);
-			await context.Announce("game.draft_round_started", VisualNarrativeVars.Add(new()
-			{
-				["round"] = draft.Round,
-				["count"] = DraftRulebook.HandSizeFor(runtime.Rules, draft.Seats.Count),
-			}, "deck-shuffle"));
+			await RoundBreaks.BeginAsync(context, round, scores.OrderByDescending(score => score.Total)
+				.Select(score => new RoundBreakRow
+				{
+					MemberIds = [score.Seat.PlayerId],
+					Points = score.Points,
+					Total = score.Total,
+				}));
 			return (true, false);
 		}
 
 		await EndGameAsync(context);
 		return (true, true);
+	}
+
+	/// <summary>The round just dealt starts.</summary>
+	public static Task OpenRoundAsync(GameContext context)
+	{
+		var draft = context.GameState.Draft!;
+		return context.Announce("game.draft_round_started", VisualNarrativeVars.Add(new()
+		{
+			["round"] = draft.Round,
+			["count"] = DraftRulebook.HandSizeFor(context.Family<DraftRuntime>().Rules, draft.Seats.Count),
+		}, "deck-shuffle"));
 	}
 
 	/// <summary>Game end: the dessert race (bonus/penalty lines for the affected seats),

@@ -349,3 +349,8 @@ test('refresh() shows the empty state when the last property is gone', () => {
 	assert.equal(empty.hidden, false, 'empty message is revealed');
 	assert.equal(list.hidden, true, 'the (now empty) list is hidden');
 });
+
+test('lifting a mortgage is offered for what the server charges', () => {
+	openDialog([{ index: 3, name: 'Whitechapel Road', smallBuildings: 0, bigBuildings: 0, mortgaged: true, housePrice: 50, mortgageValue: 50, price: 100, canBuild: false, groupHasBuildings: false }]);
+	assert.match(document.querySelector('.manage-item__actions button')!.textContent!, /\b55\b/);
+});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import { familyHomeSurface, familySideRule, familyTraitsFor, isRollOnlyFamily } from '../src/familyTraits.js';
-import { familyFor } from '../src/gameFamilies.js';
+import { familyFor, playerDetailLines } from '../src/gameFamilies.js';
 
 // The family registry replaced app.ts's per-gameType branches: these pin its lookup contract
 // (race/track registered, property = null default), the pure traits pure modules rely on, and
@@ -124,4 +124,18 @@ test('chess: the panel line, the colour C speaks, and what leaving means between
 		}
 	}
 	assert.equal(familyFor('race')!.leaveConfirmation, undefined, 'elsewhere the others play on');
+});
+
+test('the details of a player speak of the game being played, never of money it does not have', () => {
+	installFakeI18next('en');
+	const lines = (gs: unknown) => playerDetailLines(gs as GameState, 'p1', () => ({ id: 'p1', token: 'duck' }) as any);
+	assert.equal(lines({ gameType: 'property' }), null, 'the property sheet');
+	const track = { gameType: 'track', trackBoard: { trackLength: 30 }, track: { positions: [{ playerId: 'p1', square: 4 }] } };
+	assert.deepEqual(lines(track), ['Square 4 of 30']);
+	track.track.positions[0].square = 0;
+	assert.deepEqual(lines(track), ['Start. Off the board']);
+	assert.equal(lines({ gameType: 'trivia', trivia: { players: [{ playerId: 'p1', node: 'C', wedges: [1, 2] }] } })!.length, 1);
+	for (const gameType of ['race', 'journey', 'assembly', 'draft', 'shedding', 'exploding', 'forbidden', 'categories', 'chess']) {
+		assert.ok(Array.isArray(lines({ gameType, players: [] })), gameType);
+	}
 });

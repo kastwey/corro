@@ -111,6 +111,15 @@ family can fold the seat: move the leaver's cards somewhere sensible (so the gam
 stall on a ghost that never acts), clear any window waiting on them, and — for the
 simultaneous or direction-aware families — hand the turn to the correct next player.
 
+Three rules of that flow hold for every family:
+
+- **No freeze refuses it.** The hub removes the seat whatever the dispatcher answers, so an open
+  trade, auction or choice lets it through, and what waited for the leaver is dropped.
+- **Only somebody still playing takes a place.** A player already knocked out, or already home,
+  keeps the place they had, and the turn does not move.
+- **"In play" means `Active` and not gone**, so the last one standing wins even when the rivals
+  were knocked out rather than left.
+
 ## Persistence
 
 - A game's `GameState` is written to **Cosmos DB** as JSON via

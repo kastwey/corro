@@ -257,6 +257,24 @@ test('refreshBuilder tracks the partner\'s live cash so the request-money cap gr
 	assert.equal(reqMoney.max, '1300', 'the cap tracks the live balance');
 });
 
+test('the valuation, a live region, is written only when it changes', async () => {
+	const player = (id: string) => ({ id, name: id, token: 'car' as any, position: 0, money: 800, properties: [], releasePasses: 0 });
+	tradeDialog.openBuilder({ myPlayer: player('A'), others: [player('B')], squares: board(), onPropose: () => {} });
+	const written: MutationRecord[] = [];
+	const observer = new window.MutationObserver(records => written.push(...records));
+	observer.observe(document.querySelector('.trade-valuation')!, { childList: true, characterData: true, subtree: true });
+	tradeDialog.refreshBuilder();
+	await new Promise(resolve => setTimeout(resolve, 0));
+	assert.equal(written.length, 0);
+	const give = document.querySelector<HTMLInputElement>('#trade-give-money')!;
+	give.value = '50';
+	give.dispatchEvent(new window.Event('input', { bubbles: true }));
+	await new Promise(resolve => setTimeout(resolve, 0));
+	assert.ok(written.length > 0);
+	observer.disconnect();
+	tradeDialog.close();
+});
+
 test('openBuilder collects the selection and invokes onPropose', () => {
 	let received: any = null;
 	const myPlayer = { id: 'A', name: 'Ann', token: 'car' as any, position: 0, money: 1500, properties: [1, 2, 4, 5], releasePasses: 1 };

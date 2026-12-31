@@ -4,6 +4,7 @@ using CorroServer.Models.Corro;
 using CorroServer.Services.Commands;
 using CorroServer.Services.Corro;
 using CorroServer.Services.Corro.Families;
+using CorroServer.Services.Rules;
 
 namespace CorroServer.Tests;
 
@@ -349,6 +350,32 @@ public class CategoriesRoundFlowTests
 	}
 
 	[Fact]
+	public async Task The_break_between_rounds_shows_that_the_judge_had_nothing_to_score()
+	{
+		var table = await NewTable();
+		table = table with { Context = RoundBreakTests.WithBreak(table.Context) };
+		await Start(table, "p0");
+		await Write(table, "p1", "Apple", "Apricot", "Almond", "Anchor", "Arrow", "Atlas");
+		await Finish(table, "p1");
+		await Finish(table, "p2");
+		var sent = TestFixtures.Announcer(table.Context).Sent;
+		var before = sent.Count;
+		await RuleEverything(table, "p0");
+
+		var pause = table.State.RoundBreak!;
+		Assert.Equal(1, pause.Round);
+		Assert.Empty(pause.WinnerIds);
+		Assert.Equal(("p1", (int?)6, 6), (pause.Rows[0].MemberIds[0], pause.Rows[0].Points, pause.Rows[0].Total));
+		Assert.Null(pause.Rows.Single(row => row.MemberIds[0] == "p0").Points);
+		Assert.Equal(0, pause.Rows.Single(row => row.MemberIds[0] == "p2").Points);
+
+		var held = sent.Count;
+		await CorroServer.Services.RoundBreaks.OpenAsync(table.Context);
+		Assert.Contains(sent.Skip(held), line => line.Key.StartsWith("game.categories_round_preparing"));
+		Assert.DoesNotContain(sent.Skip(before).Take(held - before), line => line.Key.StartsWith("game.categories_round_preparing"));
+	}
+
+	[Fact]
 	public async Task The_match_ends_after_a_complete_judge_rotation_with_a_clear_leader()
 	{
 		var table = await NewTable();
@@ -381,5 +408,34 @@ public class CategoriesRoundFlowTests
 		Assert.Contains(TestFixtures.Announcer(table.Context).Sent,
 			sent => sent.Key == "game.categories_final_score");
 		Assert.Contains(TestFixtures.Announcer(table.Context).Sent, sent => sent.Key == "game.game_over");
+	}
+
+	[Fact]
+	public async Task The_last_writer_is_not_told_that_nobody_is_still_going()
+	{
+		var table = await NewTable();
+		await Start(table, "p0");
+
+		await Finish(table, "p1");
+		await Finish(table, "p2");
+
+		var finished = TestFixtures.Announcer(table.Context).Sent
+			.Where(a => a.Key.StartsWith("game.categories_writer_finished")).ToList();
+		Assert.All(finished, a => Assert.Equal("p1", a.Vars["actorId"]));
+		Assert.All(finished, a => Assert.Equal(1, a.Vars["count"]));
+		Assert.Equal(CategoriesRoundPhase.Review, table.Round.Phase);
+	}
+
+	[Fact]
+	public async Task The_review_starts_when_the_only_one_still_writing_leaves()
+	{
+		var table = await NewTable(players: 4);
+		await Start(table, "p0");
+		await Finish(table, "p1");
+		await Finish(table, "p2");
+
+		await new CorroRulebook().DeclareBankruptcyAsync(table.State.Players.First(p => p.Id == "p3"), table.Context);
+
+		Assert.Equal(CategoriesRoundPhase.Review, table.Round.Phase);
 	}
 }

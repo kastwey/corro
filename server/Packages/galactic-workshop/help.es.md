@@ -12,6 +12,15 @@ y devolver el golpe.
 - **Ctrl+Shift+F1** muestra las reglas activas, como el tamaño de mano y los sistemas necesarios para ganar.
 - Con una carta de la mano enfocada, **Shift+F1** abre su ayuda y explica qué hace y qué objetivos admite.
 
+## En el móvil
+
+Con VoiceOver o TalkBack, toca dos veces donde aquí dice tocar.
+
+- **Toca una carta** para jugarla. Si no se puede jugar, el juego dice por qué y pregunta si quieres descartarla. Si hay más de un objetivo posible, un menú pregunta cuál; **Cerrar menú** deja la carta en tu mano.
+- **Mantén pulsada una carta** para abrir su menú, con **Descartar**, su ayuda y **Más acciones del juego**. Con lector de pantalla, toca dos veces y mantén el segundo toque.
+- La mano se repone sola: no hay botón de robar y agitar el teléfono no hace nada.
+- **Más acciones del juego** tiene el estado de tu taller y el de los rivales, el mazo y los descartes, de quién es el turno y los últimos anuncios.
+
 ## Tu turno
 
 1. Juega **una** carta de tu mano, **o** descarta de 1 a 3 boca abajo.
@@ -57,7 +66,7 @@ tuyo ya te lo da la S). Pulsa **Ctrl+F1** para ver la lista completa de atajos d
 
 - **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú y **Escape** vuelve a la mano.
 - **Shift+F1** abre la ayuda de la carta enfocada. **Enter** la juega y **Suprimir** propone descartarla; la mano se repone automáticamente al terminar el turno.
-- Si una carta necesita elegir sistema o rival, se abre un diálogo con las opciones legales y el motivo de la elección.
+- Si una carta necesita elegir sistema o rival, se abre un menú con las opciones legales.
 
 ### Consultar el taller
 

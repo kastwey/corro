@@ -44,6 +44,7 @@ namespace CorroServer.Models;
 [JsonDerivedType(typeof(SheddingPlayCommand), "SHEDDING_PLAY")]
 [JsonDerivedType(typeof(SheddingDrawCommand), "SHEDDING_DRAW")]
 [JsonDerivedType(typeof(SheddingKeepCommand), "SHEDDING_KEEP")]
+[JsonDerivedType(typeof(RoundReadyCommand), "ROUND_READY")]
 [JsonDerivedType(typeof(SheddingDeclareLastCardCommand), "SHEDDING_DECLARE_LAST_CARD")]
 [JsonDerivedType(typeof(SheddingCatchLastCardCommand), "SHEDDING_CATCH_LAST_CARD")]
 [JsonDerivedType(typeof(ExplodingPlayCommand), "EXPLODING_PLAY")]
@@ -242,6 +243,20 @@ public record CategoriesRuling
 	public required string PlayerId { get; init; }
 	/// <summary>"accepted" | "rejected" | "duplicate".</summary>
 	public required string Verdict { get; init; }
+}
+
+/// <summary>Any game of rounds: I need no more time with the results.</summary>
+public record RoundReadyCommand : GameCommand
+{
+	public override string Type => "ROUND_READY";
+	/// <summary>The round whose results they are, to refuse a late click on an older screen.</summary>
+	public int Round { get; init; }
+}
+
+/// <summary>Any game of rounds: server-only end of the break when its time is up.</summary>
+public record EndRoundBreakCommand : GameCommand
+{
+	public override string Type => "END_ROUND_BREAK";
 }
 
 /// <summary>Categories family: server-only resolution when the authoritative writing clock
@@ -681,6 +696,14 @@ public record ForbiddenActionResponse : ServerResponse
 	public required string Action { get; init; }
 	public bool TurnEnded { get; init; }
 	public bool GameEnded { get; init; }
+}
+
+/// <summary>Outcome of being ready for the next round, or of the end of the break.</summary>
+public record RoundBreakResponse : ServerResponse
+{
+	public override string Type => "ROUND_BREAK";
+	/// <summary>True when the round started with it.</summary>
+	public bool Open { get; init; }
 }
 
 /// <summary>Categories family: outcome of a start/write/finish/ruling/timeout action.</summary>

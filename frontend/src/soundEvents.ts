@@ -142,6 +142,10 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	'game.forbidden_passed': 'forbidden.pass',
 	'game.forbidden_violation': 'forbidden.violation',
 	'game.forbidden_time_up': 'forbidden.time_up',
+	'game.forbidden_turn_started_solo': 'forbidden.start',
+	'game.forbidden_correct_solo': 'forbidden.correct',
+	'game.forbidden_violation_solo': 'forbidden.violation',
+	'game.forbidden_time_up_solo': 'forbidden.time_up',
 	'game.forbidden_team_won': 'game.over',
 
 	// Categories: the clock is the whole tension of the round, so the start, the two ways it
@@ -184,7 +188,9 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	// pass and the round scoring each get their own slot (packs ship the files; a pack
 	// without them simply stays silent, like everywhere else).
 	'game.draft_picked_self': 'draft.pick',
+	'game.draft_picked_last_self': 'draft.pick',
 	'game.draft_repicked_self': 'draft.pick',
+	'game.draft_repicked_same_self': 'draft.pick',
 	'game.draft_all_picked': 'draft.reveal',
 	'game.draft_hands_passed': 'draft.pass',
 	'game.draft_round_scored': 'draft.score',
@@ -239,6 +245,7 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	'game.chess_draw_repetition': 'game.over',
 	'game.chess_draw_fifty_moves': 'game.over',
 	'game.chess_draw_insufficient_material': 'game.over',
+	'game.chess_draw_timeout': 'game.over',
 	'game.chess_draw_agreement': 'game.over',
 
 	'game.property_purchased': 'property.buy',
@@ -424,6 +431,8 @@ export class SoundEventPlayer {
 	 * the auction countdown clock, which ticks while the auction runs and stops when it ends).
 	 */
 	private readonly looping = new Map<string, string>();
+	/** Loops that muting stopped and whose moment has not ended: unmuting brings them back. */
+	private readonly mutedLoops = new Set<string>();
 
 	/** Loads the persisted preference. Call once at startup. */
 	init(): void {
@@ -441,6 +450,15 @@ export class SoundEventPlayer {
 	setMuted(muted: boolean): void {
 		this.pref = { ...this.pref, muted };
 		writeSoundPreference(safeLocalStorage(), this.pref);
+		if (muted) {
+			for (const eventKey of [...this.looping.keys()]) {
+				this.stopLoop(eventKey);
+				this.mutedLoops.add(eventKey);
+			}
+		} else {
+			for (const eventKey of this.mutedLoops) this.startLoop(eventKey);
+			this.mutedLoops.clear();
+		}
 	}
 
 	/** Flips mute and returns the new muted state. */
@@ -590,6 +608,7 @@ export class SoundEventPlayer {
 
 	/** Stops a loop started with {@link startLoop}. Returns true if a loop was actually stopped. */
 	stopLoop(eventKey: string): boolean {
+		this.mutedLoops.delete(eventKey);
 		const bufferId = this.looping.get(eventKey);
 		if (!bufferId) return false;
 		this.looping.delete(eventKey);

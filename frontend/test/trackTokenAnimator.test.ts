@@ -35,10 +35,11 @@ function makeTimers() {
 
 function makeAnimator(gs: { state: GameState }) {
 	const timers = makeTimers();
+	const walkingWhenPainted: boolean[] = [];
 	let idleCount = 0, stepCount = 0, motionDisabled = false;
-	const animator = new TrackTokenAnimator({
+	const animator: TrackTokenAnimator = new TrackTokenAnimator({
 		gameState: () => gs.state,
-		render: () => {},
+		render: () => { walkingWhenPainted.push(animator.isAnimating); },
 		stepDelayMs: 200,
 		firstStepDelayMs: 1100,
 		onStep: () => { stepCount++; },
@@ -46,7 +47,7 @@ function makeAnimator(gs: { state: GameState }) {
 		motionDisabled: () => motionDisabled,
 		setTimer: timers.setTimer,
 	});
-	return { animator, timers, idleCount: () => idleCount, stepCount: () => stepCount,
+	return { animator, timers, walkingWhenPainted, idleCount: () => idleCount, stepCount: () => stepCount,
 		disableMotion: () => { motionDisabled = true; } };
 }
 
@@ -169,4 +170,16 @@ test('with motion off the piece snaps and consequences release immediately', () 
 	assert.equal(h.animator.isAnimating, false);
 	assert.equal(h.timers.queue.length, 0);
 	assert.equal(h.idleCount(), 2);
+});
+
+test('the last hop is painted with the piece at rest', () => {
+	const gs = { state: gameState({ A: 4 }) };
+	const h = makeAnimator(gs);
+	h.animator.syncFromState();
+	gs.state = gameState({ A: 6 });
+	h.animator.syncFromState();
+	h.walkingWhenPainted.length = 0;
+	h.timers.tick();
+	h.timers.tick();
+	assert.deepEqual(h.walkingWhenPainted, [true, false]);
 });

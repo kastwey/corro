@@ -67,6 +67,10 @@ public class CommandDispatcher
 		RegisterHandler(new ForbiddenViolationHandler());
 		RegisterHandler(new ForbiddenExpireTurnHandler());
 
+		// The break between rounds, in every family that has them
+		RegisterHandler(new RoundReadyHandler());
+		RegisterHandler(new EndRoundBreakHandler());
+
 		// Categories family: the judge starts and rules the round, the writers fill their sheets,
 		// and the authoritative clock closes the writing phase.
 		RegisterHandler(new CategoriesStartRoundHandler());
@@ -139,7 +143,7 @@ public class CommandDispatcher
 			return null;
 		}
 
-		if (command is RespondTradeCommand or CancelTradeCommand)
+		if (command is RespondTradeCommand or CancelTradeCommand or DeclareBankruptcyCommand)
 		{
 			return null;
 		}
@@ -165,7 +169,7 @@ public class CommandDispatcher
 			return null;
 		}
 
-		if (command is PlaceBidCommand or PassAuctionCommand or EndAuctionCommand)
+		if (command is PlaceBidCommand or PassAuctionCommand or EndAuctionCommand or DeclareBankruptcyCommand)
 		{
 			return null;
 		}
@@ -186,7 +190,7 @@ public class CommandDispatcher
 	/// </summary>
 	public static string? CheckBusChoiceFreeze(GameCommand command, GameState state)
 	{
-		if (state.PendingBusChoice is not { } pending || command is BusChoiceCommand)
+		if (state.PendingBusChoice is not { } pending || command is BusChoiceCommand or DeclareBankruptcyCommand)
 		{
 			return null;
 		}
@@ -200,20 +204,34 @@ public class CommandDispatcher
 	}
 
 	/// <summary>
+	/// The break between two rounds: the next one is dealt, but nobody plays in it while the results
+	/// are on screen. Reading the table is always allowed, and so is leaving it: the seat goes either
+	/// way, and a match that did not hear of it would wait for that player forever. Pure for unit testing.
+	/// </summary>
+	public static string? CheckRoundBreak(GameCommand command, GameState state)
+		=> state.RoundBreak is not null && command.MutatesState
+			&& command is not (RoundReadyCommand or EndRoundBreakCommand or DeclareBankruptcyCommand)
+				? RoundBreaks.ErrorCode
+				: null;
+
+	/// <summary>
 	/// The pre-dispatch gate, in order: turn ownership first (a turn-bound command from anyone
-	/// but the current player never runs, whatever the client did), then the three freezes. A
+	/// but the current player never runs, whatever the client did), then the four freezes. A
 	/// pending trade or auction is a TABLE event: while one is open, only the commands that resolve
 	/// it (plus read-only queries) may mutate, for anybody. A pending Bus choice is one player's
 	/// own decision and freezes only them. The auction freeze matters twice over: the player who
 	/// declined the purchase is still the turn holder, so without it they could roll again on
 	/// doubles (playtest #9) or open a trade that freezes the auction's own bids (playtest #6).
 	/// Each check stays a pure static method, unit-tested without constructing a dispatcher.
+	/// None of them stops a player who leaves: the seat goes either way, and a match that did not
+	/// hear of it would wait for them forever.
 	/// </summary>
 	private static readonly (Func<GameCommand, GameState, string?> Check, string Message)[] Guards =
 	{
 		(CheckTradeFreeze, "A trade is in progress"),
 		(CheckAuctionFreeze, "An auction is in progress"),
 		(CheckBusChoiceFreeze, "A bonus-die movement choice is required"),
+		(CheckRoundBreak, "The next round has not started yet"),
 	};
 
 	/// <summary>

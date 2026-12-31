@@ -10,11 +10,12 @@ import type { BoardQuery } from './boardQueries.js';
 import { HandPanel, type HandCard, type HandSorting } from './handPanel.js';
 import { genericCardArtHtml, genericCardBackHtml, genericEmptyCardHtml } from './cardArt.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
+import { prefersTouchInteraction, touchWording } from './browserCapabilities.js';
 import { escapeHtml } from './escapeHtml.js';
 import { contrastingTextColor } from './colorContrast.js';
 import {
 	canPlayCard, deckColors, sheddingCardHelp, sheddingCatalog, sheddingScoreText, sheddingSeat,
-	sheddingStatusText, sheddingWatchText, topDef,
+	sheddingStatusText, sheddingWatchText, topDef, type SheddingPlayability,
 } from './sheddingRules.js';
 import { soundEvents } from './soundEvents.js';
 import {
@@ -180,7 +181,18 @@ export class SheddingBoard {
 
 	/** What this game adds to "More game actions". */
 	gameMenuItems(): PopupMenuItem[] {
-		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
+		return [...this.lastCardItems(), ...cardBoardMenuItems(this.hand, this.queries, this.deps.tSync)];
+	}
+
+	/** The U / P / V keys of the last-card rule, the declaration first because it is a race. */
+	private lastCardItems(): PopupMenuItem[] {
+		if (!this.deps.getGameState()?.sheddingRules?.lastCardCall) return [];
+		const { commands, tSync } = this.deps;
+		return [
+			{ actionKey: 'declareLastCard', label: tSync('game.shedding_last_card_button'), onSelect: () => commands.declareLastCard() },
+			{ actionKey: 'catchLastCard', label: tSync('game.shedding_catch_button'), onSelect: () => commands.catchLastCard() },
+			{ actionKey: 'watchList', label: tSync('game.shedding_watch_button'), onSelect: () => this.announceWatch() },
+		];
 	}
 
 	/** Every RIVAL's status (Shift+S), each led by their name — the on-demand "who is
@@ -204,15 +216,18 @@ export class SheddingBoard {
 		resetCardBoard(this.element, 'shedding-mode');
 
 		// A visible "active rules" button — the pointer twin of the Ctrl+Shift+F1 command:
-		// both open the same reading dialog, so a sighted player can glance at the rules.
+		// both open the same reading dialog, so a sighted player can glance at the rules. Not on a
+		// touch screen: the Help menu has them, and there it is one more stop before the hand.
 		const bar = document.createElement('div');
 		bar.className = 'shedding-toolbar';
-		const rulesBtn = document.createElement('button');
-		rulesBtn.type = 'button';
-		rulesBtn.className = 'secondary-button shedding-rules-button';
-		rulesBtn.textContent = this.deps.tSync('game.shedding_rules_button');
-		rulesBtn.addEventListener('click', () => showGameRulesDialog(this.rulesSummary()));
-		bar.appendChild(rulesBtn);
+		if (!prefersTouchInteraction(document)) {
+			const rulesBtn = document.createElement('button');
+			rulesBtn.type = 'button';
+			rulesBtn.className = 'secondary-button shedding-rules-button';
+			rulesBtn.textContent = this.deps.tSync('game.shedding_rules_button');
+			rulesBtn.addEventListener('click', () => showGameRulesDialog(this.rulesSummary()));
+			bar.appendChild(rulesBtn);
+		}
 
 		// Last-card house rule: visible twins of the U / P / V keys — declare, catch a
 		// rival who forgot, and read the "watch list" of rivals about to win. The pointer twin
@@ -231,7 +246,7 @@ export class SheddingBoard {
 			addBtn('shedding-catch-button', 'game.shedding_catch_button', () => this.deps.commands.catchLastCard());
 			addBtn('shedding-watch-button', 'game.shedding_watch_button', () => this.announceWatch());
 		}
-		this.element.appendChild(bar);
+		if (bar.childElementCount > 0) this.element.appendChild(bar);
 
 		// Visual-only region: the table (top card, colour, direction, rival counters).
 		const visual = document.createElement('div');
@@ -258,6 +273,7 @@ export class SheddingBoard {
 			// words the refusal; the panel never disables anything.
 			canDraw: () => this.canDrawNow(),
 			onDraw: () => this.drawOrKeep(),
+			drawLabel: () => this.drawMeansNow(),
 			onPlay: card => this.playCard(card),
 			// No discards in this genre (no onDiscard: the affordance disappears).
 			playSound: event => soundEvents.playEvent(event),
@@ -407,11 +423,15 @@ export class SheddingBoard {
 		const gs = this.deps.getGameState();
 		if (!gs?.shedding) return null;
 		const top = topDef(gs);
-		return this.deps.tSync('game.shedding_status_piles', {
+		const piles = this.deps.tSync('game.shedding_status_piles', {
 			draw: gs.shedding.drawCount ?? 0,
 			card: top?.nameKey ?? 'game.shedding_no_top',
 			color: `colors.${gs.shedding.currentColor}`,
 		});
+		const penalty = gs.shedding.pendingPenalty;
+		return penalty
+			? `${piles} ${this.deps.tSync('game.shedding_piles_penalty', { count: penalty.amount })}`
+			: piles;
 	}
 
 	/** The deck's colours ranked by their NAME in the current language — so "sort by colour"
@@ -447,12 +467,15 @@ export class SheddingBoard {
 		if (!this.hand.focusNextMatching(pred, backward)) this.deps.announce(this.deps.tSync(missKey, vars));
 	}
 
-	/** Doubles: the marked set must be identical number cards, the lead one playable. */
+	/** Doubles: one marked card plays as any other; several must be identical number cards, the lead
+	 *  one playable. */
 	private validateDoubles(cards: HandCard[]): { ok: true } | { ok: false; reason: string } {
 		const gs = this.deps.getGameState();
 		const myId = this.deps.getMyPlayerId();
 		if (!gs || !myId) return { ok: false, reason: '' };
 		if (gs.currentTurn !== myId) return { ok: false, reason: this.deps.tSync('game.shedding_not_your_turn') };
+		const lead = canPlayCard(gs, myId, cards[0].id);
+		if (cards.length === 1) return lead.playable ? { ok: true } : { ok: false, reason: this.refusal(lead) };
 		const seat = sheddingSeat(gs, myId);
 		const catalog = sheddingCatalog(gs);
 		const defs = cards.map(c => {
@@ -461,17 +484,19 @@ export class SheddingBoard {
 		});
 		if (defs.some(d => d?.type !== 'number'))
 			return { ok: false, reason: this.deps.tSync('game.shedding_doubles_numbers_only') };
-		const leadInst = seat?.hand.find(h => h.instanceId === cards[0].id);
 		if (defs.some(d => d?.id !== defs[0]?.id))
 			return { ok: false, reason: this.deps.tSync('game.shedding_doubles_not_identical') };
-		const lead = leadInst ? canPlayCard(gs, myId, leadInst.instanceId) : { playable: false };
-		if (!lead.playable)
-			return { ok: false, reason: this.deps.tSync(lead.reasonKey ?? 'game.shedding_not_playable') };
-		return { ok: true };
+		return lead.playable ? { ok: true } : { ok: false, reason: this.refusal(lead) };
+	}
+
+	/** Why a card cannot be played, in the words of this device. */
+	private refusal(play: SheddingPlayability): string {
+		return touchWording(this.deps.tSync)(play.reasonKey ?? 'game.shedding_not_playable', play.reasonVars);
 	}
 
 	/** Doubles: play the lead card carrying the rest as identical copies. */
 	private submitDoubles(cards: HandCard[]): void {
+		if (cards.length === 1) { this.playCard(cards[0]); return; }
 		const gs = this.deps.getGameState();
 		const myId = this.deps.getMyPlayerId();
 		if (!gs || !myId || !this.canActNow(gs, myId) || cards.length === 0) return;
@@ -512,7 +537,7 @@ export class SheddingBoard {
 				value: def ? (def.type === 'number' ? def.value ?? 0 : 10) : 0,
 				colourOrder: ci >= 0 ? ci : undefined,
 				playable: play.playable,
-				unplayableReason: this.deps.tSync(play.reasonKey ?? 'game.hand_not_playable'),
+				unplayableReason: this.refusal(play),
 				art: def ? genericCardArtHtml(def, label) : undefined,
 				help: sheddingCardHelp(gs, instance.cardId, this.deps.tSync) ?? undefined,
 			};
@@ -541,12 +566,24 @@ export class SheddingBoard {
 		return { ok: true };
 	}
 
+	/** I drew a card that can be played, and have not said yet whether I play it. */
+	private decidingDrawnCard(): boolean {
+		const myId = this.deps.getMyPlayerId();
+		return !!myId && this.deps.getGameState()?.shedding?.pendingDrawnPlay?.playerId === myId;
+	}
+
+	/** What the draw button does when it is not a plain draw; null when it is. */
+	private drawMeansNow(): string | null {
+		if (this.decidingDrawnCard()) return this.deps.tSync('game.shedding_keep_and_pass');
+		const gs = this.deps.getGameState();
+		const penalty = gs?.shedding?.pendingPenalty;
+		return penalty && gs.currentTurn === this.deps.getMyPlayerId()
+			? this.deps.tSync('game.shedding_draw_penalty', { count: penalty.amount }) : null;
+	}
+
 	/** Space: draw — or resolve the drawn-card pause by KEEPING the card. */
 	private drawOrKeep(): void {
-		const gs = this.deps.getGameState();
-		const myId = this.deps.getMyPlayerId();
-		if (!gs || !myId) return;
-		if (gs.shedding?.pendingDrawnPlay?.playerId === myId) {
+		if (this.decidingDrawnCard()) {
 			this.deps.commands.keep();
 			return;
 		}
@@ -569,11 +606,10 @@ export class SheddingBoard {
 		}
 
 		const colors = deckColors(gs);
-		popupMenu.open({
-			ariaLabel: this.deps.tSync('game.shedding_pick_color', { card: card.label }),
-			openAnnouncement: this.deps.tSync('game.shedding_pick_color', { card: card.label }),
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: colors.map(color => ({
+		popupMenu.ask({
+			question: this.deps.tSync('game.shedding_pick_color', { card: card.label }),
+			about: this.hand.cardElement(card.id),
+			choices: colors.map(color => ({
 				label: this.deps.tSync(`colors.${color}`),
 				onSelect: () => this.deps.commands.play(card.id, color),
 			})),

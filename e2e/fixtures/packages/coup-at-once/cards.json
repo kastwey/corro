@@ -1,0 +1,38 @@
+[
+  {
+    "id": "distance-25",
+    "type": "distance",
+    "value": 25,
+    "count": 20,
+    "nameKey": "cards.distance_25"
+  },
+  {
+    "id": "spare-wheel",
+    "type": "remedy",
+    "kind": "flat",
+    "count": 3,
+    "nameKey": "cards.spare_wheel"
+  },
+  {
+    "id": "distance-50",
+    "type": "distance",
+    "value": 50,
+    "count": 1,
+    "nameKey": "cards.distance_50"
+  },
+  {
+    "id": "flat-tyre",
+    "type": "attack",
+    "kind": "flat",
+    "hazardClass": "stopper",
+    "count": 1,
+    "nameKey": "cards.flat_tyre"
+  },
+  {
+    "id": "solid-wheel",
+    "type": "immunity",
+    "kind": "flat",
+    "count": 1,
+    "nameKey": "cards.solid_wheel"
+  }
+]

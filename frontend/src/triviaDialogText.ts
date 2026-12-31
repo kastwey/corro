@@ -7,7 +7,7 @@
 //
 // Pure and DOM-free, so the phrasing is unit-testable; the translator is injected.
 
-import { triviaNodeLabel, triviaPositionSuffix } from './triviaBoard.js';
+import { catKey as triviaCategoryKey, triviaNodeLabel, triviaPositionSuffix } from './triviaBoard.js';
 import type { TriviaBoardDef, TriviaPendingQuestion } from './models.js';
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -32,6 +32,14 @@ export function triviaDestinationLabel(
 	const label = triviaNodeLabel(board, node, t);
 	const position = triviaPositionSuffix(board, node, t);
 	return position ? `${label}, ${position}` : label;
+}
+
+/** What is at stake, for the dialogs that open over the line that told it. A wedge already won is not. */
+export function triviaQuestionContext(question: TriviaPendingQuestion, wedges: readonly number[], t: Translate): string {
+	const key = question.isFinal ? 'game.trivia_context_final'
+		: question.onWedge && !wedges.includes(question.category) ? 'game.trivia_context_wedge'
+			: 'game.trivia_context_category';
+	return t(key, { cat: triviaCategoryKey(question.category) });
 }
 
 /**

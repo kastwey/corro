@@ -16,8 +16,10 @@ import { escapeHtml } from './escapeHtml.js';
 import { contrastingTextColor } from './colorContrast.js';
 import {
 	canPlayCard, catPairPartner, explodingCardHelp, explodingCatalog, explodingSeat,
-	explodingStatusText, topDef,
+	explodingStatusText, explodingTurnText, topDef,
 } from './explodingRules.js';
+import { AFTER_FOCUS_MOVE_DELAY_MS } from './announcer.js';
+import { speechYieldsToFocus } from './browserCapabilities.js';
 import { soundEvents } from './soundEvents.js';
 import {
 	cardBoardHelpShortcuts, cardBoardMenuItems, playerName, registerPileStatusKey, registerStatusKeys, resetCardBoard,
@@ -27,8 +29,12 @@ import type { GameState } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 
 /** Focus entering the picker interrupts screen-reader speech. Leave enough time for the
- *  just-drawn-bomb announcement to be heard while the visual defuse plays. */
+ *  just-drawn-bomb announcement to be heard while the visual defuse plays. Where speech yields to the
+ *  focus, that line starts only after the hand has changed, and the picker waits that much longer. */
 const DEFUSE_PICKER_DELAY_MS = 2000;
+
+/** A Nope activated this soon after a favor is asked was meant to stop it, not to be the card given. */
+const LATE_NOPE_MS = 1500;
 
 /** Exploding cards have no numeric value or rules colour. Its useful orders are semantic,
  *  while labels remain package-owned: prioritise the engine role, then alphabetise whatever
@@ -103,6 +109,10 @@ export class ExplodingBoard {
 	/** The bomb instance whose depth picker is scheduled or open (so update() doesn't repeat it). */
 	private bombPickerFor: string | null = null;
 	private bombPickerTimer: unknown = null;
+	/** Who asked me for a card, while the request is pending. */
+	private favorFrom: string | null = null;
+	/** Runs while a Nope can still be one that arrived late. */
+	private lateNopeTimer: unknown = null;
 	private readonly setTimer: (callback: () => void, delayMs: number) => unknown;
 	private readonly clearTimer: (handle: unknown) => void;
 
@@ -120,6 +130,7 @@ export class ExplodingBoard {
 		// Schedule before painting so the very first pending-bomb frame already carries the
 		// defuse animation. The menu itself opens only after the announcement grace period.
 		this.maybeOpenDefusePicker(gs);
+		this.noteFavor(gs);
 		this.renderTable(gs);
 		this.hand.update();
 		this.element.querySelector<HTMLElement>('.hand-panel')?.classList.toggle(
@@ -127,6 +138,17 @@ export class ExplodingBoard {
 			gs.exploding?.pendingFavor?.targetId === this.deps.getMyPlayerId(),
 		);
 		if (firstBuild && document.activeElement === this.element) this.hand.focus();
+		// Back in a match that waits for a card of mine: the request was said before I arrived.
+		if (firstBuild && this.favorFrom) this.announceTurn();
+	}
+
+	/** T: what the table waits for, when that is more than a turn. */
+	announceTurn(): boolean {
+		const gs = this.deps.getGameState();
+		const myId = this.deps.getMyPlayerId();
+		const text = gs && myId ? explodingTurnText(gs, myId, this.deps.tSync) : null;
+		if (text) this.deps.announce(text);
+		return !!text;
 	}
 
 	focusHand(): void {
@@ -191,8 +213,10 @@ export class ExplodingBoard {
 			maxVisualColumns: 4,
 			sorting: EXPLODING_HAND_SORTING,
 			canDraw: () => this.canDrawNow(),
-			onDraw: () => this.deps.commands.draw(),
+			onDraw: () => this.drawOrHideBomb(),
+			drawLabel: () => this.bombWaits() ? this.deps.tSync('game.exploding_choose_depth') : null,
 			onPlay: card => this.playCard(card),
+			playLabel: () => this.favorFrom ? this.deps.tSync('game.exploding_give') : null,
 			playSound: event => soundEvents.playEvent(event),
 			announce: text => this.deps.announce(text),
 			t: (key, vars) => this.deps.tSync(key, vars),
@@ -273,6 +297,7 @@ export class ExplodingBoard {
 			this.deps.tSync('game.exploding_rules_hand', { count: r.handSize }),
 			this.deps.tSync('game.exploding_rules_future', { count: r.seeFutureCount }),
 			this.deps.tSync('game.exploding_rules_attack', { count: r.attackDraws }),
+			this.deps.tSync('game.exploding_rules_window', { count: r.nopeWindowMillis / 1000 }),
 		];
 	}
 
@@ -308,7 +333,19 @@ export class ExplodingBoard {
 		const gs = this.deps.getGameState();
 		const myId = this.deps.getMyPlayerId();
 		if (!gs || !myId) return { ok: false, reason: '' };
-		return this.turnActionGate(gs, myId);
+		return this.bombWaits() ? { ok: true } : this.turnActionGate(gs, myId);
+	}
+
+	/** I was asked where my bomb goes and have not answered: the draw asks again. Until the picker
+	 *  first opens, what happened is still being said. */
+	private bombWaits(): boolean {
+		const bomb = this.deps.getGameState()?.exploding?.pendingBomb;
+		return !!bomb && this.bombPickerFor === bomb.instanceId && this.bombPickerTimer === null;
+	}
+
+	private drawOrHideBomb(): void {
+		if (this.bombWaits()) this.openDefusePicker(this.bombPickerFor!);
+		else this.deps.commands.draw();
 	}
 
 	/** Global action gate shared by drawing and ordinary card plays. Card rows deliberately
@@ -320,7 +357,7 @@ export class ExplodingBoard {
 		if (gs.currentTurn !== myId) return { ok: false, reason: this.deps.tSync('game.exploding_not_your_turn') };
 		if (ex?.pendingAction) return { ok: false, reason: this.deps.tSync('game.exploding_window_open') };
 		if (ex?.pendingBomb) return { ok: false, reason: this.deps.tSync('game.exploding_resolve_bomb_first') };
-		if (ex?.pendingFavor) return { ok: false, reason: this.deps.tSync('game.exploding_resolve_favor_first') };
+		if (ex?.pendingFavor) return { ok: false, reason: explodingTurnText(gs, myId, this.deps.tSync)! };
 		return { ok: true };
 	}
 
@@ -334,6 +371,11 @@ export class ExplodingBoard {
 
 		// As a Favor's target: Enter GIVES the focused card to the requester.
 		if (gs.exploding?.pendingFavor?.targetId === myId) {
+			if (this.lateNopeTimer !== null && card.typeKey === 'nope') {
+				this.forgetLateNope();
+				this.deps.announce(this.deps.tSync('game.exploding_favor_late_nope', { player: playerName(gs, this.favorFrom!) }));
+				return;
+			}
 			this.deps.commands.give(card.id);
 			return;
 		}
@@ -373,12 +415,14 @@ export class ExplodingBoard {
 			second ? 'game.exploding_pick_target_pair' : 'game.exploding_pick_target',
 			{ card: card.label },
 		);
-		popupMenu.open({
-			ariaLabel: prompt,
-			openAnnouncement: prompt,
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: rivals.map(seat => ({
-				label: playerName(gs, seat.playerId),
+		popupMenu.ask({
+			question: prompt,
+			about: this.hand.cardElement(card.id),
+			choices: rivals.map(seat => ({
+				label: this.deps.tSync('game.exploding_pick_target_seat', {
+					player: playerName(gs, seat.playerId),
+					cards: explodingStatusText(gs, seat.playerId, this.deps.tSync),
+				}),
 				onSelect: () => this.deps.commands.play(card.id, seat.playerId, second ?? undefined),
 			})),
 			announce: text => this.deps.announce(text),
@@ -394,6 +438,8 @@ export class ExplodingBoard {
 		const bomb = gs.exploding?.pendingBomb;
 		if (!myId || bomb?.playerId !== myId) {
 			this.cancelDefusePickerTimer();
+			const draw = this.hand.drawButton;
+			if (draw && popupMenu.isOpenFor(draw)) popupMenu.close(false);
 			this.bombPickerFor = null;
 			return;
 		}
@@ -404,8 +450,24 @@ export class ExplodingBoard {
 		const instanceId = bomb.instanceId;
 		this.bombPickerTimer = this.setTimer(() => {
 			this.bombPickerTimer = null;
+			this.hand.update(); // the draw button asks from now on
 			this.openDefusePicker(instanceId);
-		}, DEFUSE_PICKER_DELAY_MS);
+		}, DEFUSE_PICKER_DELAY_MS + (speechYieldsToFocus(document) ? AFTER_FOCUS_MOVE_DELAY_MS : 0));
+	}
+
+	/** Follow the request for a card of mine from the moment it is made. */
+	private noteFavor(gs: GameState): void {
+		const favor = gs.exploding?.pendingFavor;
+		const from = favor && favor.targetId === this.deps.getMyPlayerId() ? favor.requesterId : null;
+		if (from === this.favorFrom) return;
+		this.favorFrom = from;
+		this.forgetLateNope();
+		if (from) this.lateNopeTimer = this.setTimer(() => { this.lateNopeTimer = null; }, LATE_NOPE_MS);
+	}
+
+	private forgetLateNope(): void {
+		if (this.lateNopeTimer !== null) this.clearTimer(this.lateNopeTimer);
+		this.lateNopeTimer = null;
 	}
 
 	/** Open only if the same bomb is still pending. A reconnect/state refresh may resolve it
@@ -421,19 +483,19 @@ export class ExplodingBoard {
 
 		const drawCount = gs.exploding?.drawCount ?? 0;
 		const middle = Math.floor(drawCount / 2);
-		popupMenu.open({
-			ariaLabel: this.deps.tSync('game.exploding_pick_depth'),
-			openAnnouncement: this.deps.tSync('game.exploding_pick_depth'),
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: [
+		popupMenu.ask({
+			question: this.deps.tSync('game.exploding_pick_depth'),
+			about: this.hand.drawButton,
+			mustAnswer: true,
+			choices: [
 				{ label: this.deps.tSync('game.exploding_depth_top'), onSelect: () => this.deps.commands.defuse(0) },
 				{ label: this.deps.tSync('game.exploding_depth_middle'), onSelect: () => this.deps.commands.defuse(middle) },
 				{ label: this.deps.tSync('game.exploding_depth_bottom'), onSelect: () => this.deps.commands.defuse(drawCount) },
 			],
 			announce: text => this.deps.announce(text),
 			onClose: () => this.hand.focus(),
-			// A cancelled pick defaults to the top (the bomb must go somewhere — the turn is mid-resolve).
-			onCancel: () => this.deps.commands.defuse(0),
+			// Leaving answers nothing: say that the bomb still waits, and how to come back to it.
+			onCancel: () => this.deps.announce(this.deps.tSync('game.exploding_bomb_waits')),
 		});
 	}
 

@@ -10,8 +10,8 @@
 
 import type { GameState, RaceBoardDef } from './models.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
-import type { SquareMenu } from './boardQueries.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
+import { placeItems, type SquareMenu } from './boardQueries.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import {
 	activeSeatIndices, barrierCursors, cursorNext, cursorPrev, cursorsEqual, cursorZone,
@@ -61,6 +61,7 @@ export class RaceBoard {
 	private rendered = false;
 	/** Optional callback to get animated piece positions (from tokenAnimator). */
 	private displayPosition: ((seatIndex: number, pieceIndex: number) => any) | null = null;
+	private walking: () => boolean = () => false;
 	/** Direct manipulation: pending move options to highlight + clickable destinations. */
 	private moveOptions: { cursor: RaceCursor; pieceIndex: number; label?: string }[] | null = null;
 	private onMoveSelected: ((pieceIndex: number) => void) | null = null;
@@ -81,8 +82,9 @@ export class RaceBoard {
 	}
 
 	/** Set a callback to retrieve animated piece positions instead of using authoritative state. */
-	setDisplayPositionCallback(cb: (seatIndex: number, pieceIndex: number) => any): void {
+	setDisplayPositionCallback(cb: (seatIndex: number, pieceIndex: number) => any, walking: () => boolean = () => false): void {
 		this.displayPosition = cb;
+		this.walking = walking;
 	}
 
 	/** Direct manipulation: set available move destinations and the callback when one is clicked.
@@ -137,7 +139,7 @@ export class RaceBoard {
 
 	/** M / Shift+M cycle the exploration cursor through MY pieces, wherever they stand. */
 	goToMe(forward = true): boolean {
-		const gs = this.deps.getGameState();
+		const gs = this.shown();
 		if (!gs) return false;
 		return this.stepAmong(myPieceCursors(gs, this.deps.getMyPlayerId()), forward ? 1 : -1);
 	}
@@ -145,7 +147,7 @@ export class RaceBoard {
 	/** B / Shift+B cycle the circuit's BARRIERS (anyone's), in ring order: the walls
 	 *  that shape everybody's route. Silent no-op when none stand. */
 	goToBarrier(forward = true): boolean {
-		const gs = this.deps.getGameState();
+		const gs = this.shown();
 		if (!gs) return false;
 		return this.stepAmong(barrierCursors(gs), forward ? 1 : -1);
 	}
@@ -157,7 +159,7 @@ export class RaceBoard {
 	goToPrevPiece(): boolean { return this.stepAmong(this.piecesCursors(), -1); }
 
 	private piecesCursors(): RaceCursor[] {
-		const gs = this.deps.getGameState();
+		const gs = this.shown();
 		return gs ? allPieceCursors(gs) : [];
 	}
 
@@ -195,17 +197,18 @@ export class RaceBoard {
 	 *  the whole table's routes, not just mine (each cell voices WHOSE landmark it is).
 	 *  Vacant seats are dead geometry and stay out of the cycle. */
 	goToMyStart(forward = true): boolean {
-		const gs = this.deps.getGameState();
-		const board = gs?.raceBoard;
-		if (!board || !gs?.race) return false;
+		return this.stepAmong(this.landmarkCursors(), forward ? 1 : -1);
+	}
+
+	private landmarkCursors(): RaceCursor[] {
+		const board = this.board();
+		if (!board) return [];
 		const active = new Set(this.activeSeats());
 		const squares = [...new Set(board.seats
 			.filter((_, i) => active.has(i))
 			.flatMap(s => [s.startSquare, s.corridorEntry]))]
 			.sort((a, b) => a - b);
-		if (squares.length === 0) return false;
-		const landmarks: RaceCursor[] = squares.map(square => ({ zone: 'circuit', square }));
-		return this.stepAmong(landmarks, forward ? 1 : -1);
+		return squares.map(square => ({ zone: 'circuit', square }));
 	}
 
 	// BoardNavigator compatibility: the ordinal is the circuit square for ring cells
@@ -255,7 +258,7 @@ export class RaceBoard {
 	/** On a touch screen each square's name says what the cursor would. */
 	private nameSquares(): void {
 		if (!this.touch) return;
-		this.element.querySelectorAll<HTMLElement>('.race-cell').forEach(cell => nameSquare(cell, this.describe(this.cursorOf(cell))));
+		this.element.querySelectorAll<HTMLElement>('.race-cell').forEach(cell => nameSquare(cell, this.describe(this.cursorOf(cell)), this.walking()));
 	}
 
 	/** The move that ends on this square, while one has to be chosen. */
@@ -282,30 +285,66 @@ export class RaceBoard {
 				...(option?.label ? [{
 					actionKey: 'move', label: option.label, onSelect: () => this.onMoveSelected?.(option.pieceIndex),
 				}] : []),
-				...this.gameMenuItems(),
+				...this.myPiecesItem(),
 			],
 		};
 	}
 
-	/** My pieces, each by the square it stands on. */
+	/** What the keys M, N, B and S cycle through, each by the square it is on. */
 	gameMenuItems(): PopupMenuItem[] {
-		const gs = this.deps.getGameState();
-		const pieces = gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : [];
-		if (pieces.length === 0) return [];
-		return [{
-			label: t(this.deps, 'actions.focus_my_pieces'),
-			submenu: { items: pieces.map(cursor => ({ label: this.describe(cursor), onSelect: () => this.visit(cursor) })) },
-		}];
+		const gs = this.shown();
+		return [
+			...this.myPiecesItem(),
+			...this.places('actions.focus_pieces', this.piecesCursors()),
+			...this.places('actions.focus_barriers', gs ? barrierCursors(gs) : []),
+			...this.places('actions.focus_landmarks', this.landmarkCursors()),
+		];
+	}
+
+	private myPiecesItem(): PopupMenuItem[] {
+		const gs = this.shown();
+		return this.places('actions.focus_my_pieces', gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : []);
+	}
+
+	private places(labelKey: string, cursors: RaceCursor[]): PopupMenuItem[] {
+		return placeItems(t(this.deps, labelKey), cursors, cursor => this.describe(cursor), cursor => this.visit(cursor));
 	}
 
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
 	private visit(cursor: RaceCursor): void {
 		this.cursor = cursor;
-		this.applyCursor(!this.touch);
-		(this.touch ? this.cellEl(cursor) : this.element)?.focus();
+		this.applyCursor(false);
+		if (this.touch) this.cellEl(cursor)?.focus();
+		else if (document.activeElement === this.element) this.announceCursor();
+		else this.element.focus(); // which says the square (see arrive)
+	}
+
+	/** The focus reached the board itself. A keyboard explores from the cursor; a touch screen has no
+	 *  cursor, so the focus goes on to a square with a piece of mine. */
+	arrive(quiet: boolean): boolean {
+		if (!this.touch) {
+			if (!quiet) this.announceCursor();
+			return true;
+		}
+		const gs = this.shown();
+		const mine = gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : [];
+		this.visit(mine.find(cursor => cursorsEqual(cursor, this.cursor)) ?? mine[0] ?? this.cursor);
+		return true;
 	}
 
 	// ── internals ────────────────────────────────────────────────────────────
+
+	/** The state with every piece where it is painted: one that is still walking has not arrived. */
+	private shown(): GameState | null {
+		const gs = this.deps.getGameState();
+		const board = gs?.raceBoard;
+		if (!gs?.race || !board || !this.displayPosition) return gs;
+		const seats = gs.race.seats.map(seat => {
+			const seatIndex = board.seats.findIndex(s => s.id === seat.seatId);
+			return { ...seat, pieces: seat.pieces.map((piece, i) => this.displayPosition!(seatIndex, i) ?? piece) };
+		});
+		return { ...gs, race: { ...gs.race, seats } };
+	}
 
 	private board(): RaceBoardDef | null { return this.deps.getGameState()?.raceBoard ?? null; }
 
@@ -347,7 +386,7 @@ export class RaceBoard {
 	}
 
 	private describe(cursor: RaceCursor): string {
-		const gs = this.deps.getGameState();
+		const gs = this.shown();
 		if (!gs?.race || !gs.raceBoard) return '';
 		const ctx: RaceDescribeContext = {
 			board: gs.raceBoard,
@@ -371,7 +410,7 @@ export class RaceBoard {
 
 		clearPropertyGrid(this.element);
 		this.element.classList.add('race-board');
-		this.element.setAttribute('role', 'application');
+		this.element.setAttribute('role', surfaceRole(document));
 		this.element.setAttribute('aria-label', t(this.deps, 'race_board_label'));
 		this.element.tabIndex = 0;
 		this.element.innerHTML = '';

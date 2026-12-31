@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { startBotMatch } from '../helpers/botMatch';
+import { startBotMatch, startRivalMatch } from '../helpers/botMatch';
 import { test, expect } from '../helpers/nvdaTest';
 import { heard, heardDuring, NVDA } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
@@ -38,6 +38,22 @@ test('track actions: NVDA hears the menu, the focus return and the roll', async 
 	await expect(page.locator('.track-cell[data-square="3"] .track-piece')).toHaveCount(1);
 	expect(await heard(nvda)).toContain('you roll a 3');
 	await expect(opener).toBeFocused();
+
+	// The same line, looked up afterwards: read in the list, and said again from it.
+	await nvda.press('Enter');
+	const last = page.locator('.popup-menu [role="menuitem"]', { hasText: 'Last announcements' });
+	await expect(last).toBeVisible();
+	for (let i = 0; i < 12 && !(await last.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await nvda.press('Enter');
+	const line = page.locator('.popup-menu [role="menuitem"]', { hasText: 'You roll a 3' }).first();
+	await expect(line).toBeVisible();
+	await nvda.clearSpokenPhraseLog();
+	for (let i = 0; i < 12 && !(await line.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await expect(line).toBeFocused();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toContain('you roll a 3');
+	await expect(opener).toBeFocused();
 });
 
 test('track ladder: NVDA hears the roll and then the whole climb while the piece moves', async ({ page, nvda }) => {
@@ -51,6 +67,43 @@ test('track ladder: NVDA hears the roll and then the whole climb while the piece
 		await expect(page.locator('.track-cell[data-square="14"] .track-piece')).toHaveCount(1);
 	});
 	expect(spoken).toMatch(/you roll a 4\. you advance to square 4.*you find a ladder and climb from square 4 to 14/);
+});
+
+test('race choice: NVDA hears the roll once and then the question, and the menu says where the pieces are', async ({ page, nvda }) => {
+	const rival = await startRivalMatch(page, 'galactic-race');
+	await readerOn(page, nvda);
+	const roll = page.locator('[data-action-id="rollDice"]');
+	// Two pieces out on the same square, with the rival rolling a 1 in between: a barrier.
+	expect((await page.request.post('/e2e/random', { data: { values: [5, 1, 5, 1, 2] } })).ok()).toBe(true);
+	const pieces = page.locator('.race-cell[data-square="5"] .race-piece');
+	for (const out of [1, 2]) {
+		await expect(roll).toBeVisible();
+		await roll.dispatchEvent('click');
+		await expect(pieces).toHaveCount(out);
+		await rival.locator('[data-action-id="rollDice"]').dispatchEvent('click');
+	}
+	await expect(roll).toBeVisible();
+
+	const opener = page.locator('#more-game-actions');
+	await opener.focus();
+	await nvda.press('Enter');
+	const where = page.locator('.popup-menu [role="menuitem"]', { hasText: 'Where the pieces are' });
+	await expect(where).toBeVisible();
+	for (let i = 0; i < 12 && !(await where.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toMatch(/square 5 of 68.*ana's barrier/);
+	await nvda.press('Escape');
+	await nvda.press('Escape');
+
+	const dialog = page.locator('.dialog-race-choice');
+	await expect(roll).toBeVisible();
+	const spoken = await heardDuring(nvda, async () => {
+		await roll.dispatchEvent('click');
+		await expect(dialog.locator('.dialog-buttons button').first()).toBeFocused();
+	});
+	expect(spoken).toMatch(/you roll a 2.*choose which piece moves 2/);
+	expect(spoken.match(/you roll a 2/g), 'the dialog does not repeat what NVDA has just said').toHaveLength(1);
 });
 
 test('hand actions: NVDA hears my status from the menu, and the way to my cards', async ({ page, nvda }) => {
@@ -118,4 +171,146 @@ test('touch hand: NVDA hears each card as one button, and why the one just activ
 	expect(await heard(nvda)).toContain('draw a card first');
 	await expect(stuck).toBeFocused();
 	await expect(page.locator('.hand-card')).toHaveCount(count);
+});
+
+test('end of a round: NVDA lands on the results, reads them at its own pace, and Ready starts the next round', async ({ page, nvda }) => {
+	await startBotMatch(page, 'grand-tapas-feast');
+	await readerOn(page, nvda);
+	const cards = page.locator('.hand-card:not(.hand-card--info)');
+	await expect(cards).toHaveCount(10);
+	for (let left = 9; left > 0; left--) {
+		await cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
+		await expect(cards).toHaveCount(left);
+	}
+	expect((await page.request.post('/e2e/round-break/60')).ok()).toBe(true);
+	const results = page.getByRole('dialog', { name: 'End of round 1' });
+	const opening = await heardDuring(nvda, async () => {
+		await cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
+		await expect(results.getByRole('heading')).toBeFocused();
+	});
+	expect(opening).toContain('end of round 1');
+	expect(opening).toMatch(/round 1: you score/);
+	expect(opening, 'the next round is not announced yet').not.toContain('round 2:');
+
+	await nvda.press('Tab');
+	const ready = results.getByRole('button', { name: 'Ready' });
+	await expect(ready).toBeFocused();
+	const start = await heardDuring(nvda, async () => {
+		await ready.dispatchEvent('click');
+		await expect(results).toHaveCount(0);
+		await expect(page.locator('.hand-card:focus-within')).toHaveCount(1);
+	});
+	expect(start).toMatch(/round 2: 10 .*dealt/);
+	await expect(cards).toHaveCount(10);
+});
+
+test('bomb picker: NVDA hears that leaving it hides nothing, and the draw asks again', async ({ page, nvda }) => {
+	// The deck of the test server is not shuffled: the first card drawn is the bomb.
+	await startBotMatch(page, 'the-mine');
+	await readerOn(page, nvda);
+	await page.locator('.hand-card:not(.hand-card--info)').first().focus();
+	await nvda.press('Space');
+	const top = page.getByRole('menuitem', { name: 'On top (drawn next)' });
+	await expect(top).toBeFocused();
+
+	const left = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Escape');
+		await expect(top).toHaveCount(0);
+	});
+	expect(left).toContain('the bomb still has no place');
+
+	const again = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Space');
+		await expect(top).toBeFocused();
+	});
+	expect(again).toContain('where do you hide the bomb');
+	await nvda.press('Enter');
+	await expect(page.locator('.hand-panel__draw')).toHaveText('Draw a card');
+});
+
+test('coup fourré: NVDA hears who attacked, what comes first in the hand, and the answer', async ({ page, nvda }) => {
+	// A deck of the tests: Ana holds the immunity and the bot nothing better to play than the attack.
+	await startBotMatch(page, 'coup-at-once');
+	await readerOn(page, nvda);
+	const question = page.locator('dialog.dialog-journey-coup');
+	const accept = question.getByRole('button', { name: 'Coup fourré!' });
+	await page.locator('.hand-panel__draw').dispatchEvent('click');
+	await expect(page.locator('.hand-card')).toHaveCount(3);
+	const attacked = await heardDuring(nvda, async () => {
+		await page.locator('.hand-card', { hasText: '50 kilometres' }).locator('[data-focus-id="play"]').dispatchEvent('click');
+		await expect(accept).toBeFocused();
+	});
+	expect(attacked).toContain('berto attacked you with flat tyre');
+
+	const refused = await heardDuring(nvda, async () => {
+		await page.locator('.hand-panel__draw').dispatchEvent('click');
+	});
+	expect(refused).toContain('answer the attack first');
+
+	const answered = await heardDuring(nvda, async () => {
+		await accept.dispatchEvent('click');
+		await expect(question).toBeHidden();
+	});
+	expect(answered).toContain('you cancel berto');
+});
+
+test('drawn card: NVDA hears that it waits for an answer, and my status says so again', async ({ page, nvda }) => {
+	// A deck of the tests: the first card drawn is a red 9 and there is a red 3 on the table.
+	await startBotMatch(page, 'one-play-match');
+	await readerOn(page, nvda);
+	await page.locator('.hand-card').first().focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Space');
+	await expect(page.locator('.hand-panel__draw')).toHaveText('Keep the card and pass');
+	expect(await heard(nvda)).toContain('enter plays it, space keeps it');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('s');
+	expect(await heard(nvda)).toContain('deciding whether to play red 9');
+});
+
+test('exploding hand: NVDA hears the bomb, where it goes, and who pays an attack', async ({ page, nvda }) => {
+	await startBotMatch(page, 'the-mine');
+	await readerOn(page, nvda);
+	const card = page.locator('.hand-card').first();
+	await card.focus();
+	const drawn = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Space');
+		await expect(page.locator('.popup-menu [role="menuitem"]').first()).toBeFocused();
+	});
+	expect(drawn).toContain('cut the fuse in time');
+	expect(drawn).toContain('where do you hide the bomb');
+
+	// At the bottom, so that the bot meets no bomb and the turn comes back.
+	const bottom = page.locator('.popup-menu [role="menuitem"]', { hasText: 'At the very bottom' });
+	for (let i = 0; i < 3 && !(await bottom.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await expect(bottom).toBeFocused();
+	const hidden = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Enter');
+		await expect(page.locator('.hand-card:focus')).toHaveCount(1);
+	});
+	expect(hidden).toMatch(/you tuck the firedamp back into the gallery, \d+ cards from the mouth/);
+	await expect(page.locator('.exploding-seat--turn .exploding-seat__name')).toHaveText('Ana', { timeout: 15_000 });
+
+	// An attack says who draws and how many.
+	const attack = page.locator('.hand-card', { hasText: 'Cave-in' }).first();
+	await attack.focus();
+	const held = await page.locator('.hand-card').count();
+	const attacked = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Enter');
+		await expect(page.locator('.hand-card')).toHaveCount(held - 1);
+		// The attack counts once nobody has cancelled it, and then the bot draws in no time.
+		await expect(page.locator('.visual-narrative')).toContainText('You play Cave-in');
+		await expect(page.locator('.visual-narrative')).toContainText('Berto draws a card');
+	});
+	expect(attacked).toMatch(/you trigger a cave-in: berto must dig 2 cards/);
+});
+
+test('assembly hand: NVDA hears the order by system', async ({ page, nvda }) => {
+	await startBotMatch(page, 'galactic-workshop');
+	await readerOn(page, nvda);
+	const order = page.locator('.hand-panel__list-actions [data-focus-id="sort-piece"]');
+	expect(await heardDuring(nvda, () => order.focus())).toContain('system');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toContain('sorted by system');
 });

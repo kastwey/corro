@@ -12,6 +12,14 @@ Cada ronda la juzga un jugador, y el puesto rota para que todos juzguen el mismo
 
 Esa ronda no escribe nada, que es justo lo que le permite decidir sobre las respuestas sin decidir sobre las suyas.
 
+## En el móvil
+
+- **Al escribir**, el botón de abajo a la derecha del teclado del teléfono va al cuadro siguiente y, desde el último, a **He terminado**. Después de ese botón tus cuadros se pueden leer, pero ya no admiten cambios.
+- **Al juzgar**, toca una respuesta, o dos veces seguidas con el lector de pantalla, para elegir entre válida, no válida y repetida. La respuesta dice cuál está en vigor. También puedes tocar el veredicto que tiene al lado. **Confirmar esta categoría** está debajo de las respuestas.
+- **Mantener pulsada** una respuesta que estás juzgando abre el mismo menú, que además lleva a **Más acciones del juego**.
+- **Más acciones del juego** dice la letra, el tiempo que queda, tu puntuación, la de los demás y los últimos anuncios. En ese mismo menú, **Volver a tus respuestas** te devuelve al cuadro en el que estabas escribiendo.
+- **Agitar** el teléfono no hace nada en este juego.
+
 ## Escribir
 
 El anfitrión elige un idioma de contenido compartido al crear la partida y puede cambiarlo en la sala de espera. Todos escriben sobre las mismas categorías, en el mismo idioma, mientras que los botones y la ayuda siguen en el idioma de interfaz de cada jugador.
@@ -34,6 +42,10 @@ El juez recorre las categorías de una en una. En cada una ve todas las respuest
 Corro marca de antemano lo que puede deducir por su cuenta: una respuesta en blanco, una que no empieza por la letra de la ronda y las que coinciden entre sí. Son sugerencias, no decisiones: el juez puede cambiar cualquiera, y solo cuenta lo que él decida. Cuando la categoría está como debe, **Confirmar esta categoría** la aplica y pasa a la siguiente.
 
 Durante esta fase toda la mesa ve las mismas respuestas y oye el resultado de cada categoría. Además, cada jugador oye en privado qué ha pasado con la suya.
+
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
 
 ## Cómo jugar con lector de pantalla
 

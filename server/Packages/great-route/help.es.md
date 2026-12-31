@@ -1,6 +1,6 @@
 # La Gran Ruta
 
-Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros exactos**. Se juegan varias manos; gana la partida quien cruce los **5.000 puntos**.
+Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros exactos**. Se juegan varias rondas; gana la partida quien cruce los **5.000 puntos**.
 
 ## Ayuda durante la partida
 
@@ -9,6 +9,13 @@ Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros 
 - **Ctrl+Shift+F1** muestra las reglas activas elegidas para la partida, como la distancia del viaje, la puntuación objetivo y las bonificaciones.
 - Con una carta de tu mano enfocada, **Shift+F1** abre su ayuda y explica qué hace y cuándo puede jugarse.
 
+## En el móvil
+
+- **Toca una carta** (doble toque con VoiceOver o TalkBack) para jugarla. Si no se puede jugar, el juego dice por qué y, cuando ya has robado, propone descartarla. Un ataque que puede caer en varios rivales pregunta a cuál.
+- **Mantén pulsada una carta** (doble toque y mantener) para ver sus opciones: jugar, descartar, ayuda y **Más acciones del juego**.
+- **Robar carta** es un botón encima de la mano. Con **Agitar para ejecutar la acción principal** activado en Ajustes, agitar el móvil también roba cuando toca robar.
+- **Más acciones del juego** también roba, dice cómo vas y cómo van los rivales, y cuenta el mazo. Mientras un golpe bajo espera tu respuesta, ahí está la vuelta a la pregunta.
+
 ## Tu turno
 
 1. **Roba** una carta (Espacio).
@@ -16,7 +23,7 @@ Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros 
 
 ## Las cartas
 
-- **Kilómetros** (25, 50, 75, 100, 200): avanzan tu coche. Solo puedes jugarlas *en marcha* y sin pasarte de la meta (la llegada es exacta). Solo dos cartas de 200 por mano.
+- **Kilómetros** (25, 50, 75, 100, 200): avanzan tu coche. Solo puedes jugarlas *en marcha* y sin pasarte de la meta (la llegada es exacta). Solo dos cartas de 200 por ronda.
 - **Ataques**: se lanzan a un rival *en marcha* — Semáforo rojo, Sin gasolina, Pinchazo y Accidente lo detienen; el Límite de velocidad le impide jugar más de 50 hasta que lo quite.
 - **Remedios**: curan tu problema — Semáforo verde (arranca o quita el rojo), Gasolina, Rueda de recambio, Reparación y Fin del límite. Ojo: reparar **no arranca** — tras la Gasolina, la Rueda o la Reparación sigues parado hasta jugar un Semáforo verde (salvo que tengas la Prioridad de paso). El Fin del límite sí te libera directamente.
 - **Inmunidades** (una de cada): te protegen para siempre de un problema y quitan el que tengas puesto. La *Prioridad de paso* te protege del semáforo **y** del límite.
@@ -25,15 +32,19 @@ Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros 
 
 Si te atacan y tienes en la mano la inmunidad que cubre ese ataque, puedes responder al instante: el ataque se anula, sumas una bonificación grande **y el turno pasa a ser tuyo**.
 
-## Puntuación de la mano
+## Puntuación de la ronda
 
 1 punto por kilómetro; 100 por inmunidad jugada (300 extra por las cuatro); 300 por golpe bajo; 400 por completar el viaje; 300 por viaje seguro (sin cartas de 200); 300 por completar con el mazo agotado; 500 por dejar a un rival a cero.
 
-Empieza la mano **parado**: necesitas un Semáforo verde (o la Prioridad de paso) para arrancar.
+Empiezas la ronda **sin poder avanzar**: necesitas un Semáforo verde (o la Prioridad de paso) para arrancar.
 
 ## Por equipos
 
 Si la partida es por equipos, tu equipo comparte **un solo coche**: kilómetros, problemas, inmunidades y puntos son comunes. Cada miembro roba y juega **sus propias cartas** (tu mano es secreta incluso para tu pareja) y los turnos se alternan siempre entre equipos. Si atacan a tu equipo y tu pareja tiene la inmunidad en la mano, el golpe bajo es suyo.
+
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
 
 ## Cómo jugar con lector de pantalla
 

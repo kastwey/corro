@@ -7,6 +7,7 @@
 // line per player, the S key for my own, Shift+S for the rivals.
 
 import type { BoardQuery } from './boardQueries.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { HandPanel, type HandCard } from './handPanel.js';
 import { cardArtHtml, genericCardArtHtml, genericCardBackHtml } from './cardArt.js';
@@ -46,6 +47,7 @@ const DRAFT_TYPE_COLOR: Record<string, string> = {
 export class DraftBoard {
 	private built = false;
 	private readonly hand = new HandPanel();
+	private readonly touch = prefersTouchInteraction(document);
 	/** The questions this surface answers by key, also offered in the game's menu. */
 	private queries: BoardQuery[] = [];
 	private piles!: HTMLElement;
@@ -177,7 +179,8 @@ export class DraftBoard {
 		return seat.hand.map(instance => {
 			const def = catalog.get(instance.cardId);
 			const label = def ? this.deps.tSync(def.nameKey) : instance.cardId;
-			const picked = seat.committedInstanceId === instance.instanceId;
+			const picked = seat.committedInstanceId === instance.instanceId
+				|| seat.committedSecondId === instance.instanceId;
 			return {
 				id: instance.instanceId,
 				cardId: instance.cardId,
@@ -188,7 +191,7 @@ export class DraftBoard {
 				value: def?.value ?? 0,
 				playable: true, // a pick is always legal in this genre
 				art: def ? genericCardArtHtml(def, label) : undefined,
-				help: draftCardHelp(gs, instance.cardId, this.deps.tSync) ?? undefined,
+				help: draftCardHelp(gs, instance.cardId, this.deps.tSync, this.touch) ?? undefined,
 			};
 		});
 	}

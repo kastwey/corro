@@ -130,10 +130,22 @@ export function canPlayCard(gs: GameState, myId: string, cardId: string): Journe
 	}
 }
 
+/**
+ * Why I cannot act at all right now, whatever the card; null when I can. The victim of a coup fourré
+ * hears that they are the one to answer. The attacker hears a neutral line, because the reason would
+ * say which card the victim holds.
+ */
+export function turnBlocker(gs: GameState, myId: string): string | null {
+	const coup = gs.journey?.pendingCoup;
+	if (coup?.victimId === myId) return 'game.journey_coup_pending';
+	if (gs.currentTurn !== myId) return 'game.journey_not_your_turn';
+	return coup ? 'serverErrors.RESOLVE_COUP_FIRST' : null;
+}
+
 /** May I draw right now? (My turn, not yet drawn, cards left — the panel's Space gate.) */
 export function canDraw(gs: GameState, myId: string): JourneyPlayability {
-	if (gs.currentTurn !== myId) return { playable: false, reasonKey: 'game.journey_not_your_turn' };
-	if (gs.journey?.pendingCoup) return { playable: false, reasonKey: 'game.journey_coup_pending' };
+	const blocked = turnBlocker(gs, myId);
+	if (blocked) return { playable: false, reasonKey: blocked };
 	if (gs.journey?.hasDrawn) return { playable: false, reasonKey: 'game.journey_already_drew' };
 	if ((gs.journey?.drawCount ?? 0) === 0) return { playable: false, reasonKey: 'game.journey_deck_empty' };
 	return { playable: true };
@@ -146,8 +158,8 @@ export function canDraw(gs: GameState, myId: string): JourneyPlayability {
  * must have drawn UNLESS the deck is empty (then hands only shrink and no draw is required).
  */
 export function canDiscard(gs: GameState, myId: string): JourneyPlayability {
-	if (gs.currentTurn !== myId) return { playable: false, reasonKey: 'game.journey_not_your_turn' };
-	if (gs.journey?.pendingCoup) return { playable: false, reasonKey: 'game.journey_coup_pending' };
+	const blocked = turnBlocker(gs, myId);
+	if (blocked) return { playable: false, reasonKey: blocked };
 	if (!gs.journey?.hasDrawn && (gs.journey?.drawCount ?? 0) > 0)
 		return { playable: false, reasonKey: 'game.journey_draw_first' };
 	return { playable: true };

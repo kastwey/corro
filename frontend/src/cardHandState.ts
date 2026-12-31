@@ -25,6 +25,12 @@ export function localHandInstanceIds(state: GameState | null, playerId: string |
 	return directHand ? directHand.map(card => card.instanceId) : null;
 }
 
+/** True when a card leaves the hand, and may take the focus with it. A card that only arrives does not. */
+export function localHandLostCard(before: GameState | null, after: GameState, playerId: string | null): boolean {
+	const next = localHandInstanceIds(after, playerId);
+	return next !== null && (localHandInstanceIds(before, playerId) ?? []).some(id => !next.includes(id));
+}
+
 /** True when a state transition adds or removes at least one local physical card. */
 export function localHandChanged(
 	before: GameState | null,

@@ -13,15 +13,21 @@
 // deals them (the 4 pinzas sit right before the round-one tail), so the double pick
 // rides the REAL multi-select mode (Ctrl+Space, Space marks, Enter sends).
 
+import type { Page } from '@playwright/test';
 import { test, expect } from '../helpers/test';
+import { flushAxeAudit } from '../helpers/axeAudit';
 import {
+	appI18n,
 	createGame,
 	expectAnnouncement,
+	forgetAnnouncements,
 	joinGame,
 	newPlayerPage,
 	resetDice,
+	setRoundBreak,
 	startGame,
 } from '../helpers/game';
+import { expectTargets, labels, startOnPhone } from '../helpers/touch';
 
 const BOARD = 'grand-tapas-feast';
 
@@ -136,6 +142,7 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 		await berto.keyboard.press('Enter');
 		await expectAnnouncement(ana, new RegExp(`cinta de bandejas: ${10 - trick} tapas`));
 	}
+	await setRoundBreak(60);
 	await expect(anaCards).toHaveCount(1);
 	await expect(berto.locator('.hand-card:not(.hand-card--info)')).toHaveCount(1);
 	await ana.locator('#board').focus();
@@ -143,15 +150,57 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 	await berto.locator('#board').focus();
 	await berto.keyboard.press('Enter');
 
-	// ── The hands ran out: the round is scored out loud and round two is dealt. ──
+	// ── The hands ran out: the round is scored out loud. ──
 	await expectAnnouncement(ana, /Ronda 1: sumas \d+ puntos, \d+ en total/);
 	await expectAnnouncement(ana, /Ronda 1: Berto suma \d+ puntos/);
+
+	// ── Between rounds there is a screen of its own: the results, on a page to read. ──
+	const labels = appI18n('es').game;
+	const breakOf = (page: Page) => page.getByRole('dialog', { name: 'Fin de la ronda 1' });
+	await expect(breakOf(ana).getByRole('heading', { name: 'Fin de la ronda 1' })).toBeFocused();
+	const results = breakOf(ana).getByRole('row');
+	await expect(results).toHaveCount(3);
+	await expect(breakOf(ana).getByRole('rowheader', { name: /Ana/ })).toBeVisible();
+	await expect(breakOf(ana)).toContainText(/La ronda 2 empieza en \d+ segundos/);
+	await flushAxeAudit(ana);
+	// The table behind belongs to a round that has not started: nothing of it is seen or reached.
+	const behind = await breakOf(ana).evaluate(dialog => getComputedStyle(dialog, '::backdrop').backgroundColor);
+	expect(behind).toMatch(/^rgb\(/);
+	await ana.keyboard.press('Escape');
+	await expect(breakOf(ana)).toBeVisible();
+	const opened = () => ana.evaluate(() => ((window as any).__announcements as string[]).some(line => /Ronda 2: se reparten/.test(line)));
+	expect(await opened()).toBe(false);
+
+	// ── Ana is ready; the button stays, and says whom the round waits for. ──
+	const ready = breakOf(ana).getByRole('button', { name: labels.round_break_ready });
+	await ready.click();
+	await expectAnnouncement(ana, new RegExp(labels.round_ready_self));
+	await expect(ready).toHaveAttribute('aria-disabled', 'true');
+	await expect(ready).toHaveAccessibleDescription('Falta que pulsen Listo: Berto.');
+	await expect(ready).toBeFocused();
+	await flushAxeAudit(ana);
+
+	// ── Berto reloads in the middle, finds the same screen, and the round starts with their button. ──
+	await flushAxeAudit(berto);
+	await berto.reload();
+	await expect(breakOf(berto)).toBeVisible();
+	// NVDA silences a line when the focus moves after it, so the focus has to come first.
+	await ana.evaluate(() => {
+		const page = window as any;
+		document.addEventListener('focusin', event => {
+			if (!(event.target as Element).closest('.hand-card')) return;
+			page.__openedBeforeFocus ??= (page.__announcements as string[]).some(line => /Ronda 2: se reparten/.test(line));
+		});
+	});
+	await breakOf(berto).getByRole('button', { name: labels.round_break_ready }).click();
+	for (const page of [ana, berto]) {
+		await expect(breakOf(page)).toHaveCount(0);
+		await expect(page.locator('.hand-card:focus-within')).toHaveCount(1);
+	}
 	await expectAnnouncement(ana, /Ronda 2: se reparten 10 cartas/);
+	expect(await ana.evaluate(() => (window as any).__openedBeforeFocus)).toBe(false);
 	await expect(anaCards).toHaveCount(10);
-	await expect(ana.locator('.draft-piles [data-pile="deck"] .gcard__back-label')).toHaveText('69');
-	await ana.locator('.hand-card').first().focus();
-	await ana.keyboard.press('d');
-	await expectAnnouncement(ana, /Mazo: 69 cartas/);
+	await setRoundBreak(0);
 
 	// ── Round two dealt the tongs. Trick 1: Ana serves them (a plain pick). ──
 	await ana.locator('#board').focus();
@@ -192,4 +241,52 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 	await expect(berto.locator('#board .draft-table').first()).not.toContainText('Pinzas de servir');
 	await expect(berto.locator('#board .draft-table').first()).toContainText('Banderilla');
 	await expect(anaCards).toHaveCount(8); // played two, and the tongs left with the tray
+});
+
+
+test('draft on a phone: a tap orders, the card says so before the line does, and the new tray keeps the focus on a card', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, BOARD);
+	const face = (page: typeof ana, name: RegExp) => page.locator('.hand-card__main', { hasText: name }).first();
+
+	// VoiceOver drops a line when the page changes under it, so the page has to change first.
+	await ana.evaluate(() => {
+		const order: string[] = (window as any).__pickOrder = [];
+		new MutationObserver(records => {
+			for (const record of records) {
+				const el = record.target instanceof Element ? record.target : record.target.parentElement;
+				if (record.type === 'attributes' && /tu elección actual/.test(el!.getAttribute('aria-label') ?? '')) order.push('card');
+				if (el?.closest('[aria-live]') && /Pides Pincho/.test(el.textContent ?? '')) order.push('line');
+			}
+		}).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] });
+	});
+	await face(ana, /Pincho de gamba/).tap();
+	await expectAnnouncement(ana, /Pides Pincho de gamba\. Esperando al resto/);
+	expect((await ana.evaluate(() => (window as any).__pickOrder as string[])).slice(0, 2)).toEqual(['card', 'line']);
+	await expect(face(ana, /Pincho de gamba/)).toHaveAccessibleName(/tu elección actual/);
+	await flushAxeAudit(ana);
+
+	// The same card again is no change of mind; another card is.
+	await face(ana, /Pincho de gamba/).tap();
+	await expectAnnouncement(ana, /Tu petición sigue siendo Pincho de gamba/);
+	await face(ana, /Salsa brava/).tap();
+	await expectAnnouncement(ana, /Cambias tu petición a Salsa brava/);
+	await expect(ana.locator('.hand-card__main[aria-label*="tu elección actual"]')).toHaveCount(1);
+
+	// The last one to order waits for nobody, and both land on a card of the tray that arrives.
+	await face(berto, /Pincho de gamba/).tap();
+	await expectAnnouncement(berto, /Pides Pincho de gamba\. ¡Toda la mesa ha pedido!/);
+	await expectAnnouncement(ana, /Berto se sirve Pincho de gamba/);
+	await expect(ana.locator('.hand-card__main')).toHaveCount(9);
+	await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
+
+	// Two cards without the tongs: refused in the words of this game.
+	await ana.getByRole('button', { name: labels.hand_multi_toggle }).tap();
+	await expectTargets(ana.locator('.hand-panel__list-actions button:visible'), 44);
+	await ana.locator('.hand-card__main').nth(0).tap();
+	await ana.locator('.hand-card__main').nth(1).tap();
+	await forgetAnnouncements(ana);
+	await ana.getByRole('button', { name: 'Enviar (2)' }).tap();
+	await expectAnnouncement(ana, /necesitas unas pinzas de servir esperando en tu mesa/);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
 });

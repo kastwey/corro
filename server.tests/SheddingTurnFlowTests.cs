@@ -372,6 +372,33 @@ public class SheddingTurnFlowTests
 
 	// ── Rounds and the match under PENALTY scoring ────────────────────────────
 
+	[Theory]
+	[InlineData("collect", 62, 0, 0)]
+	[InlineData("penalty", 0, 57, 5)]
+	public async Task The_break_between_rounds_puts_whoever_is_ahead_first(string scoring, int a, int b, int c)
+	{
+		var (state, plain) = Game(
+			rules: new SheddingRulesConfig { Scoring = scoring },
+			hands: new[]
+			{
+				("a", new[] { "red-7" }),
+				("b", new[] { "wild", "blue-7" }),
+				("c", new[] { "blue-5" }),
+			});
+		var context = RoundBreakTests.WithBreak(plain);
+		await Play(context, state, "a", "red-7#0");
+
+		var pause = state.RoundBreak!;
+		Assert.Equal(["a"], pause.WinnerIds);
+		Assert.Equal("a", pause.Rows[0].MemberIds[0]);
+		Assert.Equal(new int?[] { a, b, c }, "abc".Select(id => pause.Rows.Single(row => row.MemberIds[0] == id.ToString()).Points));
+		if (scoring == "penalty") Assert.Equal("b", pause.Rows[^1].MemberIds[0]);
+		Assert.DoesNotContain("game.shedding_round_started", Keys(context));
+
+		await CorroServer.Services.RoundBreaks.OpenAsync(context);
+		Assert.Equal(new[] { "game.shedding_round_started", "game.turn_of_self", "game.turn_of" }, Keys(context)[^3..]);
+	}
+
 	[Fact]
 	public async Task Penalty_scoring_speaks_the_winner_s_empty_bank_and_each_rival_s_own_points()
 	{
@@ -641,5 +668,48 @@ public class SheddingTurnFlowTests
 
 		Assert.Null(state.Shedding!.PendingLastCardCall);                    // correct play: never on the hook
 		Assert.Contains("game.shedding_last_card_called", Keys(context)); // It declared aloud.
+	}
+
+	[Fact]
+	public void A_penalty_and_a_last_card_call_die_with_the_round()
+	{
+		var (state, _) = Game(null, ("a", new[] { "red-5" }), ("b", new[] { "red-7" }));
+		var shedding = state.Shedding!;
+		shedding.PendingPenalty = new SheddingPenalty { Amount = 4, LastType = "drawTwo" };
+		shedding.PendingLastCardCall = "a";
+
+		SheddingRulebook.DealRound(shedding, Deck(), state.SheddingRules!, new ScriptedRandomSource());
+
+		Assert.Null(shedding.PendingPenalty);
+		Assert.Null(shedding.PendingLastCardCall);
+	}
+
+	[Fact]
+	public async Task A_refused_play_does_not_close_the_last_card_window()
+	{
+		var (state, context) = Game(null, ("a", new[] { "blue-7", "red-7" }), ("b", new[] { "red-5" }));
+		state.CurrentTurn = "a";
+		state.Shedding!.PendingLastCardCall = "b";
+
+		Assert.IsType<ErrorResponse>(await Play(context, state, "a", "blue-7#0"));
+		Assert.Equal("b", state.Shedding.PendingLastCardCall);
+
+		await Play(context, state, "a", "red-7#1");
+		Assert.Null(state.Shedding.PendingLastCardCall);
+	}
+
+	[Fact]
+	public async Task A_long_penalty_names_every_card_to_whoever_drew_it()
+	{
+		var (state, context) = Game(null, ("a", new[] { "red-5" }), ("b", new[] { "red-7" }));
+		state.CurrentTurn = "a";
+		state.Shedding!.PendingPenalty = new SheddingPenalty { Amount = 6, LastType = "drawTwo" };
+		state.Shedding.DrawPile.AddRange(Enumerable.Range(10, 6).Select(n => Inst("blue-7", n)));
+
+		await SheddingTurnFlow.DrawAsync(state.Players[0], context, new ScriptedRandomSource());
+
+		var told = TestFixtures.Announcer(context).Sent
+			.Where(a => a.PlayerId == "a" && a.Key.StartsWith("game.shedding_penalty_cards")).Select(a => a.Key);
+		Assert.Equal(new[] { "game.shedding_penalty_cards_4", "game.shedding_penalty_cards_2" }, told);
 	}
 }

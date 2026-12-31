@@ -12,11 +12,13 @@ import {
 	appI18n,
 	createGame,
 	expectAnnouncement,
+	forgetAnnouncements,
 	joinGame,
 	newPlayerPage,
 	resetDice,
 	startGame,
 } from '../helpers/game';
+import { entry, expectTargets, hold, labels, moreActions, PHONE, reviewThemes } from '../helpers/touch';
 
 const BOARD = 'letter-rush';
 
@@ -334,6 +336,85 @@ test('the surface answers the reading keys without a screen reader having to hun
 	await expect(berto.locator('.help-typing-hint')).toContainText('Ctrl + Shift + Space');
 	await flushAxeAudit(berto);
 	await berto.keyboard.press('Escape');
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+	await flushAxeAudit(carla);
+});
+
+
+test('a round on a phone: writing, finishing, ruling by touch and the next round', async ({ browser }, testInfo) => {
+	const phone = { touch: true, viewport: PHONE };
+	const ana = await newPlayerPage(browser, 'es-ES', phone);
+	const berto = await newPlayerPage(browser, 'es-ES', phone);
+	const carla = await newPlayerPage(browser, 'es-ES');
+	const code = await createGame(ana, 'Ana', BOARD, { maxPlayers: 3, contentLanguage: 'es', houseRules: { categoriesPerRound: 3 } });
+	await joinGame(berto, code, 'Berto');
+	await joinGame(carla, code, 'Carla');
+	await startGame(ana, [ana, berto, carla]);
+
+	// The button used goes away: the focus stays on the round and the line comes after it.
+	await ana.locator('.categories-start').tap();
+	await expectAnnouncement(ana, new RegExp(`Pones el reloj en marcha.*letra ${LETTER}`));
+	await expect(ana.locator('.categories-shell')).toBeFocused();
+
+	// A question from the menu, and back to the box that was being written.
+	await writeSheet(berto, ['avestruz', 'Argentina']);
+	await sheetInput(berto, 1).focus();
+	await moreActions(berto).tap();
+	await entry(berto, labels.help_cmd_categories_home).tap();
+	await expect(sheetInput(berto, 1)).toBeFocused();
+	await expectTargets(berto.locator('.categories-sheet-input, .categories-finish'), 44);
+
+	await berto.locator('.categories-finish').tap();
+	await expect(sheetInput(berto, 0)).toHaveJSProperty('readOnly', true);
+	await expect(sheetInput(berto, 0)).toHaveAccessibleDescription(labels.categories_already_finished);
+	await reviewThemes(berto, testInfo, 'touch-categories-finished');
+	await writeSheet(carla, ['araña', 'Argentina', 'Alicante']);
+	await carla.locator('.categories-finish').click();
+
+	// To a screen reader each answer is one button that says its verdict and opens the three.
+	const answers = ana.locator('.categories-review-list').getByRole('button');
+	await expect(answers).toHaveCount(2);
+	await expect(answers.first()).toHaveAccessibleName(/Berto ha escrito avestruz\. Ahora mismo está marcada como Válida/);
+	await expectTargets(ana.locator('.categories-answer__main, .categories-verdict, .categories-confirm'), 44);
+	await reviewThemes(ana, testInfo, 'touch-categories-review');
+	await answers.first().tap();
+	const verdicts = ana.locator('.categories-answer-context-menu');
+	await expect(verdicts).toBeVisible();
+	await expectTargets(verdicts.locator('button'), 44);
+	await flushAxeAudit(ana);
+	await verdicts.getByRole('menuitemcheckbox', { name: labels.categories_verdict_rejected }).tap();
+	await expectAnnouncement(ana, /Berto: No válida/);
+	await expect(answers.first()).toBeFocused();
+	await expect(answers.first()).toHaveAccessibleName(/marcada como No válida/);
+	await hold(answers.first());
+	await verdicts.getByRole('menuitem', { name: labels.actions.more }).tap();
+	await expect(entry(ana, labels.help_cmd_categories_letter)).toBeVisible();
+	await entry(ana, labels.actions.close_menu).tap();
+	await expect(answers.first()).toBeFocused();
+	await ana.locator('.categories-verdict[data-verdict="accepted"]').first().tap();
+	await expect(answers.first()).toHaveAccessibleName(/marcada como Válida/);
+
+	// Whoever reads the answers is not thrown to another player's when the judge goes on.
+	await expect(berto.locator('.categories-review-list [role="button"]')).toHaveCount(0);
+	await berto.locator('.categories-answer__main').nth(1).focus();
+	await forgetAnnouncements(berto);
+	await ana.locator('.categories-confirm').tap();
+	await expectAnnouncement(berto, /Tu respuesta a Un animal, avestruz, es válida/);
+	await expect(berto.locator('.categories-answer__main').nth(1)).toBeFocused();
+	await expect(berto.locator('.categories-answer__main').nth(1)).toHaveText(/Carla ha escrito Argentina/);
+	await flushAxeAudit(berto);
+
+	// The blank answer of the last category is plain text for the judge.
+	await ana.locator('.categories-confirm').tap();
+	await expect(ana.locator('.categories-review__category')).toContainText('Categoría 3 de 3');
+	await expect(answers).toHaveCount(1);
+	await flushAxeAudit(ana);
+	await ana.locator('.categories-confirm').tap();
+	await expect(berto.locator('.categories-start')).toBeFocused();
+	await expectAnnouncement(berto, /Ronda 1: sumas/);
+	await expect(ana.locator('.categories-sheet-input').first()).toBeFocused();
+	await expect(sheetInput(ana, 0)).toHaveJSProperty('readOnly', false);
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 	await flushAxeAudit(carla);

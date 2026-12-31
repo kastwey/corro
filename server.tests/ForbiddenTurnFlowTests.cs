@@ -181,6 +181,32 @@ public class ForbiddenTurnFlowTests
 		return (context, game.State.Forbidden!, rules);
 	}
 
+	[Fact]
+	public async Task The_break_comes_only_once_everybody_has_given_clues()
+	{
+		var (plain, state, rules) = await StartedTurn();
+		var context = RoundBreakTests.WithBreak(plain);
+		await new ForbiddenCorrectHandler().HandleAsync(
+			new ForbiddenCorrectCommand { PlayerId = "p0", CardSequence = state.Turn.CardSequence }, context);
+		for (var turn = 1; turn <= 4; turn++)
+		{
+			Assert.Null(context.GameState.RoundBreak);
+			state.Turn.StartedAt = DateTime.UtcNow.AddMinutes(-10);
+			await new ForbiddenExpireTurnHandler().HandleAsync(
+				new ForbiddenExpireTurnCommand { PlayerId = state.Turn.ClueGiverId }, context);
+			if (turn < 4)
+			{
+				await new ForbiddenStartHandler().HandleAsync(
+					new ForbiddenStartCommand { PlayerId = state.Turn.ClueGiverId }, context);
+			}
+		}
+
+		var pause = context.GameState.RoundBreak!;
+		Assert.Equal(1, pause.Round);
+		Assert.Equal(new[] { "p0", "p1" }, pause.Rows[0].MemberIds);
+		Assert.Equal((0, null, rules.CorrectPoints), (pause.Rows[0].TeamIndex, pause.Rows[0].Points, pause.Rows[0].Total));
+	}
+
 	// Everyone for themselves speaks in names, never in team colours: every line the team seating
 	// says about "the Red team" has a counterpart here that names the person, because "the Ana
 	// gains a point" is not a sentence anybody should hear.

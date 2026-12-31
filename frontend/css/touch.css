@@ -96,12 +96,40 @@
   .hand-context-menu-item,
   .player-context-menu-item,
   .categories-answer-context-menu-item,
+  .categories-verdict,
   .shedding-toolbar button,
   .exploding-toolbar button,
   .player-card__btn,
-  .connection-panel__btn {
+  .player-item__actions button,
+  .connection-panel__btn,
+  .online-player__btn,
+  .friend-row__btn,
+  .lobby-invite__btn,
+  .mention-option,
+  .voice-panel .btn,
+  .voice-participant__volume-action,
+  .voice-participant__self-mute,
+  .voice-participant__host-mute,
+  .manage-item__btn,
+  .manage-panel__close,
+  .property-info-panel__close,
+  .player-detail-panel__trade,
+  .player-detail-panel__close,
+  .trade-dialog button,
+  .trade-prop-row label {
     min-height: 44px;
+    min-width: 44px;
   }
+
+  /* A list item and a label do not centre their text as a button does. */
+  .mention-option,
+  .trade-prop-row label {
+    display: flex;
+    align-items: center;
+  }
+
+  .trade-prop-row label { flex: 1; }
+  .trade-prop-check { min-width: 24px; min-height: 24px; }
 
   .hand-context-menu,
   .player-context-menu,

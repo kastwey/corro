@@ -8,7 +8,8 @@
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { appI18n, createGame, joinGame, newPlayerPage, resetDice, startGame } from '../helpers/game';
+import { expectTargets, startOnPhone } from '../helpers/touch';
+import { appI18n, createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, startGame } from '../helpers/game';
 
 const es = appI18n('es').game as Record<string, string>;
 
@@ -103,4 +104,21 @@ test('chat: mention autocompletes, both sides get it, history survives a reload'
 	await berto.locator('#chat-disclaimer-dismiss').click();
 	await expect(berto.locator('#chat-messages li')).toHaveCount(2);
 	await expect(berto.locator('#chat-messages li').first()).toContainText('hola @Berto');
+});
+
+test('on a phone, @ keeps the focus in the text and the names are big enough to tap', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'snakes-and-ladders');
+	await ana.locator('#chat-toggle').tap();
+	await ana.locator('#chat-disclaimer-dismiss').tap();
+	await ana.locator('#chat-input').pressSequentially('hola @be');
+	const option = ana.locator('#chat-mention-list li');
+	await expect(option).toHaveText('Berto');
+	await expect(ana.locator('#chat-input')).toBeFocused();
+	await expectAnnouncement(ana, new RegExp(appI18n('es').lobby.chat.matchesTouch_one as string));
+	await expectTargets(option, 44);
+	await expect(ana.locator('.chat-application')).toHaveAttribute('role', 'group');
+	await flushAxeAudit(ana);
+	await option.tap();
+	await expect(ana.locator('#chat-input')).toHaveValue('hola @Berto ');
+	await expect(ana.locator('#chat-input')).toBeFocused();
 });

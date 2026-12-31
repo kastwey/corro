@@ -207,4 +207,52 @@ public class TriviaTurnFlowTests
 		Assert.Equal(6, standings.Sides[0].Value);
 		Assert.Equal(1, standings.Sides[0].Place);
 	}
+
+	[Fact]
+	public async Task A_new_judge_is_given_the_answer_that_was_waiting()
+	{
+		var (state, ctx) = Game();
+		state.Players.Add(TestFixtures.NewPlayer("C"));
+		state.Trivia!.Players.Add(new TriviaPlayerState { PlayerId = "C" });
+		state.Trivia.PendingQuestion = new TriviaPendingQuestion
+		{
+			PlayerId = "A", JudgeId = "B", QuestionId = "q0", Submitted = "wrong", CorrectAnswer = "right",
+		};
+
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[1], ctx);
+
+		var prompt = TestFixtures.Announcer(ctx).Sent.Single(a => a.Key == "game.trivia_judge_prompt");
+		Assert.Equal(("C", "wrong"), (prompt.PlayerId, prompt.Vars["answer"]));
+	}
+
+	[Fact]
+	public async Task The_first_turn_goes_to_somebody_who_is_still_there()
+	{
+		var (state, ctx) = Game();
+		state.Players.Add(TestFixtures.NewPlayer("C"));
+		state.Trivia!.Players.Add(new TriviaPlayerState { PlayerId = "C" });
+		state.Trivia.PendingJudgeSetup = new TriviaPendingJudgeSetup { HostId = "B" };
+		state.CurrentTurn = null;
+
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[0], ctx);
+		await new TriviaChooseJudgeHandler().HandleAsync(
+			new TriviaChooseJudgeCommand { PlayerId = "B", JudgeId = "C" }, ctx);
+
+		Assert.Equal("B", state.CurrentTurn);
+	}
+
+	[Fact]
+	public async Task The_first_turn_is_told_when_the_host_leaves_before_choosing_a_judge()
+	{
+		var (state, ctx) = Game();
+		state.Players.Add(TestFixtures.NewPlayer("C"));
+		state.Trivia!.Players.Add(new TriviaPlayerState { PlayerId = "C" });
+		state.Trivia.PendingJudgeSetup = new TriviaPendingJudgeSetup { HostId = "A" };
+		state.CurrentTurn = null;
+
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[0], ctx);
+
+		Assert.Equal("B", state.CurrentTurn);
+		Assert.True(TestFixtures.Announcer(ctx).Has(AnnouncementAudience.Player, "B", "game.turn_of_self"));
+	}
 }

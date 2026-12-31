@@ -10,6 +10,14 @@ ellos y lleva a tus rivales a la bancarrota. El último jugador solvente gana.
 - **Ctrl+F1** abre la lista completa de atajos disponibles en esta partida.
 - **Ctrl+Shift+F1** muestra las reglas activas de economía, construcción, subastas y Agujero Negro.
 
+## En el móvil
+
+- **Toca** una casilla para leer toda su información. Si ahí puedes hacer algo, como comprar, construir o hipotecar, se abre su menú. Con VoiceOver o TalkBack, toca dos veces.
+- **Mantén pulsada** una casilla para abrir siempre su menú. Con VoiceOver o TalkBack, toca dos veces y mantén el segundo toque.
+- Los botones que hay antes del tablero son lo que puedes hacer ahora: tirar, comprar, terminar el turno.
+- **Más acciones del juego** tiene todo lo demás: tus créditos, de quién es el turno, cómo va una subasta, tus propiedades, los últimos anuncios y la forma de ir a la casilla de tu nave o a la siguiente casilla libre.
+- **Agitar el móvil** tira los dados o, si ya has tirado, termina el turno. Antes pregunta si vas a perder una casilla que aún puedes comprar. Se activa en **Ajustes**, con **Agitar para ejecutar la acción principal**.
+
 ## Objetivo
 
 Ser el único jugador que no haya caído en bancarrota. Para lograrlo, compra

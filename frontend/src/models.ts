@@ -16,6 +16,7 @@ export interface Player {
   properties: number[];
   releasePasses: number;
   isMe?: boolean;
+  isBot?: boolean;
   color?: string;
   isHeld?: boolean;
   holdingTurnsRemaining?: number;
@@ -260,6 +261,8 @@ export interface ForbiddenState {
   cycle: number;
   cardCursor: number;
   cardSequence: number;
+  /** The language of the words, chosen by the host. Absent in a match saved before it was sent. */
+  contentLanguage?: string | null;
   turn: ForbiddenTurnState;
 }
 
@@ -575,6 +578,8 @@ export interface DraftSeatState {
   handCount: number;
   /** MY pending pick; stripped for rivals (hasPicked is all they see). */
   committedInstanceId?: string | null;
+  /** The other card of a double pick; mine only, like the first. */
+  committedSecondId?: string | null;
   /** Whether this seat committed a pick this trick (public). */
   hasPicked: boolean;
   /** Cards revealed this round (public; cleared by the round scoring). */
@@ -813,6 +818,8 @@ export interface PendingRaceMove {
   /** "roll" | "captureBonus" | "goalBonus" — drives the prompt wording. */
   kind: string;
   rolled: number;
+  /** The rule that locked the other pieces ("barrier": the roll must open one), if any. */
+  mandate?: string | null;
   options: RaceMoveOption[];
 }
 
@@ -914,11 +921,32 @@ export interface ChessState {
   outcome?: string | null;
 }
 
+/** The screen between two rounds. The next one is dealt, but it has not started. */
+export interface RoundBreak {
+  round: number;
+  /** Best total first. */
+  rows: RoundBreakRow[];
+  /** Who won the round, in the families where somebody does. */
+  winnerIds: string[];
+  startedAt: string;
+  durationSeconds: number;
+  readyIds: string[];
+}
+
+export interface RoundBreakRow {
+  memberIds: string[];
+  teamIndex?: number | null;
+  points?: number | null;
+  total: number;
+}
+
 export interface GameState {
   /** Game family ("property" | "race"); absent means property (the original family). */
   gameType?: string;
   /** Public platform state: players may opt in to the voice room while true. */
   voiceChatEnabled?: boolean;
+  /** The results of the last round, while nobody plays: see roundBreak.ts. */
+  roundBreak?: RoundBreak | null;
   /** Race sub-state and board definition; only present in race games. */
   race?: RaceState | null;
   raceBoard?: RaceBoardDef | null;
@@ -1341,6 +1369,7 @@ export type GameCommand =
   | { $type: 'FORBIDDEN_PASS'; cardSequence: number }
   | { $type: 'FORBIDDEN_VIOLATION'; cardSequence: number }
   // Categories
+  | { $type: 'ROUND_READY'; round: number }
   | { $type: 'CATEGORIES_START_ROUND'; roundNumber: number }
   | { $type: 'CATEGORIES_WRITE'; roundNumber: number; entries: CategoriesEntry[] }
   | { $type: 'CATEGORIES_FINISH_WRITING'; roundNumber: number }
