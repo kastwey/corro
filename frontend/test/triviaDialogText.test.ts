@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-	triviaDestinationLabel, triviaJudgeLines, triviaQuestionTitle,
+	triviaDestinationLabel, triviaJudgeLines, triviaQuestionContext, triviaQuestionTitle,
 } from '../src/triviaDialogText.js';
 import type { TriviaBoardDef, TriviaPendingQuestion } from '../src/models.js';
 
@@ -93,4 +93,12 @@ test('the question is the dialog title, and a promptless pack still gets a named
 	// Falling back per MODE: the typed and multiple-choice dialogs have different headings.
 	assert.equal(triviaQuestionTitle(question({ prompt: '' }), 'game.trivia_answer_title', t), 'Your answer');
 	assert.equal(triviaQuestionTitle(question({ prompt: '' }), 'game.trivia_choice_title', t), 'Choose an answer');
+});
+
+test('the context of a question says what is at stake, and a wedge already won is not', () => {
+	const key = (k: string) => k;
+	assert.equal(triviaQuestionContext(question({ onWedge: true }), [], key), 'game.trivia_context_wedge');
+	assert.equal(triviaQuestionContext(question({ onWedge: true }), [0], key), 'game.trivia_context_category');
+	assert.equal(triviaQuestionContext(question(), [], key), 'game.trivia_context_category');
+	assert.equal(triviaQuestionContext(question({ isFinal: true, onWedge: true }), [], key), 'game.trivia_context_final');
 });

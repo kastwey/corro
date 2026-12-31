@@ -207,17 +207,15 @@ export class RaceTokenAnimator {
 	private stepsAlong(from: number, to: number, circuitLength: number): number[] {
 	if (from === to) return [];
 
-	const forward = (((to - from) % circuitLength) + circuitLength) % circuitLength;
-	const useForward = forward <= circuitLength - forward;
-	const count = useForward ? forward : circuitLength - forward;
-	const dir = useForward ? 1 : -1;
+	// Always forward, however long: no move of this game goes back along the circuit.
+	const count = (((to - from) % circuitLength) + circuitLength) % circuitLength;
 
 	const path: number[] = [];
 	for (let i = 1; i <= count; i++) {
 		// Circuit squares are 1-based (1..circuitLength): shift to 0-based for the wrap
 		// arithmetic and back, or the step crossing the ring's seam lands on a nonexistent
 		// square 0 and the piece vanishes for that hop.
-		path.push(((from - 1 + dir * i) % circuitLength + circuitLength) % circuitLength + 1);
+		path.push((from - 1 + i) % circuitLength + 1);
 	}
 	return path;
 	}

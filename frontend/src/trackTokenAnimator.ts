@@ -96,14 +96,11 @@ export class TrackTokenAnimator {
 			this.display.set(playerId, this.leaping.delete(playerId) ? target : current + Math.sign(target - current));
 			if (this.display.get(playerId) !== target) pending = true;
 		}
+		if (!pending) this.timer = null; // the last hop is painted with the piece at rest
 		this.deps.onStep();
 		this.deps.render();
-		if (pending) {
-			this.timer = this.setTimer(() => this.tick(), this.deps.stepDelayMs);
-		} else {
-			this.timer = null;
-			this.deps.onIdle();
-		}
+		if (pending) this.timer = this.setTimer(() => this.tick(), this.deps.stepDelayMs);
+		else this.deps.onIdle();
 	}
 
 	private isEffect(from: number, to: number): boolean {

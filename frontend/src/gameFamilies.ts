@@ -203,7 +203,7 @@ const raceFamily: GameFamily = {
 	});
 	// Wire the animator to the race board so it renders animated positions
 	raceBoard.setDisplayPositionCallback((seatIndex, pieceIndex) =>
-		animator.displayPosition(seatIndex, pieceIndex)
+		animator.displayPosition(seatIndex, pieceIndex), () => animator.isAnimating
 	);
 	return {
 		board: raceBoard,
@@ -274,7 +274,7 @@ const trackFamily: GameFamily = {
 		onIdle: deps.onIdle,
 		motionDisabled: deps.motionDisabled,
 	});
-	trackBoard.setDisplayPositionCallback(playerId => animator.displayPosition(playerId));
+	trackBoard.setDisplayPositionCallback(playerId => animator.displayPosition(playerId), () => animator.isAnimating);
 	return {
 		board: trackBoard,
 		onStateUpdated: (gs) => {
@@ -344,7 +344,7 @@ const triviaFamily: GameFamily = {
 		onIdle: deps.onIdle,
 		motionDisabled: deps.motionDisabled,
 	});
-	triviaBoard.setDisplayPositionCallback(playerId => animator.displayPosition(playerId));
+	triviaBoard.setDisplayPositionCallback(playerId => animator.displayPosition(playerId), () => animator.isAnimating);
 	return {
 		board: triviaBoard,
 		triviaBoard,

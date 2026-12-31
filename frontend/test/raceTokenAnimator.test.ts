@@ -238,3 +238,15 @@ test('a circuit-to-corridor move walks to the entry and then inside', () => {
 	assert.equal(h.idleCount(), 1);
 	assert.deepEqual(h.animator.displayPosition(0, 0), { location: 'corridor', square: 2, seatIndex: 0 });
 });
+
+test('a move longer than half the circuit still walks forward', () => {
+	const gs = { state: gameState([{ location: 'circuit', square: 2 }]) };
+	const h = makeAnimator(gs);
+	gs.state = gameState([{ location: 'circuit', square: 17 }]);
+	h.animator.syncFromState();
+	h.timers.tick();
+	assert.equal(h.animator.displayPosition(0, 0)!.square, 3);
+	let hops = 1;
+	while (h.animator.isAnimating) { h.timers.tick(); hops++; }
+	assert.equal(hops, 15);
+});
