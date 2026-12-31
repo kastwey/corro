@@ -130,16 +130,16 @@ test('end of a round: NVDA hears the results and the rest, and why a card sent e
 		await expect(cards).toHaveCount(left);
 	}
 	expect((await page.request.post('/e2e/round-pause/60')).ok()).toBe(true);
-	await cards.first().focus();
+	// A key of NVDA inside heardDuring would wait for the log that heardDuring is still filling.
+	const pick = () => cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
 	const results = await heardDuring(nvda, async () => {
-		await nvda.press('Enter');
+		await pick();
 		await expect(cards).toHaveCount(10);
 	});
 	expect(results).toMatch(/round 1: you score.*the game goes on in 60 seconds/);
 
-	await cards.first().focus();
 	const refusal = await heardDuring(nvda, async () => {
-		await nvda.press('Enter');
+		await pick();
 		await expect(page.locator('.board-toast')).toContainText('has not started yet');
 	});
 	expect(refusal).toContain('has not started yet');
