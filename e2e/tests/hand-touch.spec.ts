@@ -214,9 +214,10 @@ test('exploding: a favor names the hands to choose from, and whoever owes the ca
 	await expectAnnouncement(berto, /Ana espera una carta tuya\. Elige cuál darle/);
 	const cards = berto.locator('.hand-card:not(.hand-card--info)');
 	await hold(cards.first());
-	await expect(entry(berto, labels.exploding_give)).toBeVisible();
+	const cardMenu = berto.locator('.hand-context-menu');
+	await expect(cardMenu.getByRole('menuitem', { name: labels.exploding_give, exact: true })).toBeVisible();
 	await reviewThemes(berto, testInfo, 'touch-exploding-give');
-	await entry(berto, labels.actions.close_menu).tap();
+	await cardMenu.getByRole('menuitem', { name: labels.actions.close_menu }).tap();
 
 	await ana.locator('.hand-panel__draw').tap();
 	await expectAnnouncement(ana, /Esperas una carta de Berto/);
@@ -230,7 +231,7 @@ test('exploding: a favor names the hands to choose from, and whoever owes the ca
 test('assembly: a discard out of turn says so at once, and the hand is ordered by system', async ({ browser }, testInfo) => {
 	const { ana, berto } = await startOnPhone(browser, 'galactic-workshop');
 	await hold(berto.locator('.hand-card').first());
-	await entry(berto, labels.hand_discard).tap();
+	await berto.locator('.hand-context-menu').getByRole('menuitem', { name: labels.hand_discard }).tap();
 	await expectAnnouncement(berto, new RegExp(labels.assembly_not_your_turn));
 	await expect(berto.locator('.game-dialog.dialog-confirm')).toHaveCount(0);
 

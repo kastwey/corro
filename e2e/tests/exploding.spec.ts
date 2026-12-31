@@ -147,7 +147,7 @@ test('exploding: asks for a target only when several active rivals remain', asyn
 
 	const menu = ana.locator('.popup-menu[role="menu"]');
 	await expect(menu).toBeVisible();
-	await expect(menu.locator('.popup-menu__item')).toHaveText(['Berto', 'Carla']);
+	await expect(menu.locator('.popup-menu__item')).toHaveText(['Berto, 8 cartas', 'Carla, 8 cartas']);
 	await expectAnnouncement(ana, /Elige a quién aplicar Pico prestado/i);
 	await flushAxeAudit(ana);
 
