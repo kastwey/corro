@@ -27,6 +27,7 @@ export interface AssemblyBoardDeps {
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	motionDisabled: () => boolean;
+	openGameActions?: (opener: HTMLElement) => void;
 	commands: {
 		play: (instanceId: string, targeting?: { targetPlayerId?: string | null; targetColor?: string | null; giveColor?: string | null }) => void;
 		discard: (instanceIds: string[]) => void;
@@ -119,6 +120,7 @@ export class AssemblyBoard {
 		this.element.appendChild(handMount);
 
 		this.hand.init(handMount, {
+			openGameActions: this.deps.openGameActions,
 			getCards: () => this.myHandCards(),
 			onPlay: card => this.playCard(card),
 			onDiscard: card => {

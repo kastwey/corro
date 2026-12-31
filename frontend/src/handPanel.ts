@@ -143,6 +143,8 @@ export interface HandPanelDeps {
 	canDiscard?(): { ok: true } | { ok: false; reason: string };
 	/** Instant, assertive announcement (UI mechanics only). */
 	announce: (text: string) => void;
+	/** Opens "More game actions" from the menu of a card, and comes back to the card. */
+	openGameActions?: (opener: HTMLElement) => void;
 	/** Full-key translator (keys under game.hand_*). */
 	t: (key: string, vars?: Record<string, unknown>) => string;
 	/** Opt-in multi-select (see <see cref="HandMultiSelect"/>): Ctrl+Space (or the tools
@@ -270,6 +272,7 @@ export class HandPanel {
 			listActionsSelector: '.hand-panel__list-actions button:not([aria-haspopup])',
 			menuLabel: () => deps.t('game.hand_menu_label'),
 			closeLabel: () => deps.t('game.actions.close_menu'),
+			touchExit: deps.openGameActions && { label: () => deps.t('game.actions.more'), open: deps.openGameActions },
 			menuClass: 'hand-context-menu',
 			menuItemClass: 'hand-context-menu-item',
 		});
@@ -895,6 +898,7 @@ export class HandPanel {
 			confirmI18nKey: 'game.hand_discard',
 			// The player ASKED to discard: land on the answer, Cancel is one Tab away.
 			focusConfirm: true,
+			describeOnce: true,
 			onConfirm: () => {
 				this.discardsInFlight.add(card.id);
 				this.focus(); // back on the hand before the server repaints it

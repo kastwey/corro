@@ -102,16 +102,48 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 
 test('a shake takes the roll in a game whose whole turn is the die, and says no more than that', async ({ browser }) => {
 	const { ana, berto } = await startOnPhone(browser, 'snakes-and-ladders');
-	await moreActions(ana).tap();
+	await ana.locator('#settings-button').tap();
 	const toggle = menu(ana).getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	await toggle.tap();
-	await expectAnnouncement(ana, new RegExp(labels.actions.shake_enabled_roll));
+	await expectAnnouncement(ana, new RegExp(labels.actions.shake_enabled));
 	await flushAxeAudit(ana);
 	if (await menu(ana).count()) await entry(ana, labels.actions.close_menu).tap();
 	await scriptDice(5);
 	await shake(ana);
 	await expectAnnouncement(berto, /Ana .*5/);
+	await flushAxeAudit(ana);
+});
+
+test('back from the background, the next tap gives the sounds a new audio context', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'snakes-and-ladders', { prepare: page => page.addInitScript(() => {
+		const contexts: AudioContext[] = [];
+		const Native = window.AudioContext;
+		window.AudioContext = class extends Native { constructor() { super(); contexts.push(this); } };
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			// The one-sample buffer only opens the output.
+			if (this.buffer!.length > 1) document.documentElement.dataset.soundedIn = String(contexts.indexOf(this.context as AudioContext));
+			return start.apply(this, args);
+		};
+		Object.assign(window, { audioStates: () => contexts.map(context => context.state) });
+	}) });
+	const states = () => ana.evaluate(() => (window as unknown as { audioStates(): string[] }).audioStates());
+	await moreActions(ana).tap();
+	await expect.poll(states).toEqual(['running']);
+	await entry(ana, labels.actions.close_menu).tap();
+	await ana.evaluate(() => {
+		for (const hidden of [true, false]) {
+			Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+	await moreActions(ana).tap();
+	await expect.poll(states).toEqual(['closed', 'running']);
+	await flushAxeAudit(ana);
+	await scriptDice(5);
+	await entry(ana, labels.actions.roll_dice).tap();
+	await expect(ana.locator('html')).toHaveAttribute('data-sounded-in', '1');
 	await flushAxeAudit(ana);
 });
 

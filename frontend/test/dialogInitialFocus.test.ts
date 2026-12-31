@@ -1,6 +1,7 @@
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
+import { QUESTION_HEARD_MS } from '../src/dialogManager.js';
 
 // A dialog places its opening focus on a short timer, because doing it in the same turn as
 // showModal() bounced. That timer used to focus UNCONDITIONALLY, which made it a keystroke thief:
@@ -69,6 +70,40 @@ test('omitting a form description does not remove the next question dialog descr
 	dialogManager.close();
 	dialogManager.show({ title: 'Continue?', content: '<p>A short explanation.</p>', buttons: [] });
 	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content');
+});
+
+test('on a touch screen the question leaves the dialog once it has been read, and stays in the page', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	window.setTimeout = globalThis.setTimeout as typeof window.setTimeout;
+	window.clearTimeout = globalThis.clearTimeout as typeof window.clearTimeout;
+	const original = window.matchMedia;
+	let coarse = true;
+	window.matchMedia = (() => ({ matches: coarse })) as unknown as typeof window.matchMedia;
+	t.after(() => { window.matchMedia = original; });
+	const ask = (question: string, describeOnce = true) => dialogManager.show({ title: 'Discard', describeOnce, content: `<p>${question}</p>`, buttons: [] });
+	const dialog = document.getElementById('game-dialog')!;
+
+	ask('Discard 25 km?');
+	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content', 'read on entry');
+	t.mock.timers.tick(QUESTION_HEARD_MS - 1);
+	dialogManager.close();
+	ask('Discard 50 km?');
+	t.mock.timers.tick(QUESTION_HEARD_MS - 1);
+	assert.equal(dialog.hasAttribute('aria-describedby'), true, 'the previous question does not cut the next one short');
+	t.mock.timers.tick(1);
+	assert.equal(dialog.hasAttribute('aria-describedby'), false, 'not again on each button');
+	assert.match(dialog.textContent!, /Discard 50 km\?/);
+	dialogManager.close();
+
+	ask('Leave the table?', false);
+	t.mock.timers.tick(QUESTION_HEARD_MS * 2);
+	assert.equal(dialog.hasAttribute('aria-describedby'), true, 'only the dialogs that ask for it');
+	dialogManager.close();
+
+	coarse = false;
+	ask('Discard 75 km?');
+	t.mock.timers.tick(QUESTION_HEARD_MS * 2);
+	assert.equal(dialog.hasAttribute('aria-describedby'), true, 'JAWS and NVDA read it on entry only');
 });
 
 test('typing in another field is not interrupted by the opening focus', async () => {

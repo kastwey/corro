@@ -125,7 +125,7 @@ where Safari delivers it to the page. With a coarse primary pointer, squares are
 also references the actual menu items so the rotor can activate them without opening the
 menu. WebKit exposes this API behind its experimental **aria-actions** feature flag. The toolbar
 and the separate **More game actions** button still work without rotor
-support. **Shake to take the default action** is an optional toggle in that menu. A shake rolls if a roll is available (including a doubles re-roll); otherwise it ends the turn if allowed. The same purchase-forfeit confirmation applies as with the toolbar. In a secure context, a browser's existing motion grant can enable the gesture without a new prompt. Corro saves an explicit choice on that site, including turning the gesture off. The keyboard and buttons remain available.
+support. **Shake to take the default action** is an optional toggle in the **Settings** menu of a match, on touch devices. A shake rolls if a roll is available (including a doubles re-roll); otherwise it ends the turn if allowed. The same purchase-forfeit confirmation applies as with the toolbar. In a secure context, a browser's existing motion grant can enable the gesture without a new prompt. Corro saves an explicit choice on that site, including turning the gesture off. The keyboard and buttons remain available.
 
 With a coarse primary pointer, each property-square button's accessible name ends with its position around the board, such as “Top-left corner” or “Upper section of the left edge.” The four corners and three sections per edge use the same coordinates as the drawn board. This does not change the swipe order, the visible board, the desktop labels or the live narration.
 
@@ -151,11 +151,18 @@ The rest of the games follow the same pattern, from the same parts:
   does not read the name of a list item that has buttons inside, only the buttons, so the ones painted
   beside the card are hidden from the screen reader. Activating the card plays it; if it cannot be played,
   the game says why and offers to discard it where that is allowed. A long press opens all its options, in
-  a menu that ends with **Close menu** because a phone has no Escape key, and the actions rotor has them too
+  a menu that ends with **More game actions** (the turn, the scores, the piles) and **Close menu**, because
+  a phone has no Escape key, and the actions rotor has them too
   where the browser supports it. The orders and displays of the hand, one Tab stop on a keyboard, are one
   button too, **Sort and show cards**: its menu says what is chosen in each group.
-- **Shake to take the default action** also rolls the die in the race and track games. It is left out of the
-  card games on purpose: a phone moved by accident would draw a card that cannot be given back.
+- **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
+  hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
+  nothing. It is one setting for every game: on in one, on in all.
+- **Sound after the background.** iOS resumes audio only from a gesture, and may hand back a context that
+  says it is running and is silent. The first touch after coming back opens a new one (`audioRepair()`).
+- **A question is read once.** VoiceOver on iOS reads the description of a dialog again before each of
+  its buttons, so on a touch screen the discard question (`describeOnce`) takes it off a second after
+  opening (`QUESTION_HEARD_MS`). The question stays in the page, right before the answers.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
 

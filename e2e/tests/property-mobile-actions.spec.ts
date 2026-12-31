@@ -258,18 +258,19 @@ test('a mobile landing updates the board cursor without taking focus from an ope
 test('shake opts in, rolls, and asks before ending a turn with a pending purchase', async ({ browser }) => {
 	const { page, other } = await startProperty(browser, { shakeDebug: true });
 	const game = page.locator('#more-game-actions');
+	const settings = page.locator('#settings-button');
 	const menu = page.locator('.popup-menu[role="menu"]');
 	const toggle = menu.getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await scriptDice(1, 2);
-	await game.tap();
+	await settings.tap();
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	await flushAxeAudit(page);
 	await page.keyboard.press('Escape');
 	await shake(page);
 	await expect(actionButton(page, 'rollDice')).toBeVisible();
-	await game.tap();
+	await settings.tap();
 	await toggle.tap();
-	await game.tap();
+	await settings.tap();
 	await expect(toggle).toHaveAttribute('aria-checked', 'true');
 	await flushAxeAudit(page);
 	await shake(page);
@@ -280,13 +281,15 @@ test('shake opts in, rolls, and asks before ending a turn with a pending purchas
 	await expect(actionButton(page, 'rollDice')).toHaveCount(0);
 	await game.tap();
 	await expect(menu.getByRole('menuitem', { name: labels.actions.roll_dice })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await settings.tap();
 	await menu.getByRole('menuitem', { name: labels.actions.shake_diagnostic }).tap();
 	const diagnostic = page.getByRole('dialog', { name: labels.actions.shake_diagnostic });
 	await expect(diagnostic).toContainText(labels.actions.shake_diagnostic_on);
 	await expect(diagnostic).toContainText('Lecturas válidas: 4. Gestos que solicitaron tirar o pasar el turno: 1. Gestos bloqueados por el estado de la partida o de la pantalla: 1.');
 	await flushAxeAudit(page);
 	await page.keyboard.press('Escape');
-	await expect(game).toBeFocused();
+	await expect(settings).toBeFocused();
 	await shake(page);
 	const confirm = page.getByRole('dialog', { name: labels.actions.confirm_pass_title });
 	await expect(confirm).toBeVisible();
@@ -307,13 +310,14 @@ test('shake opts in, rolls, and asks before ending a turn with a pending purchas
 test('shake ends the turn without confirmation when there is no purchase to forfeit', async ({ browser }) => {
 	const { page, other } = await startProperty(browser);
 	const game = page.locator('#more-game-actions');
+	const settings = page.locator('#settings-button');
 	const toggle = page.locator('.popup-menu').getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await scriptDice(1, 2);
-	await game.tap();
+	await settings.tap();
 	await toggle.tap();
 	await page.reload();
 	await expect(actionButton(page, 'rollDice')).toBeVisible();
-	await game.tap();
+	await settings.tap();
 	await expect(toggle).toHaveAttribute('aria-checked', 'true');
 	await flushAxeAudit(page);
 	await page.keyboard.press('Escape');
@@ -341,9 +345,9 @@ test('shake ends the turn without confirmation when there is no purchase to forf
 	await shake(page);
 	await expect(actionButton(other, 'rollDice')).toBeVisible();
 	await expect(page.locator('.game-dialog.dialog-confirm')).toBeHidden();
-	await game.tap();
+	await settings.tap();
 	await toggle.tap();
-	await game.tap();
+	await settings.tap();
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
@@ -363,7 +367,7 @@ test('an existing motion grant restores the shake setting, but not after an expl
 			} });
 		}),
 	});
-	const opener = page.locator('#more-game-actions');
+	const opener = page.locator('#settings-button');
 	const toggle = page.getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
 	await expect(page.locator('html')).not.toHaveAttribute('data-motion-requested');
 	await page.evaluate(() => window.dispatchEvent(new Event('test-motion-idle')));

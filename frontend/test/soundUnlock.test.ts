@@ -18,6 +18,7 @@ class FakeAudioContext {
 	static instances: FakeAudioContext[] = [];
 	state = 'suspended';
 	resumeCalls = 0;
+	closed = false;
 	destination = {};
 	createdSources: FakeBufferSource[] = [];
 	createdBuffers = 0;
@@ -25,6 +26,7 @@ class FakeAudioContext {
 	createGain() { return { gain: { value: 1 }, connect() { /* no-op */ } }; }
 	createBuffer(): unknown { this.createdBuffers++; return {}; }
 	createBufferSource(): FakeBufferSource { const s = new FakeBufferSource(); this.createdSources.push(s); return s; }
+	close(): Promise<void> { this.closed = true; return Promise.resolve(); }
 	resume(): Promise<void> { this.resumeCalls++; this.state = 'running'; return Promise.resolve(); }
 }
 
@@ -83,4 +85,28 @@ test('setOnStateChange subscriber is notified when unlock runs', () => {
 	soundManager.unlock();
 
 	assert.equal(lastState, 'running', 'the subscriber receives the current audio state');
+});
+
+test('a context that was interrupted is primed again when it resumes', () => {
+	const ctx = FakeAudioContext.instances[0];
+	const sourcesBefore = ctx.createdSources.length;
+	ctx.state = 'interrupted';
+
+	soundManager.unlock();
+
+	assert.equal(ctx.state, 'running');
+	assert.equal(ctx.createdSources.length, sourcesBefore + 1);
+});
+
+test('renew() closes the old context and leaves a new one resumed and primed', () => {
+	const old = FakeAudioContext.instances[0];
+
+	soundManager.renew();
+
+	assert.equal(old.closed, true);
+	assert.equal(FakeAudioContext.instances.length, 2);
+	const fresh = FakeAudioContext.instances[1];
+	assert.equal(fresh.resumeCalls, 1);
+	assert.equal(fresh.createdSources.length, 1);
+	assert.equal(soundManager.isUnlocked(), true);
 });

@@ -14,6 +14,8 @@ export interface SettingsMenuOptions {
 	toggleSound: () => void;
 	/** The key that does it without the menu, where there is one. */
 	soundShortcut?: string;
+	/** The shake of a match, on a device that can be shaken. */
+	motion?: (opener: HTMLElement) => PopupMenuItem[];
 	accessibility: (opener: HTMLElement) => PopupMenuItem[];
 }
 
@@ -31,6 +33,7 @@ export function settingsMenu(options: SettingsMenuOptions): MenuButton {
 				label: tSync('game.settings_dark'), checkRole: 'menuitemcheckbox', checked: currentTheme() === 'dark',
 				onSelect: () => options.announce(tSync(switchTheme() === 'dark' ? 'game.theme_now_dark' : 'game.theme_now_light')),
 			},
+			...(options.motion?.(opener) ?? []),
 			...options.accessibility(opener),
 		],
 	};

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-	AUDIO_UNLOCK_EVENTS, shouldResumeAudioContext, tokenHopCue,
+	AUDIO_UNLOCK_EVENTS, audioRepair, shouldResumeAudioContext, tokenHopCue,
 } from '../src/audioGating.js';
 
 test('a backgrounded tab resumes; a running or dead context is left alone', () => {
@@ -42,4 +42,18 @@ test('the unlock gesture list covers touch, pointer, mouse AND keyboard', () => 
 	for (const event of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
 		assert.ok(AUDIO_UNLOCK_EVENTS.includes(event), `${event} must unlock audio`);
 	}
+});
+
+test('the next gesture renews the audio of a phone that was in the background, whatever its state says', () => {
+	for (const state of ['running', 'suspended', 'interrupted', 'closed']) {
+		assert.equal(audioRepair(state, true, true), 'renew', state);
+	}
+	assert.equal(audioRepair('none', true, true), 'none', 'nothing has sounded yet');
+});
+
+test('a gesture resumes audio that stopped, and leaves running audio alone', () => {
+	assert.equal(audioRepair('interrupted', true, false), 'resume', 'a call, with the page still in front');
+	assert.equal(audioRepair('suspended', false, true), 'resume', 'a computer keeps its context');
+	assert.equal(audioRepair('running', false, true), 'none');
+	assert.equal(audioRepair('running', true, false), 'none');
 });
