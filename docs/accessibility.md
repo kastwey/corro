@@ -359,6 +359,8 @@ accessible list:
   list-level tools (sort by value/type, "only what I can play") painted once.
 - Enter plays, Space draws (when the family draws), Delete discards behind a **modal
   yes/no** because it is irreversible. Refusals are spoken with the reason.
+  Where one discard may take several cards (assembly), the question holds the rest of the hand as
+  checkboxes before its answers: no mode to enter, and one card stays Delete and Enter.
 - **D reads the shared piles on demand** in every card family. The exact sentence follows
   the genre (deck only, deck + discards, or deck + discard top) and focus stays in the hand.
 - An optional **multi-select mode** (Ctrl+Space) for families that need to send several

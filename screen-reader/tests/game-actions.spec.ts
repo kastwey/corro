@@ -314,3 +314,29 @@ test('assembly hand: NVDA hears the order by system', async ({ page, nvda }) => 
 	await nvda.press('Enter');
 	expect(await heard(nvda)).toContain('sorted by system');
 });
+
+test('assembly discard: NVDA hears that more cards can go, marks one, and hears how many went', async ({ page, nvda }) => {
+	await startBotMatch(page, 'galactic-workshop');
+	await readerOn(page, nvda);
+	const card = page.locator('.hand-card').first();
+	await card.focus();
+	const question = page.locator('.dialog-confirm');
+	const confirm = question.getByRole('button', { name: 'Discard' });
+	const asked = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Delete');
+		await expect(confirm).toBeFocused();
+	});
+	expect(asked).toMatch(/you can mark up to 2 more cards/);
+
+	const box = question.getByRole('checkbox').last();
+	expect(await heardDuring(nvda, () => box.focus())).toMatch(/check ?box.*not checked/);
+	await nvda.press('Space');
+	await expect(box).toBeChecked();
+
+	const discarded = await heardDuring(nvda, async () => {
+		await confirm.focus();
+		await page.keyboard.press('Enter');
+		await expect(question).toBeHidden();
+	});
+	expect(discarded).toContain('you discard 2 cards face-down');
+});

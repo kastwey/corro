@@ -248,6 +248,36 @@ test('assembly: a discard out of turn says so at once, and the hand is ordered b
 	await flushAxeAudit(berto);
 });
 
+test('assembly: one discard takes the cards marked in its question', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser, 'galactic-workshop');
+	const cards = ana.locator('.hand-card:not(.hand-card--info)');
+	const held = await cards.evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.focusId));
+	expect(held).toHaveLength(3);
+	await hold(cards.first());
+	await ana.locator('.hand-context-menu').getByRole('menuitem', { name: labels.hand_discard }).tap();
+	const question = ana.locator('.game-dialog.dialog-confirm');
+	const others = question.getByRole('group', { name: labels.hand_discard_also }).getByRole('checkbox');
+	await expect(others).toHaveCount(2);
+	await expect(question).toContainText(labels.hand_discard_more.replace('{{count}}', '2'));
+	for (const row of await question.locator('.hand-discard-more label').all()) {
+		const box = (await row.boundingBox())!;
+		expect(box.height).toBeGreaterThanOrEqual(44);
+		await row.tap();
+	}
+	await expect(others.first()).toBeChecked();
+	await expect(others.last()).toBeChecked();
+	await reviewThemes(ana, testInfo, 'touch-assembly-discard-several');
+	await question.getByRole('button', { name: labels.hand_discard }).tap();
+	await expectAnnouncement(ana, /Descartas 3 cartas boca abajo/);
+	await expectAnnouncement(berto, /Ana descarta 3 cartas boca abajo/);
+	for (const id of held) await expect(ana.locator(`.hand-card[data-focus-id="${id}"]`)).toHaveCount(0);
+	await expect(cards).toHaveCount(3);
+	// With every card gone, the focus is on one of the new ones.
+	await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
+});
+
 test('a draw refused from the menu says why and leaves the player where they were', async ({ browser }) => {
 	const { berto } = await startOnPhone(browser, 'great-route');
 	await moreActions(berto).tap();

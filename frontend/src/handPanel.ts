@@ -140,8 +140,11 @@ export interface HandPanelDeps {
 	/** OPTIONAL like onDraw: a family whose turn has no discard at all (draft — the pick
 	 *  IS the whole turn) supplies none, and the affordance disappears everywhere (no
 	 *  button, Delete falls through, no unplayable-card discard offer). It returns false when nothing
-	 *  was sent, or the promise of the command, which settles when the server has answered. */
-	onDiscard?: (card: HandCard) => void | false | Promise<void>;
+	 *  was sent, or the promise of the command, which settles when the server has answered.
+	 *  `others` are the cards added to it in the question, where {@link discardLimit} lets them. */
+	onDiscard?: (card: HandCard, others: HandCard[]) => void | false | Promise<void>;
+	/** How many cards one discard may take, and what to say to one more. Without it, one. */
+	discardLimit?(): { count: number; reason: string };
 	/** May the player discard right now? Gates the discard PROMPT the way {@link canDraw}
 	 *  gates draw: when it refuses (journey's "draw a card first"), the reason is spoken and
 	 *  no "do you want to discard?" dialog opens. Optional — a family without this gate always
@@ -947,24 +950,65 @@ export class HandPanel {
 	}
 
 	private confirmDiscard(card: HandCard, message: string): void {
+		const more = this.discardMore(card);
 		dialogManager.showConfirm({
 			title: this.deps!.t('game.hand_discard'),
-			message,
+			message: more ? `${message} ${more.hint}` : message,
+			controls: more?.element,
 			// The dialog renders its buttons from i18n keys ("Descartar" / common Cancel).
 			confirmI18nKey: 'game.hand_discard',
 			// The player ASKED to discard: land on the answer, Cancel is one Tab away.
 			focusConfirm: true,
 			onConfirm: () => {
 				this.focus(); // back on the hand before the server repaints it
-				const sent = this.deps!.onDiscard!(card);
+				const others = more?.marked() ?? [];
+				const sent = this.deps!.onDiscard!(card, others);
 				if (sent === false) return;
-				this.discardsInFlight.add(card.id);
-				// Refused, or lost with the connection: the card can be asked about again.
-				const release = () => window.setTimeout(() => this.discardsInFlight.delete(card.id), DISCARD_SETTLED_MS);
+				const ids = [card, ...others].map(c => c.id);
+				ids.forEach(id => this.discardsInFlight.add(id));
+				// Refused, or lost with the connection: the cards can be asked about again.
+				const release = () => window.setTimeout(() => ids.forEach(id => this.discardsInFlight.delete(id)), DISCARD_SETTLED_MS);
 				void Promise.resolve(sent).then(release, release);
 			},
 			onCancel: () => this.focus(),
 		});
+	}
+
+	/** The rest of the hand as checkboxes, where one discard may take several cards. */
+	private discardMore(card: HandCard): { element: HTMLElement; hint: string; marked(): HandCard[] } | null {
+		const limit = this.deps!.discardLimit?.();
+		const all = this.deps!.getCards();
+		// As the hand is ordered, and then the cards that its display leaves out.
+		const others = [...new Set([...this.visibleCards(all), ...all].map(c => c.id))]
+			.filter(id => id !== card.id).map(id => all.find(c => c.id === id)!);
+		const count = Math.min((limit?.count ?? 1) - 1, others.length);
+		if (!limit || count < 1) return null;
+
+		const t = this.deps!.t;
+		const element = document.createElement('fieldset');
+		element.className = 'hand-discard-more';
+		const legend = document.createElement('legend');
+		legend.textContent = t('game.hand_discard_also');
+		element.appendChild(legend);
+		const boxes = others.map(other => {
+			const label = document.createElement('label');
+			const box = document.createElement('input');
+			box.type = 'checkbox';
+			box.value = other.id;
+			box.addEventListener('change', () => {
+				if (!box.checked || boxes.filter(b => b.checked).length <= count) return;
+				box.checked = false;
+				this.deps!.announce(limit.reason);
+			});
+			label.append(box, other.playable ? other.label : `${other.label}. ${t('game.hand_unplayable_tag')}`);
+			element.appendChild(label);
+			return box;
+		});
+		return {
+			element,
+			hint: t(count === 1 ? 'game.hand_discard_more_one' : 'game.hand_discard_more', { count }),
+			marked: () => others.filter((_, i) => boxes[i].checked),
+		};
 	}
 
 	private tryDraw(): void {

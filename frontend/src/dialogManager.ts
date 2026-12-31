@@ -31,6 +31,8 @@ export interface DialogOptions {
 	contentElement?: HTMLElement; // Or a DOM element
 	/** Set false when content is an interactive form, not a short explanatory message. */
 	describeContent?: boolean;
+	/** The id of the one part of the content that describes the dialog, when it holds controls too. */
+	descriptionId?: string;
 	buttons: DialogButton[]; // Dialog buttons
 	onClose?: () => void;    // Callback when closing (Escape or close())
 	className?: string;      // Additional CSS class for the dialog
@@ -294,7 +296,7 @@ class DialogManagerClass {
 		// says both controls when it opens on one and moves to another.
 		const flagged = options.buttons.findIndex(b => b.focus);
 		const described = !options.documentMode && options.describeContent !== false;
-		describeDialog(dialog, described ? `${dialog.id}-content` : null);
+		describeDialog(dialog, described ? options.descriptionId ?? `${dialog.id}-content` : null);
 		const answer = buttonsEl.children[Math.max(flagged, 0)] as HTMLButtonElement | undefined ?? null;
 		const opensOn = options.documentMode ? titleEl
 			: options.initialFocus ?? (described ? messageToFocus(contentEl) : null) ?? answer;
@@ -555,17 +557,25 @@ class DialogManagerClass {
 		 *  of Cancel. For confirmations invoked deliberately (the hand's discard), landing
 		 *  on the answer saves a Tab on every round. */
 		focusConfirm?: boolean;
+		/** Controls that belong to the question, between its text and the answers. */
+		controls?: HTMLElement;
 		onConfirm: () => void | Promise<void>;
 		onCancel?: () => void;
 	}): void {
 		const message = options.messageI18nKey
 			? tSync(options.messageI18nKey, options.messageI18nVars ?? {})
 			: options.message;
+		const content = document.createElement('div');
+		const text = document.createElement('p');
+		text.id = 'dialog-confirm-message';
+		text.textContent = message;
+		content.append(text, ...(options.controls ? [options.controls] : []));
 
 		this.show({
 			title: options.title,
 			titleI18nKey: options.titleI18nKey,
-			content: `<p>${escapeHtml(message)}</p>`,
+			contentElement: content,
+			descriptionId: options.controls && text.id,
 			className: 'dialog-confirm',
 			buttons: [
 				{
