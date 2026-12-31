@@ -105,7 +105,8 @@ test('the draw gate: turn, coup pause, once per turn, cards left', () => {
 
 	gs.journey!.drawCount = 5;
 	gs.journey!.pendingCoup = { victimId: 'rival', attackerId: 'me', hazardKind: 'stop', immunityInstanceId: '' };
-	assert.equal(canDraw(gs, 'me').reasonKey, 'game.journey_coup_pending');
+	assert.equal(canDraw(gs, 'me').reasonKey, 'serverErrors.RESOLVE_COUP_FIRST');
+	assert.equal(canDraw(gs, 'rival').reasonKey, 'game.journey_coup_pending', 'the one who must answer is told so');
 });
 
 test('the discard gate: must draw first unless the deck is empty', () => {
@@ -127,7 +128,8 @@ test('the discard gate: must draw first unless the deck is empty', () => {
 	gs.journey!.drawCount = 5;
 	gs.journey!.hasDrawn = true;
 	gs.journey!.pendingCoup = { victimId: 'rival', attackerId: 'me', hazardKind: 'stop', immunityInstanceId: '' };
-	assert.equal(canDiscard(gs, 'me').reasonKey, 'game.journey_coup_pending');
+	assert.equal(canDiscard(gs, 'me').reasonKey, 'serverErrors.RESOLVE_COUP_FIRST');
+	assert.equal(canDiscard(gs, 'rival').reasonKey, 'game.journey_coup_pending');
 });
 
 test('team seats: any member resolves the SHARED seat; the partner is never a target', () => {

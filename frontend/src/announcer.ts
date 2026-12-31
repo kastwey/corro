@@ -2,7 +2,7 @@ import { tSync, i18nBinder } from './i18nBinder.js';
 import { pickLocale } from './localizeSquare.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { armHandUpdateAfterAnnouncement } from './handUpdatePacing.js';
-import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, type AnnouncementPriority } from './browserCapabilities.js';
+import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, touchWording, type AnnouncementPriority } from './browserCapabilities.js';
 
 /**
  * How long a line said after an interaction waits on a touch screen. VoiceOver on iOS says a
@@ -459,7 +459,7 @@ class AnnouncerQueue {
 				resolveLocalizedVars(event.vars, i18nBinder.getCurrentLanguage()),
 				(key, v) => tSync(key, v)),
 			key => tSync(key));
-		const translated = translateWithSelfFallback(event.key, vars, tSync);
+		const translated = translateWithSelfFallback(event.key, vars, touchWording(tSync));
 
 		if (translated === event.key) {
 			console.warn(`Translation not found for: "${event.key}", language: ${window.i18next?.language}`);

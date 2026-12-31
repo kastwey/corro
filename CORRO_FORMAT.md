@@ -1148,10 +1148,13 @@ flow: `shedding_drew`, `shedding_drew_playable`, `shedding_drew_unplayable`,
 `shedding_round_banked` (+`_self`) per rival, closing on `shedding_match_lost` (+`_self`).
 Refusals:
 `shedding_not_playable`, `shedding_wild_needs_no_match`, `shedding_only_drawn`,
-`shedding_bad_color`, `shedding_pending_decision`, `shedding_nothing_pending`,
+`shedding_must_stack` (`shedding_must_stack_count` with the amount), `shedding_bad_color`,
+`shedding_pending_decision`, `shedding_nothing_pending`,
 `shedding_card_not_in_hand`, `shedding_unknown_card`, `shedding_not_seated`,
 `shedding_not_your_turn`, `shedding_game_over`. Surfaces/status:
-`shedding_card_drawn`, `shedding_pick_color`, `shedding_status_*`. Per-card help:
+`shedding_card_drawn`, `shedding_pick_color`, `shedding_status_*`, `shedding_piles_penalty`,
+`shedding_draw_penalty`. A line that names keys (`shedding_drew_playable`, `shedding_only_drawn`,
+`shedding_pending_decision`) also has a `_touch` wording for phones: override both. Per-card help:
 `shedding_help_*` or `<nameKey>_help`.
 
 ---

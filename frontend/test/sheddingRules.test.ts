@@ -127,7 +127,8 @@ test('a pending penalty admits only a stacking draw card', () => {
 	assert.equal(canPlayCard(gs, 'me', 'wild4@0').playable, true);
 	const refused = canPlayCard(gs, 'me', 'red-7@1');
 	assert.equal(refused.playable, false);
-	assert.equal(refused.reasonKey, 'game.shedding_must_stack');
+	assert.equal(refused.reasonKey, 'game.shedding_must_stack_count');
+	assert.deepEqual(refused.reasonVars, { count: 2 });
 
 	// sameType: a +4 cannot answer a +2.
 	gs.sheddingRules!.stacking = 'sameType';

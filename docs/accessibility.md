@@ -185,7 +185,12 @@ The rest of the games follow the same pattern, from the same parts:
   for is `mustAnswer`: a touch outside or the start of a scroll leaves it open, and leaving it on purpose answers
   nothing. Its board must offer a way to ask again, as the draw button does for the bomb of the exploding games.
 - **The draw button says what it does now.** Where drawing means something else for a moment (keep the card just
-  drawn and pass), `drawLabel()` renames the button and its entry in the menu, and a shake does nothing meanwhile.
+  drawn and pass, take a stacked penalty), `drawLabel()` renames the button and its entry in the menu, and a shake
+  does nothing meanwhile.
+- **No line names a key on a phone.** A line that tells which key to press has a second wording, `<key>_touch`,
+  which `touchWording()` takes on a touch screen for whatever the server announces or refuses.
+- **Who has to wait is not told what for.** While a player decides about a coup fourré, the attacker hears only that
+  somebody else has to decide: the reason would say which card that player holds.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
   nothing. It never answers a pending choice, nor gives a turn away: with a drawn card to decide on, it does
