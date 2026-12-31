@@ -284,18 +284,21 @@ public sealed class CategoriesFinishWritingHandler : PlayerCommandHandler<Catego
 		state.Round.FinishedWriterIds.Add(player.Id);
 		var writers = CategoriesRulebook.Writers(state, state.Round);
 		var remaining = writers.Count - state.Round.FinishedWriterIds.Count;
+		if (remaining <= 0)
+		{
+			// Everyone is done with time to spare: nobody should sit listening to a clock that no
+			// longer decides anything. The review says so itself.
+			return await CategoriesRoundFlow.BeginReviewAsync(context, "finish", timedOut: false);
+		}
+
 		await context.Announce("game.categories_writer_finished", new()
 		{
 			["player"] = player.Name,
+			["count"] = remaining,
 			["remaining"] = remaining,
 			["actorId"] = player.Id,
 		});
-
-		// Everyone is done with time to spare: nobody should sit listening to a clock that no
-		// longer decides anything.
-		return remaining <= 0
-			? await CategoriesRoundFlow.BeginReviewAsync(context, "finish", timedOut: false)
-			: new CategoriesActionResponse { Action = "finish" };
+		return new CategoriesActionResponse { Action = "finish" };
 	}
 }
 

@@ -236,6 +236,15 @@ public static class TriviaTurnFlow
 		await context.Announce("game.game_over", new() { ["winner"] = player.Name, ["actorId"] = player.Id });
 	}
 
+	/// <summary>Give the submitted answer, and the right one, to the judge alone.</summary>
+	internal static Task PromptJudgeAsync(GameContext context, TriviaPendingQuestion question)
+		=> context.Announcer.ToPlayer(question.JudgeId, "game.trivia_judge_prompt", new()
+		{
+			["player"] = context.Helper.GetPlayer(question.PlayerId)?.Name ?? question.PlayerId,
+			["answer"] = question.Submitted ?? "",
+			["correct"] = question.CorrectAnswer ?? "",
+		});
+
 	internal static async Task EndTurnAsync(GameContext context)
 	{
 		context.Helper.NextTurn();
@@ -272,7 +281,7 @@ public class TriviaChooseJudgeHandler : PlayerCommandHandler<TriviaChooseJudgeCo
 
 		trivia.FixedJudgeId = command.JudgeId;
 		trivia.PendingJudgeSetup = null;
-		context.GameState.CurrentTurn = context.GameState.Players.FirstOrDefault()?.Id;
+		context.GameState.CurrentTurn = context.GameState.Players.FirstOrDefault(p => p.Status == PlayerStatus.Active)?.Id;
 
 		await context.Announce("game.trivia_judge_set", new() { ["judge"] = chosen.Name });
 		var current = context.GameState.Players.FirstOrDefault(p => p.Id == context.GameState.CurrentTurn);
@@ -358,12 +367,7 @@ public class TriviaAnswerHandler : PlayerCommandHandler<TriviaAnswerCommand>
 		if (hasJudge)
 		{
 			// Prompt the judge privately — only they hear the correct answer.
-			await context.Announcer.ToPlayer(q.JudgeId, "game.trivia_judge_prompt", new()
-			{
-				["player"] = player.Name,
-				["answer"] = submitted,
-				["correct"] = q.CorrectAnswer ?? "",
-			});
+			await TriviaTurnFlow.PromptJudgeAsync(context, q);
 			return new TriviaActionResponse { Action = "answer" };
 		}
 

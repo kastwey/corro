@@ -97,6 +97,7 @@ public static class RaceTurnFlow
 			Steps = steps,
 			Kind = "roll",
 			Rolled = rolled,
+			Mandate = mandate,
 			Options = options,
 		};
 		// No spoken "choose a piece" line: the client's choice dialog announces itself
@@ -168,13 +169,18 @@ public static class RaceTurnFlow
 		if (result.CapturedPlayerId is { } victimId)
 		{
 			var victim = context.Helper.GetPlayer(victimId);
-			await context.Announce("game.race_captured",
-				VisualNarrativeVars.Add(new(vars)
-				{
-					["victim"] = victim?.Name ?? victimId,
-					["bonus"] = rules.CaptureBonus,
-				}, "capture", player.Id, victimId, tone: "loss"));
-			// The victim gets a first-person message describing what happened to their piece
+			// One line each: the capturer, the table, and the victim, who hears about their own piece.
+			var capturedVars = VisualNarrativeVars.Add(new(vars)
+			{
+				["victim"] = victim?.Name ?? victimId,
+				["bonus"] = rules.CaptureBonus,
+			}, "capture", player.Id, victimId, tone: "loss");
+			await context.Announcer.ToPlayer(player.Id, "game.race_captured_self", capturedVars);
+			foreach (var other in context.GameState.Players.Where(p => p.Id != player.Id && p.Id != victimId))
+			{
+				await context.Announcer.ToPlayer(other.Id, "game.race_captured", capturedVars);
+			}
+
 			await context.Announcer.ToPlayer(victimId, "game.race_captured_victim",
 				VisualNarrativeVars.Add(new() { ["player"] = player.Name, ["square"] = option.ToSquare },
 					"capture", player.Id, victimId, tone: "loss"));
@@ -257,7 +263,7 @@ public static class RaceTurnFlow
 	{
 		var race = context.GameState.Race!;
 		var players = context.GameState.Players;
-		player.FinishPlace = players.Count(p => p.FinishPlace > 0) + 1;
+		player.FinishPlace = players.Count(p => p.Status == PlayerStatus.Finished) + 1;
 		player.Status = PlayerStatus.Finished;
 
 		var vars = VisualNarrativeVars.Add(
@@ -285,7 +291,7 @@ public static class RaceTurnFlow
 			// The one player left takes the last place implicitly: standings are complete.
 			if (unfinished.Count == 1)
 			{
-				unfinished[0].FinishPlace = players.Count(p => p.FinishPlace > 0) + 1;
+				unfinished[0].FinishPlace = players.Count(p => p.Status == PlayerStatus.Finished) + 1;
 				unfinished[0].Status = PlayerStatus.Finished;
 			}
 			context.GameState.IsGameOver = true;
@@ -328,6 +334,9 @@ public static class RaceTurnFlow
 			}
 			if (options.Count == 1)
 			{
+				// Close the segment first: otherwise both moves are told at once, before the capture
+				// that gave the bonus, and the piece walks them as one.
+				await context.Presenter.CheckpointTurnSegmentAsync();
 				await ApplyOptionAsync(options[0], kind, rolled, player, moverId, context); // re-enters here
 				return;
 			}

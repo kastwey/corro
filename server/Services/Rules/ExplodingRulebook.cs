@@ -279,7 +279,8 @@ public static class ExplodingRulebook
 	/// Fold a seat that is leaving the game — whether it just exploded or the player abandoned:
 	/// the seat is marked out, its whole hand is discarded out of play (the family never
 	/// reshuffles — the deck only shrinks), it never takes a turn again and can no longer be
-	/// targeted, and any pending action it owned is dropped. The flow layer sets Player.Status
+	/// targeted, and whatever waited for it is dropped: its own action, a favor it asked for or owed,
+	/// and a bomb it still had to hide, which leaves play with it as when somebody explodes. The flow layer sets Player.Status
 	/// (Eliminated) and checks <see cref="SoleSurvivor"/> for the win.
 	/// </summary>
 	public static void Retire(ExplodingState state, string playerId)
@@ -296,6 +297,17 @@ public static class ExplodingRulebook
 		if (state.PendingAction?.ActorId == playerId)
 		{
 			state.PendingAction = null;
+		}
+
+		if (state.PendingFavor is { } favor && (favor.RequesterId == playerId || favor.TargetId == playerId))
+		{
+			state.PendingFavor = null;
+		}
+
+		if (state.PendingBomb is { } bomb && bomb.PlayerId == playerId)
+		{
+			state.DiscardPile.Add(new ExplodingCardInstance { InstanceId = bomb.InstanceId, CardId = bomb.CardId });
+			state.PendingBomb = null;
 		}
 
 		SyncCounts(state);

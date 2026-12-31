@@ -813,6 +813,8 @@ export interface PendingRaceMove {
   /** "roll" | "captureBonus" | "goalBonus" — drives the prompt wording. */
   kind: string;
   rolled: number;
+  /** The rule that locked the other pieces ("barrier": the roll must open one), if any. */
+  mandate?: string | null;
   options: RaceMoveOption[];
 }
 

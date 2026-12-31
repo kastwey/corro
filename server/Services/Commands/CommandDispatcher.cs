@@ -139,7 +139,7 @@ public class CommandDispatcher
 			return null;
 		}
 
-		if (command is RespondTradeCommand or CancelTradeCommand)
+		if (command is RespondTradeCommand or CancelTradeCommand or DeclareBankruptcyCommand)
 		{
 			return null;
 		}
@@ -165,7 +165,7 @@ public class CommandDispatcher
 			return null;
 		}
 
-		if (command is PlaceBidCommand or PassAuctionCommand or EndAuctionCommand)
+		if (command is PlaceBidCommand or PassAuctionCommand or EndAuctionCommand or DeclareBankruptcyCommand)
 		{
 			return null;
 		}
@@ -186,7 +186,7 @@ public class CommandDispatcher
 	/// </summary>
 	public static string? CheckBusChoiceFreeze(GameCommand command, GameState state)
 	{
-		if (state.PendingBusChoice is not { } pending || command is BusChoiceCommand)
+		if (state.PendingBusChoice is not { } pending || command is BusChoiceCommand or DeclareBankruptcyCommand)
 		{
 			return null;
 		}
@@ -201,9 +201,8 @@ public class CommandDispatcher
 
 	/// <summary>
 	/// The rest between two rounds: the next one is dealt, but nobody plays in it until the results
-	/// have had time to be heard. Reading the table is always allowed, and so is leaving it: the seat
-	/// goes either way, and a match that did not hear of it would wait for that player forever. Pure
-	/// for unit testing.
+	/// have had time to be heard. Reading the table is always allowed, and so is leaving it. Pure for
+	/// unit testing.
 	/// </summary>
 	public static string? CheckRoundPause(GameCommand command, GameState state)
 		=> command.MutatesState && command is not DeclareBankruptcyCommand && RoundPause.Remaining(state, DateTime.UtcNow) > TimeSpan.Zero
@@ -219,6 +218,8 @@ public class CommandDispatcher
 	/// declined the purchase is still the turn holder, so without it they could roll again on
 	/// doubles (playtest #9) or open a trade that freezes the auction's own bids (playtest #6).
 	/// Each check stays a pure static method, unit-tested without constructing a dispatcher.
+	/// None of them stops a player who leaves: the seat goes either way, and a match that did not
+	/// hear of it would wait for them forever.
 	/// </summary>
 	private static readonly (Func<GameCommand, GameState, string?> Check, string Message)[] Guards =
 	{

@@ -279,28 +279,51 @@ public partial class CorroRulebook
 		player.ReleasePasses = 0;
 
 		// --- The player is now out of the game ---------------------------------------
-		// Finishing place = how many players were still in when they fell (themselves included):
-		// the first of N to go out finishes Nth, the last one out finishes 2nd (runner-up).
-		player.FinishPlace = context.GameState.Players.Count(p => !p.IsBankrupt);
+		// Somebody already out of the play (knocked out, or home first) only gives up the seat:
+		// the place they took and the turn walk stay as they are.
+		var wasPlaying = IsPlaying(player);
+		if (wasPlaying)
+		{
+			// Finishing place = how many players had not fallen yet (themselves included): the
+			// first of N to go out finishes Nth, the last one out finishes 2nd (runner-up).
+			player.FinishPlace = context.GameState.Players
+				.Count(p => !p.IsBankrupt && p.Status != PlayerStatus.Eliminated);
+			player.Status = PlayerStatus.Eliminated; // out of the game — the rotation skips them
+		}
 		player.Properties.Clear();
 		player.Money = 0;
 		player.IsBankrupt = true;
-		player.Status = PlayerStatus.Eliminated; // out of the game — the rotation skips them
 
 		context.GameState.PendingDebts.RemoveAll(d => d.DebtorId == player.Id);
+		DropPendingDecisionsOf(player.Id, context.GameState);
 
 		context.Logger?.LogInformation(
 			"{PlayerName} bankrupt -> {Beneficiary}. {Cash}€ and {Count} properties transferred.",
 			player.Name, beneficiaryName, cash, propertiesTransferred.Count + propertiesToBank.Count);
 
 		// --- Last player standing wins -----------------------------------------------
-		var remainingPlayers = context.GameState.Players.Where(p => !p.IsBankrupt).ToList();
-		var gameOver = remainingPlayers.Count <= 1;
-		Player? winner = gameOver ? remainingPlayers.FirstOrDefault() : null;
+		var remainingPlayers = context.GameState.Players.Where(IsPlaying).ToList();
+		var gameOver = wasPlaying && remainingPlayers.Count <= 1;
+		Player? winner = null;
+		if (gameOver)
+		{
+			// Where the match goes on for the remaining places, somebody may have won it already.
+			winner = context.Helper.GetPlayer(context.GameState.WinnerId ?? "");
+			if (winner is null)
+			{
+				winner = remainingPlayers.FirstOrDefault();
+			}
+			else if (remainingPlayers.FirstOrDefault() is { } last)
+			{
+				last.FinishPlace = context.GameState.Players.Count(p => p.Status == PlayerStatus.Finished) + 1;
+				last.Status = PlayerStatus.Finished;
+			}
+		}
 
 		if (gameOver && winner != null)
 		{
 			context.GameState.IsGameOver = true;
+			context.GameState.ActiveAuction = null;
 			context.GameState.WinnerId = winner.Id;
 			context.GameState.WinnerName = winner.Name;
 			context.Logger?.LogInformation("GAME OVER! {WinnerName} wins!", winner.Name);
@@ -324,7 +347,7 @@ public partial class CorroRulebook
 				{ "actorId", winner.Id }
 			});
 		}
-		else
+		else if (wasPlaying)
 		{
 			// The game continues without them: the family folds their seat FIRST — while
 			// CurrentTurn still tells whether the leaver held it, so turn-scoped leftovers
@@ -333,10 +356,12 @@ public partial class CorroRulebook
 			// every reveal).
 			await family.OnPlayerRetiredAsync(player, context);
 
-			if (context.GameState.CurrentTurn == player.Id)
+			if (context.GameState.CurrentTurn == player.Id
+				&& context.GameState is { IsGameOver: false, ActiveAuction: null })
 			{
 				// The player fell on their own turn: they can no longer act, so pass
 				// play to the next (non-fallen) player rather than leaving the game stuck.
+				// (A running auction passes the turn itself when it ends.)
 				context.Helper.NextTurn();
 				var next = context.Helper.GetCurrentPlayer();
 				await context.Announce("game.turn_of", new Dictionary<string, object>
@@ -365,6 +390,39 @@ public partial class CorroRulebook
 	// ============================================================
 	// SECTION: HELPERS
 	// ============================================================
+
+	private static bool IsPlaying(Player player)
+		=> !player.IsBankrupt && player.Status == PlayerStatus.Active;
+
+	/// <summary>A trade, a purchase or a die choice that waits for somebody who left would freeze
+	/// the table for good.</summary>
+	private static void DropPendingDecisionsOf(string playerId, GameState state)
+	{
+		if (state.ActiveTrade is { } trade && (trade.InitiatorId == playerId || trade.TargetId == playerId))
+		{
+			state.ActiveTrade = null;
+		}
+
+		if (state.PendingPurchase?.PlayerId == playerId)
+		{
+			state.PendingPurchase = null;
+		}
+
+		if (state.PendingExpressMove?.PlayerId == playerId)
+		{
+			state.PendingExpressMove = null;
+		}
+
+		if (state.PendingBusChoice?.PlayerId == playerId)
+		{
+			state.PendingBusChoice = null;
+		}
+
+		if (state.CurrentTurn == playerId)
+		{
+			state.MustRollAgain = false; // an auction that ends later must not hand them another roll
+		}
+	}
 
 	/// <summary>
 	/// After a command settles, auto-resolve any debts that became payable from cash the

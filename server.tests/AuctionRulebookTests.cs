@@ -433,4 +433,58 @@ public class AuctionRulebookTests
 		context.GameState.ActiveAuction = null;
 		Assert.False(rulebook.HasActiveAuction(context));
 	}
+
+	// ── Leaving during an auction ─────────────────────────────────────────────
+
+	[Fact]
+	public async Task A_leading_bidder_who_leaves_takes_the_bid_with_them()
+	{
+		var context = ThreeWayAuction(currentBid: 200, highestBidderId: "a");
+		var state = context.GameState;
+		state.CurrentTurn = "a";
+		state.ActiveAuction!.Bids.Add(new AuctionBid { PlayerId = "b", PlayerName = "b", Amount = 150 });
+		state.ActiveAuction.Bids.Add(new AuctionBid { PlayerId = "a", PlayerName = "a", Amount = 200 });
+
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[0], context);
+
+		Assert.NotNull(state.ActiveAuction);
+		Assert.Equal("b", state.ActiveAuction!.HighestBidderId);
+		Assert.Equal(150, state.ActiveAuction.CurrentBid);
+		// The auction owns the turn until it ends.
+		Assert.DoesNotContain(TestFixtures.Announcer(context).Sent, a => a.Key.StartsWith("game.turn_of"));
+	}
+
+	[Fact]
+	public async Task An_auction_with_one_bidder_left_ends_when_the_other_one_leaves()
+	{
+		var context = ThreeWayAuction(currentBid: 150, highestBidderId: "b");
+		var state = context.GameState;
+		state.CurrentTurn = "a";
+		state.ActiveAuction!.Bids.Add(new AuctionBid { PlayerId = "b", PlayerName = "b", Amount = 150 });
+		state.ActiveAuction.PassedPlayers.Add("c");
+
+		await new CorroRulebook().DeclareBankruptcyAsync(state.Players[0], context);
+
+		Assert.Null(state.ActiveAuction);
+		Assert.Equal("b", context.Helper.GetSquare(1)!.OwnerId);
+		Assert.Equal("b", state.CurrentTurn);
+		Assert.True(TestFixtures.Announcer(context).Has(AnnouncementAudience.Player, "b", "game.auction_won_self"));
+	}
+
+	[Fact]
+	public async Task Own_bids_and_passes_are_told_in_the_first_person()
+	{
+		var context = ThreeWayAuction();
+		var rulebook = new AuctionRulebook();
+
+		await new PlaceBidHandler(rulebook).HandleAsync(
+			new PlaceBidCommand { PlayerId = "a", SquareIndex = 1, Amount = 100 }, context);
+		await new PassAuctionHandler(rulebook).HandleAsync(
+			new PassAuctionCommand { PlayerId = "b", SquareIndex = 1 }, context);
+
+		var announcer = TestFixtures.Announcer(context);
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "a", "game.bid_placed_self"));
+		Assert.True(announcer.Has(AnnouncementAudience.AllExcept, "a", "game.bid_placed"));
+		Assert.True(announcer.Has(AnnouncementAudience.Player, "b", "game.auction_pass_self"));
+	}
 }

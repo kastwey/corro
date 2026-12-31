@@ -4,6 +4,7 @@ using CorroServer.Models.Corro;
 using CorroServer.Services.Commands;
 using CorroServer.Services.Corro;
 using CorroServer.Services.Corro.Families;
+using CorroServer.Services.Rules;
 
 namespace CorroServer.Tests;
 
@@ -381,5 +382,34 @@ public class CategoriesRoundFlowTests
 		Assert.Contains(TestFixtures.Announcer(table.Context).Sent,
 			sent => sent.Key == "game.categories_final_score");
 		Assert.Contains(TestFixtures.Announcer(table.Context).Sent, sent => sent.Key == "game.game_over");
+	}
+
+	[Fact]
+	public async Task The_last_writer_is_not_told_that_nobody_is_still_going()
+	{
+		var table = await NewTable();
+		await Start(table, "p0");
+
+		await Finish(table, "p1");
+		await Finish(table, "p2");
+
+		var finished = TestFixtures.Announcer(table.Context).Sent
+			.Where(a => a.Key.StartsWith("game.categories_writer_finished")).ToList();
+		Assert.All(finished, a => Assert.Equal("p1", a.Vars["actorId"]));
+		Assert.All(finished, a => Assert.Equal(1, a.Vars["count"]));
+		Assert.Equal(CategoriesRoundPhase.Review, table.Round.Phase);
+	}
+
+	[Fact]
+	public async Task The_review_starts_when_the_only_one_still_writing_leaves()
+	{
+		var table = await NewTable(players: 4);
+		await Start(table, "p0");
+		await Finish(table, "p1");
+		await Finish(table, "p2");
+
+		await new CorroRulebook().DeclareBankruptcyAsync(table.State.Players.First(p => p.Id == "p3"), table.Context);
+
+		Assert.Equal(CategoriesRoundPhase.Review, table.Round.Phase);
 	}
 }

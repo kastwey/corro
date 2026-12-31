@@ -246,21 +246,20 @@ public sealed class JourneyFamily : IGameFamily
 	/// <summary>
 	/// A leaver's hand goes face-up to the discards (it recirculates); their TEAM keeps
 	/// playing while any member remains, and only then the whole seat retires (car parked
-	/// as history, no longer attackable). Runs BEFORE the generic turn pass, so a leaver
-	/// who held the turn also releases the draw flag, and a coup fourré window waiting on
-	/// them resolves as a silent decline (the held hazard already landed).
+	/// as history, no longer attackable). Runs BEFORE the generic turn pass and passes the turn
+	/// itself, because it may have to skip players with no cards or end the hand.
 	/// </summary>
-	public Task OnPlayerRetiredAsync(Player player, GameContext context)
+	public async Task OnPlayerRetiredAsync(Player player, GameContext context)
 	{
 		if (context.GameState.Journey is not { } journey)
 		{
-			return Task.CompletedTask;
+			return;
 		}
 
 		var seat = journey.Seats.FirstOrDefault(s => s.Members.Any(m => m.PlayerId == player.Id));
 		if (seat == null)
 		{
-			return Task.CompletedTask;
+			return;
 		}
 
 		var member = seat.Members.First(m => m.PlayerId == player.Id);
@@ -274,18 +273,8 @@ public sealed class JourneyFamily : IGameFamily
 			seat.Retired = true;
 		}
 
-		if (journey.PendingCoup is { } coup && coup.VictimId == player.Id)
-		{
-			journey.PendingCoup = null; // the silent decline: the hazard stays where it fell
-		}
-
-		if (context.GameState.CurrentTurn == player.Id)
-		{
-			journey.HasDrawn = false; // the draw belonged to the leaver, not the next turn
-		}
-
 		JourneyRulebook.SyncCounts(journey);
-		return Task.CompletedTask;
+		await JourneyTurnFlow.ContinueWithoutAsync(player, context);
 	}
 
 	// ── Hidden information ────────────────────────────────────────────────────

@@ -310,6 +310,7 @@ public class JourneyTurnFlowTests
 	public async Task Accepting_the_coup_cancels_the_attack_and_steals_the_turn()
 	{
 		var (state, ctx) = AttackIntoShield();
+		state.Journey!.DrawPile.Add(Inst("gas", 7));
 		await new JourneyPlayHandler().HandleAsync(
 			new JourneyPlayCommand { PlayerId = "A", InstanceId = "stop#0", TargetId = "B" }, ctx);
 
@@ -322,6 +323,9 @@ public class JourneyTurnFlowTests
 		Assert.Equal(new[] { "priority" }, state.Journey.Seats[1].Immunities);
 		Assert.Equal("B", state.CurrentTurn); // the classic reward: the turn is theirs
 		Assert.Contains("game.journey_coup", Keys(ctx));
+		// The card that replaces the immunity is named to its player alone, like any other draw.
+		var named = TestFixtures.Announcer(ctx).Sent.Single(a => a.Key == "cards.gas");
+		Assert.Equal((AnnouncementAudience.Player, "B"), (named.Audience, named.PlayerId));
 	}
 
 	[Fact]
@@ -504,5 +508,121 @@ public class JourneyTurnFlowTests
 		Assert.True(action.HandEnded);
 		Assert.Contains("game.journey_hand_exhausted", Keys(ctx));
 		Assert.True(state.IsGameOver); // single-hand game: exhausted hand closes the match
+	}
+
+	// ── Leaving the match ─────────────────────────────────────────────────────
+
+	private static Task Leave(GameState state, GameContext context, string id)
+		=> new CorroRulebook().DeclareBankruptcyAsync(state.Players.First(p => p.Id == id), context);
+
+	[Fact]
+	public async Task A_player_who_left_is_dealt_nothing_in_the_next_hand_and_cannot_win()
+	{
+		var (state, context) = Game(null, ("a", new[] { "distance-25" }), ("b", new[] { "go" }), ("c", new[] { "go" }));
+		state.CurrentTurn = "a";
+		state.Journey!.Seats[1].Score = 4900;
+		state.Journey.DrawPile.Add(Inst("stop", 9));
+		await Leave(state, context, "b");
+		state.Journey.DrawPile.Clear();
+		state.Journey.Seats[2].Members[0].Hand.Clear();
+		state.Journey.HasDrawn = true;
+
+		await JourneyTurnFlow.DiscardAsync(
+			new JourneyDiscardCommand { PlayerId = "a", InstanceId = "distance-25#0" },
+			state.Players[0], context, new ScriptedRandomSource());
+
+		Assert.Equal(2, state.Journey!.Round);
+		var gone = state.Journey.Seats.First(s => s.PlayerId == "b");
+		Assert.True(gone.Retired);
+		Assert.Empty(gone.Members[0].Hand);
+		Assert.Equal(4900, gone.Score);
+		Assert.NotEmpty(state.Journey.Seats.First(s => s.PlayerId == "a").Members[0].Hand);
+	}
+
+	[Fact]
+	public async Task The_winner_of_the_match_is_somebody_who_stayed()
+	{
+		var (state, context) = Game(new JourneyRulesConfig { TargetScore = 100 },
+			("a", new[] { "distance-25" }), ("b", new[] { "go" }), ("c", new[] { "go" }));
+		state.CurrentTurn = "a";
+		state.Journey!.Seats[0].Score = 200;
+		state.Journey.Seats[1].Score = 900;
+		state.Journey.DrawPile.Add(Inst("stop", 9));
+		await Leave(state, context, "b");
+		state.Journey.DrawPile.Clear();
+		state.Journey.Seats[2].Members[0].Hand.Clear();
+		state.Journey.HasDrawn = true;
+
+		await JourneyTurnFlow.DiscardAsync(
+			new JourneyDiscardCommand { PlayerId = "a", InstanceId = "distance-25#0" },
+			state.Players[0], context, new ScriptedRandomSource());
+
+		Assert.True(state.IsGameOver);
+		Assert.Equal("a", state.WinnerId);
+		Assert.Equal(3, state.Players[1].FinishPlace); // the place they left with
+	}
+
+	[Fact]
+	public async Task The_turn_of_somebody_who_left_skips_players_with_no_cards()
+	{
+		var (state, context) = Game(null, ("a", new[] { "go" }), ("b", System.Array.Empty<string>()), ("c", new[] { "go" }));
+		state.CurrentTurn = "a";
+
+		await Leave(state, context, "a");
+
+		Assert.Equal("c", state.CurrentTurn);
+	}
+
+	[Fact]
+	public async Task The_hand_ends_when_the_only_player_with_cards_leaves()
+	{
+		var (state, context) = Game(null,
+			("a", new[] { "go" }), ("b", System.Array.Empty<string>()), ("c", System.Array.Empty<string>()));
+		state.CurrentTurn = "a";
+
+		await Leave(state, context, "a");
+
+		Assert.Equal(2, state.Journey!.Round);
+		Assert.NotEqual("a", state.CurrentTurn);
+	}
+
+	[Theory]
+	[InlineData("a")] // the attacker
+	[InlineData("b")] // the victim
+	public async Task Leaving_during_the_coup_window_closes_it_and_the_turn_goes_on(string leaver)
+	{
+		var (state, context) = Game(null,
+			("a", new[] { "stop", "go" }), ("b", new[] { "priority", "go" }), ("c", new[] { "go" }));
+		state.CurrentTurn = "a";
+		state.Journey!.DrawPile.Add(Inst("stop", 9));
+		state.Journey.HasDrawn = true;
+		state.Journey.PendingCoup = new PendingJourneyCoup
+		{
+			AttackerId = "a", VictimId = "b", HazardKind = "stop", ImmunityInstanceId = "priority#0",
+		};
+
+		await Leave(state, context, leaver);
+
+		Assert.Null(state.Journey.PendingCoup);
+		Assert.False(state.Journey.HasDrawn);
+		// The attack already spent the attacker's turn, whoever goes.
+		Assert.Equal(leaver == "a" ? "b" : "c", state.CurrentTurn);
+	}
+
+	[Fact]
+	public async Task A_third_player_leaving_leaves_the_coup_window_open()
+	{
+		var (state, context) = Game(null,
+			("a", new[] { "go" }), ("b", new[] { "priority" }), ("c", new[] { "go" }));
+		state.CurrentTurn = "a";
+		state.Journey!.PendingCoup = new PendingJourneyCoup
+		{
+			AttackerId = "a", VictimId = "b", HazardKind = "stop", ImmunityInstanceId = "priority#0",
+		};
+
+		await Leave(state, context, "c");
+
+		Assert.NotNull(state.Journey.PendingCoup);
+		Assert.Equal("a", state.CurrentTurn);
 	}
 }

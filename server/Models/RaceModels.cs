@@ -48,6 +48,9 @@ public record PendingRaceMove
 	public required string Kind { get; init; }
 	/// <summary>The die value that opened this turn (extra-roll bookkeeping after the choice).</summary>
 	public int Rolled { get; init; }
+	/// <summary>The rule that locked the other pieces ("barrier": the roll must open one), or null.
+	/// The choice can say why only these move.</summary>
+	public string? Mandate { get; init; }
 	/// <summary>Whose SEAT the options move. Normally the actor; in teams mode a finished
 	/// actor moves their partner's pieces, so client labels and the apply must use this
 	/// seat, not the actor's. Null means the actor's own seat.</summary>

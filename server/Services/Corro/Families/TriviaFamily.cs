@@ -239,11 +239,11 @@ public sealed class TriviaFamily : IGameFamily
 	/// <summary>Fold a leaver so play never stalls: mark the seat retired, drop any pending move or
 	/// question they were part of (reassigning the judge when someone else can still rule), and
 	/// release the start-time judge gate if the host is the one who left.</summary>
-	public Task OnPlayerRetiredAsync(Player player, GameContext context)
+	public async Task OnPlayerRetiredAsync(Player player, GameContext context)
 	{
 		if (context.GameState.Trivia is not { } trivia)
 		{
-			return Task.CompletedTask;
+			return;
 		}
 
 		var seat = trivia.Players.FirstOrDefault(p => p.PlayerId == player.Id);
@@ -268,6 +268,10 @@ public sealed class TriviaFamily : IGameFamily
 				var order = context.GameState.Players.Select(p => p.Id).ToList();
 				var replacement = TriviaRulebook.JudgeFor(order, trivia, q.PlayerId, trivia.FixedJudgeId);
 				trivia.PendingQuestion = replacement is { } nj ? q with { JudgeId = nj } : null;
+				if (trivia.PendingQuestion is { Submitted: not null } waiting)
+				{
+					await TriviaTurnFlow.PromptJudgeAsync(context, waiting);
+				}
 			}
 		}
 
@@ -283,10 +287,12 @@ public sealed class TriviaFamily : IGameFamily
 			{
 				context.GameState.CurrentTurn = context.GameState.Players
 					.FirstOrDefault(p => p.Id != player.Id && p.Status == PlayerStatus.Active)?.Id;
+				if (context.Helper.GetCurrentPlayer() is { } first)
+				{
+					await context.Announce("game.turn_of", new() { ["player"] = first.Name, ["actorId"] = first.Id });
+				}
 			}
 		}
-
-		return Task.CompletedTask;
 	}
 
 	/// <summary>

@@ -31,7 +31,7 @@ public static class TrackTurnFlow
 
 		var result = TrackRulebook.Move(board, rules, track, player.Id, rolled);
 
-		if (result.Landed == result.From && result.Final == result.From)
+		if (!result.Bounced && result.Landed == result.From && result.Final == result.From)
 		{
 			// "stay" finish rule: the overshoot loses the move.
 			await context.Announce("game.track_overshoot_stay",
@@ -109,7 +109,7 @@ public static class TrackTurnFlow
 	private static async Task HandlePlayerFinishedAsync(Player player, GameContext context)
 	{
 		var players = context.GameState.Players;
-		player.FinishPlace = players.Count(p => p.FinishPlace > 0) + 1;
+		player.FinishPlace = players.Count(p => p.Status == PlayerStatus.Finished) + 1;
 		player.Status = PlayerStatus.Finished;
 
 		var vars = VisualNarrativeVars.Add(
@@ -130,7 +130,7 @@ public static class TrackTurnFlow
 		{
 			if (unfinished.Count == 1)
 			{
-				unfinished[0].FinishPlace = players.Count(p => p.FinishPlace > 0) + 1;
+				unfinished[0].FinishPlace = players.Count(p => p.Status == PlayerStatus.Finished) + 1;
 				unfinished[0].Status = PlayerStatus.Finished;
 			}
 			context.GameState.IsGameOver = true;
