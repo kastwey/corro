@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { startBotMatch } from '../helpers/botMatch';
+import { startBotMatch, startRivalMatch } from '../helpers/botMatch';
 import { test, expect } from '../helpers/nvdaTest';
 import { heard, heardDuring, NVDA } from '../helpers/speech';
 import { bringWindowToFront } from '../helpers/windowFocus';
@@ -70,17 +70,19 @@ test('track ladder: NVDA hears the roll and then the whole climb while the piece
 });
 
 test('race choice: NVDA hears the roll once and then the question, and the menu says where the pieces are', async ({ page, nvda }) => {
-	await startBotMatch(page, 'galactic-race');
+	const rival = await startRivalMatch(page, 'galactic-race');
 	await readerOn(page, nvda);
 	const roll = page.locator('[data-action-id="rollDice"]');
-	// Two pieces out on the same square, with the bot rolling a 1 in between: a barrier.
+	// Two pieces out on the same square, with the rival rolling a 1 in between: a barrier.
 	expect((await page.request.post('/e2e/random', { data: { values: [5, 1, 5, 1, 2] } })).ok()).toBe(true);
 	const pieces = page.locator('.race-cell[data-square="5"] .race-piece');
 	for (const out of [1, 2]) {
 		await expect(roll).toBeVisible();
 		await roll.dispatchEvent('click');
 		await expect(pieces).toHaveCount(out);
+		await rival.locator('[data-action-id="rollDice"]').dispatchEvent('click');
 	}
+	await expect(roll).toBeVisible();
 
 	const opener = page.locator('#more-game-actions');
 	await opener.focus();
@@ -292,9 +294,13 @@ test('exploding hand: NVDA hears the bomb, where it goes, and who pays an attack
 	// An attack says who draws and how many.
 	const attack = page.locator('.hand-card', { hasText: 'Cave-in' }).first();
 	await attack.focus();
+	const held = await page.locator('.hand-card').count();
 	const attacked = await heardDuring(nvda, async () => {
 		await page.keyboard.press('Enter');
-		await expect(page.locator('.exploding-seat--turn .exploding-seat__name')).toHaveText('Berto');
+		await expect(page.locator('.hand-card')).toHaveCount(held - 1);
+		// The attack counts once nobody has cancelled it, and then the bot draws in no time.
+		await expect(page.locator('.visual-narrative')).toContainText('You play Cave-in');
+		await expect(page.locator('.visual-narrative')).toContainText('Berto draws a card');
 	});
 	expect(attacked).toMatch(/you trigger a cave-in: berto must dig 2 cards/);
 });
@@ -303,8 +309,7 @@ test('assembly hand: NVDA hears the order by system', async ({ page, nvda }) => 
 	await startBotMatch(page, 'galactic-workshop');
 	await readerOn(page, nvda);
 	const order = page.locator('.hand-panel__list-actions [data-focus-id="sort-piece"]');
-	await order.focus();
-	expect(await heard(nvda)).toContain('system');
+	expect(await heardDuring(nvda, () => order.focus())).toContain('system');
 	await nvda.clearSpokenPhraseLog();
 	await nvda.press('Enter');
 	expect(await heard(nvda)).toContain('sorted by system');

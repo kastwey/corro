@@ -192,7 +192,8 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 	await expect(entry(ana, labels.actions.roll_dice)).toHaveCount(0);
 	await flushAxeAudit(ana);
 	await entry(ana, (labels.actions.back_to_dialog as string).replace('{{title}}', labels.trivia_choose_destination)).tap();
-	await expect(dialog.locator('.dialog-buttons button').first()).toBeFocused();
+	// Where it opened: on the line that says why it asks.
+	await expect(dialog.locator('.dialog-content [autofocus]')).toBeFocused();
 	await dialog.locator('.dialog-minimize').tap();
 	const landing = ana.locator('.trivia-cell[data-node="R0"]');
 	await expect(landing).toHaveAccessibleName(new RegExp(labels.trivia_cell_destination));
