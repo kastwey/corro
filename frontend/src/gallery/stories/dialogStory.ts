@@ -28,7 +28,6 @@ export const dialogStory: Story = {
 			title: 'Discard Night Train?',
 			message: 'The card goes to the discard pile and your turn ends.',
 			focusConfirm: true,
-			describeOnce: true,
 			onConfirm: () => context.announce('Night Train discarded.'),
 			onCancel: () => context.announce('Kept the card.'),
 		}));

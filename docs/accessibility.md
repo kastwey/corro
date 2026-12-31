@@ -160,9 +160,9 @@ The rest of the games follow the same pattern, from the same parts:
   nothing. It is one setting for every game: on in one, on in all.
 - **Sound after the background.** iOS resumes audio only from a gesture, and may hand back a context that
   says it is running and is silent. The first touch after coming back opens a new one (`audioRepair()`).
-- **A question is read once.** VoiceOver on iOS reads the description of a dialog again before each of
-  its buttons, so on a touch screen the discard question (`describeOnce`) takes it off a second after
-  opening (`QUESTION_HEARD_MS`). The question stays in the page, right before the answers.
+- **What a dialog says, it says once.** VoiceOver on iOS reads the description of a dialog again before each of
+  its buttons, so on a touch screen every dialog that has one goes through `describeOnOpening()`, which
+  takes it off a second after opening. The message stays in the page, right before the answers.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
 

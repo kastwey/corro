@@ -898,7 +898,6 @@ export class HandPanel {
 			confirmI18nKey: 'game.hand_discard',
 			// The player ASKED to discard: land on the answer, Cancel is one Tab away.
 			focusConfirm: true,
-			describeOnce: true,
 			onConfirm: () => {
 				this.discardsInFlight.add(card.id);
 				this.focus(); // back on the hand before the server repaints it

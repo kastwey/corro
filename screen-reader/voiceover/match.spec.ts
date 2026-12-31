@@ -49,8 +49,8 @@ test('a hand of cards: a flick from the one button above them reads a card, and 
 	expect(walk, 'the painted buttons are not read').not.toContain('discard');
 });
 
-test('a question on a phone: it is read when the dialog opens, and not again on the next answer', async ({ page, voiceOver }) => {
-	await asOnAPhone(page);
+for (const phone of [true, false]) test(`a question ${phone ? 'on a phone' : 'on a Mac'}: it is read when the dialog opens, and not again on the next answer`, async ({ page, voiceOver }) => {
+	if (phone) await asOnAPhone(page);
 	await page.goto('/gallery.html?story=dialog');
 	await readerOn(page, voiceOver);
 	await arriveAt(page.locator('#story-dialog-confirm'), voiceOver);

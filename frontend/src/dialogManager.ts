@@ -7,7 +7,7 @@ import { tSync, money } from './i18nBinder.js';
 import { escapeHtml } from './escapeHtml.js';
 
 import { setAnnouncerHost } from './announcer.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { describeOnOpening } from './dialogDescription.js';
 import { makeDialogDraggable, makeDialogMinimizable } from './dialogDrag.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger';
@@ -31,8 +31,6 @@ export interface DialogOptions {
 	contentElement?: HTMLElement; // Or a DOM element
 	/** Set false when content is an interactive form, not a short explanatory message. */
 	describeContent?: boolean;
-	/** On a touch screen, read the content on opening only (see {@link QUESTION_HEARD_MS}). */
-	describeOnce?: boolean;
 	buttons: DialogButton[]; // Dialog buttons
 	onClose?: () => void;    // Callback when closing (Escape or close())
 	className?: string;      // Additional CSS class for the dialog
@@ -69,15 +67,7 @@ export interface DialogOptions {
 	dismissable?: boolean;
 }
 
-/**
- * How long a question stays attached to its dialog on a touch screen. VoiceOver on iOS reads the
- * description of a dialog again before each of its buttons, not just on entry, so once it has been
- * read it goes. The question is still there to flick to, right before the answers.
- */
-export const QUESTION_HEARD_MS = 1000;
-
 class DialogManagerClass {
-	private questionTimer: number | null = null;
 	private dialog: HTMLDialogElement | null = null;
 	/** Whether the current MODAL dialog may be dismissed with Escape (false for mandatory ones). */
 	private currentDismissable = true;
@@ -262,7 +252,7 @@ class DialogManagerClass {
 		// close button, so the screen reader starts reading from the top of the document.
 		if (options.documentMode) {
 			buttonsEl.removeAttribute('role');
-			dialog.removeAttribute('aria-describedby');
+			describeOnOpening(dialog, null);
 			titleEl.tabIndex = -1;
 			// Help/guide content is the scroll container. Make it a real keyboard stop so a
 			// sighted keyboard user can scroll long documentation without leaving the dialog.
@@ -273,8 +263,7 @@ class DialogManagerClass {
 			// dialog (title + content + every option), not just the focused button.
 			if (options.plainButtons) buttonsEl.removeAttribute('role');
 			else buttonsEl.setAttribute('role', 'application');
-			if (options.describeContent === false) dialog.removeAttribute('aria-describedby');
-			else dialog.setAttribute('aria-describedby', `${dialog.id}-content`);
+			describeOnOpening(dialog, options.describeContent === false ? null : `${dialog.id}-content`);
 			titleEl.removeAttribute('tabindex');
 			contentEl.removeAttribute('tabindex');
 		}
@@ -309,7 +298,6 @@ class DialogManagerClass {
 			options.initialFocus.setAttribute('autofocus', '');
 		}
 		dialog.dataset.modal = isModal ? 'true' : 'false';
-		if (isModal) this.detachQuestionOnceHeard(dialog, !!options.describeOnce);
 		if (isModal) {
 			this.currentOnClose = options.onClose ?? null;
 			this.currentDismissable = options.dismissable !== false;
@@ -366,13 +354,6 @@ class DialogManagerClass {
 				? (buttonsEl.children[flagged] as HTMLButtonElement)
 				: buttonsEl.querySelector('button'));
 		}
-	}
-
-	private detachQuestionOnceHeard(dialog: HTMLDialogElement, wanted: boolean): void {
-		if (this.questionTimer !== null) window.clearTimeout(this.questionTimer);
-		this.questionTimer = wanted && prefersTouchInteraction(document)
-			? window.setTimeout(() => dialog.removeAttribute('aria-describedby'), QUESTION_HEARD_MS)
-			: null;
 	}
 
 	/**
@@ -580,7 +561,6 @@ class DialogManagerClass {
 		 *  of Cancel. For confirmations invoked deliberately (the hand's discard), landing
 		 *  on the answer saves a Tab on every round. */
 		focusConfirm?: boolean;
-		describeOnce?: boolean;
 		onConfirm: () => void | Promise<void>;
 		onCancel?: () => void;
 	}): void {
@@ -593,7 +573,6 @@ class DialogManagerClass {
 			titleI18nKey: options.titleI18nKey,
 			content: `<p>${escapeHtml(message)}</p>`,
 			className: 'dialog-confirm',
-			describeOnce: options.describeOnce,
 			buttons: [
 				{
 					label: options.cancelLabel || 'Cancel',
