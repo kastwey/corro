@@ -188,7 +188,12 @@ test('the end of a match: the last piece arrives before the table is shown, and 
 	});
 
 	await scriptDice(6);
+	const walking = berto.waitForFunction(() =>
+		document.querySelector('#board .track-cell:is([data-square="95"], [data-square="96"], [data-square="97"]) .track-piece'));
 	await actionButton(ana, 'rollDice').click();
+	// The walk has begun and goes on; only the fade-in of the end screen is left out.
+	await walking;
+	await berto.emulateMedia({ reducedMotion: 'reduce' });
 	for (const page of [ana, berto]) await expect(page.locator('.dialog-end-screen')).toBeVisible();
 	await expectAnnouncement(ana, /GANAS/);
 	const wait = await ana.evaluate(() => (window as any).__winSaidAt - (window as any).__endFocusAt);

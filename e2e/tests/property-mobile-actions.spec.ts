@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { actionButton, appI18n, buyPendingProperty, createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, scriptDice, startGame } from '../helpers/game';
+import { actionButton, appI18n, buyPendingProperty, createGame, expectAnnouncement, expectSpoken, forgetAnnouncements, joinGame, newPlayerPage, resetDice, scriptDice, startGame } from '../helpers/game';
 import { shake } from '../helpers/touch';
 
 const labels = appI18n('es').game;
@@ -100,8 +100,10 @@ test('the same roll uses native announcements on one client and live regions on 
 	});
 	await page.reload();
 	await expect(actionButton(page, 'buyProperty')).toBeVisible();
+	await forgetAnnouncements(page);
 	await page.locator('#board').press('t');
-	await expect(page.locator('#sr-live-assertive')).toContainText(labels.turn_of_self);
+	// Read from the log: the line said after the reload can take the region over between two polls.
+	await expectSpoken(page, labels.turn_of_self);
 	expect(await page.evaluate(() => (window as unknown as Capture).nativeAnnouncements)).toEqual([]);
 	await flushAxeAudit(page);
 });
