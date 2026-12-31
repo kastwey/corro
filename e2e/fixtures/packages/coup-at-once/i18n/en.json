@@ -1,0 +1,14 @@
+{
+  "cards": {
+    "distance_25": "25 kilometres",
+    "distance_50": "50 kilometres",
+    "spare_wheel": "Spare wheel",
+    "flat_tyre": "Flat tyre",
+    "solid_wheel": "Solid wheel"
+  },
+  "tokens": {
+    "circle": "Circle",
+    "triangle": "Triangle",
+    "square": "Square"
+  }
+}

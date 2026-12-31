@@ -1,0 +1,41 @@
+{
+  "format": "corro/v1",
+  "gameType": "journey",
+  "engineVersion": "^1.0",
+  "id": "coup-at-once",
+  "name": {
+    "es": "Golpe bajo inmediato (prueba E2E)",
+    "en": "Coup at once (E2E test)"
+  },
+  "author": "Corro E2E",
+  "version": "0.1.0",
+  "locales": [
+    "es",
+    "en"
+  ],
+  "players": {
+    "min": 2,
+    "max": 3
+  },
+  "journeyRules": {
+    "goalKm": 1000,
+    "targetScore": 0,
+    "handSize": 2,
+    "limitCap": 50,
+    "initialHazard": ""
+  },
+  "tokens": [
+    {
+      "id": "circle",
+      "nameKey": "tokens.circle"
+    },
+    {
+      "id": "triangle",
+      "nameKey": "tokens.triangle"
+    },
+    {
+      "id": "square",
+      "nameKey": "tokens.square"
+    }
+  ]
+}
