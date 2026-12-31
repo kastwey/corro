@@ -87,9 +87,10 @@ export interface FamilyView {
 	*  false = the caller runs the property default (player.position on the perimeter). */
 	goToPlayer(playerId: string): boolean;
 	/** Focus landed on the #board CONTAINER itself: a family whose home surface lives inside
-	*  it (journey's hand) forwards the focus and returns true; others leave the default
-	*  cursor narration alone. */
-	onBoardFocus?(): boolean;
+	*  it (journey's hand, a square on a touch screen) forwards the focus and returns true; others
+	*  leave the default cursor narration alone. `quiet`: a result is being told, so nothing may
+	*  be said about the square. */
+	onBoardFocus?(quiet: boolean): boolean;
 	/** The player has just confirmed giving up the match: closing that dialog returns the focus,
 	 *  and a family that reads its board on focus keeps quiet for once. */
 	onForfeit?(): void;
@@ -106,6 +107,9 @@ export interface FamilyView {
 	/** What this family adds to "More game actions": everything its keys can do or answer, for
 	 *  whoever has no keyboard. Chess builds its own menu (see app.ts). */
 	gameMenuItems?(): PopupMenuItem[];
+	/** What a shake does here, in a game with an action of its own: true when it did something.
+	 *  Without it the shake draws, rolls or ends the turn (see app.ts). */
+	shake?(): boolean;
 	/** The menu of one square, in the families whose board has them. */
 	squareMenu?(cell: HTMLElement): SquareMenu;
 }
@@ -213,6 +217,7 @@ const raceFamily: GameFamily = {
 		// Several pieces per player: nothing to jump to (the panel hides the action anyway).
 		goToPlayer: () => true,
 		gameMenuItems: () => raceBoard.gameMenuItems(),
+		onBoardFocus: quiet => raceBoard.arrive(quiet),
 		squareMenu: cell => raceBoard.squareMenu(cell),
 		rulesSummary: () => {
 		const gs = deps.getGameState();
@@ -229,6 +234,14 @@ const trackFamily: GameFamily = {
 	boardIdentity(_gs, playerId, getPlayer) {
 	const token = getPlayer(playerId)?.token;
 	return token ? i18nBinder.tSync(`tokens.${token}`) : null;
+	},
+
+	/** The details name the token by themselves. */
+	playerDetailLines(gs, playerId) {
+	const square = gs.track?.positions.find(pos => pos.playerId === playerId)?.square;
+	if (square === undefined) return [];
+	return [square === 0 ? i18nBinder.tSync('game.track_cell_tray')
+		: i18nBinder.tSync('game.track_cell', { square, total: gs.trackBoard?.trackLength })];
 	},
 
 	identityAnnouncement(_gs, myId, getPlayer) {
@@ -276,6 +289,7 @@ const trackFamily: GameFamily = {
 		return true;
 		},
 		gameMenuItems: () => trackBoard.gameMenuItems(),
+		onBoardFocus: quiet => trackBoard.arrive(quiet),
 		squareMenu: cell => trackBoard.squareMenu(cell),
 		rulesSummary: () => {
 		const gs = deps.getGameState();
@@ -285,15 +299,21 @@ const trackFamily: GameFamily = {
 	},
 };
 
+const triviaWedges = (gs: GameState, playerId: string): string => i18nBinder.tSync('game.trivia_wedges_count', {
+	count: gs.trivia?.players.find(p => p.playerId === playerId)?.wedges.length ?? 0,
+});
+
 const triviaFamily: GameFamily = {
 	...familyTraitsFor('trivia')!,
+
+	/** The details name the token by themselves. */
+	playerDetailLines: (gs, playerId) => [triviaWedges(gs, playerId)],
 
 	boardIdentity(gs, playerId, getPlayer) {
 	// The players panel shows the token AND how many wedges they hold (strategic at a glance).
 	const token = getPlayer(playerId)?.token;
 	const name = token ? i18nBinder.tSync(`tokens.${token}`) : '';
-	const count = gs.trivia?.players.find(p => p.playerId === playerId)?.wedges.length ?? 0;
-	const wedges = i18nBinder.tSync('game.trivia_wedges_count', { count });
+	const wedges = triviaWedges(gs, playerId);
 	return name ? `${name}. ${wedges}` : wedges;
 	},
 
@@ -339,6 +359,7 @@ const triviaFamily: GameFamily = {
 		return true;
 		},
 		gameMenuItems: () => triviaBoard.gameMenuItems(),
+		onBoardFocus: quiet => triviaBoard.arrive(quiet),
 		squareMenu: cell => triviaBoard.squareMenu(cell),
 		helpShortcuts: () => triviaBoard.helpShortcuts(),
 		rulesSummary: () => buildTriviaRulesLines(deps.getGameState()?.triviaRules, deps.tSync),
@@ -361,6 +382,8 @@ interface CardFamilyBoard {
 	rulesSummary?(): string[] | null;
 	/** Optional family-specific T answer; the shared key layer retains the generic fallback. */
 	announceTurn?(): boolean;
+	/** This board's own action for a shake (see FamilyView). */
+	shake?(): boolean;
 }
 
 /**
@@ -404,6 +427,7 @@ function makeCardFamily(
 		rulesSummary: () => board.rulesSummary?.() ?? null,
 		announceTurn: () => board.announceTurn?.() ?? false,
 		gameMenuItems: () => board.gameMenuItems(),
+		shake: board.shake && (() => board.shake!()),
 		};
 	},
 	};
@@ -608,7 +632,7 @@ const chessFamily: GameFamily = {
 			// A move is one step and its sentence says it all: nothing waits for the slide.
 			isAnimating: () => false,
 			goToPlayer: () => true, // the panel hides the action: a side has many pieces
-			onBoardFocus: () => chessBoard.announceFocus(),
+			onBoardFocus: quiet => chessBoard.announceFocus(quiet),
 			onForfeit: () => chessBoard.expectQuietFocus(),
 			announceTurn: () => chessBoard.announceTurn(),
 			helpShortcuts: () => chessBoard.helpShortcuts(),
@@ -621,6 +645,17 @@ const FAMILIES: readonly GameFamily[] = [
 	raceFamily, trackFamily, triviaFamily, journeyFamily, assemblyFamily, draftFamily, sheddingFamily,
 	explodingFamily, forbiddenFamily, categoriesFamily, chessFamily,
 ];
+
+/** What the player's details say in a game without the property economy; null in that one. A family
+ *  that adds nothing of its own says there what its row in the players panel says. */
+export function playerDetailLines(
+	gs: GameState | null, playerId: string, getPlayer: (id: string) => Player | null | undefined,
+): string[] | null {
+	const family = familyFor(gs?.gameType);
+	if (!gs || !family) return null;
+	return family.playerDetailLines?.(gs, playerId, getPlayer)
+		?? [family.boardIdentity(gs, playerId, getPlayer) ?? ''].filter(Boolean);
+}
 
 /** The registered family for a state's gameType — null for property/unknown (default surfaces). */
 export function familyFor(gameType: string | null | undefined): GameFamily | null {

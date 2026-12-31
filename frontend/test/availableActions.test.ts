@@ -293,7 +293,7 @@ test('race mode collapses the toolbar to Roll on my turn', () => {
 		releasePasses: 0, pendingPurchaseForMe: false, canAffordPending: false,
 		activeAuctionForMe: false, incomingTrade: false, myPendingTrade: false,
 		hasDebt: false, ownsProperties: false, otherPlayers: true,
-		rollOnlyFamily: true, racePendingChoice: false,
+		rollOnlyFamily: true, pendingChoice: false,
 	});
 	assert.deepEqual(actions.map(a => a.id), ['rollDice']);
 });
@@ -305,8 +305,8 @@ test('race mode hides the toolbar while a piece choice is pending or off-turn', 
 		incomingTrade: false, myPendingTrade: false, hasDebt: false,
 		ownsProperties: false, otherPlayers: true, rollOnlyFamily: true,
 	};
-	assert.deepEqual(computeAvailableActions({ ...base, isMyTurn: true, racePendingChoice: true }), []);
-	assert.deepEqual(computeAvailableActions({ ...base, isMyTurn: false, racePendingChoice: false }), []);
+	assert.deepEqual(computeAvailableActions({ ...base, isMyTurn: true, pendingChoice: true }), []);
+	assert.deepEqual(computeAvailableActions({ ...base, isMyTurn: false, pendingChoice: false }), []);
 });
 
 test('race/track: the roll waits while the previous move is still being told', () => {
@@ -318,7 +318,7 @@ test('race/track: the roll waits while the previous move is still being told', (
 		releasePasses: 0, pendingPurchaseForMe: false, canAffordPending: false,
 		activeAuctionForMe: false, incomingTrade: false, myPendingTrade: false,
 		hasDebt: false, ownsProperties: false, otherPlayers: true,
-		rollOnlyFamily: true, racePendingChoice: false,
+		rollOnlyFamily: true, pendingChoice: false,
 	};
 	assert.deepEqual(computeAvailableActions({ ...base, movementSettling: true }), []);
 	assert.deepEqual(
@@ -371,4 +371,21 @@ test('chess: the time left is offered only when there is a clock', () => {
 
 test('chess: a finished match offers nothing', () => {
 	assert.deepEqual(chessBar(chessState({ outcome: 'checkmate' })), []);
+});
+
+// A choice, an answer or a verdict the game waits for: nothing advances the turn meanwhile, on the
+// toolbar or by shaking the phone.
+test('nothing rolls or ends the turn while the game waits for a choice', () => {
+	const rollOnly = [
+		{ race: { pendingMove: { playerId: 'me' } } },
+		{ trivia: { pendingMove: { playerId: 'me' } } },
+		{ trivia: { pendingQuestion: { playerId: 'me' } } },
+		{ trivia: { pendingJudgeSetup: { hostId: 'me' } } },
+	];
+	const waiting = [...rollOnly.map(over => ({ gameType: over.trivia ? 'trivia' : 'race', ...over })), { pendingBusChoice: {} }];
+	for (const over of waiting) {
+		const offered = computeAvailableActions(deriveActionContext(state({ currentTurn: 'me', ...over } as any), 'me', me(), 1, false));
+		assert.deepEqual(offered.map(a => a.id).filter(id => id === 'rollDice' || id === 'endTurn'), [], JSON.stringify(over));
+		assert.equal(shakeTurnAction(deriveActionContext(state({ currentTurn: 'me', ...over } as any), 'me', me(), 1, false)), undefined);
+	}
 });

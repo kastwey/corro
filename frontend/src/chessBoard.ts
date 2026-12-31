@@ -244,10 +244,17 @@ export class ChessBoard implements BoardNavigator {
 	}
 
 	/** Focus arrived on the board itself: say where the cursor is. */
-	announceFocus(): boolean {
+	announceFocus(resultPending = false): boolean {
 		if (!this.chess()) return false;
-		const quiet = Date.now() < this.quietUntil;
+		const quiet = resultPending || Date.now() < this.quietUntil;
 		this.quietUntil = 0;
+		// The board itself is nothing to stand on without a cursor: on to the square last visited.
+		if (prefersTouchInteraction(document)) {
+			this.cells.get(this.cursor)?.focus({ preventScroll: true });
+			if (!quiet && !this.introduced) this.deps.announce(this.identity());
+			this.introduced ||= !quiet;
+			return true;
+		}
 		if (quiet) return true;
 		const here = this.describe(this.cursor);
 		this.deps.announce(this.introduced ? here : `${this.identity()} ${here}`);

@@ -238,3 +238,32 @@ test('a query is a menu entry in the words of its key', () => {
 	item.onSelect!();
 	assert.equal(ran, 1);
 });
+
+for (const [family, mine, cursor] of [
+	['track', '4', 'Start. Off the board. Berto\'s piece'],
+	['race', '12', /Square 5 of 68/],
+	['trivia', 'C', /./],
+] as const) {
+	test(`${family}: the focus on the board itself goes to my square on a touch screen, and says the cursor on a keyboard`, () => {
+		for (const onTouch of [true, false]) {
+			touch = onTouch;
+			document.body.innerHTML = '<div id="board"></div>';
+			el = document.getElementById('board')!;
+			spoken = [];
+			const { gs, board } = boards[family]();
+			board.update(gs);
+			assert.equal(el.getAttribute('role'), onTouch ? 'group' : 'application');
+			board.arrive(true);
+			assert.deepEqual(spoken, [], 'never over a result');
+			board.arrive(false);
+			if (onTouch) {
+				const focused = document.activeElement as HTMLElement;
+				assert.equal(focused.dataset.square ?? focused.dataset.node, mine);
+				assert.deepEqual(spoken, [], 'the screen reader reads the square it lands on');
+			} else {
+				assert.equal(spoken.length, 1);
+				if (typeof cursor === 'string') assert.equal(spoken[0], cursor); else assert.match(spoken[0], cursor);
+			}
+		}
+	});
+}

@@ -418,6 +418,16 @@ test('on a touch screen the focus stays on the square', () => {
 	assert.match(h.last()!, /picked up/);
 });
 
+test('on a touch screen the focus on the board itself goes on to the square last visited', () => {
+	(globalThis as any).window.matchMedia = () => ({ matches: true });
+	const h = make();
+	cell(h, 'g1').click();
+	const spoken = h.spoken.length;
+	h.board.announceFocus(true);
+	assert.equal(document.activeElement, cell(h, 'g1'));
+	assert.equal(h.spoken.length, spoken, 'the square is read by the screen reader, not said as well');
+});
+
 test('Enter on a focused square acts once, on that square', () => {
 	const h = make();
 	cell(h, 'b1').focus();

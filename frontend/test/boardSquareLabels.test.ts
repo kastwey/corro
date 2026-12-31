@@ -64,3 +64,30 @@ test('desktop square names stay identical when rendered, updated and explicitly 
 	board.focusSquare(0);
 	assert.equal(button(0).getAttribute('aria-label'), 'Square 1. Owned by Ana.');
 });
+
+test('a tap on nothing does not bring the focus back to the board on a touch screen; a square that goes away does', async () => {
+	const real = window.matchMedia;
+	window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+	const el = document.createElement('div');
+	el.tabIndex = 0;
+	el.innerHTML = '<button>1</button>';
+	document.body.append(el);
+	new Board(el, 11, () => [], () => [], {} as never);
+	const square = el.querySelector('button')!;
+	const lose = async () => {
+		square.dispatchEvent(new (globalThis as any).window.FocusEvent('focusout', { bubbles: true }));
+		(document.activeElement as HTMLElement | null)?.blur();
+		await new Promise(resolve => setTimeout(resolve, 5));
+	};
+	try {
+		await lose();
+		assert.notEqual(document.activeElement, el);
+		const lost = lose();
+		square.remove();
+		await lost;
+		assert.equal(document.activeElement, el);
+	} finally {
+		el.remove();
+		window.matchMedia = real;
+	}
+});

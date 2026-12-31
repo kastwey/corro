@@ -150,6 +150,14 @@ The rest of the games follow the same pattern, from the same parts:
   the status of each player, the piles, the clock, the letter. `gameMenuItems()` in each board builds that
   part, and each question is declared once beside its key (`boardQueries.ts`), so the menu and the key
   always say the same line.
+  In every game it also has **Last announcements** (the last ten, newest first; choosing one says it again)
+  and, while a floating question is open, **Go back to** it. While the game waits for a choice, an answer
+  or a verdict (`pendingChoice`), nothing offers to roll or end the turn.
+- **`#board` is not a place to stand on.** On a touch screen the container is a plain group, not an
+  application (`surfaceRole()`, which the rosters, the chat and the voice room use too), and any focus that
+  reaches it goes on to a square: mine, or the one last visited in chess. With a keyboard it says the square under the
+  cursor of the game being played. Either way, what gives the focus back while a result is on its way does
+  it through `quietly()` or `returnToBoard()` in `app.ts`, so that nothing is said over the result.
 - **The squares of the race, track and trivia boards** (`boardSquares.ts`) are named buttons on a touch
   screen: which square it is, who stands on it, and whether the roll can take you there. Tapping a square
   the roll reaches moves there; any other tap, or a long press, opens the menu of that square. With a
@@ -174,7 +182,10 @@ The rest of the games follow the same pattern, from the same parts:
   drawn and pass), `drawLabel()` renames the button and its entry in the menu, and a shake does nothing meanwhile.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
-  nothing. It is one setting for every game: on in one, on in all.
+  nothing. It never answers a pending choice, nor gives a turn away: with a drawn card to decide on, it does
+  nothing. A game with an action of its own for it (the word game) says so with `shake()` on its board and
+  never listens to the motion itself, so the setting and the open dialogs count there too. It is one setting
+  for every game: on in one, on in all.
 - **Sound after the background.** iOS resumes audio only from a gesture, and may hand back a context that
   says it is running and is silent. The first touch after coming back opens a new one (`audioRepair()`).
 - **What a dialog says, it says once.** VoiceOver ignores the description of a dialog on a Mac (WebKit bug

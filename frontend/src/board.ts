@@ -112,6 +112,8 @@ export class Board {
 		if (e.relatedTarget) return;
 		setTimeout(() => {
 		const lost = document.activeElement === document.body || document.activeElement === null;
+		// On a touch screen a tap on nothing also takes the focus away, and it must not come back.
+		if (lost && prefersTouchInteraction(document) && (e.target as Node).isConnected) return;
 		if (lost) this.element.focus();
 		}, 0);
 	});

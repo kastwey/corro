@@ -54,7 +54,7 @@ El foco entra en la mesa de funciones. La carta privada es el tablero de esta fa
 - **Ctrl+F6** y **Ctrl+Shift+F6** recorren los paneles del juego, jugadores y conexión.
 - **Ctrl+Shift+R** abre el chat de texto. El chat de voz tiene sus propios controles y sigue siendo opcional.
 
-En el móvil, **agitar el teléfono** hace la acción que te toque en ese momento: inicia el temporizador si eres el portavoz y aún no está en marcha, marca la palabra como adivinada mientras corre el tiempo y, si eres el supervisor, señala el objetivo o la palabra prohibida. Señalar es lo único que **Intro** no hace a propósito: le quita un punto al otro equipo, así que sigue siendo una tecla que se pulsa queriendo. Agitar nunca es la única forma de hacer algo: los botones y las teclas siguen ahí. La primera vez que toques la superficie, el navegador puede pedirte permiso para leer el movimiento del dispositivo.
+En el móvil, **agitar el teléfono** hace la acción que te toque en ese momento: inicia el temporizador si eres el portavoz y aún no está en marcha, marca la palabra como adivinada mientras corre el tiempo y, si eres el supervisor, señala el objetivo o la palabra prohibida. Señalar es lo único que **Intro** no hace a propósito: le quita un punto al otro equipo, así que sigue siendo una tecla que se pulsa queriendo. Agitar nunca es la única forma de hacer algo: los botones y las teclas siguen ahí. Se activa en el menú **Ajustes**, con **Agitar para ejecutar la acción principal**, y vale para todos los juegos; el navegador puede pedirte entonces permiso para leer el movimiento del dispositivo.
 
 ## Capas de ayuda
 

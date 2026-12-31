@@ -767,6 +767,7 @@ test('Down walks in from the field, and choosing invites without typing a name',
 	options[0].dispatchEvent(new window.KeyboardEvent(
 		'keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 	assert.deepEqual(invited, ['ana']);
+	assert.equal(document.activeElement, input, 'the list closed, and the focus is not lost with it');
 });
 
 // Dismissing the list once must not take the browse half away for good.
@@ -811,4 +812,42 @@ test('nobody to offer means no block at all, and the field still works', async (
 
 	assert.equal(document.getElementById('table-invite-people-block')!.hidden, true);
 	assert.equal(document.getElementById('table-invite-someone')!.hidden, false);
+});
+
+// The table repaints whenever anybody comes or goes, and whoever is reading it stays where they were.
+test('somebody arriving or leaving does not take away the row or the button being read', () => {
+	const view = newView({ isHost: () => true, makeHost: async () => {}, removeBot: async () => {}, answerJoinRequest: async () => {} });
+	const ana = { id: 'a', name: 'Ana', token: 'disc', isHost: true };
+	const berto = { id: 'b', name: 'Berto', token: 'star' };
+	const carla = { id: 'c', name: 'Carla', token: 'moon' };
+	view.setTable(table({ players: [ana, berto] } as any));
+
+	const button = document.querySelector<HTMLElement>('.player-item__make-host')!;
+	button.focus();
+	view.setTable(table({ players: [ana, { ...berto, name: 'Bertín' }, carla] } as any));
+	assert.equal(document.activeElement, button, 'the same button, still focused');
+	assert.match(button.closest('li')!.getAttribute('aria-label')!, /^Bertín, /, 'and its row is up to date');
+	assert.equal(document.querySelectorAll('#table-players > li').length, 3);
+
+	// Their own row goes: the one that took its place, never the page.
+	view.setTable(table({ players: [ana, carla] } as any));
+	assert.equal((document.activeElement as HTMLElement).dataset.playerId, 'c');
+
+	// A row may gain its actions, or lose them.
+	const anaRow = document.querySelector<HTMLElement>('[data-player-id="a"]')!;
+	view.setTable(table({ players: [{ ...ana, isHost: false }, carla] } as any));
+	anaRow.querySelector<HTMLElement>('button')!.focus();
+	view.setTable(table({ players: [ana, carla] } as any));
+	assert.equal(document.activeElement, anaRow);
+	assert.equal(anaRow.querySelector('.player-item__actions'), null);
+});
+
+test('answering the last invitation leaves the focus on the table, not nowhere', () => {
+	document.getElementById('table-view')!.insertAdjacentHTML('beforeend',
+		'<section id="table-my-invites-section" hidden><ul id="table-my-invites" role="list"></ul></section>');
+	const view = newView({ answerInvitation: async () => {} });
+	view.showMyInvitations([{ gameId: 'x', from: 'dani' }]);
+	document.querySelector<HTMLElement>('.player-item__decline-invite')!.focus();
+	view.showMyInvitations([]);
+	assert.equal(document.activeElement, document.getElementById('table-heading'));
 });

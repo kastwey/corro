@@ -11,6 +11,7 @@ import { E2E_BASE_URL } from '../playwright.config';
 import {
 	appI18n, createGame, expectAnnouncement, joinGame, newPlayerPage, packageI18n, startGame,
 } from '../helpers/game';
+import { expectTargets } from '../helpers/touch';
 
 const PROPERTY_BOARD = 'galactic-empire';
 const TRACK_BOARD = 'snakes-and-ladders';
@@ -253,8 +254,12 @@ test('the host deleting the table takes everyone home with it', async ({ browser
 	await ana.locator('.game-dialog')
 		.getByRole('button', { name: appI18n('es').table.deleteConfirmYes as string }).click();
 
-	// Nobody is left staring at a page with nothing behind it.
+	// Nobody is left staring at a page with nothing behind it, and Berto is told why before he goes.
 	await expect(ana.locator('#view-home')).toBeVisible();
+	const told = berto.getByRole('dialog', { name: appI18n('es').game.game_deleted_title as string });
+	await expect(told).toContainText(appI18n('es').game.game_deleted_message as string);
+	await flushAxeAudit(berto);
+	await told.getByRole('button').first().click();
 	await expect(berto.locator('#view-home')).toBeVisible();
 	// …and it is gone from the list too, not offering a way back into nothing.
 	await expect(berto.locator('#your-games-empty')).toBeVisible();
@@ -369,5 +374,22 @@ test('the table\'s own fields are dressed by the theme, not by the browser', asy
 		expect(paint.ink, `${field} writes in the theme's ink`).toBe(ink);
 		expect(paint.border, `${field} is edged by the theme`).toBe(edge);
 	}
+	await flushAxeAudit(ana);
+});
+
+test('on a phone, somebody arriving does not take the focus away from the roster', async ({ browser }) => {
+	const phone = { touch: true, viewport: { width: 393, height: 727 } };
+	const ana = await newPlayerPage(browser, 'es-ES', phone);
+	const berto = await newPlayerPage(browser);
+	const carla = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', TRACK_BOARD);
+	await joinGame(berto, code, 'Berto');
+	const makeHost = ana.locator('.player-item__make-host');
+	await makeHost.focus();
+	await joinGame(carla, code, 'Carla');
+	await expect(ana.locator('#table-players > li')).toHaveCount(3);
+	await expect(makeHost.first()).toBeFocused();
+	await expectTargets(makeHost, 44);
+	await expect(ana.locator('.table-view__players-surface')).toHaveAttribute('role', 'group');
 	await flushAxeAudit(ana);
 });

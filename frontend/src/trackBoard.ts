@@ -15,7 +15,7 @@
 
 import type { GameState, TrackBoardDef, TrackEffectDef } from './models.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare } from './boardSquares.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import type { SquareMenu } from './boardQueries.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { tokenIconHtml } from './tokenIcons.js';
@@ -113,8 +113,18 @@ export class TrackBoard {
 
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
 	visit(square: number): void {
-		this.setActiveIndex(square, false, !this.touch);
-		(this.touch ? this.cellEl(square) : this.element)?.focus();
+		this.setActiveIndex(square, false, false);
+		if (this.touch) this.cellEl(square)?.focus();
+		else if (document.activeElement === this.element) this.announceCursor();
+		else this.element.focus(); // which says the square (see arrive)
+	}
+
+	/** The focus reached the board itself. A keyboard explores from the cursor; a touch screen has no
+	 *  cursor, so the focus goes on to the square of my piece. */
+	arrive(quiet: boolean): boolean {
+		if (this.touch) this.visit(this.positionOf(this.deps.getMyPlayerId()) ?? this.cursor);
+		else if (!quiet) this.announceCursor();
+		return true;
 	}
 
 	// ── navigation surface (same shape the keyboard layer drives on the other boards) ──
@@ -265,7 +275,7 @@ export class TrackBoard {
 		this.touch = prefersTouchInteraction(document);
 		clearPropertyGrid(this.element);
 		this.element.classList.add('track-board');
-		this.element.setAttribute('role', 'application');
+		this.element.setAttribute('role', surfaceRole(document));
 		this.element.setAttribute('aria-label', t(this.deps, 'track_board_label'));
 		this.element.tabIndex = 0;
 		this.element.style.setProperty('--track-cols', String(board.gridWidth));

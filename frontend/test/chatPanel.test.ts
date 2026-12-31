@@ -16,6 +16,7 @@ before(() => setupDom());
 
 const sent: string[] = [];
 const recorded: string[] = [];
+const panelSaid: string[] = [];
 let boardFocused = 0;
 let chatPanel: ChatPanel;
 
@@ -52,6 +53,7 @@ function initializePanel(): void {
 		send: async text => { sent.push(text); },
 		focusBoard: () => { boardFocused++; },
 		recordHistory: text => recorded.push(text),
+		announce: text => panelSaid.push(text),
 	});
 }
 
@@ -59,6 +61,7 @@ beforeEach(() => {
 	try { (globalThis as any).window.localStorage.removeItem('corro.chatDisclaimerDismissed'); } catch { /* jsdom may ship no storage */ }
 	sent.length = 0;
 	recorded.length = 0;
+	panelSaid.length = 0;
 	boardFocused = 0;
 	initializePanel();
 	chatPanel.openPanel();
@@ -308,4 +311,20 @@ test('application-mode semantics live on a named inner surface, with no dialog r
 	assert.equal(list().querySelector('li')!.getAttribute('role'), 'listitem');
 	// In application mode non-focusable text is unreachable: the notice is a tab stop.
 	assert.equal((document.getElementById('chat-disclaimer-text') as HTMLElement).tabIndex, 0);
+});
+
+test('on a touch screen @ says how many names there are and leaves the focus in the text', () => {
+	const real = window.matchMedia;
+	window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+	try {
+		typeMention('@a');
+		assert.equal(mentions().hidden, false);
+		assert.equal(document.activeElement, input(), 'the on-screen keyboard stays up');
+		assert.deepEqual(panelSaid, ['lobby.chat.matchesTouch']);
+		mentions().querySelector<HTMLElement>('li')!.click();
+		assert.equal(input().value, '@Amaterasu ');
+		assert.equal(document.activeElement, input());
+	} finally {
+		window.matchMedia = real;
+	}
 });

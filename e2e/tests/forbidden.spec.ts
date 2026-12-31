@@ -6,6 +6,7 @@
 // correct, violation and pass states, with an explicit Axe flush before each transition.
 
 import { test, expect, type Page } from '../helpers/test';
+import { shake } from '../helpers/touch';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
 	appI18n,
@@ -536,7 +537,7 @@ test('a second match at the same table is dealt words the first one never used',
 test('three players play everyone for themselves, with no teams to arrange', async ({ browser }) => {
 	const ana = await newPlayerPage(browser, 'en-US');
 	const berto = await newPlayerPage(browser, 'es-ES');
-	const carla = await newPlayerPage(browser, 'es-ES');
+	const carla = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: { width: 390, height: 844 } });
 	const pages = [ana, berto, carla];
 
 	// Three players and nothing else: the count alone seats the table for themselves.
@@ -578,7 +579,7 @@ test('three players play everyone for themselves, with no teams to arrange', asy
 		'You give the clues.', 'Berto guesses.', 'Carla monitors.',
 	]);
 	await expect(carla.locator('.forbidden-role-detail')).toHaveText(
-		'Eres el supervisor: pulsa V si Ana dice el objetivo o cualquiera de las palabras prohibidas.');
+		'Eres el supervisor. Usa el botón «Objetivo o palabra prohibida» si Ana dice el objetivo o una palabra prohibida.');
 	for (const page of pages) await flushAxeAudit(page);
 
 	const anaCard = ana.locator('.forbidden-secret__text');
@@ -641,7 +642,15 @@ test('three players play everyone for themselves, with no teams to arrange', asy
 	]);
 	await expireRoundClock(tableId);
 	await expect(carla.locator('.forbidden-start')).toBeVisible();
-	await carla.locator('.forbidden-start').click();
+	// The shake is one setting for every game: off, it does nothing here either.
+	await shake(carla);
+	await expect(carla.locator('.forbidden-start')).toBeVisible();
+	await carla.locator('#settings-button').tap();
+	await carla.getByRole('menuitemcheckbox', { name: appI18n('es').game.actions.shake_default_action as string }).tap();
+	// On, and with the focus on the words, it does what is mine to do.
+	await carla.locator('.forbidden-secret__text').focus();
+	await flushAxeAudit(carla);
+	await shake(carla);
 	await expect(carla.locator('.forbidden-correct')).toBeVisible();
 	await expireRoundClock(tableId);
 

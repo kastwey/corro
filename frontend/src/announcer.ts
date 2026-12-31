@@ -646,6 +646,8 @@ class AnnouncerQueue {
 		this.readHistoryEntry(this.historyCursor + 1);
 	}
 
+	get recorded(): readonly string[] { return this.history; }
+
 	/** Jump to the oldest message in history. */
 	historyFirst(): void {
 		if (this.history.length === 0) { this.speakInstant(tSync('game.history_empty')); return; }
@@ -713,4 +715,9 @@ export function announceHistoryLast(): void {
  */
 export function recordAnnouncementHistory(text: string): void {
 	queue?.recordHistory(text);
+}
+
+/** The recorded lines, oldest first, for a list to read them from. */
+export function announcementHistory(): readonly string[] {
+	return queue?.recorded ?? [];
 }

@@ -155,6 +155,10 @@ test('Space draws on my turn — and KEEPS mid drawn-card pause; the drawn card 
 	// …the REST of the hand refuses with the pause's reason…
 	const red7 = rows().find(r => r.getAttribute('aria-label')!.startsWith('c.red7'))!;
 	assert.ok(red7.getAttribute('aria-label')!.includes('game.hand_unplayable_tag'));
+	// …the menu says so too, with a key that a shake does not take for a draw…
+	const offered = view.gameMenuItems();
+	assert.equal(offered.some(i => i.actionKey === 'draw'), false);
+	assert.equal(offered.find(i => i.actionKey === 'resolveDraw')?.label, 'game.shedding_keep_and_pass');
 	// …and Space now KEEPS instead of drawing again.
 	key(drawnRow, ' ');
 	assert.equal(kept, 1);
