@@ -12,6 +12,7 @@ import {
 	watchAnnouncementAndHandUpdate,
 	switchTheme,
 } from '../helpers/game';
+import { watchDefuse } from '../helpers/defuse';
 import { flushAxeAudit } from '../helpers/axeAudit';
 
 const BOARD = 'the-mine';
@@ -190,10 +191,16 @@ test('exploding: future, attack and shuffle keep a persistent visual account', a
 	const attack = ana.locator('.hand-card:not(.hand-card--info)', { hasText: 'Derrumbe' }).first();
 	await attack.focus();
 	await ana.keyboard.press('Enter');
-	await expectAnnouncement(ana, /Provocas un derrumbe/i);
+	await expectAnnouncement(ana, /Provocas un derrumbe: Berto tiene que picar 2 cartas/i);
+	await expectAnnouncement(berto, /Ana provoca un derrumbe sobre ti: tienes que picar 2 cartas/i);
 	await expect(ana.locator('.visual-narrative')).toContainText(/Provocas un derrumbe/i);
 	await expect(ana.locator('.visual-narrative__route')).toHaveText(/Ana.*Berto/i);
 	await flushAxeAudit(ana);
+
+	// Whose turn it is comes with the draws the attack left.
+	await berto.locator('.hand-card').first().focus();
+	await berto.keyboard.press('t');
+	await expectAnnouncement(berto, /Es tu turno, con 2 cartas aún por robar/i);
 
 	// Berto can act before paying the two draws. Shuffle gets its own persistent deck state.
 	const shuffle = berto.locator('.hand-card:not(.hand-card--info)', { hasText: 'Revuelto de galería' });
@@ -258,34 +265,15 @@ test('exploding: draw the bomb, defuse and tuck it, then explode into a win', as
 
 	// ── Ana's first draw is the planted bomb; she holds a defuse and tucks it back on top. ──
 	await ana.locator('#board').focus();
-	await ana.evaluate(() => {
-		const timeline = { announcement: 0, reveal: 0, menu: 0 };
-		(window as any).__defuseTimeline = timeline;
-		const sample = () => {
-			const now = performance.now();
-			const liveText = [...document.querySelectorAll('#sr-live, #sr-live-assertive')]
-				.map(node => node.textContent ?? '').join(' ');
-			if (!timeline.announcement && /grisú/i.test(liveText)) timeline.announcement = now;
-			if (!timeline.reveal && document.querySelector('.exploding-reveal--defusing')) timeline.reveal = now;
-			if (!timeline.menu && document.querySelector('.popup-menu[role="menu"]')) timeline.menu = now;
-		};
-		const observer = new MutationObserver(sample);
-		observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-		(window as any).__defuseTimelineObserver = observer;
-	});
+	const anaDefuse = await watchDefuse(ana, /grisú/i);
 	await ana.keyboard.press(' ');
 	const anaReveal = ana.locator('.exploding-reveal--defusing');
 	await expect(anaReveal).toBeVisible();
 	await expect(anaReveal).toHaveClass(/exploding-reveal--static/);
 	await expect(ana.locator('.exploding-reveal__defuse .xcard--defuse')).toBeVisible();
-	await expect(ana.locator('.popup-menu[role="menu"]')).toHaveCount(0);
 	await expectAnnouncement(berto, /Ana destapa gris.*corta la mecha/i);
 	await expectAnnouncement(ana, /Destapas gris.*cortas la mecha/i);
-	await expect(ana.locator('.popup-menu[role="menu"]')).toBeVisible();
-	const timeline = await ana.evaluate(() => {
-		(window as any).__defuseTimelineObserver?.disconnect();
-		return (window as any).__defuseTimeline as { announcement: number; reveal: number; menu: number };
-	});
+	const timeline = await anaDefuse();
 	expect(timeline.announcement).toBeGreaterThan(0);
 	expect(timeline.reveal).toBeGreaterThanOrEqual(timeline.announcement);
 	expect(timeline.menu - timeline.announcement).toBeGreaterThanOrEqual(1800);
@@ -300,14 +288,15 @@ test('exploding: draw the bomb, defuse and tuck it, then explode into a win', as
 
 	// ── Berto meets the same bomb on top; he defuses and tucks it back on top too. ──
 	await berto.locator('#board').focus();
+	const bertoDefuse = await watchDefuse(berto, /grisú/i);
 	await berto.keyboard.press(' ');
 	const bertoReveal = berto.locator('.exploding-reveal--defusing');
 	await expect(bertoReveal).toBeVisible();
 	await expect(bertoReveal).toHaveClass(/exploding-reveal--static/);
-	await expect(berto.locator('.popup-menu[role="menu"]')).toHaveCount(0);
 	await expectAnnouncement(ana, /Berto destapa gris/i);
 	await expectAnnouncement(berto, /Destapas gris.*cortas la mecha/i);
-	await expect(berto.locator('.popup-menu[role="menu"]')).toBeVisible();
+	const bertoTimes = await bertoDefuse();
+	expect(bertoTimes.menu - bertoTimes.reveal).toBeGreaterThanOrEqual(1800);
 	await tuckOnTop(berto);
 
 	// ── Ana draws the bomb again — her defuse is spent, so she explodes and Berto wins. ──
