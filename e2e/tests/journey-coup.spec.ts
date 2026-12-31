@@ -26,7 +26,7 @@ test('on a phone: the victim is chosen by the card, and the coup can be left, fo
 	await ana.locator('.hand-panel__draw').tap();
 	await expect(ana.locator('.hand-card')).toHaveCount(3);
 	await card(ana, cards.distance_25).locator('.hand-card__main').tap();
-	await expectAnnouncement(berto, /Turno de Berto/);
+	await expectAnnouncement(berto, /Es tu turno/);
 
 	// ── Whom to attack: beside the card, with a way out that attacks nobody. ──
 	await berto.locator('.hand-panel__draw').tap();
@@ -97,7 +97,7 @@ test('with a keyboard: letting the attack pass reveals nothing, and the turn goe
 	await ana.keyboard.press(' ');
 	await expect(ana.locator('.hand-card')).toHaveCount(3);
 	await card(ana, cards.distance_50).press('Enter');
-	await expectAnnouncement(berto, /Turno de Berto/);
+	await expectAnnouncement(berto, /Es tu turno/);
 	await berto.locator('#board').focus();
 	await berto.keyboard.press(' ');
 	await expect(berto.locator('.hand-card')).toHaveCount(3);
@@ -111,7 +111,7 @@ test('with a keyboard: letting the attack pass reveals nothing, and the turn goe
 	await ana.keyboard.press('ArrowDown');
 	await ana.keyboard.press('Enter');
 	await expect(question(ana)).toBeHidden();
-	await expectAnnouncement(ana, /Turno de Ana/);
+	await expectAnnouncement(ana, /Es tu turno/);
 	await expect(ana.locator('.hand-card:focus')).toHaveCount(1);
 	await ana.keyboard.press('s');
 	await expectAnnouncement(ana, new RegExp(`parado por ${cards.flat_tyre}`));

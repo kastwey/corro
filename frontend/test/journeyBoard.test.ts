@@ -251,6 +251,7 @@ test('the coup dialog is state-driven, victim-only, and answers the command', ()
 		.find(b => b.textContent === 'game.journey_coup_accept')!;
 	accept.click();
 	assert.deepEqual(coups, [true]);
+	assert.ok(document.activeElement?.closest('.hand-card'), 'answering leaves me on a card');
 
 	// Resolved on the server → the pending coup clears → the dialog closes.
 	gs.journey!.pendingCoup = null;
@@ -456,4 +457,12 @@ test('the card that flies to the table is only a picture: it is not one more thi
 		key(rows()[0], 'Enter');
 		assert.equal(document.querySelector('body > .jcard-flight')?.getAttribute('aria-hidden'), 'true');
 	} finally { proto.getBoundingClientRect = measure; }
+});
+
+test("a light seat colour gets dark ink under the points, and a dark one light ink", () => {
+	gs.players[0].color = '#fdd835';
+	gs.players[1].color = '#1a237e';
+	view.update(gs);
+	const ink = [...boardEl.querySelectorAll<HTMLElement>('.journey-dash')].map(d => d.style.getPropertyValue('--seat-ink'));
+	assert.deepEqual(ink.slice(0, 2), ['#000000', '#ffffff']);
 });

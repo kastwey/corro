@@ -38,3 +38,10 @@ test('every open floating question has a way back to it; an auction and a modal 
 	assert.equal(document.activeElement?.id, 'first');
 	assert.equal(dialog.classList.contains('dialog--minimized'), false, 'its buttons are on the page again');
 });
+
+test('going back to a question that opened on its text reads the text again, not only its first answer', () => {
+	document.body.innerHTML = `
+		<dialog open data-modal="false"><h2 class="dialog-title">Answer</h2><p id="question" tabindex="-1" autofocus>Who?</p><button>Yes</button></dialog>`;
+	openDialogItems(document, t)[0].onSelect!();
+	assert.equal(document.activeElement?.id, 'question');
+});

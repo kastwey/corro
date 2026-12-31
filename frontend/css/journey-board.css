@@ -632,10 +632,9 @@
   padding: 0.15rem 0.6rem;
   border-radius: 1rem;
   background: var(--seat-color);
-  color: #fff;
+  color: var(--seat-ink, #000);
   font-size: 0.8rem;
   font-weight: 700;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
   white-space: nowrap;
 }
 
