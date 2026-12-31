@@ -33,12 +33,18 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   client delivers the complete sentence and delays only the hand's DOM
   reconciliation for a short lead. Focus remains on the real card; when the list eventually
   changes, JAWS/NVDA append its new position after the already-started game sentence.
-  **On a touch screen and on a Mac it is the other way round.** VoiceOver does not append: when the played card
-  takes the focus with it, it drops the sentence and reads the card the focus lands on. So the hand
-  changes at once and the sentence follows 500 ms later (`AFTER_HAND_CHANGE_DELAY_MS`), the last
-  thing said. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not
-  been measured on a real iPhone yet. A card that only arrives moves no focus, so a draw is told after
-  the 100 ms of any other answer.
+  **On a touch screen and on a Mac it is the other way round, for every state.** VoiceOver does not append: when
+  the focus moves, it drops the sentence and reads where the focus lands. So the state is applied first and
+  the announcer then looks at the focus itself (`holdForFocus` in `announcer.ts`). If the state moved it, because
+  the played card or the used button went away, a board placed it elsewhere or a dialog opened, the sentence
+  follows 500 ms later (`AFTER_FOCUS_MOVE_DELAY_MS`), the last thing said. If not, the answer to my own move
+  waits the 100 ms of any other answer, and a rival's move waits for nothing. No family has to say that it moves
+  the focus. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not been
+  measured on a real iPhone yet.
+- **The end of a match follows the same order.** The end screen takes the focus and the last lines come after it. The
+  table behind it replaces the board only when the last move has been seen and told.
+- **A refusal gives its reason.** When the server's message is a `game.*` key this client knows, that text is said and
+  shown instead of the general one of the error code.
 - The batch is **paced against animation**: if a piece is still sliding across the board,
   the announcements wait at a "gate" until it settles, so "Ana moves to Mayfair" doesn't
   arrive before the token gets there.
@@ -46,7 +52,7 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   screen reader has usually just read the card you focused; a polite line would queue
   behind it and arrive too late to feel responsive.
 
-- An instant line that answers something the player just did carries **`afterInteraction: true`**. On
+- A line that answers something the player just did, a refusal included, carries **`afterInteraction: true`**. On
   a touch screen the announcer then waits 100 ms (`AFTER_INTERACTION_DELAY_MS`) before saying it;
   callers never time it themselves. What arrives by itself does not carry it. VoiceOver on iOS says a
   button again right after it is activated, even when the focus stays there, and a line that arrives

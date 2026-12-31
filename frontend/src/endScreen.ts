@@ -30,12 +30,16 @@ const t = (key: string, vars?: Record<string, any>): string => tSync(`game.${key
 
 /**
  * Who actually WON: the winnerId alone, every member of a winning Journey seat, or every
- * member of the winning Forbidden Words team, plus the team name for the banner. A Forbidden
+ * member of the winning Forbidden Words team, plus the team name for the banner. Race partners
+ * win together too, though the server names only the one who brought the last piece home. A Forbidden
  * Words side of ONE (everyone for themselves) is a lone winner, not a team.
  */
 export function winningSide(state: GameState): { ids: Set<string>; teamName: string | null } {
 	const ids = new Set<string>();
 	if (state.winnerId) ids.add(state.winnerId);
+	if (state.winnerId && state.race?.teamsMode) {
+		for (const player of state.players ?? []) if (player.finishPlace === 1) ids.add(player.id);
+	}
 	const forbiddenTeam = state.winnerId
 		? state.forbidden?.teams.find(team => team.memberIds.includes(state.winnerId!)) ?? null
 		: null;

@@ -142,3 +142,62 @@ test('track: entry walk, a themed ladder climb, roll-again on 6, and board explo
 	await ana.keyboard.press('Escape');
 	await expect(help).toBeHidden();
 });
+
+test('the end of a match: the last piece arrives before the table is shown, and on a phone the end screen opens before the last lines', async ({ browser }) => {
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: { width: 390, height: 844 } });
+	const berto = await newPlayerPage(browser);
+	const code = await createGame(ana, 'Ana', BOARD);
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	// The announcer decides by this query, so the test means nothing without it.
+	expect(await ana.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+
+	const roll = async (page: typeof ana, value: number, landsOn: number) => {
+		await scriptDice(value);
+		await actionButton(page, 'rollDice').click();
+		await expect(berto.locator(`#board .track-cell[data-square="${landsOn}"] .track-piece`)).not.toHaveCount(0);
+	};
+	await roll(ana, 4, 14);
+	await roll(berto, 1, 1);
+	await roll(ana, 2, 16);
+	await roll(berto, 1, 2);
+	await roll(ana, 6, 22);
+	await roll(ana, 6, 84);
+	await roll(ana, 4, 88);
+	await roll(berto, 1, 3);
+	await roll(ana, 6, 94);
+
+	await berto.emulateMedia({ reducedMotion: 'no-preference' });
+	await berto.evaluate(() => {
+		const table = document.getElementById('table-view')!;
+		new MutationObserver((_, observer) => {
+			if (table.hidden) return;
+			observer.disconnect();
+			(window as any).__pieceWhenTableShown = document.querySelector('#board .track-cell[data-square="100"] .track-piece') !== null;
+		}).observe(table, { attributes: true, attributeFilter: ['hidden'] });
+	});
+	await ana.evaluate(() => {
+		document.addEventListener('focusin', event => {
+			if ((event.target as Element).closest('dialog')) (window as any).__endFocusAt ??= performance.now();
+		});
+		new MutationObserver(records => {
+			const said = records.some(record => [...record.addedNodes].some(node => /GANAS/.test(node.textContent ?? ''))
+				&& (record.target as Element).closest?.('[aria-live]'));
+			if (said) (window as any).__winSaidAt ??= performance.now();
+		}).observe(document.documentElement, { subtree: true, childList: true });
+	});
+
+	await scriptDice(6);
+	await actionButton(ana, 'rollDice').click();
+	for (const page of [ana, berto]) await expect(page.locator('.dialog-end-screen')).toBeVisible();
+	await expectAnnouncement(ana, /GANAS/);
+	const wait = await ana.evaluate(() => (window as any).__winSaidAt - (window as any).__endFocusAt);
+	expect(wait, 'the lines come once the focus has settled on the end screen').toBeGreaterThan(400);
+	await expect(berto.locator('#table-view')).toBeVisible();
+	expect(await berto.evaluate(() => (window as any).__pieceWhenTableShown), 'the piece reached the goal first').toBe(true);
+	for (const page of [ana, berto]) {
+		await flushAxeAudit(page);
+		await page.locator('.dialog-end-screen .btn-primary').click();
+		await expect(page.locator('#table-view')).toBeVisible();
+	}
+});
