@@ -113,13 +113,21 @@ export interface GameManagerEvents {
  *
  * `announceKey` feeds the ARIA live region (screen readers); `visualMessage` is the
  * already-translated text for the non-intrusive notification (sighted players).
+ *
+ * Several refusals share one code, and the handler names the reason with a `game.*` key in the
+ * message. When this client knows that key it is said instead of the general text of the code.
  */
 export function buildServerErrorFeedback(
 	code: string | undefined,
 	fallbackMessage: string | undefined,
-	translateCode: (c: string) => string
+	translateCode: (c: string) => string,
+	translateKey: (key: string) => string,
 ): { code: string; announceKey: string; visualMessage: string } {
 	const errorCode = code || fallbackMessage || 'UNKNOWN_ERROR';
+	if (fallbackMessage?.startsWith('game.')) {
+		const reason = translateKey(fallbackMessage);
+		if (reason !== fallbackMessage) return { code: errorCode, announceKey: fallbackMessage, visualMessage: reason };
+	}
 	return {
 		code: errorCode,
 		announceKey: 'serverErrors.' + errorCode,
@@ -364,8 +372,8 @@ export class GameManager {
 	 * swallowed silently, so neither audience learned why an action was rejected.
 	 */
 	private reportServerError(code?: string, message?: string): void {
-		const feedback = buildServerErrorFeedback(code, message, translateServerErrorSync);
-		this.announce?.(createAnnouncement(feedback.announceKey, {}), { priority: true });
+		const feedback = buildServerErrorFeedback(code, message, translateServerErrorSync, key => i18nBinder.tSync(key));
+		this.announce?.(createAnnouncement(feedback.announceKey, {}), { priority: true, afterInteraction: true });
 		this.emit('serverError', { code: feedback.code, message: feedback.visualMessage });
 	}
 
@@ -453,6 +461,11 @@ export class GameManager {
 	 */
 	notifyAnimationSettled(): void {
 		this.turnSequencer.onSettle();
+	}
+
+	/** Resolves once every state received so far is on the page (its hop may still be running). */
+	whenCaughtUp(): Promise<void> {
+		return this.turnSequencer.whenCaughtUp();
 	}
 
 	// === STATE ACCESS ===
@@ -572,14 +585,14 @@ export class GameManager {
 	 */
 	private async send(command: GameCommand, opts: { requireTurn?: boolean } = {}): Promise<void> {
 		const myId = this.getMyPlayerId();
-		if (!myId) { this.announce?.(createAnnouncement('game.player_not_identified', {})); return; }
+		if (!myId) { this.announce?.(createAnnouncement('game.player_not_identified', {}), { afterInteraction: true }); return; }
 		if (opts.requireTurn && this.GameState?.currentTurn !== myId) {
-			this.announce?.(createAnnouncement('game.not_your_turn', {}));
+			this.announce?.(createAnnouncement('game.not_your_turn', {}), { afterInteraction: true });
 			return;
 		}
 		try { await gameClient.executeCommand({ ...command, playerId: myId }); }
 		// The hub answers its own failures; an exception here means the connection died on the way.
-		catch { this.announce?.(createAnnouncement('game.command_lost', {})); }
+		catch { this.announce?.(createAnnouncement('game.command_lost', {}), { afterInteraction: true }); }
 	}
 
 	async endTurn(): Promise<void> {

@@ -577,6 +577,24 @@ test('a muted player starts no loop; stopLoop then reports nothing was playing',
 	} finally { restore(); }
 });
 
+test('muting stops a clock that is already ticking, and unmuting in time brings it back', async () => {
+	const { plays, stopped, restore } = stubLoopAudio({ 'auction.tick': ['/t.ogg'] });
+	try {
+		const player = new SoundEventPlayer();
+		await player.preload();
+		player.startLoop('auction.tick');
+		player.setMuted(true);
+		assert.deepEqual(stopped, ['auction.tick#0'], 'silent at once');
+		player.setMuted(false);
+		assert.equal(plays.length, 2, 'the auction is still on');
+
+		player.setMuted(true);
+		player.stopLoop('auction.tick');
+		player.setMuted(false);
+		assert.equal(plays.length, 2, 'an auction that ended while muted stays silent');
+	} finally { restore(); }
+});
+
 test('stopLoop on an event that never looped is a harmless no-op', async () => {
 	const { stopped, restore } = stubLoopAudio({ 'auction.tick': ['/t.ogg'] });
 	try {

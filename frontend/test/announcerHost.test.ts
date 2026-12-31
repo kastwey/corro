@@ -1,7 +1,7 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
-import { announceHistoryLast, announceHistoryNext, commitAnnouncerBeforeState, createAnnouncer, setAnnouncerHost, AFTER_HAND_CHANGE_DELAY_MS, AFTER_INTERACTION_DELAY_MS } from '../src/announcer.js';
+import { announceHistoryLast, announceHistoryNext, commitAnnouncerBeforeState, createAnnouncer, setAnnouncerHost, AFTER_FOCUS_MOVE_DELAY_MS, AFTER_INTERACTION_DELAY_MS } from '../src/announcer.js';
 import { managePropertiesDialog } from '../src/managePropertiesDialog.js';
 import { clearHandUpdatePacing, HAND_UPDATE_LEAD_MS, takeHandUpdateDelay } from '../src/handUpdatePacing.js';
 // Regression: a native modal (showModal) makes the page background inert, which silences
@@ -375,18 +375,105 @@ for (const [device, target, property, value] of [
 	assert.equal(assertive().textContent, '');
 
 	assert.equal(await waitForText(assertive(), /100 km/), "You play 100 km. It is Berto's turn.");
-	assert.ok(performance.now() - start >= AFTER_HAND_CHANGE_DELAY_MS - 2);
+	assert.ok(performance.now() - start >= AFTER_FOCUS_MOVE_DELAY_MS - 2);
 
 	const drawnAt = performance.now();
 	announce({ key: '_raw', vars: { text: 'You draw Spare wheel' } }, { assertive: true });
 	assert.equal(commitAnnouncerBeforeState({ paceChangingHand: true }), undefined);
 	assert.equal(await waitForText(assertive(), /Spare wheel/), 'You draw Spare wheel.');
 	const wait = performance.now() - drawnAt;
-	assert.ok(wait >= AFTER_INTERACTION_DELAY_MS - 2 && wait < AFTER_HAND_CHANGE_DELAY_MS - 100, `a drawn card moves no focus, so it is said soon: ${wait} ms`);
+	assert.ok(wait >= AFTER_INTERACTION_DELAY_MS - 2 && wait < AFTER_FOCUS_MOVE_DELAY_MS - 100, `a drawn card moves no focus, so it is said soon: ${wait} ms`);
 
 	announce({ key: '_raw', vars: { text: 'Berto draws' } });
+	const rivalAt = performance.now();
+	assert.equal(commitAnnouncerBeforeState(), undefined);
+	assert.equal(await waitForText(polite(), /Berto draws/), 'Berto draws.');
+	const rivalWait = performance.now() - rivalAt;
+	assert.ok(rivalWait < AFTER_INTERACTION_DELAY_MS, `a move that leaves hand and focus alone waits for nothing: ${rivalWait} ms`);
+
+	announce({ key: '_raw', vars: { text: 'You buy the station' } }, { assertive: true });
+	const boughtAt = performance.now();
+	assert.equal(commitAnnouncerBeforeState(), undefined);
+	await waitForText(assertive(), /You buy/);
+	assert.ok(performance.now() - boughtAt >= AFTER_INTERACTION_DELAY_MS - 2, 'the answer to my own move waits although no card changes');
+
+	announce({ key: '_raw', vars: { text: 'Not allowed' } }, { priority: true, afterInteraction: true });
+	const refusedAt = performance.now();
+	await waitForText(polite(), /Not allowed/);
+	assert.ok(performance.now() - refusedAt >= AFTER_INTERACTION_DELAY_MS - 2, 'so does a refusal');
+});
+
+/** What a state can do to the focus, whatever the game family. */
+const focusMoves: [string, (focused: HTMLElement) => void][] = [
+	['removes the focused control', focused => focused.remove()],
+	['moves the focus to another control', () => document.getElementById('elsewhere')!.focus()],
+	['moves the focus from a timer', () => { setTimeout(() => document.getElementById('elsewhere')!.focus(), 0); }],
+	['opens a dialog', () => {
+		const dialog = document.createElement('dialog');
+		dialog.innerHTML = '<h2 tabindex="-1">Game over</h2>';
+		document.body.append(dialog);
+		dialog.setAttribute('open', '');
+		setAnnouncerHost(dialog);
+		dialog.querySelector('h2')!.focus();
+	}],
+];
+for (const [what, applyState] of focusMoves) test(`where speech yields to focus, a state that ${what} is told afterwards`, async (t) => {
+	const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+	Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
+	const button = document.createElement('button');
+	const elsewhere = document.createElement('button');
+	elsewhere.id = 'elsewhere';
+	document.body.append(button, elsewhere);
+	button.focus();
+	t.after(() => {
+		if (original) Object.defineProperty(window, 'matchMedia', original);
+		else Reflect.deleteProperty(window, 'matchMedia');
+		setAnnouncerHost(null);
+		for (const element of [button, elsewhere, ...document.querySelectorAll('dialog')]) element.remove();
+	});
+	polite().textContent = '';
+	const announce = createAnnouncer();
+	const start = performance.now();
+
+	announce({ key: '_raw', vars: { text: `Told after a state that ${what}` } });
+	assert.equal(commitAnnouncerBeforeState(), undefined, 'the state goes first');
+	applyState(button);
+	await waitForText(polite(), new RegExp(what));
+	const wait = performance.now() - start;
+	assert.ok(wait >= AFTER_FOCUS_MOVE_DELAY_MS - 2, `said ${wait} ms after`);
+});
+
+test('a new line whose state moves the focus also keeps back the line already waiting', async (t) => {
+	const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+	Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
+	const button = document.createElement('button');
+	document.body.append(button);
+	button.focus();
+	t.after(() => {
+		if (original) Object.defineProperty(window, 'matchMedia', original);
+		else Reflect.deleteProperty(window, 'matchMedia');
+	});
+	assertive().textContent = '';
+	const announce = createAnnouncer();
+	announce({ key: '_raw', vars: { text: 'You roll 5' } }, { assertive: true });
+	await nextFrame();
+	assert.equal(assertive().textContent, '');
+	const start = performance.now();
+	announce({ key: '_raw', vars: { text: 'You win' } });
+	button.remove();
+	assert.equal(await waitForText(assertive(), /You win/), 'You roll 5. You win.');
+	assert.ok(performance.now() - start >= AFTER_FOCUS_MOVE_DELAY_MS - 2);
+});
+
+test('JAWS and NVDA still hear the line before a state that moves the focus', async () => {
+	const announce = createAnnouncer();
+	const button = document.createElement('button');
+	document.body.append(button);
+	button.focus();
+	announce({ key: '_raw', vars: { text: 'Berto wins now' } });
 	await commitAnnouncerBeforeState();
-	assert.equal(polite().textContent, 'Berto draws.', 'a move that leaves the hand alone waits for nothing');
+	assert.equal(polite().textContent, 'Berto wins now.');
+	button.remove();
 });
 
 test('native announcements preserve priorities, batching, history and the commit before state', async (t) => {

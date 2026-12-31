@@ -140,6 +140,17 @@ test('forbidden, everyone for themselves: a side of one is a lone winner, ranked
 	assert.deepEqual(rows.map(row => row.place), [1, 2, 2]);
 });
 
+test('race pairs: the partner of whoever brought the last piece home wins too', () => {
+	const players = [
+		player({ id: 'a', name: 'Ana', finishPlace: 1 }),
+		player({ id: 'b', name: 'Berto', finishPlace: 2 }),
+		player({ id: 'c', name: 'Carla', finishPlace: 1 }),
+		player({ id: 'd', name: 'Dani', finishPlace: 2 }),
+	];
+	const race = { seats: [], teamsMode: true } as unknown as GameState['race'];
+	assert.deepEqual([...winningSide(state({ players, winnerId: 'a', race })).ids], ['a', 'c']);
+});
+
 test('winningSide is the lone winner outside team play (no team name)', () => {
 	const gs = state({ players: [player({ id: 'a', name: 'Ana' })], winnerId: 'a' });
 	const side = winningSide(gs);

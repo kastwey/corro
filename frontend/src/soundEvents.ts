@@ -424,6 +424,8 @@ export class SoundEventPlayer {
 	 * the auction countdown clock, which ticks while the auction runs and stops when it ends).
 	 */
 	private readonly looping = new Map<string, string>();
+	/** Loops that muting stopped and whose moment has not ended: unmuting brings them back. */
+	private readonly mutedLoops = new Set<string>();
 
 	/** Loads the persisted preference. Call once at startup. */
 	init(): void {
@@ -441,6 +443,15 @@ export class SoundEventPlayer {
 	setMuted(muted: boolean): void {
 		this.pref = { ...this.pref, muted };
 		writeSoundPreference(safeLocalStorage(), this.pref);
+		if (muted) {
+			for (const eventKey of [...this.looping.keys()]) {
+				this.stopLoop(eventKey);
+				this.mutedLoops.add(eventKey);
+			}
+		} else {
+			for (const eventKey of this.mutedLoops) this.startLoop(eventKey);
+			this.mutedLoops.clear();
+		}
 	}
 
 	/** Flips mute and returns the new muted state. */
@@ -590,6 +601,7 @@ export class SoundEventPlayer {
 
 	/** Stops a loop started with {@link startLoop}. Returns true if a loop was actually stopped. */
 	stopLoop(eventKey: string): boolean {
+		this.mutedLoops.delete(eventKey);
 		const bufferId = this.looping.get(eventKey);
 		if (!bufferId) return false;
 		this.looping.delete(eventKey);

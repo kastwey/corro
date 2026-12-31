@@ -2611,6 +2611,9 @@ async function initBoard() {
 		tableGame = table.gameType ?? undefined;
 	};
 
+	/** The table of a match that just ended, while its last move is still being told. */
+	let endedTable: GameInfo | null = null;
+
 	/** Hand the page to the table: its own controls in, the match's out. */
 	const enterTableView = (table: GameInfo, options: { focus?: boolean } = {}): void => {
 		applyTable(table);
@@ -2633,6 +2636,7 @@ async function initBoard() {
 	});
 	// Someone arrived or left, the host changed the shared deck or moved somebody between teams.
 	gameClient.on('lobbyUpdated', table => {
+		if (endedTable) endedTable = table;
 		if (!tableView.isVisible()) return;
 		applyTable(table);
 	});
@@ -2682,13 +2686,24 @@ async function initBoard() {
 		text: tSync('lobby.contentLanguageChanged')
 			.replace('{{language}}', contentLanguageName(data.language, key => tSync(key))),
 	}), { instant: true }));
-	// The match is over and its table is back at rest. The end screen is already up (the final
-	// state raised it); the table is revealed BEHIND it, so dismissing the dialog lands on it
-	// rather than on an empty board.
-	gameClient.on('matchEnded', table => enterTableView(table));
+	// The match is over and its table is back at rest. The table is revealed BEHIND the end screen,
+	// so dismissing the dialog lands on it rather than on an empty board. It waits, as the end screen
+	// does, for the last move to be seen and told; the server sends this right after the final state.
+	gameClient.on('matchEnded', table => {
+		endedTable = table;
+		const revealTable = (): void => {
+			if (endedTable) enterTableView(endedTable);
+			endedTable = null;
+		};
+		void gameManager.whenCaughtUp().then(() => {
+			if (announcementGate) announcementGate.deferVisual(revealTable);
+			else revealTable();
+		});
+	});
 	// The host started the next one: the board takes the page back, and the end screen of the
 	// PREVIOUS match is forgotten so this one can raise its own.
 	gameClient.on('gameStarted', () => {
+		endedTable = null;
 		resetEndScreen();
 		tableView.hide();
 		// Focus must ENTER the game, exactly as it does on a fresh page load. It is claimed on the
