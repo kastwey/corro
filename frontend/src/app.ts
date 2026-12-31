@@ -1578,12 +1578,23 @@ async function initBoard() {
 	 * always did — and re-armed when a match begins at a table (see the gameStarted handler).
 	 */
 	let focusGameOnNextState = true;
+	function focusGame(): void {
+		const family = currentFamilyView();
+		// Property and chess tell a new player where they stand; elsewhere the opening lines do.
+		if (!family || chessMatchActive()) board.focus();
+		// Not through the container when the family has a home: on a touch screen, focus that comes
+		// from inside it (a closed dialog gives it back there) is taken for somebody leaving.
+		else if (!family.onBoardFocus?.(true)) quietly(() => board.focus());
+	}
+
 	const roundBreak = new RoundBreakScreen({
 		getMyPlayerId: () => gameManager.getMyPlayerId(),
 		ready: round => { void gameManager.roundReady(round); },
 		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
 		answer: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
-		onClosed: () => { focusGameOnNextState = true; },
+		// At once, while the lines that open the round still wait: a focus that moves after them
+		// silences them in NVDA.
+		onClosed: () => focusGame(),
 	});
 
 	/**
@@ -1780,14 +1791,7 @@ async function initBoard() {
 		// focus can go through the board container, which forwards it to the family's home.
 		if (focusGameOnNextState && !gs.isGameOver) {
 		focusGameOnNextState = false;
-		setTimeout(() => {
-			// Property and chess tell a new player where they stand; elsewhere the opening lines do.
-			const family = currentFamilyView();
-			if (!family || chessMatchActive()) board.focus();
-			// Not through the container when the family has a home: on a touch screen, focus that comes
-			// from inside it (a closed dialog gives it back there) is taken for somebody leaving.
-			else if (!family.onBoardFocus?.(true)) quietly(() => board.focus());
-		}, 0);
+		setTimeout(focusGame, 0);
 		}
 	});
 	// Now that authoritative state is applied (and any token hop has started), let the gate

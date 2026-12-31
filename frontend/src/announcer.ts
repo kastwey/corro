@@ -184,6 +184,8 @@ export interface CommitBeforeStateOptions {
 	paceChangingHand?: boolean;
 	/** One of them leaves, and may take the focus with it to the next card. */
 	cardLeavesHand?: boolean;
+	/** The state opens or closes a screen that takes the focus, which silences a line said before. */
+	movesFocus?: boolean;
 }
 
 /**
@@ -494,12 +496,12 @@ class AnnouncerQueue {
 	 *
 	 * Returns undefined when this action delivered no audible line (for example, every
 	 * resolve-phase event is still held by the movement gate), avoiding needless state lag.
-	 * Also undefined where speech yields to focus: there the state goes first and the line follows
+	 * Also undefined where speech yields to focus, or the state moves it on purpose: there the state goes first and the line follows
 	 * it, see {@link holdForFocus}.
 	 */
 	commitBeforeState(options: CommitBeforeStateOptions = {}): Promise<void> | undefined {
 		if (this.batch.length === 0) return undefined;
-		if (speechYieldsToFocus(document)) {
+		if (speechYieldsToFocus(document) || options.movesFocus) {
 			// The VoiceOver cursor can be on a card without the DOM focus, so a card that leaves counts
 			// as a focus move. A drawn card leaves it where it is and waits like any other answer.
 			this.holdForFocus(options.cardLeavesHand ? AFTER_FOCUS_MOVE_DELAY_MS

@@ -184,12 +184,21 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 	await flushAxeAudit(berto);
 	await berto.reload();
 	await expect(breakOf(berto)).toBeVisible();
+	// NVDA silences a line when the focus moves after it, so the focus has to come first.
+	await ana.evaluate(() => {
+		const page = window as any;
+		document.addEventListener('focusin', event => {
+			if (!(event.target as Element).closest('.hand-card')) return;
+			page.__openedBeforeFocus ??= (page.__announcements as string[]).some(line => /Ronda 2: se reparten/.test(line));
+		});
+	});
 	await breakOf(berto).getByRole('button', { name: labels.round_break_ready }).click();
 	for (const page of [ana, berto]) {
 		await expect(breakOf(page)).toHaveCount(0);
 		await expect(page.locator('.hand-card:focus-within')).toHaveCount(1);
 	}
 	await expectAnnouncement(ana, /Ronda 2: se reparten 10 cartas/);
+	expect(await ana.evaluate(() => (window as any).__openedBeforeFocus)).toBe(false);
 	await expect(anaCards).toHaveCount(10);
 	await setRoundBreak(0);
 

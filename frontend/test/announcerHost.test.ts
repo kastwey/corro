@@ -326,6 +326,20 @@ test('commitAnnouncerBeforeState yields an accessibility turn after an assertive
 	assert.equal(assertive().textContent, 'You discard Reactor.');
 });
 
+test('on a computer too, a state that takes the focus somewhere is applied before its story is told', async () => {
+	announce({ key: '_raw', vars: { text: 'Round 2 starts' } }, { assertive: true });
+	assert.equal(commitAnnouncerBeforeState({ movesFocus: true }), undefined, 'the state does not wait');
+	assert.doesNotMatch(assertive().textContent ?? '', /Round 2/);
+	const button = document.createElement('button');
+	document.body.append(button);
+	button.focus();
+	await new Promise(resolve => setTimeout(resolve, 100));
+	assert.doesNotMatch(assertive().textContent ?? '', /Round 2/, 'nor right after the focus moved');
+	await new Promise(resolve => setTimeout(resolve, AFTER_FOCUS_MOVE_DELAY_MS + 50));
+	assert.match(assertive().textContent ?? '', /Round 2/);
+	button.remove();
+});
+
 test('commitAnnouncerBeforeState waits for the polite region write too', async () => {
 	const announce = createAnnouncer();
 

@@ -191,6 +191,7 @@ export class GameManager {
 		beforeApplyState: (_events, state) => commitAnnouncerBeforeState({
 			paceChangingHand: localHandChanged(this.GameState, state, this.getMyPlayerId()),
 			cardLeavesHand: localHandLostCard(this.GameState, state, this.getMyPlayerId()),
+			movesFocus: !this.GameState?.roundBreak !== !state.roundBreak,
 		}),
 		applyState: (state) => {
 			this.GameState = state;
