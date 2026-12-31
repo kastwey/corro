@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import { RaceBoard, ringPositions } from '../src/raceBoard.js';
 import { TrackBoard } from '../src/trackBoard.js';
-import { TriviaBoard } from '../src/triviaBoard.js';
+import { clockwise, TriviaBoard } from '../src/triviaBoard.js';
 import { queryItems } from '../src/boardQueries.js';
 import type { PopupMenuItem } from '../src/popupMenu.js';
 import type { GameState } from '../src/models.js';
@@ -205,7 +205,7 @@ test('trivia: a landing is said in the name, chosen with a tap or from the game 
 	board.setMoveOptions(null, null);
 	assert.doesNotMatch(cell.getAttribute('aria-label')!, /You can move here/);
 	assert.equal(board.squareMenu(cell).items.some(i => i.actionKey === 'move'), false);
-	assert.equal(board.gameMenuItems().some(i => i.submenu), false);
+	assert.equal(board.gameMenuItems().filter(i => i.submenu).length, 1, 'only the list of the pieces is left');
 });
 
 test('trivia: the menu answers what S and Shift+S answer', () => {
@@ -267,3 +267,110 @@ for (const [family, mine, cursor] of [
 		}
 	});
 }
+
+const submenu = (items: PopupMenuItem[], label: string) => {
+	const item = items.find(i => i.label === label);
+	assert.ok(item?.submenu, `the menu has ${label}`);
+	return item!.submenu!.items;
+};
+
+for (const [family, first, square] of [
+	['track', /Berto's piece/, '0'],
+	['race', /Ana|sa/, '12'],
+	['trivia', /Ana's piece/, 'C'],
+] as const) {
+	test(`${family}: the game menu says where every piece is, and goes there`, () => {
+		const { gs, board } = boards[family]();
+		board.update(gs);
+		const pieces = submenu(board.gameMenuItems(), 'Where the pieces are');
+		assert.ok(pieces.length >= 2);
+		const at = pieces.find(p => first.test(p.label));
+		assert.ok(at, pieces.map(p => p.label).join(' | '));
+		at!.onSelect!();
+		const focused = document.activeElement as HTMLElement;
+		assert.equal(focused.dataset.square ?? focused.dataset.node, square);
+		assert.equal(focused.getAttribute('aria-label'), at!.label, 'the entry says what its square says');
+	});
+}
+
+test('race: the barriers and the starts are in the game menu, and the menu of a square stays short', () => {
+	const { gs, board } = boards.race();
+	board.update(gs);
+	const labels = () => board.gameMenuItems().map(i => i.label);
+	assert.equal(labels().includes('Where the barriers are'), false, 'nothing to list yet');
+	assert.equal(submenu(board.gameMenuItems(), 'Starts and corridor entrances').length, 4);
+
+	gs.race!.seats[0].pieces = [{ location: 'circuit', square: 12 }, { location: 'circuit', square: 12 }] as any;
+	board.update(gs);
+	assert.equal(submenu(board.gameMenuItems(), 'Where the barriers are').length, 1);
+	const cell = el.querySelector<HTMLElement>('[data-square="20"]')!;
+	assert.deepEqual(board.squareMenu(cell).items.map(i => i.label), ['Move focus to one of my pieces']);
+});
+
+const nameOf = (selector: string) => el.querySelector<HTMLElement>(selector)!.getAttribute('aria-label')!;
+
+test('race: a piece that is still walking is not said on the square it has not reached', () => {
+	const { gs, board } = boards.race();
+	let at = 12;
+	board.setDisplayPositionCallback((seat, piece) => seat === 0 && piece === 0
+		? { location: 'circuit', square: at } : { location: 'home', square: 0 }, () => at !== 15);
+	board.update(gs);
+	gs.race!.seats[0].pieces[0].square = 15;
+	board.update(gs);
+	assert.match(nameOf('[data-square="12"]'), /piece/i);
+	assert.doesNotMatch(nameOf('[data-square="15"]'), /piece/i);
+	at = 15;
+	board.update(gs);
+	assert.match(nameOf('[data-square="15"]'), /piece/i);
+});
+
+test('trivia: a piece that is still walking is not said on the square it has not reached', () => {
+	const { gs, board } = boards.trivia();
+	let at = 'C';
+	board.setDisplayPositionCallback(id => id === 'A' ? at : 'R2', () => at !== 'R0');
+	board.update(gs);
+	gs.trivia!.players[0].node = 'R0';
+	board.update(gs);
+	assert.match(nameOf('[data-node="C"]'), /Ana/);
+	assert.doesNotMatch(nameOf('[data-node="R0"]'), /Ana/);
+	at = 'R0';
+	board.update(gs);
+	assert.match(nameOf('[data-node="R0"]'), /Ana/);
+});
+
+test('the square with the focus keeps its name until the piece has arrived', () => {
+	const { gs, board } = boards.track();
+	let walking = false;
+	board.setDisplayPositionCallback(id => gs.track!.positions.find(p => p.playerId === id)!.square, () => walking);
+	board.update(gs);
+	const read = el.querySelector<HTMLElement>('[data-square="6"]')!;
+	const before = read.getAttribute('aria-label');
+	read.focus();
+	walking = true;
+	gs.track!.positions[0].square = 6;
+	board.update(gs);
+	assert.equal(read.getAttribute('aria-label'), before);
+	walking = false;
+	board.update(gs);
+	assert.match(read.getAttribute('aria-label')!, /Ana/);
+});
+
+test('trivia: the menu says what the table waits for', () => {
+	const { gs, board } = boards.trivia();
+	board.update(gs);
+	const ask = () => { spoken = []; byKey(board.gameMenuItems(), 'question').onSelect!(); return spoken[0]; };
+	assert.equal(ask(), 'No question is waiting for an answer');
+	gs.trivia!.pendingQuestion = { playerId: 'B', judgeId: 'A', questionId: 'q', category: 0, prompt: 'Capital of France?', choices: [] } as any;
+	assert.match(ask(), /^Berto's .*question: Capital of France\?$/);
+	(gs.trivia!.pendingQuestion as any).submitted = 'Paris';
+	assert.match(ask(), /Capital of France\? Berto answers: Paris\. Waiting for Ana to judge\.$/);
+	gs.trivia!.pendingQuestion = null as any;
+	(gs.trivia as any).pendingJudgeSetup = true;
+	assert.equal(ask(), 'Waiting for the host to choose a judge');
+});
+
+test('trivia: the landings go round the wheel, from twelve o\'clock and from the centre out', () => {
+	const { gs } = boards.trivia();
+	assert.deepEqual(clockwise(gs.triviaBoard!, ['R10', 'S3.1', 'R1', 'S0.2', 'C', 'R0', 'S0.1']),
+		['C', 'S0.1', 'S0.2', 'R0', 'R1', 'S3.1', 'R10']);
+});

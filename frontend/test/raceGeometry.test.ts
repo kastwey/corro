@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
 	activeSeatIndices, cursorNext, cursorPrev, cursorZone, cursorForPiece, circuitOccupants,
-	describeCursor, describeMoveOption, describePieceOrigin, goalCell, HOME_CELL, myPieceCursors,
+	describeChoiceReason, describeCursor, describeMoveOption, describePieceOrigin, goalCell, HOME_CELL, myPieceCursors, partnerWords,
 	type RaceCursor, type RaceDescribeContext,
 } from '../src/raceGeometry.js';
 import type { GameState, RaceBoardDef, RaceState } from '../src/models.js';
@@ -282,4 +283,21 @@ test('a vacant seat start square announces safety but not the phantom squadron',
 	const text = describeCursor({ zone: 'circuit', square: 16 }, { ...ctx(st), board: board3 });
 	assert.match(text, /Seguro/);
 	assert.doesNotMatch(text, /Salida/); // no player commands that squadron
+});
+
+test('the reason of a choice is its roll, with the order to open a barrier, or its bonus', () => {
+	const said = (key: string, vars?: Record<string, unknown>) => vars ? `${key}(${vars.value})` : key;
+	const reason = (over: object) => describeChoiceReason({ playerId: 'A', steps: 6, rolled: 6, kind: 'roll', options: [], ...over } as any, said);
+	assert.equal(reason({}), 'race_rolled_self(6).');
+	assert.equal(reason({ mandate: 'barrier' }), 'race_rolled_self(6). race_forced_barrier_self(6).');
+	assert.equal(reason({ kind: 'captureBonus' }), 'race_bonus_from_capture');
+	assert.equal(reason({ kind: 'goalBonus' }), 'race_bonus_from_goal');
+});
+
+test('the options of a partner never say "your"', async () => {
+	const { game } = JSON.parse(await readFile(new URL('../i18n/locales/en.json', import.meta.url), 'utf8'));
+	const say = partnerWords(key => { assert.ok(game[key], key); return game[key]; });
+	for (const key of Object.keys(game).filter(k => k.startsWith('race_option_') && !k.endsWith('_partner'))) {
+		assert.doesNotMatch(say(key), /\byour\b/i, key);
+	}
 });

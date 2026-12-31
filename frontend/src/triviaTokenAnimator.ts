@@ -95,14 +95,11 @@ export class TriviaTokenAnimator {
 			this.display.set(playerId, next);
 			if (path.length > 0) pending = true; else this.paths.delete(playerId);
 		}
+		if (!pending) this.timer = null; // the last hop is painted with the piece at rest
 		this.deps.onStep();
 		this.deps.render();
-		if (pending) {
-			this.timer = this.setTimer(() => this.tick(), this.deps.stepDelayMs);
-		} else {
-			this.timer = null;
-			this.deps.onIdle();
-		}
+		if (pending) this.timer = this.setTimer(() => this.tick(), this.deps.stepDelayMs);
+		else this.deps.onIdle();
 	}
 
 	private authoritative(): Map<string, string> {

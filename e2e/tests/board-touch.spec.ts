@@ -64,6 +64,8 @@ test('track: my square is one tap away, and the mark follows my piece without mo
 	const square = (n: number) => ana.locator(`#track-square-${n}`);
 	await scriptDice(3);
 	await actionButton(ana, 'rollDice').tap();
+	// The roll button goes away under the finger: the next control takes the focus.
+	await expect(moreActions(ana)).toBeFocused();
 	await expect(square(3)).toHaveClass(/focused/);
 	await expect(square(3)).not.toBeFocused();
 	await expect(square(3)).toHaveAccessibleName(/Ana/);
@@ -113,6 +115,51 @@ test('race: my pieces are listed in the menu and take me to them', async ({ brow
 	await pieces.first().tap();
 	await expect(ana.locator('.race-zone__home:focus')).toHaveCount(1);
 	await flushAxeAudit(ana);
+
+	// So are everybody's, and the squares where they come out and turn off.
+	for (const list of [labels.actions.focus_pieces, labels.actions.focus_landmarks]) {
+		await moreActions(ana).tap();
+		await entry(ana, list).tap();
+		await expect(menu(ana).last().getByRole('menuitem').nth(1)).toBeVisible();
+		await flushAxeAudit(ana);
+		await entry(ana, labels.actions.close_menu).last().tap();
+		await expect(menu(ana)).toHaveCount(0);
+	}
+});
+
+test('race: the choice says the roll it comes from, and a tap on the board closes it', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, 'galactic-race');
+	const roll = async (page: typeof ana, value: number) => {
+		await scriptDice(value);
+		await actionButton(page, 'rollDice').click();
+	};
+	const square = (n: number) => ana.locator(`.race-cell[data-square="${n}"]`);
+	await roll(ana, 5);
+	await roll(berto, 5);
+	await roll(ana, 5);
+	await expect(square(5).locator('.race-piece--barrier')).toHaveCount(2);
+	await roll(berto, 1);
+
+	await moreActions(ana).tap();
+	await entry(ana, labels.actions.focus_barriers).tap();
+	await flushAxeAudit(ana);
+	await menu(ana).last().getByRole('menuitem').first().tap();
+	await expect(square(5)).toBeFocused();
+
+	await roll(ana, 6);
+	const dialog = ana.locator('.game-dialog.dialog-race-choice');
+	const reason = dialog.locator('p');
+	await expect(reason).toHaveText('Sacas un 6.');
+	await expect(reason).toBeFocused();
+	await expectNoSidewaysScroll(ana, 'the choice of a piece on a phone');
+	await flushAxeAudit(ana);
+	await dialog.locator('.dialog-minimize').tap();
+	await square(11).tap();
+	await expect(dialog).toBeHidden();
+	await expect(ana.locator('.race-cell--highlight')).toHaveCount(0);
+	await expectAnnouncement(berto, /Ana avanza una ficha hasta la casilla 11/);
+	expect(await ana.evaluate(() => document.activeElement === document.body)).toBe(false);
+	await flushAxeAudit(ana);
 });
 
 test('trivia: a landing says so and is chosen with a tap', async ({ browser }) => {
@@ -121,6 +168,11 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 	await actionButton(ana, 'rollDice').tap();
 	const dialog = ana.locator('#game-dialog-nonmodal');
 	await expect(dialog).toBeVisible();
+	await expect(dialog.locator('p')).toHaveText('Sacas un 4');
+	await expect(dialog.locator('p')).toBeFocused();
+	// The landings go round the wheel from twelve o'clock.
+	const hours = (await dialog.locator('.dialog-buttons button').allTextContents()).map(text => Number(/a las (\d+)/.exec(text)?.[1]));
+	expect(hours).toEqual([12, 2, 4, 6, 8, 10]);
 	await expectNoSidewaysScroll(ana, 'the choice of a landing on a phone');
 	await flushAxeAudit(ana);
 	const minimize = dialog.locator('.dialog-minimize');
@@ -147,7 +199,22 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 	await flushAxeAudit(ana);
 	await landing.tap();
 	await expectAnnouncement(berto, /Ana cae en la casa de Geografía/);
+
+	// The question says what it is worth, and an empty answer is refused out loud.
+	const question = ana.locator('#game-dialog');
+	const answer = question.locator('input[type="text"]');
+	await expect(answer).toBeFocused();
+	await expect(answer).toHaveAccessibleDescription('Por el quesito de Geografía.');
+	await question.getByRole('button', { name: labels.trivia_answer_submit }).tap();
+	await expectAnnouncement(ana, /Escribe una respuesta primero/);
+	await expect(answer).toBeFocused();
 	await flushAxeAudit(ana);
+
+	// Whoever waits can ask what for.
+	await berto.locator('#more-game-actions').click();
+	await entry(berto, labels.actions.trivia_question).click();
+	await expectAnnouncement(berto, /Pregunta de Geografía para Ana/);
+	await flushAxeAudit(berto);
 });
 
 test('a shake takes the roll in a game whose whole turn is the die, and says no more than that', async ({ browser }) => {

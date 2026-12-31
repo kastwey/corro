@@ -327,6 +327,7 @@ test('commitAnnouncerBeforeState yields an accessibility turn after an assertive
 });
 
 test('on a computer too, a state that takes the focus somewhere is applied before its story is told', async () => {
+	const announce = createAnnouncer();
 	announce({ key: '_raw', vars: { text: 'Round 2 starts' } }, { assertive: true });
 	assert.equal(commitAnnouncerBeforeState({ movesFocus: true }), undefined, 'the state does not wait');
 	assert.doesNotMatch(assertive().textContent ?? '', /Round 2/);

@@ -181,6 +181,14 @@ The rest of the games follow the same pattern, from the same parts:
   screen: which square it is, who stands on it, and whether the roll can take you there. Tapping a square
   the roll reaches moves there; any other tap, or a long press, opens the menu of that square. With a
   keyboard they stay silent cells under one cursor, and the menu key opens the menu of the square under it.
+  A piece that is still walking is said where it is painted, and the square with the focus keeps its name
+  until the piece arrives, so that the screen reader does not read a new name over the roll.
+- **A choice after a roll opens when its story has been told** (`openWhenTold()` in `app.ts`): the piece has
+  arrived, its landing is announced, and the choice is still the one the state asks for. The squares it marks
+  and its dialog always go away together. Where speech yields to focus, the dialog also says why it opened
+  (the roll, the bonus, what the question is worth), because opening it may have cut that line; JAWS and NVDA
+  do not get it twice. When the last button of the toolbar goes away with the focus on it, as after a roll,
+  the focus goes to **More game actions** on those same devices.
 - **Boards take the shape of the screen.** The race circuit folds into as many columns as fit, the track
   fills the width, and the trivia squares grow until they would touch. A square is never under the 24px
   of WCAG 2.5.8, and everything that is not a square is at least 44px. `css/touch.css` holds what they share.

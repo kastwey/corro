@@ -69,6 +69,41 @@ test('track ladder: NVDA hears the roll and then the whole climb while the piece
 	expect(spoken).toMatch(/you roll a 4\. you advance to square 4.*you find a ladder and climb from square 4 to 14/);
 });
 
+test('race choice: NVDA hears the roll once and then the question, and the menu says where the pieces are', async ({ page, nvda }) => {
+	await startBotMatch(page, 'galactic-race');
+	await readerOn(page, nvda);
+	const roll = page.locator('[data-action-id="rollDice"]');
+	// Two pieces out on the same square, with the bot rolling a 1 in between: a barrier.
+	expect((await page.request.post('/e2e/random', { data: { values: [5, 1, 5, 1, 2] } })).ok()).toBe(true);
+	const pieces = page.locator('.race-cell[data-square="5"] .race-piece');
+	for (const out of [1, 2]) {
+		await expect(roll).toBeVisible();
+		await roll.dispatchEvent('click');
+		await expect(pieces).toHaveCount(out);
+	}
+
+	const opener = page.locator('#more-game-actions');
+	await opener.focus();
+	await nvda.press('Enter');
+	const where = page.locator('.popup-menu [role="menuitem"]', { hasText: 'Where the pieces are' });
+	await expect(where).toBeVisible();
+	for (let i = 0; i < 12 && !(await where.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toMatch(/square 5 of 68.*ana's barrier/);
+	await nvda.press('Escape');
+	await nvda.press('Escape');
+
+	const dialog = page.locator('.dialog-race-choice');
+	await expect(roll).toBeVisible();
+	const spoken = await heardDuring(nvda, async () => {
+		await roll.dispatchEvent('click');
+		await expect(dialog.locator('.dialog-buttons button').first()).toBeFocused();
+	});
+	expect(spoken).toMatch(/you roll a 2.*choose which piece moves 2/);
+	expect(spoken.match(/you roll a 2/g), 'the dialog does not repeat what NVDA has just said').toHaveLength(1);
+});
+
 test('hand actions: NVDA hears my status from the menu, and the way to my cards', async ({ page, nvda }) => {
 	await startBotMatch(page, 'four-colours');
 	await readerOn(page, nvda);

@@ -41,10 +41,11 @@ function makeTimers() {
 
 function makeAnimator(gs: { state: GameState }) {
 	const timers = makeTimers();
+	const walkingWhenPainted: boolean[] = [];
 	let idleCount = 0, stepCount = 0, motionDisabled = false;
-	const animator = new TriviaTokenAnimator({
+	const animator: TriviaTokenAnimator = new TriviaTokenAnimator({
 		gameState: () => gs.state,
-		render: () => {},
+		render: () => { walkingWhenPainted.push(animator.isAnimating); },
 		stepDelayMs: 220,
 		firstStepDelayMs: 400,
 		onStep: () => { stepCount++; },
@@ -52,7 +53,7 @@ function makeAnimator(gs: { state: GameState }) {
 		motionDisabled: () => motionDisabled,
 		setTimer: timers.setTimer,
 	});
-	return { animator, timers, idleCount: () => idleCount, stepCount: () => stepCount,
+	return { animator, timers, walkingWhenPainted, idleCount: () => idleCount, stepCount: () => stepCount,
 		disableMotion: () => { motionDisabled = true; } };
 }
 
@@ -105,4 +106,16 @@ test('reduced motion snaps to the destination without walking', () => {
 	assert.equal(h.animator.displayPosition('A'), 'R0', 'snapped straight to the target');
 	assert.equal(h.timers.queue.length, 0, 'no walk scheduled');
 	assert.equal(h.animator.isAnimating, false);
+});
+
+test('the last hop is painted with the piece at rest', () => {
+	const gs = { state: gameState({ A: 'C' }) };
+	const h = makeAnimator(gs);
+	h.animator.syncFromState();
+	gs.state = gameState({ A: 'S0.2' });
+	h.animator.syncFromState();
+	h.walkingWhenPainted.length = 0;
+	h.timers.tick();
+	h.timers.tick();
+	assert.deepEqual(h.walkingWhenPainted, [true, false]);
 });

@@ -11,6 +11,15 @@ y aterrizar todas en su **hangar de meta**. El primer escuadrón que lo consiga 
 - **Ctrl+F1** abre la lista completa de atajos disponibles en esta partida.
 - **Ctrl+Shift+F1** muestra las reglas activas, incluidos el dado, las barreras, los bonus y el juego por equipos.
 
+## En el móvil
+
+Con VoiceOver o TalkBack, haz doble toque donde aquí se habla de tocar, y doble toque manteniendo el segundo para la pulsación larga.
+
+- **Toca Tirar dado**, encima del tablero. Si pueden mover varias naves, se abre una lista con lo que haría cada una: toca la que quieras. **Minimizar** deja la lista para después y así puedes mirar el tablero; **Más acciones del juego** vuelve a ella.
+- **Toca una casilla** a la que llegue la tirada para mover allí. Cualquier otro toque, o una **pulsación larga**, abre el menú de esa casilla.
+- **Más acciones del juego** te lleva a tus naves, a las de todos, a los escudos y a las salidas y entradas de corredor. También dice de quién es el turno, tu color y los últimos anuncios.
+- **Agitar para ejecutar la acción principal**, en el menú **Ajustes**, permite tirar el dado agitando el móvil, pero nunca se salta una elección pendiente.
+
 ## Objetivo
 
 Llevar tus 4 naves desde tu **base** hasta la **meta**: salir al circuito, completar

@@ -32,7 +32,7 @@ import { soundEvents } from './soundEvents.js';
 import { boardToast } from './boardToast.js';
 import { visualNarrative } from './visualNarrative.js';
 import { dialogManager } from './dialogManager.js';
-import { describeShortcuts, showHelpDialog, type ShortcutOptions } from './helpDialog.js';
+import { describeCommand, describeShortcuts, showHelpDialog, type ShortcutOptions } from './helpDialog.js';
 import { createKeyboardHelp, describeCommonKeys } from './keyboardHelp.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildPropertyRulesLines } from './rulesSummaries.js';
@@ -110,9 +110,10 @@ import { FocusTrap } from './focusTrap.js';
 import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
 import type { RaceBoard } from './raceBoard.js';
 import { familyFor, playerDetailLines, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
-import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionTitle } from './triviaDialogText.js';
+import { clockwise } from './triviaBoard.js';
+import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionContext, triviaQuestionTitle } from './triviaDialogText.js';
 import { familyBotsHaveStrength, familyHasTrades, familySideRule, isRollOnlyFamily, isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
-import { describeMoveOption, describePieceOrigin, seatDisplayName, type RaceCursor } from './raceGeometry.js';
+import { describeChoiceReason, describeMoveOption, describePieceOrigin, partnerWords, seatDisplayName, type RaceCursor } from './raceGeometry.js';
 import { busDestinationLabel } from './busChoice.js';
 import type { BoardNavigator } from './keys.js';
 import type { PendingRaceMove, TriviaPendingQuestion } from './models.js';
@@ -965,8 +966,11 @@ async function initBoard() {
 	}
 
 	function refreshActionBar(): void {
+	const held = speechYieldsToFocus(document) && !!actionBar.element?.contains(document.activeElement);
 	actionBar.render(computeAvailableActions(buildActionContext()));
 	refreshBoardMenus();
+	// The last action went away under the finger: the next control is a place to stand on.
+	if (held && !actionBar.hasActions && !gameActionsButton.hidden) gameActionsButton.focus({ preventScroll: true });
 	if (managePropertiesDialog.isOpen()) managePropertiesDialog.refresh();
 	}
 
@@ -1394,11 +1398,32 @@ async function initBoard() {
 			...openDialogItems(document, tSync),
 			...actionItems(computeAvailableActions(buildActionContext()), opener),
 			...(currentFamilyView()?.gameMenuItems?.() ?? []),
+			...identityItem(),
 			turnItem(),
 			announcementsItem(),
 			playersItem(),
 			closeActionsItem(),
 		];
+	}
+
+	/** C, in the games where the board says who I am. */
+	function identityItem(): PopupMenuItem[] {
+		const gameType = gameManager.getCurrentGameState()?.gameType;
+		return familyFor(gameType)?.identityAnnouncement
+			? [{ actionKey: 'identity', label: describeCommand('AnnounceMyStatus', undefined, gameType), onSelect: () => { announceIdentity(); } }]
+			: [];
+	}
+
+	/** Which side or piece I play. False where the game has no such thing. */
+	function announceIdentity(): boolean {
+		const gs = gameManager.getCurrentGameState();
+		const myId = gameManager.getMyPlayerId();
+		const family = gs && familyFor(gs.gameType);
+		if (!gs || !myId || !family) return false;
+		const identity = family.identityAnnouncement?.(gs, myId, id => gameManager.getPlayer(id));
+		if (!identity) return false;
+		announce(createAnnouncement(identity.key, identity.vars), { instant: true, afterInteraction: true });
+		return true;
 	}
 
 	function familySquareItems(cell: HTMLElement, opener: HTMLElement): PopupMenuItem[] {
@@ -1440,7 +1465,7 @@ async function initBoard() {
 	function propertyQuestions(): PopupMenuItem[] {
 		const state = gameManager.getCurrentGameState();
 		return [
-			{ actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } },
+			turnItem(),
 			{ actionKey: 'money', label: tSync('game.help_cmd_my_status_property'), onSelect: () => { gameCommands.announceCurrentPlayerMoney(); } },
 			{ actionKey: 'releasePasses', label: tSync('game.help_cmd_release_passes'), onSelect: () => { gameCommands.announceCurrentPlayerReleasePasses(); } },
 			...(state?.activeAuction?.isActive ? [
@@ -1686,7 +1711,7 @@ async function initBoard() {
 	setBoardVocabulary(gs, i18nBinder.getCurrentLanguage());
 	if (gs.packageToken && !packageI18nLoaded) {
 		packageI18nLoaded = true;
-		void loadPackageAssets(gs.packageToken).then(() => {
+		packageWords = loadPackageAssets(gs.packageToken).then(() => {
 		setBoardVocabulary(gs, i18nBinder.getCurrentLanguage()); // now resolve package group names
 		void i18nBinder.applyI18n();
 		if (hasRenderedWithServerData) {
@@ -2067,8 +2092,41 @@ async function initBoard() {
 	// Grace before the choice dialog takes focus, so the screen reader finishes the roll
 	// announcement ("sacas un 6") before the dialog entry interrupts it. Short: field
 	// testing found a longer pause reads as a hang.
-	const RACE_CHOICE_OPEN_DELAY_MS = 800;
-	let raceChoiceOpenTimer: number | null = null;
+	const CHOICE_OPEN_DELAY_MS = 800;
+	let choiceOpenTimer: number | null = null;
+	/** Settled once the package's names exist: a page reloaded in the middle of a choice builds it from them. */
+	let packageWords: Promise<void> = Promise.resolve();
+
+	/** Open what the state asks for when its story has been told: the piece has arrived and its landing
+	 *  is announced. By then the state may ask for something else. */
+	function openWhenTold(stillWanted: () => boolean, open: () => void): void {
+	const told = () => { if (stillWanted()) open(); };
+	const queue = () => { if (announcementGate) announcementGate.deferVisual(told); else told(); };
+	void packageWords.then(queue, queue);
+	}
+
+	function openChoiceSoon(open: () => void): void {
+	cancelChoiceOpening();
+	choiceOpenTimer = window.setTimeout(() => {
+		choiceOpenTimer = null;
+		open();
+	}, CHOICE_OPEN_DELAY_MS);
+	}
+
+	/** A delayed choice must never open after it was answered. */
+	function cancelChoiceOpening(): void {
+	if (choiceOpenTimer !== null) window.clearTimeout(choiceOpenTimer);
+	choiceOpenTimer = null;
+	}
+
+	/** What a dialog is about, inside it, where opening it cuts the line that told it. JAWS and NVDA have
+	 *  heard that line and would hear it twice. */
+	function reasonToRead(text: string): HTMLElement | undefined {
+	if (!speechYieldsToFocus(document)) return undefined;
+	const reason = document.createElement('p');
+	reason.textContent = text;
+	return reason;
+	}
 	// The auction has just opened where its description is not read: say its terms with the next state,
 	// so that they follow the server's own line about it.
 	let auctionTermsPending = false;
@@ -2178,7 +2236,7 @@ async function initBoard() {
 			});
 		};
 		// Let the server-authored roll and choice sentence begin before focus enters the picker.
-		busChoiceOpenTimer = window.setTimeout(show, RACE_CHOICE_OPEN_DELAY_MS);
+		busChoiceOpenTimer = window.setTimeout(show, CHOICE_OPEN_DELAY_MS);
 	}
 
 	function closeBusChoiceModal(): void {
@@ -2204,6 +2262,8 @@ async function initBoard() {
 	const gs = gameManager.getCurrentGameState();
 	const moverId = pending.moverId ?? pending.playerId;
 	const mover = gameManager.getAllPlayers().find(p => p.id === moverId) ?? null;
+	const own = (k: string, v?: Record<string, unknown>) => tSync(`game.${k}`, v);
+	const words = moverId === pending.playerId ? own : partnerWords(own);
 	const playerName = (id: string) => gameManager.getAllPlayers().find(p => p.id === id)?.name ?? id;
 	const tokenName = mover ? getTokenName(mover.token, (key, fallback) => {
 		const v = i18nBinder.tSync(key);
@@ -2213,14 +2273,14 @@ async function initBoard() {
 		? (i: number) => tSync('game.race_option_piece_named', { token: tokenName, number: i + 1 })
 		: undefined;
 	const origin = (i: number) => (gs?.raceBoard && gs.race)
-		? describePieceOrigin(gs.raceBoard, gs.race, moverId, i, (k, v) => tSync(`game.${k}`, v))
+		? describePieceOrigin(gs.raceBoard, gs.race, moverId, i, words)
 		: null;
 	const moverSeatIdx = gs?.raceBoard && gs.race
 		? gs.raceBoard.seats.findIndex(st => st.id === gs.race!.seats.find(x => x.playerId === moverId)?.seatId)
 		: -1;
 	const seatName = moverSeatIdx >= 0 ? seatDisplayName(gs!.raceBoard!, moverSeatIdx, k => i18nBinder.tSync(k)) : null;
 	const label = (option: PendingRaceMove['options'][number]) => describeMoveOption(option, {
-		t: (k, v) => tSync(`game.${k}`, v),
+		t: words,
 		playerName,
 		pieceLabel,
 		origin,
@@ -2236,9 +2296,23 @@ async function initBoard() {
 	function openRaceChoiceModal(pending: PendingRaceMove): void {
 	const key = raceChoiceKeyOf(pending);
 	if (raceChoiceKey === key) return; // already showing exactly this choice
+	// Options of an earlier choice would be answered against the new one.
+	closeRaceChoiceModal();
 	raceChoiceKey = key;
-	if (raceChoiceOpenTimer !== null) { clearTimeout(raceChoiceOpenTimer); raceChoiceOpenTimer = null; }
+	openWhenTold(() => raceChoiceKey === key, () => {
+		offerRaceMoves(pending);
+		openChoiceSoon(() => renderRaceChoiceDialog(pending));
+	});
+	}
 
+	function chooseRacePiece(pieceIndex: number): void {
+	closeRaceChoiceModal();
+	// A closed non-modal dialog drops the focus, so hand it back to the board.
+	returnToBoard();
+	void gameManager.moveRacePiece(pieceIndex);
+	}
+
+	function offerRaceMoves(pending: PendingRaceMove): void {
 	// Highlight valid move destinations (direct manipulation — phase 2)
 	const rb = ensureRaceBoard();
 	const gs = gameManager.getCurrentGameState();
@@ -2253,27 +2327,8 @@ async function initBoard() {
 			: { zone: 'seat', seatIndex: board.seats.findIndex(s => s.id === gs.race!.seats.find(x => x.playerId === moverId)?.seatId), cell: option.toSquare };
 		return { cursor, pieceIndex: option.pieceIndex, label: label(option) };
 		});
-		rb.setMoveOptions(moveOptions, pieceIndex => {
-		returnToBoard();
-		void gameManager.moveRacePiece(pieceIndex);
-		});
+		rb.setMoveOptions(moveOptions, chooseRacePiece);
 	}
-
-	// FIRST open after a roll: wait before taking focus. The screen reader's dialog
-	// entry (title + content) CUTS OFF whatever is being spoken, and the player must
-	// hear what they rolled before being asked what to move. A re-render of an already
-	// open dialog (a chained bonus) updates in place instead: leaving the stale options
-	// on screen for the delay would invite a click the server resolves against the NEW
-	// pending move.
-	const alreadyOpen = !!document.querySelector('dialog[open][data-modal="false"]');
-	if (alreadyOpen) {
-		renderRaceChoiceDialog(pending);
-		return;
-	}
-	raceChoiceOpenTimer = window.setTimeout(() => {
-		raceChoiceOpenTimer = null;
-		renderRaceChoiceDialog(pending);
-	}, RACE_CHOICE_OPEN_DELAY_MS);
 	}
 
 	function renderRaceChoiceDialog(pending: PendingRaceMove): void {
@@ -2286,6 +2341,7 @@ async function initBoard() {
 		? tSync('game.race_choose_title_seat', { seat: seatName, steps: pending.steps })
 		: tSync('game.race_choose_title', { steps: pending.steps }),
 		className: 'dialog-race-choice',
+		contentElement: reasonToRead(describeChoiceReason(pending, (k, v) => tSync(`game.${k}`, v))),
 		// Non-modal: focus starts on the options but the player can leave to explore the
 		// board (the choice needs the board!) and come back with Ctrl+F6 / Ctrl+D. Escape does
 		// not dismiss it — the pending move is state-driven and must be resolved.
@@ -2293,15 +2349,7 @@ async function initBoard() {
 		buttons: pending.options.map((option, i) => ({
 		label: label(option),
 		variant: i === 0 ? 'primary' as const : 'secondary' as const,
-		action: () => {
-			dialogManager.closeNonModal();
-			raceChoiceKey = null;
-			ensureRaceBoard().setMoveOptions(null, null);
-			// Closing a non-modal dialog does not restore focus by itself (only showModal
-			// remembers the opener), so hand it back to the board explicitly.
-			returnToBoard();
-			void gameManager.moveRacePiece(option.pieceIndex);
-		},
+		action: () => chooseRacePiece(option.pieceIndex),
 		})),
 	});
 	// Focus in the dialog and the board tell the same story: the option holding focus
@@ -2322,8 +2370,7 @@ async function initBoard() {
 	function closeRaceChoiceModal(): void {
 	if (raceChoiceKey === null) return;
 	raceChoiceKey = null;
-	// A pending delayed open must never fire after the server resolved the choice.
-	if (raceChoiceOpenTimer !== null) { clearTimeout(raceChoiceOpenTimer); raceChoiceOpenTimer = null; }
+	cancelChoiceOpening();
 	// Clear move highlights (direct manipulation — phase 2). Only if the race board was
 	// ever built — never create it just to clear it.
 	(familyViews.get('race') as RaceFamilyView | undefined)?.raceBoard.setMoveOptions(null, null);
@@ -2351,10 +2398,12 @@ async function initBoard() {
 	});
 	}
 
-	function openTriviaMove(gs: GameState, options: string[]): void {
+	function openTriviaMove(gs: GameState, landings: string[]): void {
 	const board = gs.triviaBoard ?? null;
+	const options = board ? clockwise(board, landings) : landings;
 	const triviaBoard = (familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard;
 	const pick = (node: string): void => {
+		cancelChoiceOpening();
 		dialogManager.closeNonModal();
 		triviaBoard?.setMoveOptions(null, null);
 		openTriviaDialogKey = null;
@@ -2367,8 +2416,9 @@ async function initBoard() {
 	// Direct manipulation: highlight the legal landings on the board so the player can Escape the
 	// (non-modal) dialog, cycle them with 'd', and press Enter on the one they want.
 	triviaBoard?.setMoveOptions(options, pick);
-	dialogManager.show({
+	openChoiceSoon(() => dialogManager.show({
 		title: tSync('game.trivia_choose_destination'),
+		contentElement: reasonToRead(tSync('game.trivia_rolled_self', { value: gs.trivia?.pendingMove?.rolled })),
 		modal: false,
 		plainButtons: true,
 		buttons: options.map((node, i) => ({
@@ -2376,14 +2426,17 @@ async function initBoard() {
 		variant: i === 0 ? 'primary' as const : 'secondary' as const,
 		action: () => pick(node),
 		})),
-	});
+	}));
 	}
 
 	function openTriviaAnswer(gs: GameState, q: TriviaPendingQuestion): void {
 	const mode = gs.triviaRules?.answerMode ?? 'judge';
+	const wedges = gs.trivia?.players.find(p => p.playerId === q.playerId)?.wedges ?? [];
+	const context = reasonToRead(triviaQuestionContext(q, wedges, tSync));
 	if (mode === 'choice') {
 		dialogManager.show({
 		title: triviaQuestionTitle(q, 'game.trivia_choice_title', tSync),
+		contentElement: context,
 		plainButtons: true,
 		dismissable: false, // mandatory: you must answer, so Escape can't strand your own turn
 		buttons: q.choices.map((choice, i) => ({
@@ -2400,11 +2453,21 @@ async function initBoard() {
 	const input = document.createElement('input');
 	input.type = 'text';
 	input.autocomplete = 'off';
+	if (context) {
+		// The focus starts on the field, so what is at stake is heard with it.
+		context.id = 'trivia-question-context';
+		input.setAttribute('aria-describedby', context.id);
+		content.appendChild(context);
+	}
 	label.appendChild(input);
 	content.appendChild(label);
 	const submit = (): void => {
 		const value = input.value.trim();
-		if (!value) return;
+		if (!value) {
+		input.focus();
+		say(tSync('serverErrors.TRIVIA_EMPTY_ANSWER'));
+		return;
+		}
 		dialogManager.close();
 		openTriviaDialogKey = null;
 		void gameManager.triviaAnswer(value, -1);
@@ -2468,19 +2531,14 @@ async function initBoard() {
 	if (desiredKey === openTriviaDialogKey) return;
 	if (openTriviaDialogKey !== null) closeTriviaDialog(openTriviaDialogKey);
 	openTriviaDialogKey = desiredKey;
-	// Pace the dialog to the piece's walk: deferVisual holds the open until the move settles when
-	// the gate is armed (a move just happened), and runs it immediately otherwise (roll, judge…).
-	if (open) {
-		const show = open;
-		if (announcementGate) announcementGate.deferVisual(show);
-		else show();
-	}
+	if (open) openWhenTold(() => openTriviaDialogKey === desiredKey, open);
 	}
 
 	// The destination picker is NON-modal (you can leave it to explore the board); the rest are
 	// modal. Close each the right way, and clear the board's move highlights when leaving the picker.
 	function closeTriviaDialog(key: string): void {
 	if (key.startsWith('move:')) {
+		cancelChoiceOpening();
 		dialogManager.closeNonModal();
 		(familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard.setMoveOptions(null, null);
 	} else {
@@ -3019,16 +3077,7 @@ async function initBoard() {
 	// C off the property board: "how am I doing?" is your board identity there —
 	// the race squadron, or the track piece and its colour. The family owns the phrasing.
 	// A card family answers with S instead and never gets here (the key layer stops C).
-	onAnnounceIdentity: () => {
-		const gs = gameManager.getCurrentGameState();
-		const myId = gameManager.getMyPlayerId();
-		const family = gs && familyFor(gs.gameType);
-		if (!gs || !myId || !family) return false;
-		const identity = family.identityAnnouncement?.(gs, myId, id => gameManager.getPlayer(id));
-		if (!identity) return false;
-		announce(createAnnouncement(identity.key, identity.vars), { instant: true, afterInteraction: true });
-		return true;
-	},
+	onAnnounceIdentity: announceIdentity,
 	onReaction: () => {
 		// The exploding reaction key (N): play my Nope on the pending action, from anywhere. A
 		// silent-ish miss (no Nope in hand) still consumes the key and says so.
