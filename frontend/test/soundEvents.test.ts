@@ -47,6 +47,11 @@ test('forbidden turn and adjudication announcements use the package-owned cue sl
 	assert.equal(soundEventForAnnouncement('game.forbidden_violation_self'), 'forbidden.violation');
 	assert.equal(soundEventForAnnouncement('game.forbidden_time_up'), 'forbidden.time_up');
 	assert.equal(soundEventForAnnouncement('game.forbidden_team_won'), 'game.over');
+	// Everyone for themselves has lines of its own, and the same cues.
+	for (const [key, cue] of [['turn_started', 'start'], ['correct', 'correct'], ['violation', 'violation'], ['time_up', 'time_up']]) {
+		assert.equal(soundEventForAnnouncement(`game.forbidden_${key}_solo`), `forbidden.${cue}`);
+		assert.equal(soundEventForAnnouncement(`game.forbidden_${key}_solo_self`), `forbidden.${cue}`);
+	}
 });
 
 test('journey distances cue PER VALUE (packs ship one sound per km card)', () => {
@@ -650,7 +655,7 @@ test('chess: captures, check and draws have a sound; a quiet move is the board\'
 	for (const key of ['chess_captured', 'chess_captured_self', 'chess_captured_en_passant', 'chess_captured_and_promoted']) {
 		assert.equal(soundEventForAnnouncement(`game.${key}`), 'piece.captured', key);
 	}
-	for (const reason of ['stalemate', 'repetition', 'fifty_moves', 'insufficient_material', 'agreement']) {
+	for (const reason of ['stalemate', 'repetition', 'fifty_moves', 'insufficient_material', 'timeout', 'agreement']) {
 		assert.equal(soundEventForAnnouncement(`game.chess_draw_${reason}`), 'game.over', reason);
 	}
 	assert.equal(soundEventForAnnouncement('game.chess_check_self'), 'chess.check');

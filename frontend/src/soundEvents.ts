@@ -142,6 +142,10 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	'game.forbidden_passed': 'forbidden.pass',
 	'game.forbidden_violation': 'forbidden.violation',
 	'game.forbidden_time_up': 'forbidden.time_up',
+	'game.forbidden_turn_started_solo': 'forbidden.start',
+	'game.forbidden_correct_solo': 'forbidden.correct',
+	'game.forbidden_violation_solo': 'forbidden.violation',
+	'game.forbidden_time_up_solo': 'forbidden.time_up',
 	'game.forbidden_team_won': 'game.over',
 
 	// Categories: the clock is the whole tension of the round, so the start, the two ways it
@@ -241,6 +245,7 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	'game.chess_draw_repetition': 'game.over',
 	'game.chess_draw_fifty_moves': 'game.over',
 	'game.chess_draw_insufficient_material': 'game.over',
+	'game.chess_draw_timeout': 'game.over',
 	'game.chess_draw_agreement': 'game.over',
 
 	'game.property_purchased': 'property.buy',
