@@ -639,3 +639,8 @@ test('chess: captures, check and draws have a sound; a quiet move is the board\'
 	assert.equal(soundEventForAnnouncement('game.chess_moved'), null, 'the board would hop twice');
 	assert.equal(soundEventForAnnouncement('game.chess_draw_offered'), null, 'an offer ends nothing');
 });
+
+test('the last pick and a repeated pick sound like any other pick', () => {
+	assert.equal(soundEventForAnnouncement('game.draft_picked_last_self'), 'draft.pick');
+	assert.equal(soundEventForAnnouncement('game.draft_repicked_same_self'), 'draft.pick');
+});

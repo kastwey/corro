@@ -230,4 +230,41 @@ public class AssemblyTurnFlowTests
 		Assert.Equal(3, state.Assembly!.Seats[1].Slots.Count);
 		Assert.Equal(new[] { 4, 2, 1 }, standings.Sides.Select(side => side.Value));
 	}
+
+	[Fact]
+	public async Task The_plague_says_which_piece_it_hit_and_whose()
+	{
+		var (state, context) = Game();
+		var deck = new List<AssemblyCardDef>
+		{
+			new() { Id = "piece", Type = "piece", Color = "red", Count = 20, NameKey = "cards.piece" },
+			new() { Id = "bug", Type = "attack", Color = "red", Count = 2, NameKey = "cards.bug" },
+			new() { Id = "plague", Type = "special", SpecialKind = "plague", Count = 1, NameKey = "cards.plague" },
+		};
+		context = new GameContext
+		{
+			GameState = state,
+			Helper = context.Helper,
+			Settings = context.Settings,
+			FamilyRuntime = new AssemblyRuntime(AssemblyRulebook.Catalog(deck), deck, Rules),
+			Random = context.Random,
+			Announce = context.Announce,
+			Announcer = context.Announcer,
+			Presenter = context.Presenter,
+		};
+		var seats = state.Assembly!.Seats;
+		seats[0].Hand.Clear();
+		seats[0].Hand.Add(Card("plague", "plague#0"));
+		seats[0].Slots.Add(new AssemblySlot { Color = "red", Piece = Card("piece", "mine"), Afflictions = { Card("bug", "bug#0") } });
+		seats[1].Slots.Add(new AssemblySlot { Color = "red", Piece = Card("piece", "theirs") });
+
+		await AssemblyTurnFlow.PlayAsync(new AssemblyPlayCommand { PlayerId = "a", InstanceId = "plague#0" },
+			state.Players[0], context, new ScriptedRandomSource());
+
+		Assert.Single(seats[1].Slots[0].Afflictions);
+		var hit = TestFixtures.Announcer(context).Sent.Single(a => a.Key == "game.assembly_hit_afflicted_victim");
+		Assert.Equal("b", hit.PlayerId);
+		Assert.Equal("cards.piece", hit.Vars["piece"]);
+		Assert.True(TestFixtures.Announcer(context).Has(AnnouncementAudience.AllExcept, "b", "game.assembly_hit_afflicted"));
+	}
 }

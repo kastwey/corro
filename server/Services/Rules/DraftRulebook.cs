@@ -106,6 +106,8 @@ public static class DraftRulebook
 		/// <summary>The seat had already picked this trick: this commit REPLACED it (legal
 		/// until the last player commits — nothing was revealed yet).</summary>
 		bool Replaced = false,
+		/// <summary>…and the new pick is the same one: nothing changed.</summary>
+		bool Unchanged = false,
 		/// <summary>Every seat with cards has now committed: the flow must reveal.</summary>
 		bool AllCommitted = false);
 
@@ -169,11 +171,12 @@ public static class DraftRulebook
 		}
 
 		var replaced = seat.HasPicked;
+		var unchanged = replaced && seat.CommittedInstanceId == instanceId && seat.CommittedSecondId == secondInstanceId;
 		seat.CommittedInstanceId = instanceId;
 		seat.CommittedSecondId = secondInstanceId;
 		seat.HasPicked = true;
 
-		return new CommitResult(true, Card: card, SecondCard: secondCard, Replaced: replaced,
+		return new CommitResult(true, Card: card, SecondCard: secondCard, Replaced: replaced, Unchanged: unchanged,
 			AllCommitted: TrickComplete(state));
 	}
 

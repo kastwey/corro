@@ -184,7 +184,9 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	// pass and the round scoring each get their own slot (packs ship the files; a pack
 	// without them simply stays silent, like everywhere else).
 	'game.draft_picked_self': 'draft.pick',
+	'game.draft_picked_last_self': 'draft.pick',
 	'game.draft_repicked_self': 'draft.pick',
+	'game.draft_repicked_same_self': 'draft.pick',
 	'game.draft_all_picked': 'draft.reveal',
 	'game.draft_hands_passed': 'draft.pass',
 	'game.draft_round_scored': 'draft.score',

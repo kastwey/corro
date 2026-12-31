@@ -88,18 +88,15 @@ public static class AssemblyTurnFlow
 		}
 
 		// How the victim's part ended up (live-play request: the hit alone didn't say).
-		// The piece travels as its NameKey, nested-resolved client-side ($t), so every
-		// player hears it in their own language; the victim gets the second person.
 		if (result.AttackOutcome is { } outcome && target != null && result.AttackedPieceKey is { } pieceKey)
 		{
-			var vars = new Dictionary<string, object>
-			{
-				["piece"] = pieceKey,
-				["target"] = target.Name,
-			};
-			VisualNarrativeVars.Add(vars, "outcome", player.Id, target.Id);
-			await context.Announcer.ToPlayer(target.Id, $"game.assembly_hit_{outcome}_victim", vars);
-			await context.Announcer.ToAllExcept(target.Id, $"game.assembly_hit_{outcome}", vars);
+			await AnnounceHitAsync(context, player, target.Id, pieceKey, outcome);
+		}
+
+		// The plague picks its victims by itself, so nobody knows what it hit until it is said.
+		foreach (var (victimId, spreadKey) in result.SpreadTo ?? [])
+		{
+			await AnnounceHitAsync(context, player, victimId, spreadKey, "afflicted");
 		}
 
 		// What the remedy DID (live-play: "You immunized your module!" was never said —
@@ -179,6 +176,20 @@ public static class AssemblyTurnFlow
 	}
 
 	// ── Shared pieces ─────────────────────────────────────────────────────────
+
+	/// <summary>What happened to one piece. It travels as its NameKey, nested-resolved client-side
+	/// ($t), so every player hears it in their own language; the victim gets the second person.</summary>
+	private static async Task AnnounceHitAsync(
+		GameContext context, Player attacker, string victimId, string pieceKey, string outcome)
+	{
+		var vars = VisualNarrativeVars.Add(new Dictionary<string, object>
+		{
+			["piece"] = pieceKey,
+			["target"] = context.Helper.GetPlayer(victimId)?.Name ?? victimId,
+		}, "outcome", attacker.Id, victimId);
+		await context.Announcer.ToPlayer(victimId, $"game.assembly_hit_{outcome}_victim", vars);
+		await context.Announcer.ToAllExcept(victimId, $"game.assembly_hit_{outcome}", vars);
+	}
 
 	private static ErrorResponse? Gate(GameContext context, out AssemblyState assembly)
 	{
@@ -308,7 +319,9 @@ public static class AssemblyTurnFlow
 		var assembly = context.GameState.Assembly!;
 		var runtime = context.Family<AssemblyRuntime>();
 
+		// A retired seat keeps the place it left with.
 		var ordered = assembly.Seats
+			.Where(s => !s.Retired)
 			.OrderByDescending(s => s.PlayerId == winner.Id ? int.MaxValue : AssemblyRulebook.FunctionalSlots(s))
 			.ThenByDescending(s => s.Slots.Count)
 			.ToList();

@@ -21,10 +21,6 @@ public static class SheddingTurnFlow
 			return gateError;
 		}
 
-		// The last-card window closes the moment the next player acts: whoever was on the
-		// hook is safe now (nobody caught them in time).
-		shedding.PendingLastCardCall = null;
-
 		var runtime = context.Family<SheddingRuntime>();
 		var result = SheddingRulebook.Play(shedding, player.Id, command.InstanceId,
 			command.ChosenColor, runtime.Rules, runtime.Catalog, command.ExtraInstanceIds);
@@ -32,6 +28,10 @@ public static class SheddingTurnFlow
 		{
 			return new ErrorResponse { Message = result.ReasonKey ?? "illegal", Code = "SHEDDING_ILLEGAL_PLAY" };
 		}
+
+		// The last-card window closes the moment the next player acts: whoever was on the
+		// hook is safe now (nobody caught them in time). A refused play is not acting.
+		shedding.PendingLastCardCall = null;
 
 		var card = result.Card!;
 		// A doubles play (several identical cards at once) announces the count; a single
@@ -239,12 +239,12 @@ public static class SheddingTurnFlow
 			return gateError;
 		}
 
-		shedding.PendingLastCardCall = null; // This turn action closes any open declaration window.
 		if (shedding.PendingDrawnPlay?.PlayerId != player.Id)
 		{
 			return new ErrorResponse { Message = "game.shedding_nothing_pending", Code = "SHEDDING_ILLEGAL_PLAY" };
 		}
 
+		shedding.PendingLastCardCall = null; // This turn action closes any open declaration window.
 		shedding.PendingDrawnPlay = null;
 		await context.Announce("game.shedding_kept", VisualNarrativeVars.Add(new()
 		{
@@ -349,31 +349,24 @@ public static class SheddingTurnFlow
 
 	/// <summary>A penalty's identities are the victim's alone: ONE line with the names
 	/// nested in ($t-resolved per language), fixed slots per count — penalties are 2 or
-	/// 4 in this genre. The suffix trick keeps the base key a REAL key (the count-1
-	/// line), so the i18n scan sees an existing literal.</summary>
+	/// 4 in this genre, and a longer stacked one is said four cards at a time. The suffix
+	/// trick keeps the base key a REAL key (the count-1 line), so the i18n scan sees an
+	/// existing literal.</summary>
 	private static async Task WhisperDrawnAsync(
 		GameContext context, string victimId, IReadOnlyList<SheddingCardInstance> drawn, SheddingRuntime runtime)
 	{
-		var keys = drawn.Select(i => runtime.Catalog.GetValueOrDefault(i.CardId)?.NameKey).ToList();
-		if (drawn.Count is >= 1 and <= 4 && keys.All(k => k != null))
+		foreach (var part in drawn.Where(i => runtime.Catalog.ContainsKey(i.CardId)).Chunk(4))
 		{
-			var suffix = drawn.Count == 1 ? "" : $"_{drawn.Count}";
-			var vars = VisualNarrativeVars.Add(new Dictionary<string, object> { ["count"] = drawn.Count },
-				"card-draw", targetPlayerId: victimId, count: drawn.Count, tone: "loss");
-			for (var n = 0; n < drawn.Count; n++)
+			var suffix = part.Length == 1 ? "" : $"_{part.Length}";
+			var vars = VisualNarrativeVars.Add(new Dictionary<string, object> { ["count"] = part.Length },
+				"card-draw", targetPlayerId: victimId, count: part.Length, tone: "loss");
+			for (var n = 0; n < part.Length; n++)
 			{
-				vars[$"card{n + 1}"] = keys[n]!;
+				vars[$"card{n + 1}"] = runtime.Catalog[part[n].CardId].NameKey;
 			}
-			VisualNarrativeVars.AddPrivateCardIds(vars, drawn.Select(card => card.CardId));
+			VisualNarrativeVars.AddPrivateCardIds(vars, part.Select(card => card.CardId));
 
 			await context.Announcer.ToPlayer(victimId, $"game.shedding_penalty_cards{suffix}", vars);
-		}
-		else
-		{
-			foreach (var key in keys.Where(k => k != null))
-			{
-				await context.Announcer.ToPlayer(victimId, key!);
-			}
 		}
 	}
 
