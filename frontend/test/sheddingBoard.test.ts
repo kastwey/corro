@@ -402,7 +402,7 @@ test('the table is an aria-hidden echo: top card, colour, direction and counters
 // ── Doubles + the rules dialog (house-rule surfaces) ───────────────────────────
 
 /** A board wired with the given rules, capturing plays WITH their extra copies. */
-function boardWith(rules: Record<string, unknown>, hand: string[], seats?: SheddingSeatState[]) {
+function boardWith(rules: Record<string, unknown>, hand: string[], seats?: SheddingSeatState[], translate = t) {
 	document.body.innerHTML = '<div id="board2"></div>';
 	const el = document.getElementById('board2')!;
 	const plays: { id: string; color: string | null; extras: string[] }[] = [];
@@ -412,7 +412,7 @@ function boardWith(rules: Record<string, unknown>, hand: string[], seats?: Shedd
 	(state as any).sheddingRules = { ...(state as any).sheddingRules, ...rules };
 	const b = new SheddingBoard(el, {
 		getGameState: () => state, getMyPlayerId: () => 'me',
-		announce: t => said.push(t), tSync: t, motionDisabled: () => true,
+		announce: t => said.push(t), tSync: translate, motionDisabled: () => true,
 		commands: {
 			play: (id, color, extras) => plays.push({ id, color: color ?? null, extras: extras ?? [] }),
 			draw: () => {}, keep: () => {},
@@ -462,6 +462,25 @@ test('doubles ON: marking identical numbers and sending plays the lead with the 
 	assert.equal(plays.length, 1);
 	assert.equal(plays[0].id, 'red-7@0');
 	assert.deepEqual(plays[0].extras, ['red-7@1']);
+});
+
+test('doubles ON: one marked card is played as any other, whatever its type', () => {
+	const { el, plays, said } = boardWith({ allowDoubles: true }, ['reverse-red', 'wild', 'skip-blue']);
+	const row = (id: string) => el.querySelector<HTMLElement>(`.hand-card[data-focus-id="${id}"]`)!;
+	key(row('reverse-red@0'), ' ', { ctrlKey: true });
+	const send = (id: string) => { row(id).focus(); key(row(id), ' '); key(row(id), 'Enter'); };
+
+	send('reverse-red@0');
+	assert.deepEqual(plays, [{ id: 'reverse-red@0', color: null, extras: [] }]);
+
+	send('skip-blue@2');
+	assert.equal(said.at(-1), 'game.shedding_not_playable');
+	key(row('skip-blue@2'), ' '); // unmark it
+
+	send('wild@1');
+	assert.ok(row('wild@1').querySelector('[role="menu"]'), 'a wild still asks for its colour');
+	key(document.activeElement!, 'Escape');
+	assert.equal(plays.length, 1);
 });
 
 test('the Rules button opens the active-rules reading dialog', () => {
@@ -760,4 +779,63 @@ test('the colour is asked in the row of the wild, even when Safari did not focus
 	assert.ok(wild.contains(document.querySelector('.popup-menu')));
 	key(document.activeElement!, 'Escape');
 	assert.equal(wild.hasAttribute('aria-expanded'), false);
+});
+
+test('a penalty waiting for me: the draw, S, D and the refusal all say how many cards', () => {
+	gs.shedding!.pendingPenalty = { amount: 6, lastType: 'drawTwo' };
+	view.update(gs);
+	assert.equal(boardEl.querySelector('.hand-panel__draw')!.textContent, 'game.shedding_draw_penalty(6)');
+	const draw = view.gameMenuItems()[0];
+	assert.equal(draw.label, 'game.shedding_draw_penalty(6)');
+	assert.notEqual(draw.actionKey, 'draw', 'a shake must not take the penalty');
+	draw.onSelect!();
+	assert.equal(drawn, 1);
+
+	key(boardEl, 's');
+	assert.match(announced.at(-1)!, /game\.shedding_status_penalty\(6\)/);
+	key(boardEl, 'd');
+	assert.match(announced.at(-1)!, /game\.shedding_piles_penalty\(6\)$/);
+	key(rows()[0], 'Enter');
+	assert.equal(announced.at(-1), 'game.shedding_must_stack_count(6)');
+
+	// It is the next player who has to answer it.
+	gs.currentTurn = 'r1';
+	view.update(gs);
+	assert.equal(boardEl.querySelector('.hand-panel__draw')!.textContent, 'game.hand_draw');
+	key(boardEl, 's');
+	assert.doesNotMatch(announced.at(-1)!, /status_penalty/);
+});
+
+test('S says which drawn card is waiting for an answer', () => {
+	gs.shedding!.pendingDrawnPlay = { playerId: 'me', instanceId: 'red-7@0' };
+	view.update(gs);
+	key(boardEl, 's');
+	assert.match(announced.at(-1)!, /game\.shedding_status_deciding\(c\.red7\)/);
+});
+
+test('last-card rule: declare, catch and the watch list are in More game actions, declare first', () => {
+	const { view: v, calls, said } = boardWith({ lastCardCall: true }, ['red-7']);
+	const items = v.gameMenuItems();
+	assert.deepEqual(items.slice(0, 3).map(i => i.actionKey), ['declareLastCard', 'catchLastCard', 'watchList']);
+	for (const item of items.slice(0, 3)) item.onSelect!();
+	assert.deepEqual([calls.declared, calls.caught], [1, 1]);
+	assert.match(said.at(-1)!, /shedding_watch/);
+	assert.equal(boardWith({}, ['red-7']).view.gameMenuItems().some(i => i.actionKey === 'declareLastCard'), false);
+});
+
+test('on a touch screen no refusal names a key, and the rules button leaves the way to the hand', () => {
+	const w = (globalThis as any).window;
+	const before = w.matchMedia;
+	w.matchMedia = (query: string) => ({ matches: query === '(pointer: coarse)' });
+	try {
+		const { el, said, state, view: v } = boardWith({ lastCardCall: true }, ['red-7', 'red-7'], undefined,
+			(key, vars) => key === 'game.shedding_only_drawn_touch' ? 'play it, or keep it' : t(key, vars));
+		assert.equal(el.querySelector('.shedding-rules-button'), null);
+		assert.ok(el.querySelector('.shedding-last-card-button'));
+		state.shedding!.pendingDrawnPlay = { playerId: 'me', instanceId: 'red-7@1' };
+		v.update(state);
+		el.querySelector<HTMLElement>('.hand-card--unplayable .hand-card__main')!.click();
+		assert.equal(said.at(-1), 'play it, or keep it');
+		assert.equal(boardWith({}, ['red-7']).el.querySelector('.shedding-toolbar'), null, 'nor an empty bar');
+	} finally { w.matchMedia = before; }
 });

@@ -231,6 +231,10 @@ test('the coup dialog is state-driven, victim-only, and answers the command', ()
 	gs.journey!.pendingCoup = { victimId: 'r1', attackerId: 'me', hazardKind: 'stop', immunityInstanceId: '' };
 	view.update(gs);
 	assert.equal(document.querySelector('.dialog-journey-coup[open]'), null);
+	// Nor may the refusal say what is being waited for: it would tell which card the victim holds.
+	key(rows()[0], 'Enter');
+	assert.deepEqual([played, announced], [[], ['serverErrors.RESOLVE_COUP_FIRST']]);
+	announced = [];
 
 	// I am the VICTIM: the non-modal decision opens and accepting sends coup(true).
 	gs.journey!.pendingCoup = { victimId: 'me', attackerId: 'r1', hazardKind: 'stop', immunityInstanceId: 'priority#0' };
@@ -238,6 +242,11 @@ test('the coup dialog is state-driven, victim-only, and answers the command', ()
 	const dialog = document.querySelector<HTMLDialogElement>('.dialog-journey-coup[open]');
 	assert.ok(dialog, 'coup dialog opened for the victim');
 	assert.equal(dialog!.dataset.modal, 'false');
+	assert.equal(dialog!.querySelector('p')!.textContent, 'game.journey_coup_body(N-r1|cards.stop)', 'it says who attacked');
+	// It is the attacker's turn, but what I have to do is answer.
+	gs.currentTurn = 'r1';
+	key(rows()[0], 'Enter');
+	assert.deepEqual(announced, ['game.journey_coup_pending']);
 	const accept = Array.from(dialog!.querySelectorAll('button'))
 		.find(b => b.textContent === 'game.journey_coup_accept')!;
 	accept.click();
@@ -436,4 +445,15 @@ test('dash flag: a clear seat rolls (green)', () => {
 	const flag = journeyDashFlag(g, g.journey!.seats[0], t);
 	assert.equal(flag.kind, 'rolling');
 	assert.equal(flag.label, 'game.journey_status_rolling');
+});
+
+test('the card that flies to the table is only a picture: it is not one more thing on the page', () => {
+	const proto = (globalThis as any).window.HTMLElement.prototype;
+	const measure = proto.getBoundingClientRect;
+	proto.getBoundingClientRect = () => ({ left: 0, top: 0, width: 10, height: 10 });
+	motionOff = false;
+	try {
+		key(rows()[0], 'Enter');
+		assert.equal(document.querySelector('body > .jcard-flight')?.getAttribute('aria-hidden'), 'true');
+	} finally { proto.getBoundingClientRect = measure; }
 });

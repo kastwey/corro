@@ -6,6 +6,7 @@ import { commitAnnouncerBeforeState } from './announcer.js';
 import type { CardDrawnNotification } from './models.js';
 import type { CategoriesEntry, CategoriesRuling, GameCommand, GameState, Player, Square, CommandResponse, PropertyMortgagedResponse, BuildingsSoldResponse, BuildingBuiltResponse, TradeSideDto } from './models.js';
 import { translateServerErrorSync, i18nBinder } from './i18nBinder.js';
+import { touchWording } from './browserCapabilities.js';
 import { resolveSquareName } from './localizeSquare.js';
 import { GameSessionStore, reconcileRejoinCode } from './sessionUtils.js';
 import { createCommandRegistry, createAnnouncement } from './commands/registry.js';
@@ -372,7 +373,7 @@ export class GameManager {
 	 * swallowed silently, so neither audience learned why an action was rejected.
 	 */
 	private reportServerError(code?: string, message?: string): void {
-		const feedback = buildServerErrorFeedback(code, message, translateServerErrorSync, key => i18nBinder.tSync(key));
+		const feedback = buildServerErrorFeedback(code, message, translateServerErrorSync, touchWording(key => i18nBinder.tSync(key)));
 		this.announce?.(createAnnouncement(feedback.announceKey, {}), { priority: true, afterInteraction: true });
 		this.emit('serverError', { code: feedback.code, message: feedback.visualMessage });
 	}

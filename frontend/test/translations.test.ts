@@ -326,3 +326,18 @@ test('every server error Code has a serverErrors translation in all locales', ()
 
 // Player token names now live in each board's package i18n (boards ship their own tokens), so
 // there are no app-level token strings to parity-check here.
+
+// These lines are answers and events, heard on a phone as well: one that names a key needs a wording
+// without it (see touchWording in browserCapabilities.ts).
+test('no journey or shedding line names a key without a wording for touch', () => {
+	for (const [lang, keyNames] of [['en', /\b(Enter|Space|Delete|Shift|Ctrl)\b/], ['es', /\b(Intro|Enter|Espacio|Suprimir|Mayús|Shift|Ctrl)\b/]] as const) {
+		const game = JSON.parse(readFileSync(join(LOCALES_DIR, `${lang}.json`), 'utf-8')).game as Record<string, unknown>;
+		const lines = Object.entries(game).filter((line): line is [string, string] =>
+			typeof line[1] === 'string' && /^(journey|shedding)_/.test(line[0]) && keyNames.test(line[1]));
+		assert.ok(lines.length > 0, 'the keyboard wording is still there');
+		for (const [key] of lines) {
+			const touch = game[`${key}_touch`];
+			assert.ok(typeof touch === 'string' && !keyNames.test(touch), `${lang}: ${key}`);
+		}
+	}
+});

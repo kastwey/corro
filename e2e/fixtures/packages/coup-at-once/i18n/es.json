@@ -1,0 +1,14 @@
+{
+  "cards": {
+    "distance_25": "25 kilómetros",
+    "distance_50": "50 kilómetros",
+    "spare_wheel": "Rueda de recambio",
+    "flat_tyre": "Pinchazo",
+    "solid_wheel": "Rueda maciza"
+  },
+  "tokens": {
+    "circle": "Círculo",
+    "triangle": "Triángulo",
+    "square": "Cuadrado"
+  }
+}

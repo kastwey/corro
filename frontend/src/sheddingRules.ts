@@ -12,6 +12,7 @@ export interface SheddingPlayability {
 	playable: boolean;
 	/** i18n key of the refusal, when not playable. */
 	reasonKey?: string;
+	reasonVars?: Record<string, unknown>;
 }
 
 /** Index the public deck catalog by card id. */
@@ -75,7 +76,10 @@ export function canPlayCard(gs: GameState, myId: string, instanceId: string): Sh
 	if (shedding.pendingPenalty) {
 		return canStackOn(card.type, shedding.pendingPenalty.lastType, gs.sheddingRules?.stacking)
 			? { playable: true }
-			: { playable: false, reasonKey: 'game.shedding_must_stack' };
+			: {
+				playable: false, reasonKey: 'game.shedding_must_stack_count',
+				reasonVars: { count: shedding.pendingPenalty.amount },
+			};
 	}
 
 	switch (card.type) {
@@ -149,6 +153,14 @@ export function sheddingStatusText(
 			? tSync('game.shedding_status_cards_one')
 			: tSync('game.shedding_status_cards', { count: seat.handCount }),
 	];
+	// Said of whoever has to answer it, which is the player in turn.
+	if (shedding.pendingPenalty && gs.currentTurn === playerId) {
+		parts.push(tSync('game.shedding_status_penalty', { count: shedding.pendingPenalty.amount }));
+	}
+	const drawn = shedding.pendingDrawnPlay?.playerId === playerId
+		? seat.hand.find(c => c.instanceId === shedding.pendingDrawnPlay!.instanceId) : undefined;
+	const drawnDef = drawn && sheddingCatalog(gs).get(drawn.cardId);
+	if (drawnDef) parts.push(tSync('game.shedding_status_deciding', { card: drawnDef.nameKey }));
 	const top = topDef(gs);
 	if (top) {
 		parts.push(tSync('game.shedding_status_top', {

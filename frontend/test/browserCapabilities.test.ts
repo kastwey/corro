@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prefersTouchInteraction, speechYieldsToFocus } from '../src/browserCapabilities.js';
+import { prefersTouchInteraction, speechYieldsToFocus, touchWording } from '../src/browserCapabilities.js';
 import { setupDom } from './helpers/dom.js';
 
 test('touch guidance requires a coarse primary pointer, not a narrow viewport', () => {
@@ -22,4 +22,18 @@ test('speech yields to focus on a touch screen and on a Mac, and nowhere else', 
 	assert.equal(on(false, { platform: 'MacIntel', userAgentData: { platform: 'macOS' } }), true, 'Chrome');
 	assert.equal(on(false, { platform: 'Win32', userAgentData: { platform: 'Windows' } }), false, 'JAWS and NVDA');
 	assert.equal(on(false, { platform: 'Linux x86_64' }), false);
+});
+
+test('a line with a wording for touch takes it on a touch screen only, and any other line stays as it is', () => {
+	const texts: Record<string, string> = { drew: 'Enter plays {card}', drew_touch: 'play {card}', kept: 'kept' };
+	const say = touchWording((key, vars) => texts[key]?.replace('{card}', vars?.card) ?? key);
+	const before = window.matchMedia;
+	try {
+		for (const coarse of [false, true]) {
+			window.matchMedia = (query => ({ matches: coarse && query === '(pointer: coarse)' })) as typeof window.matchMedia;
+			assert.equal(say('drew', { card: 'five' }), coarse ? 'play five' : 'Enter plays five');
+			assert.equal(say('kept'), 'kept');
+			assert.equal(say('missing'), 'missing', 'the caller sees that there is no text');
+		}
+	} finally { window.matchMedia = before; }
 });

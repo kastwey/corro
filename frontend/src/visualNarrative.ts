@@ -9,6 +9,7 @@
 import {
 	resolveLocalizedVars, resolveTeamVars, resolveTokenVar, translateWithSelfFallback,
 } from './announcer.js';
+import { touchWording } from './browserCapabilities.js';
 import { familyCardBackHtml, familyCardFaceHtml } from './familyCardCatalog.js';
 import { tSync } from './i18nBinder.js';
 import { isTokenMotionDisabled } from './motion.js';
@@ -133,7 +134,7 @@ class VisualNarrative {
 		let vars = resolveLocalizedVars(event.vars, language);
 		vars = resolveTeamVars(vars, tSync);
 		vars = resolveTokenVar(vars, tSync);
-		return translateWithSelfFallback(event.key, vars, tSync);
+		return translateWithSelfFallback(event.key, vars, touchWording(tSync));
 	}
 
 	private flush(): void {

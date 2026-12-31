@@ -127,7 +127,9 @@
 /* The "active rules" affordance: a small toolbar with the Rules button (R mirrors it). */
 .shedding-toolbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 @media (max-width: 620px) {
