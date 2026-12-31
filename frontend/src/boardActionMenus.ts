@@ -37,7 +37,7 @@ export function enterDialog(dialog: HTMLElement): boolean {
 		dialog.classList.remove('dialog--minimized');
 		(dialog as unknown as { syncMinimize?: () => void }).syncMinimize?.();
 	}
-	const target = dialog.querySelector<HTMLElement>('[tabindex="0"], button, [href], input, select, textarea');
+	const target = dialog.querySelector<HTMLElement>('[tabindex="0"], button:not(.dialog-minimize), [href], input, select, textarea');
 	target?.focus();
 	return !!target;
 }

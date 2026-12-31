@@ -30,7 +30,7 @@ test('every open floating question has a way back to it; an auction and a modal 
 	document.body.innerHTML = `
 		<dialog open data-modal="false" class="auction-dialog"><h2 class="dialog-title">Auction</h2><button>Bid</button></dialog>
 		<dialog open data-modal="true"><h2 class="dialog-title">Rules</h2><button>Close</button></dialog>
-		<dialog open data-modal="false" class="dialog--minimized"><h2 class="dialog-title">Choose a piece</h2><button id="first">One</button></dialog>`;
+		<dialog open data-modal="false" class="dialog--minimized"><h2 class="dialog-title">Choose a piece</h2><button class="dialog-minimize">Expand</button><button id="first">One</button></dialog>`;
 	const dialog = document.querySelector('.dialog--minimized')!;
 	const items = openDialogItems(document, t);
 	assert.deepEqual(items.map(item => item.label), ['Go back to: Choose a piece']);
