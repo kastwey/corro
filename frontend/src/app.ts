@@ -104,6 +104,7 @@ import { popupMenu } from './popupMenu.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { BoardActionMenus } from './boardActionMenus.js';
 import { ShakeRoll } from './shakeRoll.js';
+import { motionUnavailable, refreshShakeSetting, shakeSettingItems } from './shakeSetting.js';
 import { FocusTrap } from './focusTrap.js';
 import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
 import type { RaceBoard } from './raceBoard.js';
@@ -1276,7 +1277,6 @@ async function initBoard() {
 		activateAction(action);
 		return true;
 	}, shakeDebug);
-	const motionUnavailable = !window.isSecureContext || typeof window.DeviceMotionEvent === 'undefined';
 	let shakeRestoreStarted = false;
 
 	function propertyMatchActive(): boolean {
@@ -1321,9 +1321,9 @@ async function initBoard() {
 		const active = matchActive();
 		gameActionsButton.hidden = !active;
 		gameActionsHeading.hidden = !active && !actionBar.hasActions;
-		if (active && !motionUnavailable && !shakeRestoreStarted) {
+		if (active && !motionUnavailable() && !shakeRestoreStarted) {
 			shakeRestoreStarted = true;
-			void shakeRoll.restore().then(() => refreshShakeCheck());
+			void shakeRoll.restore().then(() => refreshShakeSetting());
 		}
 		boardMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index], .chess-square, .board-cell--touch'))] : []);
 	}
@@ -1342,27 +1342,11 @@ async function initBoard() {
 		return { actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } };
 	}
 
-	function refreshShakeCheck(): void {
-		const settings = document.getElementById('settings-button');
-		if (settings) popupMenu.refreshChecks(settings);
-	}
-
-	/** One setting for every game. Only a device held in the hand can be shaken. */
 	function shakeItems(opener: HTMLElement): PopupMenuItem[] {
-		if (!prefersTouchInteraction(document)) return [];
-		return [
-			{
-				label: tSync('game.actions.shake_default_action'), get checked() { return shakeRoll.enabled; }, checkRole: 'menuitemcheckbox',
-				disabled: motionUnavailable, reason: motionUnavailable ? tSync('game.actions.shake_unavailable') : undefined,
-				onSelect: () => {
-					void shakeRoll.toggle().then(result => {
-						refreshShakeCheck();
-						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}`, {}), { instant: true, afterInteraction: true });
-					});
-				},
-			},
-			...(shakeDebug ? [{ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) }] : []),
-		];
+		const say = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
+		const items = shakeSettingItems(shakeRoll, say);
+		if (shakeDebug && items.length > 0) items.push({ label: tSync('game.actions.shake_diagnostic'), onSelect: () => showShakeDiagnostic(opener) });
+		return items;
 	}
 
 	/** Everything a player of the other games can do or ask, so that none of it needs a keyboard, a
