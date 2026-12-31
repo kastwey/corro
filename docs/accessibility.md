@@ -151,6 +151,15 @@ With a coarse primary pointer, each property-square button's accessible name end
 
 After your token lands, the exploration cursor follows it silently. Keyboard and screen-reader focus does not jump to the square and interrupt the roll's narration. Choose **More game actions → Move focus to my square** when you want to move focus to your token's square and use its actions.
 
+On a phone the names of the squares follow the state even under the focus, because it stays on my square after a
+purchase. With a keyboard the square that has the focus keeps its name until it loses it, so that JAWS does not read it again.
+
+The card that is drawn covers no control that is seen: only the card itself takes the touch that puts it away.
+
+An auction dialog closes with the state of the game, never on its own, because a pass can be refused. While my bid is
+the highest, **Pass** is unavailable and says why. A bid that is out of range says between what amounts it may be. Where
+the description of a dialog is not read, the time, the minimum and my money are said when it opens.
+
 ### Every other game on a phone
 
 The rest of the games follow the same pattern, from the same parts:

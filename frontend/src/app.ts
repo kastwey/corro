@@ -25,7 +25,7 @@ import { makeInFlightGuard } from './inFlightGuard.js';
 import { holdingTeleports } from './holdingMovement.js';
 import { isTokenMotionDisabled } from './motion.js';
 import { AnnouncementGate } from './announcementGate.js';
-import { GameCommands, bankBuildingInventory, ownsWholeColorGroup } from './gameCommands.js';
+import { GameCommands, bankBuildingInventory, nextOwnedSquare, nextUnownedSquare, ownsWholeColorGroup } from './gameCommands.js';
 import { i18nBinder, tSync, localizeColor, money } from './i18nBinder.js';
 import { soundManager, playSound } from './sound.js';
 import { soundEvents } from './soundEvents.js';
@@ -52,12 +52,12 @@ import { squareGroupLabel } from './localizeSquare.js';
 import { boardPageTitle } from './boardTitle.js';
 import { initializeSiteBranding } from './siteBranding.js';
 import { updateGameSurfaceHeading, updateGameSurfaceIntro } from './gameSurfaceIntro.js';
-import { easeStaticSurfaces, prefersTouchInteraction } from './browserCapabilities.js';
+import { easeStaticSurfaces, prefersTouchInteraction, speechYieldsToFocus } from './browserCapabilities.js';
 import { setPackageTokens } from './tokenIcons.js';
 import { setBoardVocabulary } from './boardVocabulary.js';
 import { cardFlight } from './cardFlight.js';
 import { setCardArtPackageToken } from './cardArt.js';
-import { auctionDialog } from './auctionDialog.js';
+import { auctionDialog, minimumBid } from './auctionDialog.js';
 import { tradeDialog } from './tradeDialog.js';
 import { nextAuctionWarning } from './auctionCountdown.js';
 import { diceControl } from './diceControl.js';
@@ -72,7 +72,7 @@ import { accessibility } from './accessibilitySettings.js';
 import { initSoundUnlock } from './soundUnlockButton.js';
 import { groupStatusMessage } from './groupStatus.js';
 import {
-	busChoiceKey as busChoiceKeyOf, desiredModal, desiredTriviaDialog,
+	auctionInState, busChoiceKey as busChoiceKeyOf, desiredModal, desiredTriviaDialog,
 	raceChoiceKey as raceChoiceKeyOf, triviaDialogKey as triviaDialogKeyOf,
 } from './modalReconcile.js';
 import type {
@@ -1421,6 +1421,40 @@ async function initBoard() {
 			? gameCommands.announceNoTurns() : gameCommands.announceTurn();
 	}
 
+	/** The walks of the keyboard from one kind of square to the next, from the last one visited. */
+	function nextSquareItems(): PopupMenuItem[] {
+		const squares = gameManager.getSquares();
+		const from = gameBoard.getActiveIndex();
+		const walk = (actionKey: string, labelKey: string, next: number): PopupMenuItem[] => next < 0 ? [] : [
+			{ actionKey, label: tSync(labelKey), onSelect: () => gameBoard.focusSquare(next) },
+		];
+		return [
+			...walk('nextOwned', 'game.help_cmd_next_owned', nextOwnedSquare(squares, gameManager.getMyPlayerId() ?? undefined, from)),
+			...walk('nextUnowned', 'game.help_cmd_next_unowned', nextUnownedSquare(squares, from)),
+			...walk('nextOccupied', 'game.help_cmd_next_occupied',
+				gameBoard.nextOccupied(from, true, tokenAnimator.visiblePlayers(gameManager.getAllPlayers()))),
+		];
+	}
+
+	/** What the keys of this game answer, only while there is something to answer. */
+	function propertyQuestions(): PopupMenuItem[] {
+		const state = gameManager.getCurrentGameState();
+		return [
+			{ actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } },
+			{ actionKey: 'money', label: tSync('game.help_cmd_my_status_property'), onSelect: () => { gameCommands.announceCurrentPlayerMoney(); } },
+			{ actionKey: 'releasePasses', label: tSync('game.help_cmd_release_passes'), onSelect: () => { gameCommands.announceCurrentPlayerReleasePasses(); } },
+			...(state?.activeAuction?.isActive ? [
+				{ actionKey: 'auction', label: tSync('game.help_cmd_auction'), onSelect: () => { gameCommands.announceAuctionStatus(); } },
+			] : []),
+			...(gameManager.isFreeParkingJackpot() || gameManager.getFreeParkingPot() > 0 ? [
+				{ actionKey: 'pot', label: tSync('game.help_cmd_free_parking'), onSelect: () => { gameCommands.announceFreeParkingPot(); } },
+			] : []),
+			...(bankBuildingInventory(state?.squares ?? [], state?.settings).limited ? [
+				{ actionKey: 'bankBuildings', label: tSync('game.help_cmd_bank_buildings'), onSelect: () => { gameCommands.announceBankBuildingInventory(); } },
+			] : []),
+		];
+	}
+
 	function gameActionItems(opener: HTMLElement): PopupMenuItem[] {
 		const actions = computeAvailableActions(buildActionContext());
 		return [
@@ -1431,6 +1465,8 @@ async function initBoard() {
 				// As with keyboard navigation, don't reveal a destination the token hasn't reached.
 				if (me) gameBoard.focusSquare(tokenAnimator.displayPosition(me.id, me.position));
 			} },
+			...nextSquareItems(),
+			...propertyQuestions(),
 			announcementsItem(),
 			playersItem(),
 			...(!actions.some(action => action.id === 'manageProperties') ? [{
@@ -2033,14 +2069,14 @@ async function initBoard() {
 	// testing found a longer pause reads as a hang.
 	const RACE_CHOICE_OPEN_DELAY_MS = 800;
 	let raceChoiceOpenTimer: number | null = null;
-	// The square index of an auction I just passed. Guards against a stale in-flight broadcast
-	// (generated before the server recorded my pass) reopening the modal I just left.
-	let myPassedAuctionSquare: number | null = null;
+	// The auction has just opened where its description is not read: say its terms with the next state,
+	// so that they follow the server's own line about it.
+	let auctionTermsPending = false;
 
 	// ── Idempotent open/close helpers (shared by the live events and reconcileModals) ──
 
 	function openAuctionModal(d: AuctionModalData): void {
-	if (auctionDialog.isOpen() || d.squareIndex === myPassedAuctionSquare) return;
+	if (auctionDialog.isOpen()) return;
 	lastAuctionWarnSecond = d.secondsRemaining;
 	const squareIndex = d.squareIndex;
 	const localizedSquareName = gameManager.getSquares()[squareIndex]?.name || d.squareName;
@@ -2050,23 +2086,19 @@ async function initBoard() {
 		squareName: localizedSquareName,
 		currentBid: d.currentBid,
 		highestBidderName: d.highestBidderName,
+		leading: d.leading,
 		secondsRemaining: d.secondsRemaining,
 		playerMoney: myPlayer?.money ?? 0,
 		onBid: async (amount: number) => { await gameManager.placeBid(squareIndex, amount); },
-		onPass: async () => {
-		myPassedAuctionSquare = squareIndex;
-		await gameManager.passAuction(squareIndex);
-		}
+		onPass: () => gameManager.passAuction(squareIndex),
 	});
+	auctionTermsPending = speechYieldsToFocus(document);
 	// The countdown clock ticks while I'm in the auction; it stops in closeAuctionModal.
 	soundEvents.startLoop('auction.tick');
 	}
 
 	function closeAuctionModal(): void {
-	// Clearing the pass guard is safe here: the authoritative "auction over / I passed" state
-	// that triggers this always arrives after any stale pre-pass broadcast (SignalR preserves
-	// per-connection order), so no in-flight message can reopen the modal afterwards.
-	myPassedAuctionSquare = null;
+	auctionTermsPending = false;
 	soundEvents.stopLoop('auction.tick');
 	if (auctionDialog.isOpen()) quietly(() => auctionDialog.end());
 	}
@@ -2471,7 +2503,15 @@ async function initBoard() {
 		else closeRaceChoiceModal();
 	}
 
-	if (desired.kind === 'auction') openAuctionModal(desired.data);
+	if (desired.kind === 'auction') {
+		openAuctionModal(desired.data);
+		if (auctionTermsPending) {
+			auctionTermsPending = false;
+			announce(createAnnouncement('game.auction_terms', {
+				seconds: desired.data.secondsRemaining, minimum: minimumBid(desired.data.currentBid), money: gameManager.getMyPlayer()?.money ?? 0,
+			}));
+		}
+	}
 	else closeAuctionModal();
 
 	if (desired.kind === 'tradeReview') openTradeReviewModal(desired.data);
@@ -2489,6 +2529,7 @@ async function initBoard() {
 		squareName: data.squareName,
 		currentBid: 0,
 		highestBidderName: null,
+		leading: false,
 		secondsRemaining: data.bidTimeoutSeconds,
 	});
 	});
@@ -2508,6 +2549,7 @@ async function initBoard() {
 		secondsRemaining: data.bidTimeoutSeconds,
 		currentBid: data.amount,
 		highestBidderName: data.bidderName,
+		leading: data.isMe,
 		playerMoney: myPlayer?.money ?? 0
 	});
 	});
@@ -2518,6 +2560,7 @@ async function initBoard() {
 		secondsRemaining: data.secondsRemaining,
 		currentBid: data.currentBid,
 		highestBidderName: data.highestBidderName ?? null,
+		leading: !!data.highestBidderId && data.highestBidderId === gameManager.getMyPlayerId(),
 		playerMoney: myPlayer?.money ?? 0
 	});
 
@@ -2820,14 +2863,15 @@ async function initBoard() {
 	},
 	formatNumber: (value) => i18nBinder.formatNumber(value),
 	getActiveAuction: () => {
-		const a = auctionDialog.getStatus();
-		if (!a) return null;
+		const open = auctionDialog.getStatus();
+		if (open) return open;
+		// Whoever passed has no dialog, and may still ask how it goes.
+		const auction = gameManager.getCurrentGameState()?.activeAuction;
+		if (!auction?.isActive) return null;
 		return {
-		squareName: a.squareName,
-		currentBid: a.currentBid,
-		highestBidderName: a.highestBidderName,
-		secondsRemaining: a.secondsRemaining,
-		playerMoney: a.playerMoney
+			...auctionInState(auction, gameManager.getMyPlayerId()),
+			squareName: gameManager.getSquares()[auction.squareIndex]?.name || auction.squareName,
+			playerMoney: gameManager.getMyPlayer()?.money ?? 0,
 		};
 	}
 	});

@@ -25,6 +25,14 @@ export function operateAnswers(buttons: HTMLElement, on: boolean): void {
 	else buttons.removeAttribute('role');
 }
 
+/**
+ * The title of a dialog worked with the arrows, said on opening: JAWS and NVDA go straight to the row
+ * with the focus. VoiceOver reads the title by itself, and would hear it again over that row.
+ */
+export function sayTitle(title: string, announce?: (text: string) => void): void {
+	if (!speechYieldsToFocus(document)) announce?.(title);
+}
+
 /** The same for the whole surface of a dialog that is worked with the arrows, not only its answers. */
 export function operateSurface(surface: HTMLElement, titleId: string): void {
 	if (speechYieldsToFocus(document)) return;

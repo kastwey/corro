@@ -68,6 +68,21 @@ export interface GameCommandsOptions {
 	getActiveAuction?: () => AuctionStatus | null; // currently active auction, if any
 }
 
+/** The nearest index that matches from `active` in that direction, going round; -1 when there is none. */
+function nextMatching(squares: Square[], active: number, forward: boolean, matches: (s: Square) => boolean): number {
+	const found = squares.flatMap((s, i) => matches(s) ? [i] : []);
+	if (!forward) found.reverse();
+	return found.find(i => forward ? i > active : i < active) ?? found[0] ?? -1;
+}
+
+export function nextOwnedSquare(squares: Square[], playerId: string | undefined, active: number, forward = true): number {
+	return playerId ? nextMatching(squares, active, forward, s => s.ownerId === playerId) : -1;
+}
+
+export function nextUnownedSquare(squares: Square[], active: number, forward = true): number {
+	return nextMatching(squares, active, forward, s => !s.ownerId && isOwnableSquare(s));
+}
+
 export class GameCommands {
 	private opts: GameCommandsOptions;
 	
@@ -144,60 +159,21 @@ export class GameCommands {
 	}
 
 	/**
-	 * Move the board cursor to the next (or previous) square the local player owns,
-	 * cycling through them in board order. When the cursor is not currently on one of
-	 * my squares it jumps to the nearest owned square in the chosen direction (wrapping
-	 * around). Announces a hint when I own nothing yet.
+	 * Move the board cursor to the next (or previous) square the local player owns, in board
+	 * order. Announces a hint when I own nothing yet.
 	 */
 	ownedNext(activeIndex: number, forward: boolean, squares: Square[]): boolean {
-		const myId = this.opts.getMyPlayerId?.();
-		const owned = myId
-			? squares.reduce<number[]>((acc, s, i) => { if (s.ownerId === myId) acc.push(i); return acc; }, [])
-			: [];
-		if (owned.length === 0) {
-			this.opts.announce(this.opts.t('announce_owned_none'));
-			return true;
-		}
-		const curIdx = owned.indexOf(activeIndex);
-		let next: number;
-		if (curIdx >= 0) {
-			next = forward
-				? owned[(curIdx + 1) % owned.length]
-				: owned[(curIdx - 1 + owned.length) % owned.length];
-		} else {
-			next = forward
-				? owned.find(i => i > activeIndex) ?? owned[0]
-				: [...owned].reverse().find(i => i < activeIndex) ?? owned[owned.length - 1];
-		}
-		this.opts.setActiveIndex(next);
-		return true;
+		return this.goOrSay(nextOwnedSquare(squares, this.opts.getMyPlayerId?.(), activeIndex, forward), 'announce_owned_none');
 	}
 
-	/**
-	 * Move the board cursor to the next (or previous) ownable square that nobody owns yet,
-	 * cycling through them in board order. When the cursor is not currently on one of them
-	 * it jumps to the nearest one in the chosen direction (wrapping). Announces a hint when
-	 * every square is already owned.
-	 */
+	/** The same through the ownable squares that nobody owns yet. */
 	unownedNext(activeIndex: number, forward: boolean, squares: Square[]): boolean {
-		const isUnowned = (s: Square) => !s.ownerId && isOwnableSquare(s);
-		const unowned = squares.reduce<number[]>((acc, s, i) => { if (isUnowned(s)) acc.push(i); return acc; }, []);
-		if (unowned.length === 0) {
-			this.opts.announce(this.opts.t('announce_unowned_none'));
-			return true;
-		}
-		const curIdx = unowned.indexOf(activeIndex);
-		let next: number;
-		if (curIdx >= 0) {
-			next = forward
-				? unowned[(curIdx + 1) % unowned.length]
-				: unowned[(curIdx - 1 + unowned.length) % unowned.length];
-		} else {
-			next = forward
-				? unowned.find(i => i > activeIndex) ?? unowned[0]
-				: [...unowned].reverse().find(i => i < activeIndex) ?? unowned[unowned.length - 1];
-		}
-		this.opts.setActiveIndex(next);
+		return this.goOrSay(nextUnownedSquare(squares, activeIndex, forward), 'announce_unowned_none');
+	}
+
+	private goOrSay(next: number, noneKey: string): boolean {
+		if (next < 0) this.opts.announce(this.opts.t(noneKey));
+		else this.opts.setActiveIndex(next);
 		return true;
 	}
 
@@ -327,15 +303,16 @@ export class GameCommands {
 	}
 
 	announceCurrentPlayerReleasePasses(): boolean {
-		const currentTurnId = this.opts.getCurrentTurn();
-		if (!currentTurnId) {
+		// Mine, whoever has the turn, as the shortcut help says.
+		const myId = this.opts.getMyPlayerId?.() ?? this.opts.getCurrentTurn();
+		if (!myId) {
 			this.opts.announce(this.opts.t('announce_no_current_player'));
 			return true;
 		}
 
-		const player = this.opts.getPlayers().find(p => p.id === currentTurnId);
+		const player = this.opts.getPlayers().find(p => p.id === myId);
 		if (player) {
-			const cards = this.opts.getPlayerReleasePasses(currentTurnId);
+			const cards = this.opts.getPlayerReleasePasses(myId);
 			if (cards === 0) {
 				this.opts.announce(this.opts.t('announce_release_passes_none'));
 			} else if (cards === 1) {

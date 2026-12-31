@@ -12,7 +12,7 @@
 // app.ts attaches the callbacks and localizes the labels.
 
 import type {
-	GameState, PendingRaceMove, Square, TradeOfferDto, TradeSideDto, TriviaPendingQuestion,
+	AuctionState, GameState, PendingRaceMove, Square, TradeOfferDto, TradeSideDto, TriviaPendingQuestion,
 } from './models.js';
 
 export interface AuctionModalData {
@@ -20,6 +20,8 @@ export interface AuctionModalData {
 	squareName: string;
 	currentBid: number;
 	highestBidderName: string | null;
+	/** Whether the highest bid is mine. */
+	leading: boolean;
 	/** Best-effort countdown; the per-second server tick corrects it within a second. */
 	secondsRemaining: number;
 }
@@ -88,6 +90,18 @@ function auctionSecondsRemaining(
 	if (Number.isNaN(startedMs)) return window;
 	const elapsed = Math.floor((now - startedMs) / 1000);
 	return Math.max(0, Math.min(window, window - elapsed));
+}
+
+/** The auction as the state has it, for its dialog and for whoever passed and still asks about it. */
+export function auctionInState(auction: AuctionState, myPlayerId: string | null, now: number = Date.now()): AuctionModalData {
+	return {
+		squareIndex: auction.squareIndex,
+		squareName: auction.squareName,
+		currentBid: auction.currentBid ?? 0,
+		highestBidderName: auction.highestBidderName ?? null,
+		leading: !!myPlayerId && auction.highestBidderId === myPlayerId,
+		secondsRemaining: auctionSecondsRemaining(auction.bidTimeout, auction.currentPhaseStartedAt, now),
+	};
 }
 
 /** Enrich a stored trade offer (square indices) into a display side (named properties). */
@@ -172,20 +186,7 @@ export function desiredModal(
 		if (myPlayerId && passed.includes(myPlayerId)) {
 			return { kind: 'none' };
 		}
-		return {
-			kind: 'auction',
-			data: {
-				squareIndex: auction.squareIndex,
-				squareName: auction.squareName,
-				currentBid: auction.currentBid ?? 0,
-				highestBidderName: auction.highestBidderName ?? null,
-				secondsRemaining: auctionSecondsRemaining(
-					auction.bidTimeout,
-					auction.currentPhaseStartedAt,
-					now
-				),
-			},
-		};
+		return { kind: 'auction', data: auctionInState(auction, myPlayerId, now) };
 	}
 
 	const trade = state.activeTrade;

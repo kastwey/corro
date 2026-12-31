@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import { operateSurface } from '../src/dialogDescription.js';
 import { propertyInfoDialog, projectPropertyInfo } from '../src/propertyInfoDialog.js';
+import { managePropertiesDialog } from '../src/managePropertiesDialog.js';
 import { tradeDialog } from '../src/tradeDialog.js';
 import { RovingToolbar } from '../src/rovingToolbar.js';
 import type { Player, Square } from '../src/models.js';
@@ -47,4 +48,34 @@ test('a toolbar button takes the focus when it is tapped, so that a dialog can g
 	touch();
 	host.querySelectorAll('button')[1].click();
 	assert.deepEqual(focusSeen, ['Leave']);
+});
+
+test('on touch each button of a managed property says which one, and the row can be read as text', () => {
+	const said: string[] = [];
+	const open = () => managePropertiesDialog.open({
+		getProperties: () => [
+			{ index: 1, name: 'Old Kent Road', smallBuildings: 1, bigBuildings: 0, mortgaged: false, housePrice: 50, mortgageValue: 30, price: 60, canBuild: true, groupHasBuildings: true },
+			{ index: 3, name: 'Whitechapel Road', smallBuildings: 0, bigBuildings: 0, mortgaged: true, housePrice: 50, mortgageValue: 30, price: 60, canBuild: false, groupHasBuildings: false },
+		],
+		onBuild: () => {}, onSell: () => {}, onMortgage: () => {}, onUnmortgage: () => {},
+		announce: text => said.push(text),
+	});
+	const names = () => [...document.querySelectorAll('.manage-item')].map(row => ({
+		buttons: [...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label') ?? b.textContent),
+		hidden: row.querySelector('.manage-item__name')!.getAttribute('aria-hidden'),
+	}));
+	open();
+	assert.ok(names().every(row => row.hidden === 'true' && row.buttons.every(name => !/Road/.test(name!))), 'a keyboard hears the row first');
+	assert.deepEqual(said, ['Manage properties']);
+	managePropertiesDialog.close();
+
+	touch();
+	open();
+	const [built, mortgaged] = names();
+	assert.equal(built.buttons.length, 2);
+	assert.ok(built.buttons.every(name => name!.endsWith(': Old Kent Road')), built.buttons.join());
+	assert.ok(mortgaged.buttons.every(name => name!.endsWith(': Whitechapel Road')));
+	assert.equal(built.hidden, null);
+	assert.equal(said.length, 1, 'VoiceOver reads the title of the dialog by itself');
+	managePropertiesDialog.close();
 });

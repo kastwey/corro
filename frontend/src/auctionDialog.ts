@@ -25,6 +25,8 @@ export interface AuctionDialogData {
 	squareName: string;
 	currentBid: number;
 	highestBidderName: string | null;
+	/** The highest bid is mine. The rules do not let me pass then. */
+	leading: boolean;
 	secondsRemaining: number;
 	playerMoney: number;
 	onBid: (amount: number) => void | Promise<void>;
@@ -38,6 +40,22 @@ export interface AuctionStatusSnapshot {
 	highestBidderName: string | null;
 	secondsRemaining: number;
 	playerMoney: number;
+}
+
+/** What the next bid has to reach at least. */
+export function minimumBid(currentBid: number): number {
+	return currentBid + 1;
+}
+
+/** The clock repaints the dialog every second: what did not change is left alone. */
+function setText(el: HTMLElement, text: string): void {
+	if (el.textContent !== text) el.textContent = text;
+}
+
+/** Point a control to its reason while there is one. */
+function describe(control: HTMLElement, reason: HTMLElement): void {
+	if (reason.hidden) control.removeAttribute('aria-describedby');
+	else control.setAttribute('aria-describedby', reason.id);
 }
 
 class AuctionDialogClass {
@@ -56,6 +74,11 @@ class AuctionDialogClass {
 	private moneyLabelEl!: HTMLElement;
 	private bidInputLabelEl!: HTMLElement;
 	private unavailableHintEl!: HTMLElement;
+	private passHintEl!: HTMLElement;
+	/** The last amount tried was refused: its reason stays until the player changes it. */
+	private bidRefused = false;
+	/** A pass is on its way to the server. */
+	private passing = false;
 	private announceUnavailable: ((text: string) => void) | null = null;
 
 	private data: AuctionDialogData | null = null;
@@ -93,6 +116,7 @@ class AuctionDialogClass {
 					<input type="number" id="auction-bid-input" class="auction-dlg-input" inputmode="numeric" />
 					<p id="auction-bid-unavailable" class="auction-bid-hint" hidden></p>
 				</div>
+				<p id="auction-pass-unavailable" class="auction-pass-hint" hidden></p>
 			</div>
 			<div class="dialog-buttons">
 				<button type="button" class="btn btn-primary auction-bid-btn"></button>
@@ -116,9 +140,11 @@ class AuctionDialogClass {
 		this.moneyLabelEl = dialog.querySelector('.auction-dlg-money-label')!;
 		this.bidInputLabelEl = dialog.querySelector('.auction-dlg-bid-input-label')!;
 		this.unavailableHintEl = dialog.querySelector('#auction-bid-unavailable')!;
+		this.passHintEl = dialog.querySelector('#auction-pass-unavailable')!;
 
 		this.bidBtn.addEventListener('click', () => this.submitBid());
-		this.passBtn.addEventListener('click', () => this.pass());
+		this.passBtn.addEventListener('click', () => void this.pass());
+		this.input.addEventListener('input', () => { this.bidRefused = false; this.renderAvailability(); });
 		this.input.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter') {
 				e.preventDefault();
@@ -169,7 +195,10 @@ class AuctionDialogClass {
 	open(data: AuctionDialogData): void {
 		if (!this.dialog) this.init();
 		this.data = { ...data };
-		this.previousFocus = (document.activeElement as HTMLElement) ?? null;
+		this.bidRefused = false;
+		// Safari does not focus a button that is tapped, and the page itself is nowhere to go back to.
+		this.previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+			? document.activeElement : null;
 		this.render();
 		// A fresh open always proposes the CURRENT minimum bid, set explicitly AFTER render:
 		// render()'s "don't clobber what the player is typing" guard would otherwise keep
@@ -229,6 +258,7 @@ class AuctionDialogClass {
 		const acceptedBidChanged = partial.currentBid !== undefined
 			&& partial.currentBid !== this.data.currentBid;
 		this.data = { ...this.data, ...partial };
+		if (acceptedBidChanged) this.bidRefused = false;
 		this.render();
 		// An accepted bid proposes a new minimum. If the player is already typing here,
 		// select the whole amount so their next digits replace it; never focus the field
@@ -242,12 +272,16 @@ class AuctionDialogClass {
 		this.closeAndRestore();
 	}
 
-	private pass(): void {
-		if (!this.isOpen() || !this.data) return;
-		const onPass = this.data.onPass;
-		// Close locally first (we have left the auction), then notify the server.
-		this.closeAndRestore();
-		void onPass();
+	private async pass(): Promise<void> {
+		if (!this.isOpen() || !this.data || this.passing) return;
+		if (this.data.leading) {
+			this.announceUnavailable?.(this.passHintEl.textContent!);
+			return;
+		}
+		// Only the state of the game closes the dialog: a pass can be refused, when a bid of mine
+		// was still on its way, and then I am still in the auction.
+		this.passing = true;
+		try { await this.data.onPass(); } finally { this.passing = false; }
 	}
 
 	private submitBid(): void {
@@ -257,10 +291,11 @@ class AuctionDialogClass {
 		if (!Number.isFinite(amount) || amount < min || amount > this.data.playerMoney) {
 			// This is local input feedback, not a game event: explain why activation cannot
 			// proceed while leaving the server as the sole voice for accepted auction actions.
-			if (this.unavailableHintEl.textContent) {
-				this.announceUnavailable?.(this.unavailableHintEl.textContent);
-			}
+			this.bidRefused = true;
+			this.renderAvailability();
 			this.input.focus();
+			this.input.select();
+			this.announceUnavailable?.(this.unavailableHintEl.textContent!);
 			return;
 		}
 		void this.data.onBid(amount);
@@ -268,27 +303,25 @@ class AuctionDialogClass {
 	}
 
 	private minBid(): number {
-		const d = this.data!;
-		return d.currentBid > 0 ? d.currentBid + 1 : 1;
+		return minimumBid(this.data!.currentBid);
 	}
 
 	private render(): void {
 		const d = this.data!;
 		const min = this.minBid();
-		const canAfford = d.playerMoney >= min;
 
 		// Re-localize static text on every render: init() may run before i18next has
 		// finished loading, so the labels/buttons must be (re)translated once strings are
 		// available (an auction always starts well after load).
-		this.bidBtn.textContent = t('auction_bid_button');
-		this.passBtn.textContent = t('auction_pass_button');
-		this.bidLabelEl.textContent = `${t('auction_current_bid')}:`;
-		this.moneyLabelEl.textContent = `${t('auction_your_money')}:`;
-		this.bidInputLabelEl.textContent = `${t('auction_your_bid')}:`;
+		setText(this.bidBtn, t('auction_bid_button'));
+		setText(this.passBtn, t('auction_pass_button'));
+		setText(this.bidLabelEl, `${t('auction_current_bid')}:`);
+		setText(this.moneyLabelEl, `${t('auction_your_money')}:`);
+		setText(this.bidInputLabelEl, `${t('auction_your_bid')}:`);
 
-		this.titleEl.textContent = `${t('auction_title')} — ${d.squareName}`;
+		setText(this.titleEl, `${t('auction_title')} — ${d.squareName}`);
 		// Full status, read by the screen reader when the dialog opens (aria-describedby).
-		this.descEl.textContent = d.currentBid > 0
+		setText(this.descEl, d.currentBid > 0
 			? t('auction_status_with_bid', {
 				property: d.squareName,
 				amount: d.currentBid,
@@ -300,17 +333,17 @@ class AuctionDialogClass {
 				property: d.squareName,
 				seconds: d.secondsRemaining,
 				money: d.playerMoney
-			});
+			}));
 
-		this.bidAmountEl.textContent = d.currentBid > 0 ? money(d.currentBid) : t('auction_no_bids_yet');
+		setText(this.bidAmountEl, d.currentBid > 0 ? money(d.currentBid) : t('auction_no_bids_yet'));
 		// The bidder needs its connective ("de Berto"): the screen reader runs the row's
 		// spans together as one line, and a bare name glued to the amount reads wrong.
-		this.bidderEl.textContent = d.highestBidderName ? t('auction_bid_by', { bidder: d.highestBidderName }) : '';
-		this.timerEl.textContent = String(d.secondsRemaining);
+		setText(this.bidderEl, d.highestBidderName ? t('auction_bid_by', { bidder: d.highestBidderName }) : '');
+		setText(this.timerEl, String(d.secondsRemaining));
 		// The reader's version of the big "58 s": a full sentence, since a bare number in
 		// the reading order says nothing about what is counting down.
-		this.timerSrEl.textContent = t('auction_seconds_left', { seconds: d.secondsRemaining });
-		this.moneyEl.textContent = money(d.playerMoney);
+		setText(this.timerSrEl, t('auction_seconds_left', { seconds: d.secondsRemaining }));
+		setText(this.moneyEl, money(d.playerMoney));
 
 		this.input.min = String(min);
 		this.input.max = String(d.playerMoney);
@@ -321,24 +354,34 @@ class AuctionDialogClass {
 				this.input.value = String(Math.min(min, d.playerMoney));
 			}
 		}
-		// Can't-afford state: aria-disabled, NEVER the disabled attribute (project rule) — the
-		// control stays focusable so a screen-reader user can still reach it and understand;
-		// submitBid() validates the amount anyway, so an activation can't send a bad bid.
+		this.renderAvailability();
+	}
+
+	/**
+	 * What cannot be done now, and why: aria-disabled, NEVER the disabled attribute (project rule), so
+	 * the controls stay focusable and activating them says the reason.
+	 */
+	private renderAvailability(): void {
+		if (!this.data) return;
+		const { playerMoney: money, leading } = this.data;
+		const minimum = this.minBid();
+		const canAfford = money >= minimum;
+		setText(this.unavailableHintEl, !canAfford ? t('auction_cannot_afford', { minimum, money })
+			: this.bidRefused ? t('auction_bid_out_of_range', { minimum, money }) : '');
+		this.unavailableHintEl.hidden = !this.unavailableHintEl.textContent;
+		describe(this.input, this.unavailableHintEl);
+		describe(this.bidBtn, this.unavailableHintEl);
 		this.input.setAttribute('aria-disabled', String(!canAfford));
-		if (canAfford) {
-			this.bidBtn.removeAttribute('aria-disabled');
-			this.input.removeAttribute('aria-describedby');
-			this.bidBtn.removeAttribute('aria-describedby');
-			this.unavailableHintEl.hidden = true;
-			this.unavailableHintEl.textContent = '';
-		} else {
-			this.bidBtn.setAttribute('aria-disabled', 'true');
-			const reason = t('auction_cannot_afford', { minimum: min, money: d.playerMoney });
-			this.unavailableHintEl.textContent = reason;
-			this.unavailableHintEl.hidden = false;
-			this.input.setAttribute('aria-describedby', this.unavailableHintEl.id);
-			this.bidBtn.setAttribute('aria-describedby', this.unavailableHintEl.id);
-		}
+		if (this.bidRefused) this.input.setAttribute('aria-invalid', 'true');
+		else this.input.removeAttribute('aria-invalid');
+		if (canAfford) this.bidBtn.removeAttribute('aria-disabled');
+		else this.bidBtn.setAttribute('aria-disabled', 'true');
+
+		setText(this.passHintEl, leading ? tSync('serverErrors.HIGHEST_BIDDER_CANNOT_PASS') : '');
+		this.passHintEl.hidden = !leading;
+		describe(this.passBtn, this.passHintEl);
+		if (leading) this.passBtn.setAttribute('aria-disabled', 'true');
+		else this.passBtn.removeAttribute('aria-disabled');
 	}
 
 	private closeAndRestore(): void {

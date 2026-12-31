@@ -431,7 +431,6 @@ export class Board {
 	if (!square) return;
 	this.setActiveIndex(index, false, false);
 	if (document.activeElement === square) return;
-	// The highlight may have been on this square before landing, so updateLabels may have skipped it.
 	const state = this.getSquare(index);
 	if (this.labelBuilder && state) square.setAttribute('aria-label', this.squareAccessibleName(index, state));
 	square.focus();
@@ -444,18 +443,18 @@ export class Board {
 	/**
 	* Updates aria-labels for all squares without recreating the DOM.
 	* Useful for reflecting state changes (player positions, properties) without losing focus.
-	* Skips the currently focused square to avoid JAWS re-reading it.
+	* Skips the square that has the focus to avoid JAWS re-reading it, except on a touch screen: there the
+	* focus stays on my square after a purchase, and its name is all a finger reads of it.
 	*/
 	updateLabels(): void {
 	if (!this.labelBuilder) return;
 
 	const squares = this.getSquares();
 	squares.forEach((square, idx) => {
-		// Skip the focused square to avoid JAWS re-reading it
-		if (idx === this.activeIndex) return;
-
 		const el = this.element.querySelector(`.square[data-index="${idx}"]`) as HTMLElement | null;
-		if (el) el.setAttribute('aria-label', this.squareAccessibleName(idx, square));
+		if (!el || (!this.touch && el === document.activeElement)) return;
+		const name = this.squareAccessibleName(idx, square);
+		if (el.getAttribute('aria-label') !== name) el.setAttribute('aria-label', name);
 	});
 	}
 
@@ -570,10 +569,7 @@ export class Board {
 		squareEl.appendChild(mortgage);
 		}
 
-		// NOTE: we intentionally do NOT refresh the aria-label of the currently
-		// focused square here. Mutating the aria-label of the focused element makes
-		// screen readers re-announce it (e.g. re-reading the street name right after
-		// pressing Enter to roll). Non-focused labels are kept current via updateLabels().
+		// The labels are updateLabels()'s to refresh, because it knows which one must not change.
 	});
 	}
 

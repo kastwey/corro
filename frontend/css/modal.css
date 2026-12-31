@@ -367,6 +367,12 @@
 	color: var(--danger);
 }
 
+.auction-pass-hint {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--text);
+}
+
 /* ==========================================
 	UNLOCK DIALOG - Unlock code
    ========================================== */

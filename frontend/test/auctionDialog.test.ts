@@ -23,7 +23,7 @@ test('open() localizes buttons and labels even when init() ran before i18next lo
 		squareIndex: 1,
 		squareName: 'Main Square',
 		currentBid: 0,
-		highestBidderName: null,
+		highestBidderName: null, leading: false,
 		secondsRemaining: 20,
 		playerMoney: 1500,
 		onBid: () => {},
@@ -50,7 +50,7 @@ test('a subsequent render() re-localizes the title with the current square name'
 		squareIndex: 3,
 		squareName: 'Park Lane',
 		currentBid: 0,
-		highestBidderName: null,
+		highestBidderName: null, leading: false,
 		secondsRemaining: 20,
 		playerMoney: 1500,
 		onBid: () => {},
@@ -71,7 +71,7 @@ test('a subsequent render() re-localizes the title with the current square name'
 test('the auction dialog floats (non-modal), draggable and minimizable', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null,
+		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const dialog = document.getElementById('auction-dialog') as HTMLDialogElement;
@@ -89,7 +89,7 @@ test('minimizing the auction keeps the player in it (does not pass) and it can r
 	installFakeI18next('en');
 	let passed = false;
 	auctionDialog.open({
-		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null,
+		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => { passed = true; },
 	});
 	const dialog = document.getElementById('auction-dialog') as HTMLDialogElement;
@@ -113,7 +113,7 @@ test('minimizing the auction keeps the player in it (does not pass) and it can r
 test('a fresh open() resets the bid field to the current minimum', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 1, squareName: 'First', currentBid: 0, highestBidderName: null,
+		squareIndex: 1, squareName: 'First', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const input = document.getElementById('auction-bid-input') as HTMLInputElement;
@@ -121,7 +121,7 @@ test('a fresh open() resets the bid field to the current minimum', () => {
 	auctionDialog.end();
 
 	auctionDialog.open({
-		squareIndex: 2, squareName: 'Second', currentBid: 0, highestBidderName: null,
+		squareIndex: 2, squareName: 'Second', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	assert.equal(input.value, '1', 'the second auction proposes the minimum, not the stale 400');
@@ -133,7 +133,7 @@ test('a fresh open() resets the bid field to the current minimum', () => {
 test('update() refreshes the current bid and bidder on screen', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 1, squareName: 'Main Square', currentBid: 0, highestBidderName: null,
+		squareIndex: 1, squareName: 'Main Square', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const dialog = document.getElementById('auction-dialog')!;
@@ -150,7 +150,7 @@ test('update() refreshes the current bid and bidder on screen', () => {
 test('an accepted bid reselects the amount only when the bid field already has focus', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 1, squareName: 'Main Square', currentBid: 10, highestBidderName: 'Ana',
+		squareIndex: 1, squareName: 'Main Square', currentBid: 10, highestBidderName: 'Ana', leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const input = document.getElementById('auction-bid-input') as HTMLInputElement;
@@ -176,7 +176,7 @@ test('an accepted bid reselects the amount only when the bid field already has f
 test('the countdown row reads as a full sentence, its bare digits hidden from the reader', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 1, squareName: 'Main Square', currentBid: 0, highestBidderName: null,
+		squareIndex: 1, squareName: 'Main Square', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 42, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const dialog = document.getElementById('auction-dialog')!;
@@ -193,7 +193,7 @@ test('the countdown row reads as a full sentence, its bare digits hidden from th
 test('the bid field selects its contents on focus, so a new bid overwrites the old amount', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 1, squareName: 'Main Square', currentBid: 100, highestBidderName: 'Ana',
+		squareIndex: 1, squareName: 'Main Square', currentBid: 100, highestBidderName: 'Ana', leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const input = document.getElementById('auction-bid-input') as HTMLInputElement;
@@ -211,7 +211,7 @@ test('an unaffordable minimum stays focusable, exposes its reason and announces 
 	const announced: string[] = [];
 	auctionDialog.setUnavailableAnnouncer(text => announced.push(text));
 	auctionDialog.open({
-		squareIndex: 1, squareName: 'Main Square', currentBid: 100, highestBidderName: 'Nuria',
+		squareIndex: 1, squareName: 'Main Square', currentBid: 100, highestBidderName: 'Nuria', leading: false,
 		secondsRemaining: 20, playerMoney: 50, onBid: () => {}, onPass: () => {},
 	});
 	const input = document.getElementById('auction-bid-input') as HTMLInputElement;
@@ -241,7 +241,7 @@ test('an unaffordable minimum stays focusable, exposes its reason and announces 
 test('focus() puts focus back on the bid field of an already-open auction', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null,
+		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const input = document.getElementById('auction-bid-input') as HTMLInputElement;
@@ -261,7 +261,7 @@ test('focus() puts focus back on the bid field of an already-open auction', () =
 test('focus() expands a minimized auction first, since its controls cannot take focus there', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null,
+		squareIndex: 7, squareName: 'Mayfair', currentBid: 0, highestBidderName: null, leading: false,
 		secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
 	});
 	const dialog = document.getElementById('auction-dialog') as HTMLDialogElement;
@@ -279,7 +279,7 @@ test('focus() expands a minimized auction first, since its controls cannot take 
 test('focus() lands on Pass when the player cannot afford the minimum, as a fresh open does', () => {
 	installFakeI18next('en');
 	auctionDialog.open({
-		squareIndex: 7, squareName: 'Mayfair', currentBid: 100, highestBidderName: 'Nuria',
+		squareIndex: 7, squareName: 'Mayfair', currentBid: 100, highestBidderName: 'Nuria', leading: false,
 		secondsRemaining: 20, playerMoney: 50, onBid: () => {}, onPass: () => {},
 	});
 	const passBtn = document.querySelector('.auction-pass-btn') as HTMLButtonElement;
@@ -295,4 +295,86 @@ test('focus() reports false when no auction is open, so the caller can fall back
 	auctionDialog.end();
 	assert.equal(auctionDialog.isOpen(), false);
 	assert.equal(auctionDialog.focus(), false);
+});
+
+test('a bid that is too low, empty or over my money says the range instead of nothing', () => {
+	installFakeI18next('en');
+	const heard: string[] = [];
+	const bids: number[] = [];
+	auctionDialog.setUnavailableAnnouncer(text => heard.push(text));
+	auctionDialog.open({
+		squareIndex: 1, squareName: 'Main Square', currentBid: 24, highestBidderName: 'Berto', leading: false,
+		secondsRemaining: 20, playerMoney: 300, onBid: amount => { bids.push(amount); }, onPass: () => {},
+	});
+	const input = document.getElementById('auction-bid-input') as HTMLInputElement;
+	const bid = document.querySelector('.auction-bid-btn') as HTMLButtonElement;
+	const hint = document.getElementById('auction-bid-unavailable')!;
+	for (const amount of ['0', '', '301']) {
+		input.value = amount;
+		bid.click();
+		assert.match(heard.pop() ?? '', /between .*25.* and .*300/, `"${amount}" is answered`);
+		assert.equal(hint.hidden, false);
+		assert.equal(input.getAttribute('aria-describedby'), hint.id);
+		assert.equal(input.getAttribute('aria-invalid'), 'true');
+	}
+	auctionDialog.update({ secondsRemaining: 19 });
+	assert.equal(hint.hidden, false, 'the clock does not take the reason away');
+	input.value = '30';
+	input.dispatchEvent(new window.Event('input'));
+	assert.equal(hint.hidden, true);
+	assert.equal(input.hasAttribute('aria-invalid'), false);
+	bid.click();
+	assert.deepEqual(bids, [30]);
+	assert.deepEqual(heard, []);
+	auctionDialog.end();
+});
+
+// The dialog used to close before the server answered, and a refused pass left the player outside the
+// auction for good.
+test('Pass while my bid is the highest says why not, and works again once a rival outbids me', async () => {
+	installFakeI18next('en');
+	const heard: string[] = [];
+	let passes = 0;
+	auctionDialog.setUnavailableAnnouncer(text => heard.push(text));
+	auctionDialog.open({
+		squareIndex: 1, squareName: 'Main Square', currentBid: 25, highestBidderName: 'Ana', leading: true,
+		secondsRemaining: 20, playerMoney: 300, onBid: () => {}, onPass: async () => { passes++; },
+	});
+	const pass = document.querySelector('.auction-pass-btn') as HTMLButtonElement;
+	assert.equal(pass.getAttribute('aria-disabled'), 'true');
+	const reason = document.getElementById(pass.getAttribute('aria-describedby')!)!;
+	assert.equal(reason.hidden, false);
+	pass.click();
+	assert.equal(passes, 0);
+	assert.deepEqual(heard, [reason.textContent]);
+	assert.match(heard[0], /cannot pass/);
+	assert.equal(auctionDialog.isOpen(), true);
+
+	auctionDialog.update({ currentBid: 40, highestBidderName: 'Berto', leading: false });
+	assert.equal(pass.hasAttribute('aria-disabled'), false);
+	assert.equal(reason.hidden, true);
+	pass.click();
+	pass.click();
+	assert.equal(passes, 1, 'one pass is sent, however often it is pressed');
+	assert.equal(auctionDialog.isOpen(), true, 'it closes with the state of the game, which can refuse it');
+	await new Promise(resolve => setTimeout(resolve, 0));
+	pass.click();
+	assert.equal(passes, 2, 'a refused pass can be tried again');
+	auctionDialog.end();
+});
+
+test('a tick of the clock writes only the seconds', async () => {
+	installFakeI18next('en');
+	auctionDialog.open({
+		squareIndex: 1, squareName: 'Main Square', currentBid: 25, highestBidderName: 'Berto', leading: false,
+		secondsRemaining: 20, playerMoney: 300, onBid: () => {}, onPass: () => {},
+	});
+	const written: Element[] = [];
+	const observer = new window.MutationObserver(records => written.push(...records.map(r => r.target as Element)));
+	observer.observe(document.getElementById('auction-dialog')!, { childList: true, characterData: true, subtree: true });
+	auctionDialog.update({ secondsRemaining: 19 });
+	await new Promise(resolve => setTimeout(resolve, 0));
+	observer.disconnect();
+	assert.deepEqual(written.map(el => el.className || el.id).sort(), ['auction-dialog-desc', 'auction-dlg-timer-value', 'sr-only auction-dlg-timer-sr']);
+	auctionDialog.end();
 });

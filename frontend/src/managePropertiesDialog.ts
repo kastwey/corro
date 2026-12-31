@@ -12,7 +12,8 @@ import { RovingToolbarList } from './accessibleList.js';
 import { reconcileChildren } from './domReconcile.js';
 import { reconcileToolbarButtons, type ToolbarAction } from './toolbarButtons.js';
 import { setAnnouncerHost } from './announcer.js';
-import { operateSurface } from './dialogDescription.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import { operateSurface, sayTitle } from './dialogDescription.js';
 
 const t = (key: string, vars?: Record<string, any>) => tSync(`game.${key}`, vars);
 
@@ -124,7 +125,7 @@ class ManagePropertiesDialog {
 		this.deps = deps;
 		this.build();
 		this.reconcile(true);
-		this.deps.announce?.(t('manage_title'));
+		sayTitle(t('manage_title'), this.deps.announce);
 	}
 
 	isOpen(): boolean {
@@ -310,7 +311,8 @@ class ManagePropertiesDialog {
 
 		const name = document.createElement('span');
 		name.className = 'manage-item__name';
-		name.setAttribute('aria-hidden', 'true');
+		// A finger does not hear the name of a row with buttons inside, so there the text itself is read.
+		if (!prefersTouchInteraction(document)) name.setAttribute('aria-hidden', 'true');
 		item.appendChild(name);
 
 		const actions = document.createElement('div');
@@ -354,9 +356,14 @@ class ManagePropertiesDialog {
 		// keyAttr 'focusId' keeps each button's data-focus-id (build-N, mortgage-N, …). A
 		// removed focused button is rescued by the row-level reconcile (rescueListFocus),
 		// which lands focus on the owning row — so no per-button rescue is needed here.
-		reconcileToolbarButtons(actions, this.actionSpecs(p), {
+		// A keyboard enters the row's toolbar, which names the property. A flick meets the button alone.
+		const touch = prefersTouchInteraction(document);
+		const specs = this.actionSpecs(p).map(spec => touch
+			? { ...spec, ariaLabel: t('player_action_of', { action: spec.label, name: p.name }) } : spec);
+		reconcileToolbarButtons(actions, specs, {
 			buttonClass: 'manage-item__btn',
 			keyAttr: 'focusId',
+			labelAsAriaLabel: touch,
 		});
 	}
 
@@ -366,7 +373,7 @@ class ManagePropertiesDialog {
 		if (p.mortgaged) {
 			specs.push({
 				key: `unmortgage-${p.index}`,
-				label: t('manage_unmortgage', { value: Math.ceil(p.mortgageValue * 1.1) }),
+				label: t('manage_unmortgage', { value: Math.floor(p.mortgageValue * 1.1) }),
 				onClick: () => this.deps?.onUnmortgage(p.index),
 			});
 		} else {

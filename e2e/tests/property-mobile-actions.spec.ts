@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { actionButton, appI18n, buyPendingProperty, createGame, expectAnnouncement, expectSpoken, forgetAnnouncements, joinGame, newPlayerPage, resetDice, scriptDice, startGame } from '../helpers/game';
+import { actionButton, appI18n, buyPendingProperty, createGame, expectAnnouncement, expectSpoken, forgetAnnouncements, joinGame, newPlayerPage, packageI18n, resetDice, scriptDice, startGame } from '../helpers/game';
 import { expectTargets, shake } from '../helpers/touch';
 
 const labels = appI18n('es').game;
@@ -398,6 +398,8 @@ test('on a phone the property dialogs have targets a finger hits, and give the f
 	await actionButton(page, 'rollDice').tap();
 	await buyPendingProperty(page);
 	const square = page.locator('#property-square-3');
+	// Whatever has the focus, the square I bought says it is mine.
+	await expect(square).toHaveAccessibleName(new RegExp(labels.you_own_property));
 
 	const trade = page.locator('.player-card__btn[data-action="trade"]').first();
 	await expect(trade).toHaveAccessibleName(`${labels.player_trade_action}: Berto`);
@@ -421,8 +423,32 @@ test('on a phone the property dialogs have targets a finger hits, and give the f
 	await page.getByRole('menuitem', { name: labels.actions.manage_properties }).tap();
 	const manage = page.locator('.manage-dialog');
 	await expectTargets(manage.getByRole('button'), 44);
+	const owned = packageI18n('galactic-empire', 'es').squares['3'];
+	await expect(manage.locator('.manage-item__btn').first()).toHaveAccessibleName(new RegExp(`: ${owned}$`));
+	await expect(manage.locator('.manage-item__name').first()).not.toHaveAttribute('aria-hidden');
 	await flushAxeAudit(page);
+	await manage.locator('.manage-item__btn', { hasText: 'Hipotecar' }).first().tap();
+	await expect(manage.locator('[data-focus-id="unmortgage-3"]')).toHaveAccessibleName(new RegExp(`: ${owned}$`));
 	await manage.locator('.manage-panel__close').tap();
+	await expect(square).toHaveAccessibleName(new RegExp(labels.mortgaged_label));
+
+	// What the keys answer, and their walks to a kind of square.
+	const more = page.locator('#more-game-actions');
+	await more.tap();
+	for (const key of ['help_cmd_turn', 'help_cmd_my_status_property', 'help_cmd_release_passes', 'help_cmd_bank_buildings', 'help_cmd_next_occupied'] as const) {
+		await expect(page.getByRole('menuitem', { name: labels[key], exact: true })).toBeVisible();
+	}
+	await expect(page.getByRole('menuitem', { name: labels.help_cmd_auction, exact: true })).toHaveCount(0);
+	await flushAxeAudit(page);
+	await page.getByRole('menuitem', { name: labels.help_cmd_my_status_property, exact: true }).tap();
+	await expectAnnouncement(page, /\d créditos/);
+	await more.tap();
+	await page.getByRole('menuitem', { name: labels.help_cmd_next_unowned, exact: true }).tap();
+	await expect(page.locator('#property-square-5')).toBeFocused();
+	await more.tap();
+	await page.getByRole('menuitem', { name: labels.help_cmd_next_owned, exact: true }).tap();
+	await expect(square).toBeFocused();
+	await more.focus();
 
 	// The board itself is nothing to stand on: the focus goes on to my square.
 	await page.locator('#board').evaluate(el => el.focus());
