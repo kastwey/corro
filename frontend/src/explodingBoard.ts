@@ -191,7 +191,8 @@ export class ExplodingBoard {
 			maxVisualColumns: 4,
 			sorting: EXPLODING_HAND_SORTING,
 			canDraw: () => this.canDrawNow(),
-			onDraw: () => this.deps.commands.draw(),
+			onDraw: () => this.drawOrHideBomb(),
+			drawLabel: () => this.bombWaits() ? this.deps.tSync('game.exploding_choose_depth') : null,
 			onPlay: card => this.playCard(card),
 			playSound: event => soundEvents.playEvent(event),
 			announce: text => this.deps.announce(text),
@@ -308,7 +309,19 @@ export class ExplodingBoard {
 		const gs = this.deps.getGameState();
 		const myId = this.deps.getMyPlayerId();
 		if (!gs || !myId) return { ok: false, reason: '' };
-		return this.turnActionGate(gs, myId);
+		return this.bombWaits() ? { ok: true } : this.turnActionGate(gs, myId);
+	}
+
+	/** I was asked where my bomb goes and have not answered: the draw asks again. Until the picker
+	 *  first opens, what happened is still being said. */
+	private bombWaits(): boolean {
+		const bomb = this.deps.getGameState()?.exploding?.pendingBomb;
+		return !!bomb && this.bombPickerFor === bomb.instanceId && this.bombPickerTimer === null;
+	}
+
+	private drawOrHideBomb(): void {
+		if (this.bombWaits()) this.openDefusePicker(this.bombPickerFor!);
+		else this.deps.commands.draw();
 	}
 
 	/** Global action gate shared by drawing and ordinary card plays. Card rows deliberately
@@ -373,11 +386,10 @@ export class ExplodingBoard {
 			second ? 'game.exploding_pick_target_pair' : 'game.exploding_pick_target',
 			{ card: card.label },
 		);
-		popupMenu.open({
-			ariaLabel: prompt,
-			openAnnouncement: prompt,
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: rivals.map(seat => ({
+		popupMenu.ask({
+			question: prompt,
+			about: this.hand.cardElement(card.id),
+			choices: rivals.map(seat => ({
 				label: playerName(gs, seat.playerId),
 				onSelect: () => this.deps.commands.play(card.id, seat.playerId, second ?? undefined),
 			})),
@@ -394,6 +406,8 @@ export class ExplodingBoard {
 		const bomb = gs.exploding?.pendingBomb;
 		if (!myId || bomb?.playerId !== myId) {
 			this.cancelDefusePickerTimer();
+			const draw = this.hand.drawButton;
+			if (draw && popupMenu.isOpenFor(draw)) popupMenu.close(false);
 			this.bombPickerFor = null;
 			return;
 		}
@@ -404,6 +418,7 @@ export class ExplodingBoard {
 		const instanceId = bomb.instanceId;
 		this.bombPickerTimer = this.setTimer(() => {
 			this.bombPickerTimer = null;
+			this.hand.update(); // the draw button asks from now on
 			this.openDefusePicker(instanceId);
 		}, DEFUSE_PICKER_DELAY_MS);
 	}
@@ -421,19 +436,19 @@ export class ExplodingBoard {
 
 		const drawCount = gs.exploding?.drawCount ?? 0;
 		const middle = Math.floor(drawCount / 2);
-		popupMenu.open({
-			ariaLabel: this.deps.tSync('game.exploding_pick_depth'),
-			openAnnouncement: this.deps.tSync('game.exploding_pick_depth'),
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: [
+		popupMenu.ask({
+			question: this.deps.tSync('game.exploding_pick_depth'),
+			about: this.hand.drawButton,
+			mustAnswer: true,
+			choices: [
 				{ label: this.deps.tSync('game.exploding_depth_top'), onSelect: () => this.deps.commands.defuse(0) },
 				{ label: this.deps.tSync('game.exploding_depth_middle'), onSelect: () => this.deps.commands.defuse(middle) },
 				{ label: this.deps.tSync('game.exploding_depth_bottom'), onSelect: () => this.deps.commands.defuse(drawCount) },
 			],
 			announce: text => this.deps.announce(text),
 			onClose: () => this.hand.focus(),
-			// A cancelled pick defaults to the top (the bomb must go somewhere — the turn is mid-resolve).
-			onCancel: () => this.deps.commands.defuse(0),
+			// Leaving answers nothing: say that the bomb still waits, and how to come back to it.
+			onCancel: () => this.deps.announce(this.deps.tSync('game.exploding_bomb_waits')),
 		});
 	}
 

@@ -326,6 +326,43 @@ test('the defuse picker waits two seconds before announcing and taking focus', a
 	assert.equal(document.querySelector('.popup-menu'), null);
 });
 
+test('leaving the bomb picker hides the bomb nowhere, and the draw asks again', () => {
+	state.explodingDeck!.push({ id: 'bomb', type: 'bomb', count: 1, nameKey: 'cards.bomb' });
+	state.exploding!.pendingBomb = { playerId: 'me', instanceId: 'bomb#0', cardId: 'bomb' };
+	view.update(state);
+	const draw = boardElement.querySelector<HTMLElement>('.hand-panel__draw')!;
+	const picker = () => document.querySelector<HTMLElement>('.popup-menu');
+
+	draw.click();
+	assert.equal(picker(), null, 'what happened is still being said');
+	assert.equal(draw.textContent, 'game.hand_draw');
+	announcements = [];
+	timers[0].callback();
+	assert.equal(draw.nextElementSibling, picker());
+	assert.equal(draw.textContent, 'game.exploding_choose_depth');
+
+	document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+	assert.ok(picker(), 'a touch outside does not answer');
+	key(document.activeElement!, 'Escape');
+	assert.equal(picker(), null);
+	assert.deepEqual(defuseDepths, []);
+	assert.equal(announcements.at(-1), 'game.exploding_bomb_waits');
+
+	const item = view.gameMenuItems()[0];
+	assert.equal(item.label, 'game.exploding_choose_depth');
+	assert.equal(item.disabled, false);
+	assert.notEqual(item.actionKey, 'draw', 'a shake looks for that one');
+	draw.click();
+	picker()!.querySelectorAll('button')[2].click();
+	assert.equal(defuseDepths.length, 1);
+
+	draw.click();
+	state.exploding!.pendingBomb = null as never;
+	view.update(state);
+	assert.equal(picker(), null, 'nothing left to answer');
+	assert.equal(draw.textContent, 'game.hand_draw');
+});
+
 test('a Favor auto-targets the only active rival without opening or announcing a picker', () => {
 	state.exploding!.seats.push({ playerId: 'retired', hand: [], handCount: 0, retired: true });
 	state.players.push({ id: 'retired', name: 'Carla', color: '#5b9b42' });

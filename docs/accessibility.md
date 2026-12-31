@@ -165,6 +165,13 @@ The rest of the games follow the same pattern, from the same parts:
   a phone has no Escape key, and the actions rotor has them too
   where the browser supports it. The orders and displays of the hand, one Tab stop on a keyboard, are one
   button too, **Sort and show cards**: its menu says what is chosen in each group.
+- **A choice about a card** (a target, a colour) is asked with `popupMenu.ask()`: beside the row of that card,
+  never beside whatever has the focus, because Safari does not focus a button that is tapped. On touch it ends
+  with **Close menu**, which cancels as Escape does, and every submenu has **Back** too. A question the game waits
+  for is `mustAnswer`: a touch outside or the start of a scroll leaves it open, and leaving it on purpose answers
+  nothing. Its board must offer a way to ask again, as the draw button does for the bomb of the exploding games.
+- **The draw button says what it does now.** Where drawing means something else for a moment (keep the card just
+  drawn and pass), `drawLabel()` renames the button and its entry in the menu, and a shake does nothing meanwhile.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
   nothing. It is one setting for every game: on in one, on in all.
@@ -175,7 +182,8 @@ The rest of the games follow the same pattern, from the same parts:
   with the focus on its message and no description, and the answers are the next stops; a dialog with a
   field still opens on the field. Nor are the answers an application there, which VoiceOver reads as one more
   stop. Elsewhere it opens on the answer, and NVDA and JAWS read the description
-  on entry. `dialogDescription.ts` is the one place that decides.
+  on entry. `dialogDescription.ts` is the one place that decides, also for the dialogs whose whole surface is
+  worked with the arrows (`operateSurface()`). A dialog opens at once on the control it means to, with `autofocus`.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
 

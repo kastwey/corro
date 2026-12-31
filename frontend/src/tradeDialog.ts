@@ -15,6 +15,7 @@
 import { tSync, money, localizeColor } from './i18nBinder.js';
 import { groupDisplayName } from './localizeSquare.js';
 import { setAnnouncerHost } from './announcer.js';
+import { operateSurface } from './dialogDescription.js';
 import { makeDialogDraggable } from './dialogDrag.js';
 import { RovingCheckboxList } from './accessibleList.js';
 import { MORTGAGE_RATE } from './managePropertiesDialog.js';
@@ -289,7 +290,7 @@ class TradeDialogClass {
 
 		dialog.className = 'game-dialog trade-dialog trade-builder';
 		dialog.innerHTML = `
-			<div class="trade-application" role="application" aria-labelledby="trade-dialog-title">
+			<div class="trade-application">
 				<h2 class="dialog-title" id="trade-dialog-title">${escapeHtml(t('trade_builder_title'))}</h2>
 				<div class="dialog-content trade-builder-content">
 				<div class="trade-row">
@@ -552,7 +553,7 @@ class TradeDialogClass {
 		const valuationText = tradeReviewValuationText(opts.squares, opts.offered, opts.requested);
 
 		dialog.innerHTML = `
-			<div class="trade-application" role="application" aria-labelledby="trade-dialog-title">
+			<div class="trade-application">
 				<h2 class="dialog-title" id="trade-dialog-title">${escapeHtml(t('trade_review_title', { name: opts.initiatorName }))}</h2>
 				<div class="dialog-content trade-review-content">
 					<p class="trade-review-line" tabindex="0" aria-label="${escapeAttr(receiveLabel)}"><strong>${escapeHtml(t('trade_you_receive'))}</strong> ${sideContentHtml(opts.offered)}</p>
@@ -599,7 +600,7 @@ class TradeDialogClass {
 		const dialog = this.ensureDialog();
 		dialog.className = 'game-dialog trade-dialog trade-waiting';
 		dialog.innerHTML = `
-			<div class="trade-application" role="application" aria-labelledby="trade-dialog-title">
+			<div class="trade-application">
 				<h2 class="dialog-title" id="trade-dialog-title">${escapeHtml(t('trade_waiting_title'))}</h2>
 				<div class="dialog-content trade-waiting-content">
 					<p class="trade-waiting-text" tabindex="0">${escapeHtml(t('trade_waiting_message', { name: opts.targetName }))}</p>
@@ -638,7 +639,7 @@ class TradeDialogClass {
 		const dialog = this.ensureDialog();
 		dialog.className = 'game-dialog trade-dialog';
 		dialog.innerHTML = `
-			<div class="trade-application" role="application" aria-labelledby="trade-dialog-title">
+			<div class="trade-application">
 				<h2 class="dialog-title" id="trade-dialog-title">${escapeHtml(title)}</h2>
 				<div class="dialog-content"><p class="trade-message-text" tabindex="0">${escapeHtml(message)}</p></div>
 				<div class="dialog-buttons">
@@ -702,6 +703,7 @@ class TradeDialogClass {
 
 	private openModal(focusTarget: HTMLElement, modal = true): void {
 		const dialog = this.dialog!;
+		operateSurface(dialog.querySelector<HTMLElement>('.trade-application')!, 'trade-dialog-title');
 		// data-modal lets the keyboard layer (and CSS) treat a floating dialog as one more
 		// panel instead of a focus trap. Set BEFORE opening so every observer agrees.
 		dialog.dataset.modal = modal ? 'true' : 'false';
@@ -710,6 +712,7 @@ class TradeDialogClass {
 		dialog.classList.add('dialog--draggable');
 		if (!dialog.open) {
 			this.previousFocus = (document.activeElement as HTMLElement) ?? null;
+			focusTarget.setAttribute('autofocus', ''); // VoiceOver says both controls when it opens on another
 			if (modal) dialog.showModal(); else dialog.show();
 		}
 		if (modal) {

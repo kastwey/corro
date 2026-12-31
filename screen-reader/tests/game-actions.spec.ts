@@ -145,3 +145,27 @@ test('end of a round: NVDA hears the results and the rest, and why a card sent e
 	expect(refusal).toContain('has not started yet');
 	await expect(cards).toHaveCount(10);
 });
+
+test('bomb picker: NVDA hears that leaving it hides nothing, and the draw asks again', async ({ page, nvda }) => {
+	// The deck of the test server is not shuffled: the first card drawn is the bomb.
+	await startBotMatch(page, 'the-mine');
+	await readerOn(page, nvda);
+	await page.locator('.hand-card:not(.hand-card--info)').first().focus();
+	await nvda.press('Space');
+	const top = page.getByRole('menuitem', { name: 'On top (drawn next)' });
+	await expect(top).toBeFocused();
+
+	const left = await heardDuring(nvda, async () => {
+		await nvda.press('Escape');
+		await expect(top).toHaveCount(0);
+	});
+	expect(left).toContain('the bomb still has no place');
+
+	const again = await heardDuring(nvda, async () => {
+		await nvda.press('Space');
+		await expect(top).toBeFocused();
+	});
+	expect(again).toContain('where do you hide the bomb');
+	await nvda.press('Enter');
+	await expect(page.locator('.hand-panel__draw')).toHaveText('Draw a card');
+});

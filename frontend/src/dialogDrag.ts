@@ -96,7 +96,8 @@ export function makeDialogMinimizable(
 		if (minimized) onMinimize?.();
 	});
 
-	dialog.appendChild(btn);
+	// Where it is painted: a flick and Tab meet it right after the title.
+	dialog.querySelector('.dialog-title')!.after(btn);
 	sync();
 	(dialog as unknown as { syncMinimize?: () => void }).syncMinimize = sync;
 	dialog.addEventListener('close', () => { dialog.classList.remove('dialog--minimized'); sync(); });

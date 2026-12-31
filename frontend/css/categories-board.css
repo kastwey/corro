@@ -21,11 +21,11 @@
 .categories-shell {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 1.6fr);
+  grid-template-columns: auto minmax(0, 1.6fr) minmax(0, 1fr);
   grid-template-areas:
-    "hero title"
-    "scores now"
-    "scores work";
+    "hero title title"
+    "now now scores"
+    "work work scores";
   gap: clamp(14px, 2vw, 24px);
   max-width: 1080px;
   margin: 0 auto;

@@ -181,6 +181,9 @@ class AuctionDialogClass {
 		// announcements hosted on <body> (a minimized dialog is still open, so they still play).
 		if (!this.dialog!.open) {
 			describeDialog(this.dialog!, 'auction-dialog-desc');
+			const canBid = data.playerMoney >= this.minBid();
+			this.input.toggleAttribute('autofocus', canBid);
+			this.passBtn.toggleAttribute('autofocus', !canBid);
 			this.dialog!.show();
 		}
 		setAnnouncerHost(null);

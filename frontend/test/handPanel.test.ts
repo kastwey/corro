@@ -261,6 +261,69 @@ test('a repeat Delete while the discard is still travelling does not ask again',
 	dialogButton('common.cancel').click();
 });
 
+test('a discard that never lands can be asked about again, and is never a silent key meanwhile', async (t) => {
+	let answer!: () => void;
+	const deps = (panel as any).deps as HandPanelDeps;
+	deps.onDiscard = c => { discarded.push(c.id); return new Promise<void>((_, reject) => { answer = () => reject(new Error('lost')); }); };
+	const press = (over = {}) => key(rows().find(r => r.dataset.focusId === 'c3')!, 'Delete', over);
+	press();
+	dialogButton('game.hand_discard').click();
+	await settled();
+
+	announced = [];
+	press({ repeat: true });
+	assert.deepEqual(announced, [], 'the key still held down says nothing');
+	press();
+	assert.equal(confirmDialog(), null);
+	assert.deepEqual(announced, ['game.hand_discard_travelling:{"card":"100 km"}']);
+
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const real = window.setTimeout;
+	window.setTimeout = globalThis.setTimeout as unknown as typeof window.setTimeout;
+	t.after(() => { window.setTimeout = real; });
+	answer();
+	await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+	t.mock.timers.tick(1000);
+	press();
+	assert.ok(confirmDialog(), 'refused or lost: the question is asked again');
+	dialogButton('common.cancel').click();
+});
+
+test('a discard still travelling does not pass to the card with the same id in the next hand', () => {
+	((panel as any).discardsInFlight as Set<string>).add('c3');
+	cards = [card({ id: 'c3', label: '50 km', value: 50 }), card({ id: 'd1' }), card({ id: 'd2' })];
+	panel.update();
+	key(rows().find(r => r.dataset.focusId === 'c3')!, 'Delete');
+	assert.ok(confirmDialog());
+	dialogButton('common.cancel').click();
+});
+
+test('a discard the family did not send is not taken for one on its way', () => {
+	((panel as any).deps as HandPanelDeps).onDiscard = () => false;
+	for (let time = 0; time < 2; time++) {
+		key(rows()[0], 'Delete');
+		assert.ok(confirmDialog());
+		dialogButton('game.hand_discard').click();
+	}
+});
+
+test('cards that come back to an empty hand take the focus its message had', () => {
+	const all = cards;
+	cards = [];
+	panel.update();
+	panel.focus();
+	assert.ok((document.activeElement as HTMLElement).classList.contains('hand-panel__empty'));
+	cards = all;
+	panel.update();
+	assert.equal(document.activeElement, rows()[0]);
+});
+
+test('a key held down draws once', () => {
+	key(rows()[0], ' ');
+	key(rows()[0], ' ', { repeat: true });
+	assert.equal(drawn, 1);
+});
+
 test('cancelling the discard keeps the card and returns focus to the hand', () => {
 	const items = rows();
 	items[0].focus();

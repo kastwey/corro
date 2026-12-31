@@ -30,7 +30,7 @@ export interface AssemblyBoardDeps {
 	openGameActions?: (opener: HTMLElement) => void;
 	commands: {
 		play: (instanceId: string, targeting?: { targetPlayerId?: string | null; targetColor?: string | null; giveColor?: string | null }) => void;
-		discard: (instanceIds: string[]) => void;
+		discard: (instanceIds: string[]) => void | Promise<void>;
 	};
 }
 
@@ -126,8 +126,8 @@ export class AssemblyBoard {
 			onDiscard: card => {
 				const gs = this.deps.getGameState();
 				const myId = this.deps.getMyPlayerId();
-				if (!gs || !myId || !this.canActNow(gs, myId)) return;
-				this.deps.commands.discard([card.id]);
+				if (!gs || !myId || !this.canActNow(gs, myId)) return false;
+				return this.deps.commands.discard([card.id]);
 			},
 			announce: text => this.deps.announce(text),
 			t: (key, vars) => this.deps.tSync(key, vars),
@@ -244,19 +244,17 @@ export class AssemblyBoard {
 
 	/** One picker step: auto-select a lone option, otherwise open the popup. */
 	private pick<T>(
+		card: HandCard,
 		items: T[],
 		labelOf: (item: T) => string,
 		title: string,
 		onPick: (item: T) => void,
 	): void {
 		if (items.length === 1) { onPick(items[0]); return; }
-		popupMenu.open({
-			ariaLabel: title,
-			openAnnouncement: title,
-			// Anchor to the focused hand row (unanchored it popped at the viewport's
-			// top-left corner, visually disconnected from the play that opened it).
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: items.map(item => ({ label: labelOf(item), onSelect: () => onPick(item) })),
+		popupMenu.ask({
+			question: title,
+			about: this.hand.cardElement(card.id),
+			choices: items.map(item => ({ label: labelOf(item), onSelect: () => onPick(item) })),
 			announce: text => this.deps.announce(text),
 			onClose: () => this.hand.focus(),
 			// Escape/Tab aborts the WHOLE pending play (the card stays in hand): say so,
@@ -295,9 +293,9 @@ export class AssemblyBoard {
 
 			case 'attack': {
 				const targets = attackTargets(gs, myId, def);
-				this.pick(targets, t => this.victimLabel(t, nameOf, catalog),
+				this.pick(card, targets, t => this.victimLabel(t, nameOf, catalog),
 					this.deps.tSync('game.assembly_pick_victim', { card: card.label }),
-					t => this.pick(t.slots, s => this.slotLabel(s, catalog),
+					t => this.pick(card, t.slots, s => this.slotLabel(s, catalog),
 						this.deps.tSync('game.assembly_pick_slot', { player: nameOf(t.seat) }),
 						s => play({ targetPlayerId: t.seat.playerId, targetColor: s.color })));
 				return;
@@ -305,7 +303,7 @@ export class AssemblyBoard {
 
 			case 'remedy': {
 				const slots = remedySlots(def, seat);
-				this.pick(slots, s => this.slotLabel(s, catalog),
+				this.pick(card, slots, s => this.slotLabel(s, catalog),
 					this.deps.tSync('game.assembly_pick_own_slot', { card: card.label }),
 					s => play({ targetColor: s.color }));
 				return;
@@ -315,23 +313,23 @@ export class AssemblyBoard {
 				switch (def.specialKind) {
 					case 'stealPiece': {
 						const targets = stealTargets(gs, myId);
-						this.pick(targets, t => this.victimLabel(t, nameOf, catalog),
+						this.pick(card, targets, t => this.victimLabel(t, nameOf, catalog),
 							this.deps.tSync('game.assembly_pick_victim', { card: card.label }),
-							t => this.pick(t.slots, s => this.slotLabel(s, catalog),
+							t => this.pick(card, t.slots, s => this.slotLabel(s, catalog),
 								this.deps.tSync('game.assembly_pick_slot', { player: nameOf(t.seat) }),
 								s => play({ targetPlayerId: t.seat.playerId, targetColor: s.color })));
 						return;
 					}
 					case 'swapPiece': {
 						const targets = swapTargets(gs, myId);
-						this.pick(targets, t => this.victimLabel(t, nameOf, catalog),
+						this.pick(card, targets, t => this.victimLabel(t, nameOf, catalog),
 							this.deps.tSync('game.assembly_pick_victim', { card: card.label }),
-							t => this.pick(t.slots, s => this.slotLabel(s, catalog),
+							t => this.pick(card, t.slots, s => this.slotLabel(s, catalog),
 								this.deps.tSync('game.assembly_pick_slot', { player: nameOf(t.seat) }),
 								theirSlot => {
 									const mySlots = seat.slots.filter(mySlot =>
 										canSwapPair(seat, mySlot, t.seat, theirSlot));
-									this.pick(mySlots, s => this.slotLabel(s, catalog),
+									this.pick(card, mySlots, s => this.slotLabel(s, catalog),
 										this.deps.tSync('game.assembly_pick_give_slot'),
 										mySlot => play({
 											targetPlayerId: t.seat.playerId,
@@ -343,7 +341,7 @@ export class AssemblyBoard {
 					}
 					case 'fullSwap': {
 						const rivals = (gs.assembly?.seats ?? []).filter(s => s.playerId !== myId && !s.retired);
-						this.pick(rivals, nameOf,
+						this.pick(card, rivals, nameOf,
 							this.deps.tSync('game.assembly_pick_victim', { card: card.label }),
 							rival => play({ targetPlayerId: rival.playerId }));
 						return;

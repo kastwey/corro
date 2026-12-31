@@ -15,6 +15,7 @@
 // to be able to not-have a button, and hiding one that is always in the document leaves its
 // wrapper behind to be kept in sync by hand — the kind of bookkeeping that silently rots.
 
+import { speechYieldsToFocus } from './browserCapabilities.js';
 import { reconcileChildren } from './domReconcile.js';
 
 export interface ToolbarItem {
@@ -199,6 +200,9 @@ export class RovingToolbar {
 		this.removeHint(button);
 		button.onclick = () => {
 			this.activeIndex = this.buttons.indexOf(button);
+			// Safari does not focus a button that is tapped or clicked, and a dialog opened from here
+			// gives the focus back to whatever had it.
+			if (speechYieldsToFocus(document) && document.activeElement !== button) button.focus({ preventScroll: true });
 			item.onActivate();
 		};
 	}

@@ -135,10 +135,6 @@ export class CategoriesBoard {
 				<h2 class="categories-title"></h2>
 				<p class="categories-subtitle"></p>
 			</div>
-			<section class="categories-scoreboard" aria-labelledby="categories-score-title">
-				<h3 id="categories-score-title"></h3>
-				<ol class="categories-score-list"></ol>
-			</section>
 			<section class="categories-now" aria-labelledby="categories-now-title">
 				<h3 id="categories-now-title"></h3>
 				<p class="categories-now__line"></p>
@@ -188,6 +184,10 @@ export class CategoriesBoard {
 				     spoken to the table as a summary and to each writer as their own result, and
 				     this must never read a third time over the next category. -->
 				<div class="categories-last-ruling" aria-hidden="true" hidden></div>
+			</section>
+			<section class="categories-scoreboard" aria-labelledby="categories-score-title">
+				<h3 id="categories-score-title"></h3>
+				<ol class="categories-score-list"></ol>
 			</section>
 		`;
 		element.appendChild(this.shell);

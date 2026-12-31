@@ -47,7 +47,7 @@ export interface JourneyBoardDeps {
 	commands: {
 		draw: () => void;
 		play: (instanceId: string, targetId?: string | null) => void;
-		discard: (instanceId: string) => void;
+		discard: (instanceId: string) => void | Promise<void>;
 		coup: (accept: boolean) => void;
 	};
 }
@@ -332,9 +332,9 @@ export class JourneyBoard {
 			onDiscard: card => {
 				const gs = this.deps.getGameState();
 				const myId = this.deps.getMyPlayerId();
-				if (!gs || !myId || !this.canActNow(gs, myId)) return;
+				if (!gs || !myId || !this.canActNow(gs, myId)) return false;
 				this.flyCardToCentre(card.id);
-				this.deps.commands.discard(card.id);
+				return this.deps.commands.discard(card.id);
 			},
 			announce: text => this.deps.announce(text),
 			t: (key, vars) => this.deps.tSync(key, vars),
@@ -449,12 +449,10 @@ export class JourneyBoard {
 		const nameOf = (seat: JourneySeatState) =>
 			journeyTeamName(gs, seat, this.deps.tSync)
 				?? gs.players.find(p => p.id === seat.playerId)?.name ?? seat.playerId;
-		popupMenu.open({
-			ariaLabel: this.deps.tSync('game.journey_pick_victim', { card: card.label }),
-			openAnnouncement: this.deps.tSync('game.journey_pick_victim', { card: card.label }),
-			// Anchor to the focused hand row (unanchored it popped at the viewport corner).
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: rivals.map(seat => ({
+		popupMenu.ask({
+			question: this.deps.tSync('game.journey_pick_victim', { card: card.label }),
+			about: this.hand.cardElement(card.id),
+			choices: rivals.map(seat => ({
 				label: nameOf(seat),
 				onSelect: () => {
 					this.flyCardToCentre(card.id);

@@ -16,6 +16,8 @@
 // The keyboard decision and typeahead lookup are extracted as pure functions so they can be
 // unit-tested without a DOM.
 
+import { prefersTouchInteraction } from './browserCapabilities.js';
+import { tSync } from './i18nBinder.js';
 import { humanizeKey } from './keyLabels.js';
 import { matchesShortcut } from './shortcuts.js';
 
@@ -61,6 +63,31 @@ export interface PopupMenuOptions {
 	announce?: (text: string) => void;
 	/** Spoken once when the menu opens (e.g. the square name). */
 	openAnnouncement?: string;
+	/** On a touch screen, end with "Close menu", which leaves as Escape does: onCancel runs. A menu
+	 *  that brings its own closing entry leaves this out. */
+	closeEntry?: boolean;
+	/** The game waits for this answer. A touch outside or the start of a scroll leaves the menu open,
+	 *  and another menu taking its place cancels nothing. Escape and "Close menu" still leave it: the
+	 *  owner must offer a way to open it again, and never answer from onCancel. */
+	mustAnswer?: boolean;
+}
+
+/** A question about something in the page, answered by choosing from a menu beside it. */
+export interface MenuQuestion {
+	question: string;
+	choices: PopupMenuItem[];
+	/** What the question is about: the row of a card, not whatever has the focus. Safari does not
+	 *  focus a button that is tapped. */
+	about: HTMLElement | null;
+	announce: (text: string) => void;
+	onClose: () => void;
+	onCancel: () => void;
+	mustAnswer?: boolean;
+}
+
+/** An entry of the menu itself, not of whoever opened it. */
+interface MenuEntry extends PopupMenuItem {
+	leave?: () => void;
 }
 
 /** Keep the actual menu buttons addressable while the popup is closed, as required by
@@ -227,7 +254,8 @@ class PopupMenu {
 	private menu: HTMLElement | null = null;
 	private release?: () => void;
 	private buttons: HTMLButtonElement[] = [];
-	private items: PopupMenuItem[] = [];
+	private items: MenuEntry[] = [];
+	private mustAnswer = false;
 	private anchor: HTMLElement | null = null;
 	private expansionAnchor: HTMLElement | null = null;
 	private linkedActions?: LinkedMenuActions;
@@ -239,7 +267,7 @@ class PopupMenu {
 	private activeIndex = 0;
 	private menuAriaLabel = '';
 	private readonly parentMenus: {
-		items: PopupMenuItem[];
+		items: MenuEntry[];
 		ariaLabel: string;
 		returnIndex: number;
 	}[] = [];
@@ -247,10 +275,11 @@ class PopupMenu {
 
 	open(opts: PopupMenuOptions): void {
 		// Re-opening replaces any previous menu so the newest opener always wins.
-		if (this.menu) this.close();
+		if (this.menu) this.close(!this.mustAnswer);
 		if (opts.items.length === 0) return;
 
-		this.items = opts.items;
+		this.items = opts.closeEntry ? this.withExits(opts.items) : opts.items;
+		this.mustAnswer = !!opts.mustAnswer;
 		this.menuAriaLabel = opts.ariaLabel;
 		this.parentMenus.length = 0;
 		this.anchor = opts.anchor ?? null;
@@ -283,6 +312,14 @@ class PopupMenu {
 
 		if (opts.openAnnouncement) this.announce?.(opts.openAnnouncement);
 		this.focusItem(0);
+	}
+
+	/** Ask something with a menu. What it is about is not a disclosure: no expanded state on it. */
+	ask({ question, choices, about, ...rest }: MenuQuestion): void {
+		this.open({
+			...rest, items: choices, ariaLabel: question, openAnnouncement: question,
+			anchor: about, reflectAnchorExpansion: false, closeEntry: true,
+		});
 	}
 
 	isOpen(): boolean {
@@ -415,11 +452,21 @@ class PopupMenu {
 			ariaLabel: this.menuAriaLabel,
 			returnIndex: idx,
 		});
-		this.items = item.submenu.items;
+		this.items = this.withExits(item.submenu.items, true);
 		this.menuAriaLabel = item.submenu.ariaLabel ?? item.label;
 		this.renderItems();
 		if (this.menu) this.position(this.menu, this.anchor);
 		this.focusItem(0);
+	}
+
+	/** A finger has neither Escape nor the left arrow: the ways out are entries. */
+	private withExits(items: PopupMenuItem[], back = false): MenuEntry[] {
+		if (!prefersTouchInteraction(document)) return items;
+		return [
+			...items,
+			...(back ? [{ label: tSync('game.actions.menu_back'), leave: () => { this.returnToParentMenu(); } }] : []),
+			{ label: tSync('game.actions.close_menu'), leave: () => this.close() },
+		];
 	}
 
 	private returnToParentMenu(): boolean {
@@ -494,7 +541,8 @@ class PopupMenu {
 			return;
 		}
 		if (result === 'activate') {
-			this.activate(this.activeIndex);
+			// A key held down since before the menu opened chooses nothing.
+			if (!e.repeat) this.activate(this.activeIndex);
 			return;
 		}
 		this.focusItem(result);
@@ -511,6 +559,10 @@ class PopupMenu {
 		}
 		if (item.submenu) {
 			this.openSubmenu(idx);
+			return;
+		}
+		if (item.leave) {
+			item.leave();
 			return;
 		}
 		if (!item.onSelect) return;
@@ -535,6 +587,7 @@ class PopupMenu {
 		if (!this.menu) return;
 		const target = e.target as Node | null;
 		if (target && this.menu.contains(target)) return;
+		if (this.mustAnswer) return;
 		if (this.expansionAnchor?.contains(target)) return; // its click decides: open again, or close
 		this.close();
 	}
