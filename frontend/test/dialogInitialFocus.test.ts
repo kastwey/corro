@@ -92,6 +92,11 @@ test('for VoiceOver a question opens on its message, with no description to repe
 		assert.equal(dialog.querySelector('[aria-describedby]') ?? dialog.getAttribute('aria-describedby'), null);
 		assert.equal(document.activeElement, dialog.querySelector('p'));
 		assert.equal((document.activeElement as HTMLElement).tabIndex, -1, 'not one more Tab stop');
+		assert.equal(dialog.querySelector('[role="application"]'), null, 'nor one more flick before the answers');
+		const [cancel, discard] = dialog.querySelectorAll('button');
+		cancel.focus();
+		cancel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+		assert.equal(document.activeElement, discard, 'the arrows of a keyboard still walk them');
 		close();
 	}
 

@@ -1,4 +1,4 @@
-// dialogDescription.ts — how a dialog says the message it opens with.
+// dialogDescription.ts — how a dialog says the message it opens with, and leads to its answers.
 //
 // NVDA and JAWS read the description of a dialog on entry, and the focus goes straight to its answer.
 // VoiceOver does not: on a Mac it reads the title and ignores the description (WebKit bug 282773), and
@@ -13,6 +13,16 @@ import { speechYieldsToFocus } from './browserCapabilities.js';
 export function describeDialog(dialog: HTMLDialogElement, id: string | null): void {
 	if (id === null || speechYieldsToFocus(document)) dialog.removeAttribute('aria-describedby');
 	else dialog.setAttribute('aria-describedby', id);
+}
+
+/**
+ * Whether the answers are to be operated, not browsed. For NVDA that takes an application, which keeps
+ * it in focus mode; to VoiceOver it is one more stop, "web application", before the first answer.
+ */
+export function operateAnswers(buttons: HTMLElement, on: boolean): void {
+	buttons.toggleAttribute('data-arrow-keys', on);
+	if (on && !speechYieldsToFocus(document)) buttons.setAttribute('role', 'application');
+	else buttons.removeAttribute('role');
 }
 
 /** Where a dialog with a message opens, when that is the message: its first paragraph. */

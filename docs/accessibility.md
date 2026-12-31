@@ -163,7 +163,8 @@ The rest of the games follow the same pattern, from the same parts:
 - **What a dialog says, it says once.** VoiceOver ignores the description of a dialog on a Mac (WebKit bug
   282773) and repeats it before each button on iOS. So on a Mac and on a touch screen a question opens
   with the focus on its message and no description, and the answers are the next stops; a dialog with a
-  field still opens on the field. Elsewhere it opens on the answer, and NVDA and JAWS read the description
+  field still opens on the field. Nor are the answers an application there, which VoiceOver reads as one more
+  stop. Elsewhere it opens on the answer, and NVDA and JAWS read the description
   on entry. `dialogDescription.ts` is the one place that decides.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
