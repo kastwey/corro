@@ -220,7 +220,7 @@ test('passing while my bid leads is refused with its reason, and never leaves me
 	await bid.tap();
 	await expect(pass).toHaveAttribute('aria-disabled', 'true');
 	await expect(pass).toHaveAccessibleDescription(app.serverErrors.HIGHEST_BIDDER_CANNOT_PASS);
-	await pass.tap();
+	await pass.tap({ force: true }); // Playwright takes aria-disabled for a control that nobody can press
 	await expectAnnouncement(ana, new RegExp(app.serverErrors.HIGHEST_BIDDER_CANNOT_PASS));
 	await expect(dialog).toBeVisible();
 	await flushAxeAudit(ana);

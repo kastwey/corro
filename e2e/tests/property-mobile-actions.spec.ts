@@ -448,6 +448,7 @@ test('on a phone the property dialogs have targets a finger hits, and give the f
 	await more.tap();
 	await page.getByRole('menuitem', { name: labels.help_cmd_next_owned, exact: true }).tap();
 	await expect(square).toBeFocused();
+	await more.focus();
 
 	// The board itself is nothing to stand on: the focus goes on to my square.
 	await page.locator('#board').evaluate(el => el.focus());
