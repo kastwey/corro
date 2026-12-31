@@ -233,6 +233,8 @@ public sealed class JourneyFamily : IGameFamily
 	private static JourneyRuntime Runtime(IReadOnlyList<JourneyCardDef> deck, JourneyRulesConfig rules)
 		=> new(JourneyRulebook.Catalog(deck), deck, rules);
 
+	public Task OpenRoundAsync(GameContext context) => JourneyTurnFlow.OpenRoundAsync(context);
+
 	/// <summary>No dice in this family: the turn is draw → play/discard. Rolling must be
 	/// REFUSED here — returning null would mean "use the shared property flow" and the
 	/// server would happily roll two dice in a card game.</summary>

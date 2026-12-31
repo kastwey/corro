@@ -227,6 +227,26 @@ public class DraftTurnFlowTests
 	}
 
 	[Fact]
+	public async Task The_break_between_rounds_has_no_round_winner_and_ranks_by_total()
+	{
+		var (state, plain) = Game(
+			rules: new DraftRulesConfig { Rounds = 2, HandSizeBase = 3 },
+			hands: new[] { ("a", new[] { "bite1" }), ("b", new[] { "bite3" }) });
+		var context = RoundBreakTests.WithBreak(plain);
+		state.Draft!.DrawPile.Add(Inst("caramel-custard", 6));
+		state.Draft!.DrawPile.Add(Inst("caramel-custard", 7));
+		await Pick(context, state, "a", "bite1#0");
+		await Pick(context, state, "b", "bite3#0");
+
+		var pause = state.RoundBreak!;
+		Assert.Empty(pause.WinnerIds);
+		Assert.Equal(new[] { ("b", (int?)3, 3), ("a", (int?)1, 1) }, pause.Rows.Select(row => (row.MemberIds[0], row.Points, row.Total)));
+		Assert.DoesNotContain("game.draft_round_started", Keys(context));
+		await CorroServer.Services.RoundBreaks.OpenAsync(context);
+		Assert.Equal("game.draft_round_started", Keys(context)[^1]);
+	}
+
+	[Fact]
 	public async Task Emptied_hands_score_the_round_and_redeal_the_next()
 	{
 		var (state, context) = Game(

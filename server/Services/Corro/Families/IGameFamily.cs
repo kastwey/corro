@@ -50,6 +50,12 @@ public interface IGameFamily
 	Task<ServerResponse>? ProcessRoll(Func<int> rollSingleDie, Player player, GameContext context);
 
 	/// <summary>
+	/// The next round of the match starts for the players: say so, and whose turn it is. Called once the
+	/// round is dealt and the break before it, if any, is over. Only families with rounds implement it.
+	/// </summary>
+	Task OpenRoundAsync(GameContext context) => Task.CompletedTask;
+
+	/// <summary>
 	/// The authoritative countdown this state is currently running, or null when nothing is
 	/// timed. The session registry samples it on every state change and drives the one shared
 	/// <see cref="IRoundClockService"/> from the answer, so a family with a clock never needs

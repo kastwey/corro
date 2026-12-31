@@ -723,7 +723,15 @@ public sealed class GameSessionRegistry
 
 	/// <summary>The live round clock of a game state, or null when nothing is being timed.</summary>
 	private static RoundClock? RunningClock(GameState? state)
-		=> state is null || state.IsGameOver ? null : GameFamilies.For(state.GameType).RoundClock(state);
+		=> state is null || state.IsGameOver ? null
+			: state.RoundBreak is { } pause ? new RoundClock(pause.StartedAt, pause.DurationSeconds)
+			: GameFamilies.For(state.GameType).RoundClock(state);
+
+	/// <summary>What the end of that clock does.</summary>
+	private static GameCommand? ExpireCommand(GameState state)
+		=> state.RoundBreak is not null
+			? new EndRoundBreakCommand { PlayerId = state.CurrentTurn ?? string.Empty }
+			: GameFamilies.For(state.GameType).ExpireRoundCommand(state);
 
 	/// <summary>
 	/// Resolve the pending exploding action once its Nope window elapsed, by executing the
@@ -767,7 +775,7 @@ public sealed class GameSessionRegistry
 		{
 			if (!_gameServices.TryGetValue(gameId, out var gameService)
 				|| gameService.GameState is not { } state
-				|| GameFamilies.For(state.GameType).ExpireRoundCommand(state) is not { } expire)
+				|| ExpireCommand(state) is not { } expire)
 			{
 				return;
 			}

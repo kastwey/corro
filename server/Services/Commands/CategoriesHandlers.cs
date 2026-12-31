@@ -102,7 +102,8 @@ public static class CategoriesRoundFlow
 		var runtime = context.Family<CategoriesRuntime>();
 		var round = state.Round;
 
-		foreach (var score in CategoriesRulebook.ScoreRound(state, round, runtime.Rules))
+		var scores = CategoriesRulebook.ScoreRound(state, round, runtime.Rules).ToList();
+		foreach (var score in scores)
 		{
 			await context.Announce("game.categories_round_scored", VisualNarrativeVars.Add(new()
 			{
@@ -150,7 +151,16 @@ public static class CategoriesRoundFlow
 		}
 
 		context.GameState.CurrentTurn = state.Round.JudgeId;
-		await CategoriesFamily.AnnounceRoundPreparingAsync(context.Announce, context.GameState);
+		await RoundBreaks.BeginAsync(context, round.RoundNumber, state.Players
+			.Where(entry => seatOrder.Contains(entry.PlayerId))
+			.OrderByDescending(entry => entry.Score)
+			.Select(entry => new RoundBreakRow
+			{
+				MemberIds = [entry.PlayerId],
+				// The judge wrote nothing, which is not the same as scoring nothing.
+				Points = scores.FirstOrDefault(score => score.PlayerId == entry.PlayerId)?.Points,
+				Total = entry.Score,
+			}));
 		return new CategoriesActionResponse { Action = "rule", RoundEnded = true };
 	}
 }

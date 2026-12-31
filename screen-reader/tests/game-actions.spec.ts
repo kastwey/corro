@@ -136,7 +136,7 @@ test('touch hand: NVDA hears each card as one button, and why the one just activ
 	await expect(page.locator('.hand-card')).toHaveCount(count);
 });
 
-test('end of a round: NVDA hears the results and the rest, and why a card sent early is refused', async ({ page, nvda }) => {
+test('end of a round: NVDA lands on the results, reads them at its own pace, and Ready starts the next round', async ({ page, nvda }) => {
 	await startBotMatch(page, 'grand-tapas-feast');
 	await readerOn(page, nvda);
 	const cards = page.locator('.hand-card:not(.hand-card--info)');
@@ -145,20 +145,26 @@ test('end of a round: NVDA hears the results and the rest, and why a card sent e
 		await cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
 		await expect(cards).toHaveCount(left);
 	}
-	expect((await page.request.post('/e2e/round-pause/60')).ok()).toBe(true);
+	expect((await page.request.post('/e2e/round-break/60')).ok()).toBe(true);
 	// A key of NVDA inside heardDuring would wait for the log that heardDuring is still filling.
-	const pick = () => cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
-	const results = await heardDuring(nvda, async () => {
-		await pick();
-		await expect(cards).toHaveCount(10);
+	const results = page.getByRole('dialog', { name: 'End of round 1' });
+	const opening = await heardDuring(nvda, async () => {
+		await cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
+		await expect(results.getByRole('heading')).toBeFocused();
 	});
-	expect(results).toMatch(/round 1: you score.*the game goes on in 60 seconds/);
+	expect(opening).toContain('end of round 1');
+	expect(opening).toMatch(/round 1: you score/);
+	expect(opening, 'the next round is not announced yet').not.toContain('round 2:');
 
-	const refusal = await heardDuring(nvda, async () => {
-		await pick();
-		await expect(page.locator('.board-toast')).toContainText('has not started yet');
+	await nvda.press('Tab');
+	const ready = results.getByRole('button', { name: 'Ready' });
+	await expect(ready).toBeFocused();
+	const start = await heardDuring(nvda, async () => {
+		await ready.dispatchEvent('click');
+		await expect(results).toHaveCount(0);
+		await expect(page.locator('.hand-card:focus-within')).toHaveCount(1);
 	});
-	expect(refusal).toContain('has not started yet');
+	expect(start).toMatch(/round 2: 10 .*dealt/);
 	await expect(cards).toHaveCount(10);
 });
 

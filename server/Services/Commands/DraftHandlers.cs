@@ -159,7 +159,8 @@ public static class DraftTurnFlow
 		}
 
 		// The hands ran out: score the round out loud, one line per seat.
-		foreach (var score in DraftRulebook.ScoreRound(draft, runtime.Catalog, runtime.Rules))
+		var scores = DraftRulebook.ScoreRound(draft, runtime.Catalog, runtime.Rules).ToList();
+		foreach (var score in scores)
 		{
 			var name = context.GameState.Players.FirstOrDefault(p => p.Id == score.Seat.PlayerId)?.Name
 				?? score.Seat.PlayerId;
@@ -177,17 +178,29 @@ public static class DraftTurnFlow
 		{
 			draft.Round++;
 			DraftRulebook.DealRound(draft, runtime.Rules);
-			await context.Announce("game.draft_round_started", VisualNarrativeVars.Add(new()
-			{
-				["round"] = draft.Round,
-				["count"] = DraftRulebook.HandSizeFor(runtime.Rules, draft.Seats.Count),
-			}, "deck-shuffle"));
-			await RoundPause.BeginAsync(context);
+			await RoundBreaks.BeginAsync(context, round, scores.OrderByDescending(score => score.Total)
+				.Select(score => new RoundBreakRow
+				{
+					MemberIds = [score.Seat.PlayerId],
+					Points = score.Points,
+					Total = score.Total,
+				}));
 			return (true, false);
 		}
 
 		await EndGameAsync(context);
 		return (true, true);
+	}
+
+	/// <summary>The round just dealt starts.</summary>
+	public static Task OpenRoundAsync(GameContext context)
+	{
+		var draft = context.GameState.Draft!;
+		return context.Announce("game.draft_round_started", VisualNarrativeVars.Add(new()
+		{
+			["round"] = draft.Round,
+			["count"] = DraftRulebook.HandSizeFor(context.Family<DraftRuntime>().Rules, draft.Seats.Count),
+		}, "deck-shuffle"));
 	}
 
 	/// <summary>Game end: the dessert race (bonus/penalty lines for the affected seats),

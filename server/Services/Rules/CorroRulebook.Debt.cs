@@ -364,11 +364,15 @@ public partial class CorroRulebook
 				// (A running auction passes the turn itself when it ends.)
 				context.Helper.NextTurn();
 				var next = context.Helper.GetCurrentPlayer();
-				await context.Announce("game.turn_of", new Dictionary<string, object>
+				// Between rounds nobody has the turn yet: the round says whose it is when it opens.
+				if (context.GameState.RoundBreak is null)
 				{
-					["player"] = next?.Name ?? "",
-					["actorId"] = next?.Id ?? ""
-				});
+					await context.Announce("game.turn_of", new Dictionary<string, object>
+					{
+						["player"] = next?.Name ?? "",
+						["actorId"] = next?.Id ?? ""
+					});
+				}
 			}
 		}
 

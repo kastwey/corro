@@ -603,6 +603,11 @@ export class GameManager {
 		await this.send({ $type: 'ROLL_DICE' }, { requireTurn: true });
 	}
 
+	/** Between rounds: no more time needed with the results. */
+	async roundReady(round: number): Promise<void> {
+		await this.send({ $type: 'ROUND_READY', round });
+	}
+
 	/** Race family: answer the pending "which piece moves?" choice. */
 	async moveRacePiece(pieceIndex: number): Promise<void> {
 		await this.send({ $type: 'MOVE_RACE_PIECE', pieceIndex }, { requireTurn: true });

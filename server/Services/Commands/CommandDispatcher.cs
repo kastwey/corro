@@ -67,6 +67,10 @@ public class CommandDispatcher
 		RegisterHandler(new ForbiddenViolationHandler());
 		RegisterHandler(new ForbiddenExpireTurnHandler());
 
+		// The break between rounds, in every family that has them
+		RegisterHandler(new RoundReadyHandler());
+		RegisterHandler(new EndRoundBreakHandler());
+
 		// Categories family: the judge starts and rules the round, the writers fill their sheets,
 		// and the authoritative clock closes the writing phase.
 		RegisterHandler(new CategoriesStartRoundHandler());
@@ -200,14 +204,15 @@ public class CommandDispatcher
 	}
 
 	/// <summary>
-	/// The rest between two rounds: the next one is dealt, but nobody plays in it until the results
-	/// have had time to be heard. Reading the table is always allowed, and so is leaving it. Pure for
-	/// unit testing.
+	/// The break between two rounds: the next one is dealt, but nobody plays in it while the results
+	/// are on screen. Reading the table is always allowed, and so is leaving it: the seat goes either
+	/// way, and a match that did not hear of it would wait for that player forever. Pure for unit testing.
 	/// </summary>
-	public static string? CheckRoundPause(GameCommand command, GameState state)
-		=> command.MutatesState && command is not DeclareBankruptcyCommand && RoundPause.Remaining(state, DateTime.UtcNow) > TimeSpan.Zero
-			? RoundPause.ErrorCode
-			: null;
+	public static string? CheckRoundBreak(GameCommand command, GameState state)
+		=> state.RoundBreak is not null && command.MutatesState
+			&& command is not (RoundReadyCommand or EndRoundBreakCommand or DeclareBankruptcyCommand)
+				? RoundBreaks.ErrorCode
+				: null;
 
 	/// <summary>
 	/// The pre-dispatch gate, in order: turn ownership first (a turn-bound command from anyone
@@ -226,7 +231,7 @@ public class CommandDispatcher
 		(CheckTradeFreeze, "A trade is in progress"),
 		(CheckAuctionFreeze, "An auction is in progress"),
 		(CheckBusChoiceFreeze, "A bonus-die movement choice is required"),
-		(CheckRoundPause, "The next round has not started yet"),
+		(CheckRoundBreak, "The next round has not started yet"),
 	};
 
 	/// <summary>

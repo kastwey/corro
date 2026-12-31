@@ -384,6 +384,23 @@ public static class SheddingTurnFlow
 		});
 	}
 
+	/// <summary>The round just dealt starts: its opening card, and who leads.</summary>
+	public static async Task OpenRoundAsync(GameContext context)
+	{
+		var shedding = context.GameState.Shedding!;
+		var runtime = context.Family<SheddingRuntime>();
+		await context.Announce("game.shedding_round_started", VisualNarrativeVars.Add(new()
+		{
+			["round"] = shedding.Round,
+			["count"] = runtime.Rules.HandSize,
+			["card"] = runtime.Catalog[shedding.DiscardPile[^1].CardId].NameKey,
+		}, "deck-shuffle"));
+		if (context.Helper.GetCurrentPlayer() is { } leader)
+		{
+			await context.Announce("game.turn_of", new() { ["player"] = leader.Name, ["actorId"] = leader.Id });
+		}
+	}
+
 	/// <summary>The hand emptied: bank the points the round left in every hand — to the winner
 	/// under "collect" scoring, against each holder under "penalty" — and either open the next
 	/// round (the winner leads it either way) or close the match.</summary>
@@ -435,20 +452,19 @@ public static class SheddingTurnFlow
 		if (!SheddingRulebook.MatchOver(shedding, runtime.Rules))
 		{
 			shedding.Round++;
-			var opener = SheddingRulebook.DealRound(shedding, runtime.Deck, runtime.Rules, random);
+			SheddingRulebook.DealRound(shedding, runtime.Deck, runtime.Rules, random);
 			context.GameState.CurrentTurn = winner.Id; // the round winner leads the next
-			await context.Announce("game.shedding_round_started", VisualNarrativeVars.Add(new()
-			{
-				["round"] = shedding.Round,
-				["count"] = runtime.Rules.HandSize,
-				["card"] = opener.NameKey,
-			}, "deck-shuffle"));
-			await RoundPause.BeginAsync(context);
-			await context.Announce("game.turn_of", new()
-			{
-				["player"] = winner.Name,
-				["actorId"] = winner.Id,
-			});
+			var ranked = shedding.Seats.Where(seat => context.GameState.Players.Any(p => p.Id == seat.PlayerId && !p.IsBankrupt));
+			await RoundBreaks.BeginAsync(context, round,
+				(penalty ? ranked.OrderBy(seat => seat.Score) : ranked.OrderByDescending(seat => seat.Score))
+					.Select(seat => new RoundBreakRow
+					{
+						MemberIds = [seat.PlayerId],
+						Points = seat.PlayerId == winner.Id ? score.Points
+							: score.Banked.FirstOrDefault(bank => bank.Seat.PlayerId == seat.PlayerId)?.Points ?? 0,
+						Total = seat.Score,
+					}),
+				winner.Id);
 			return (true, false);
 		}
 

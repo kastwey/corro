@@ -270,8 +270,8 @@ public record GameState
 	/// <summary>Public platform state: the host currently allows players to opt in to the
 	/// LiveKit voice room. Audio and participant presence remain outside persisted game rules.</summary>
 	public bool VoiceChatEnabled { get; set; }
-	/// <summary>Until when the table rests before the round just dealt (see RoundPause).</summary>
-	public DateTime? RoundPauseUntil { get; set; }
+	/// <summary>The results of the last round, while the table hears them and nobody plays.</summary>
+	public RoundBreak? RoundBreak { get; set; }
 	/// <summary>Race-family sub-state (pieces, pending piece choice, bonuses). Null otherwise.</summary>
 	public RaceState? Race { get; set; }
 	/// <summary>The race board definition (circuit/seats/safe squares), shipped to the client the

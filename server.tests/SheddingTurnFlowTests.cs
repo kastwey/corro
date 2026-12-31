@@ -372,6 +372,33 @@ public class SheddingTurnFlowTests
 
 	// ── Rounds and the match under PENALTY scoring ────────────────────────────
 
+	[Theory]
+	[InlineData("collect", 62, 0, 0)]
+	[InlineData("penalty", 0, 57, 5)]
+	public async Task The_break_between_rounds_puts_whoever_is_ahead_first(string scoring, int a, int b, int c)
+	{
+		var (state, plain) = Game(
+			rules: new SheddingRulesConfig { Scoring = scoring },
+			hands: new[]
+			{
+				("a", new[] { "red-7" }),
+				("b", new[] { "wild", "blue-7" }),
+				("c", new[] { "blue-5" }),
+			});
+		var context = RoundBreakTests.WithBreak(plain);
+		await Play(context, state, "a", "red-7#0");
+
+		var pause = state.RoundBreak!;
+		Assert.Equal(["a"], pause.WinnerIds);
+		Assert.Equal("a", pause.Rows[0].MemberIds[0]);
+		Assert.Equal(new int?[] { a, b, c }, "abc".Select(id => pause.Rows.Single(row => row.MemberIds[0] == id.ToString()).Points));
+		if (scoring == "penalty") Assert.Equal("b", pause.Rows[^1].MemberIds[0]);
+		Assert.DoesNotContain("game.shedding_round_started", Keys(context));
+
+		await CorroServer.Services.RoundBreaks.OpenAsync(context);
+		Assert.Equal(new[] { "game.shedding_round_started", "game.turn_of_self", "game.turn_of" }, Keys(context)[^3..]);
+	}
+
 	[Fact]
 	public async Task Penalty_scoring_speaks_the_winner_s_empty_bank_and_each_rival_s_own_points()
 	{

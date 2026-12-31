@@ -228,6 +228,8 @@ public sealed class SheddingFamily : IGameFamily
 	private static SheddingRuntime Runtime(IReadOnlyList<SheddingCardDef> deck, SheddingRulesConfig rules)
 		=> new(SheddingRulebook.Catalog(deck), deck, rules);
 
+	public Task OpenRoundAsync(GameContext context) => SheddingTurnFlow.OpenRoundAsync(context);
+
 	/// <summary>No dice in this family: the turn is play-or-draw. Rolling must be
 	/// REFUSED — null would mean "use the shared property flow".</summary>
 	public Task<ServerResponse>? ProcessRoll(Func<int> rollSingleDie, Player player, GameContext context)

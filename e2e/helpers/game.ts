@@ -34,10 +34,10 @@ export async function resetDice(): Promise<void> {
 	if (!res.ok) throw new Error(`resetDice failed: HTTP ${res.status}`);
 }
 
-/** Give the matches a rest between rounds, as in production. resetDice() takes it away again. */
-export async function setRoundPause(seconds: number): Promise<void> {
-	const res = await fetch(`${E2E_BASE_URL}/e2e/round-pause/${seconds}`, { method: 'POST' });
-	if (!res.ok) throw new Error(`setRoundPause failed: HTTP ${res.status}`);
+/** Give the matches a break between rounds, as in production. resetDice() takes it away again. */
+export async function setRoundBreak(seconds: number): Promise<void> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/round-break/${seconds}`, { method: 'POST' });
+	if (!res.ok) throw new Error(`setRoundBreak failed: HTTP ${res.status}`);
 }
 
 /**

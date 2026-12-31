@@ -484,10 +484,28 @@ public static class JourneyTurnFlow
 		// Same match, next hand: fresh deal, scores carried; the rotation simply continues.
 		var left = context.GameState.Players.Where(p => p.IsBankrupt).Select(p => p.Id).ToHashSet();
 		context.GameState.Journey = JourneyRulebook.StartNextHand(journey, runtime.Deck, runtime.Rules, random, left);
+		context.Helper.NextTurn();
+		await RoundBreaks.BeginAsync(context, journey.Round,
+			context.GameState.Journey.Seats.Where(seat => !seat.Retired).OrderByDescending(seat => seat.Score)
+				.Select(seat => new RoundBreakRow
+				{
+					MemberIds = seat.Members.Select(member => member.PlayerId).ToList(),
+					TeamIndex = seat.Members.Count > 1 ? journey.Seats.FindIndex(s => s.PlayerId == seat.PlayerId) : null,
+					Points = scores.FirstOrDefault(score => score.PlayerId == seat.PlayerId)?.Total ?? 0,
+					Total = seat.Score,
+				}),
+			completer is null ? [] : JourneyRulebook.SeatOf(journey, completer.Id).Members.Select(member => member.PlayerId).ToArray());
+	}
+
+	/// <summary>The hand just dealt starts, with the player the turn passed to.</summary>
+	public static async Task OpenRoundAsync(GameContext context)
+	{
 		await context.Announce("game.journey_new_hand", VisualNarrativeVars.Add(
-			new() { ["round"] = context.GameState.Journey.Round }, "deck-shuffle"));
-		await RoundPause.BeginAsync(context);
-		await EndJourneyTurnAsync(context);
+			new() { ["round"] = context.GameState.Journey!.Round }, "deck-shuffle"));
+		if (context.Helper.GetCurrentPlayer() is { } next)
+		{
+			await context.Announce("game.turn_of", new() { ["player"] = next.Name, ["actorId"] = next.Id });
+		}
 	}
 }
 

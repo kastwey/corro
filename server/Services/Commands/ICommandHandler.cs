@@ -71,8 +71,8 @@ public class GameContext
 	/// </summary>
 	public required IRandomSource Random { get; init; }
 
-	/// <summary>The rest between two rounds; none unless the host of the match sets one.</summary>
-	public TimeSpan RoundPause { get; init; }
+	/// <summary>The most a break between two rounds lasts; without one the next round starts at once.</summary>
+	public TimeSpan RoundBreak { get; init; }
 
 	public required Func<string, Dictionary<string, object>?, Task> Announce { get; init; }
 

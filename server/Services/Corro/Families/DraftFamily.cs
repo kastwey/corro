@@ -182,6 +182,8 @@ public sealed class DraftFamily : IGameFamily
 	private static DraftRuntime Runtime(IReadOnlyList<DraftCardDef> deck, DraftRulesConfig rules)
 		=> new(DraftRulebook.Catalog(deck), deck, rules);
 
+	public Task OpenRoundAsync(GameContext context) => DraftTurnFlow.OpenRoundAsync(context);
+
 	/// <summary>No dice in this family: the whole game is pick → reveal → pass. Rolling
 	/// must be REFUSED — null would mean "use the shared property flow".</summary>
 	public Task<ServerResponse>? ProcessRoll(Func<int> rollSingleDie, Player player, GameContext context)

@@ -58,9 +58,13 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   button again right after it is activated, even when the focus stays there, and a line that arrives
   at that moment is lost. The delay was found on a real iPhone; no browser test can hear it.
 
-- **Nobody plays over the results of a round.** The next round is dealt at once, but the server refuses
-  every move in it for ten seconds and the bots wait as well (`RoundPause.cs`). The table hears how
-  long the rest is, and a move sent early is refused with the reason.
+- **Between rounds there is a screen of its own.** A round that ends without ending the match opens a
+  reading dialog (`roundBreak.ts`) with its results: the focus starts on the title and the table behind
+  is neither seen nor reachable. The next round is dealt but not announced, the server refuses every
+  move in it and the bots stay still (`RoundBreaks.cs`). It starts when every person presses Ready, or
+  after thirty seconds at most; the family's `OpenRoundAsync` then says the opening lines and the focus
+  goes to the game. The countdown is text to consult, outside any live region: it is spoken once, at
+  five seconds. A new family with rounds calls `RoundBreaks.BeginAsync` instead of announcing them itself.
 
 - **A card that arrives on a touch screen is attached twice.** VoiceOver on iOS can skip an item added
   to the list its cursor is in ([WebKit 222613](https://bugs.webkit.org/show_bug.cgi?id=222613), fixed

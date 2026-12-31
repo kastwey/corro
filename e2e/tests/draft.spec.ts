@@ -13,6 +13,7 @@
 // deals them (the 4 pinzas sit right before the round-one tail), so the double pick
 // rides the REAL multi-select mode (Ctrl+Space, Space marks, Enter sends).
 
+import type { Page } from '@playwright/test';
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
@@ -22,7 +23,7 @@ import {
 	joinGame,
 	newPlayerPage,
 	resetDice,
-	setRoundPause,
+	setRoundBreak,
 	startGame,
 } from '../helpers/game';
 
@@ -139,7 +140,7 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 		await berto.keyboard.press('Enter');
 		await expectAnnouncement(ana, new RegExp(`cinta de bandejas: ${10 - trick} tapas`));
 	}
-	await setRoundPause(8);
+	await setRoundBreak(60);
 	await expect(anaCards).toHaveCount(1);
 	await expect(berto.locator('.hand-card:not(.hand-card--info)')).toHaveCount(1);
 	await ana.locator('#board').focus();
@@ -147,25 +148,48 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 	await berto.locator('#board').focus();
 	await berto.keyboard.press('Enter');
 
-	// ── The hands ran out: the round is scored out loud and round two is dealt. ──
+	// ── The hands ran out: the round is scored out loud. ──
 	await expectAnnouncement(ana, /Ronda 1: sumas \d+ puntos, \d+ en total/);
 	await expectAnnouncement(ana, /Ronda 1: Berto suma \d+ puntos/);
+
+	// ── Between rounds there is a screen of its own: the results, on a page to read. ──
+	const labels = appI18n('es').game;
+	const breakOf = (page: Page) => page.getByRole('dialog', { name: 'Fin de la ronda 1' });
+	await expect(breakOf(ana).getByRole('heading', { name: 'Fin de la ronda 1' })).toBeFocused();
+	const results = breakOf(ana).getByRole('row');
+	await expect(results).toHaveCount(3);
+	await expect(breakOf(ana).getByRole('rowheader', { name: /Ana/ })).toBeVisible();
+	await expect(breakOf(ana)).toContainText(/La ronda 2 empieza en \d+ segundos/);
+	await flushAxeAudit(ana);
+	// The table behind belongs to a round that has not started: nothing of it is seen or reached.
+	const behind = await breakOf(ana).evaluate(dialog => getComputedStyle(dialog, '::backdrop').backgroundColor);
+	expect(behind).toMatch(/^rgb\(/);
+	await ana.keyboard.press('Escape');
+	await expect(breakOf(ana)).toBeVisible();
+	const opened = () => ana.evaluate(() => ((window as any).__announcements as string[]).some(line => /Ronda 2: se reparten/.test(line)));
+	expect(await opened()).toBe(false);
+
+	// ── Ana is ready; the button stays, and says whom the round waits for. ──
+	const ready = breakOf(ana).getByRole('button', { name: labels.round_break_ready });
+	await ready.click();
+	await expectAnnouncement(ana, new RegExp(labels.round_ready_self));
+	await expect(ready).toHaveAttribute('aria-disabled', 'true');
+	await expect(ready).toHaveAccessibleDescription('Falta que pulsen Listo: Berto.');
+	await expect(ready).toBeFocused();
+	await flushAxeAudit(ana);
+
+	// ── Berto reloads in the middle, finds the same screen, and the round starts with their button. ──
+	await flushAxeAudit(berto);
+	await berto.reload();
+	await expect(breakOf(berto)).toBeVisible();
+	await breakOf(berto).getByRole('button', { name: labels.round_break_ready }).click();
+	for (const page of [ana, berto]) {
+		await expect(breakOf(page)).toHaveCount(0);
+		await expect(page.locator('.hand-card:focus-within')).toHaveCount(1);
+	}
 	await expectAnnouncement(ana, /Ronda 2: se reparten 10 cartas/);
 	await expect(anaCards).toHaveCount(10);
-
-	// ── The table rests so that the results are heard: a card sent early is refused aloud,
-	// the piles can be read meanwhile, and then the round goes on by itself. ──
-	await expectAnnouncement(ana, /La partida sigue en 8 segundos/);
-	await anaCards.first().focus();
-	await ana.keyboard.press('Enter');
-	await expectAnnouncement(ana, new RegExp(appI18n('es').serverErrors.ROUND_PAUSE));
-	await expect(anaCards).toHaveCount(10);
-	await expect(ana.locator('.draft-piles [data-pile="deck"] .gcard__back-label')).toHaveText('69');
-	await ana.locator('.hand-card').first().focus();
-	await ana.keyboard.press('d');
-	await expectAnnouncement(ana, /Mazo: 69 cartas/);
-	await flushAxeAudit(ana);
-	await ana.waitForTimeout(8000);
+	await setRoundBreak(0);
 
 	// ── Round two dealt the tongs. Trick 1: Ana serves them (a plain pick). ──
 	await ana.locator('#board').focus();

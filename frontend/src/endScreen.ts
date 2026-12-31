@@ -113,6 +113,14 @@ export function computeStandings(state: GameState, winnerIds?: Set<string>): Sta
 	return rows;
 }
 
+/** One side of a match in words: a name, or "the red team: Ana and Berto". */
+export function sideName(state: GameState, memberIds: string[], teamIndex?: number | null): string {
+	const members = joinList(memberIds.map(id => state.players?.find(p => p.id === id)?.name ?? id));
+	return teamIndex != null && memberIds.length > 1
+		? tSync('game.end_team_members', { team: teamDisplayName(teamIndex, (k, v) => tSync(k, v)), members })
+		: members;
+}
+
 /**
  * The rows to show: the server's sealed table when the family sealed one, and the plain ranked
  * list of players otherwise. A team row names the team first and its members after — the same
@@ -126,19 +134,11 @@ export function standingsRows(state: GameState, winnerIds?: Set<string>): Standi
 	if (!sides || sides.length === 0) return computeStandings(state, winners);
 
 	const players = state.players ?? [];
-	const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? id;
 	return sides.map(side => {
-		const members = joinList(side.memberIds.map(nameOf));
-		const named = side.teamIndex != null && side.memberIds.length > 1
-			? tSync('game.end_team_members', {
-				team: teamDisplayName(side.teamIndex, (k, v) => tSync(k, v)),
-				members,
-			})
-			: members;
 		return {
 			playerId: side.memberIds[0] ?? '',
 			memberIds: side.memberIds,
-			name: named,
+			name: sideName(state, side.memberIds, side.teamIndex),
 			place: side.place,
 			isBankrupt: side.memberIds.every(id => players.find(p => p.id === id)?.isBankrupt === true),
 			isWinner: side.memberIds.some(id => winners.has(id)),

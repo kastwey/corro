@@ -38,6 +38,7 @@ import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildPropertyRulesLines } from './rulesSummaries.js';
 import { loadBoardHelp, showBoardHelpDialog } from './boardHelp.js';
 import { resetEndScreen, showEndScreen } from './endScreen.js';
+import { RoundBreakScreen } from './roundBreak.js';
 import { tableView } from './tableView.js';
 import { teamPanel } from './teamPanel.js';
 import { promptForBotName } from './lobby/botNameForm.js';
@@ -1569,6 +1570,13 @@ async function initBoard() {
 	 * always did — and re-armed when a match begins at a table (see the gameStarted handler).
 	 */
 	let focusGameOnNextState = true;
+	const roundBreak = new RoundBreakScreen({
+		getMyPlayerId: () => gameManager.getMyPlayerId(),
+		ready: round => { void gameManager.roundReady(round); },
+		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
+		answer: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
+		onClosed: () => { focusGameOnNextState = true; },
+	});
 
 	/**
 	 * A package brings its own WORDS (the board's vocabulary and announcements) and its own GUIDE
@@ -1759,14 +1767,18 @@ async function initBoard() {
 			onDismissed: () => tableView.show({ focus: true }),
 		});
 		}
+		roundBreak.update(gs);
 		// A match that started while this page was at its table: the surface is built now, so
 		// focus can go through the board container, which forwards it to the family's home.
 		if (focusGameOnNextState && !gs.isGameOver) {
 		focusGameOnNextState = false;
 		setTimeout(() => {
 			// Property and chess tell a new player where they stand; elsewhere the opening lines do.
-			if (currentFamilyView() && !chessMatchActive()) quietly(() => board.focus());
-			else board.focus();
+			const family = currentFamilyView();
+			if (!family || chessMatchActive()) board.focus();
+			// Not through the container when the family has a home: on a touch screen, focus that comes
+			// from inside it (a closed dialog gives it back there) is taken for somebody leaving.
+			else if (!family.onBoardFocus?.(true)) quietly(() => board.focus());
 		}, 0);
 		}
 	});
@@ -1777,6 +1789,8 @@ async function initBoard() {
 	// that synthetic emit must never flush a movement armed but not yet applied.
 	announcementGate?.onStateApplied(gs);
 	});
+
+	gameManager.on('roundClockTick', ({ secondsRemaining }) => roundBreak.tick(secondsRemaining));
 
 	// Reflect the live SignalR connection state in the connection panel.
 	gameManager.on('connectionStatusChanged', ({ status }) => {

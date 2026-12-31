@@ -266,6 +266,8 @@ public sealed class CategoriesFamily : IGameFamily
 
 	public bool SnapshotCarriesRules => true;
 
+	public Task OpenRoundAsync(GameContext context) => AnnounceRoundPreparingAsync(context.Announce, context.GameState);
+
 	public Task<ServerResponse>? ProcessRoll(Func<int> rollSingleDie, Player player, GameContext context)
 		=> null;
 

@@ -323,6 +323,8 @@ public sealed class ForbiddenFamily : IGameFamily
 
 	public bool SnapshotCarriesRules => true;
 
+	public Task OpenRoundAsync(GameContext context) => AnnouncePreparingTurnAsync(context.Announce, context.GameState);
+
 	public Task<ServerResponse>? ProcessRoll(Func<int> rollSingleDie, Player player, GameContext context)
 		=> null;
 

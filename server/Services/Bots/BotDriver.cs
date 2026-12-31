@@ -235,13 +235,6 @@ public sealed class BotDriver
 		if (!policy.ThinksDuringPause)
 		{
 			await Task.Delay(_options.ActionDelay, stop);
-			// Nor does a bot talk over the results of a round. Only what is left: its own pause counts.
-			// A timer may wake a moment early, and the move would then be refused: hence the loop.
-			while (attachment.Service.GameState is { } resting
-				&& RoundPause.Remaining(resting, DateTime.UtcNow) is var rest && rest > TimeSpan.Zero)
-			{
-				await Task.Delay(rest + TimeSpan.FromMilliseconds(1), stop);
-			}
 		}
 
 		// Cleared BEFORE looking: whatever happens from here on is seen by the next pass.
@@ -253,6 +246,12 @@ public sealed class BotDriver
 		if (IsFinished(attachment))
 		{
 			Detach(gameId, attachment);
+			return true;
+		}
+
+		// Nobody plays between rounds. The state that opens the next one wakes the bots again.
+		if (attachment.Service.GameState?.RoundBreak is not null)
+		{
 			return true;
 		}
 
