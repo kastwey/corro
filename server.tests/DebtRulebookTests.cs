@@ -673,4 +673,87 @@ public class DebtRulebookTests
 		// Draining clears the set.
 		Assert.Empty(context.Helper.DrainMoneyGainers());
 	}
+
+	// ── Leaving: what the shared path owes every family ───────────────────────
+
+	[Fact]
+	public async Task Leaving_after_getting_home_keeps_the_place_and_the_turn()
+	{
+		var players = new[] { TestFixtures.NewPlayer("a"), TestFixtures.NewPlayer("b"), TestFixtures.NewPlayer("c") };
+		players[0].Status = PlayerStatus.Finished;
+		players[0].FinishPlace = 1;
+		var state = TestFixtures.NewState(players);
+		state.CurrentTurn = "b";
+		var context = TestFixtures.NewContext(state);
+
+		await new CorroRulebook().DeclareBankruptcyAsync(players[0], context);
+
+		Assert.Equal(1, players[0].FinishPlace);
+		Assert.Equal("b", state.CurrentTurn);
+		Assert.False(state.IsGameOver);
+	}
+
+	[Fact]
+	public async Task The_last_one_standing_wins_when_the_others_were_knocked_out_or_left()
+	{
+		// c was knocked out but is still at the table: they are nobody's rival any more.
+		var players = new[] { TestFixtures.NewPlayer("a"), TestFixtures.NewPlayer("b"), TestFixtures.NewPlayer("c") };
+		players[2].Status = PlayerStatus.Eliminated;
+		players[2].FinishPlace = 3;
+		var state = TestFixtures.NewState(players);
+		state.CurrentTurn = "a";
+		var context = TestFixtures.NewContext(state);
+
+		await new CorroRulebook().DeclareBankruptcyAsync(players[0], context);
+
+		Assert.True(state.IsGameOver);
+		Assert.Equal("b", state.WinnerId);
+		Assert.Equal(2, players[0].FinishPlace);
+	}
+
+	[Fact]
+	public async Task Leaving_a_match_that_somebody_already_won_does_not_take_the_win_away()
+	{
+		var players = new[] { TestFixtures.NewPlayer("a"), TestFixtures.NewPlayer("b"), TestFixtures.NewPlayer("c") };
+		players[2].Status = PlayerStatus.Finished;
+		players[2].FinishPlace = 1;
+		var state = TestFixtures.NewState(players);
+		state.WinnerId = "c";
+		state.CurrentTurn = "a";
+		var context = TestFixtures.NewContext(state);
+
+		await new CorroRulebook().DeclareBankruptcyAsync(players[0], context);
+
+		Assert.True(state.IsGameOver);
+		Assert.Equal("c", state.WinnerId);
+		Assert.Equal(3, players[0].FinishPlace);
+		Assert.Equal(2, players[1].FinishPlace);
+	}
+
+	[Fact]
+	public async Task Nothing_waits_for_the_decisions_of_somebody_who_left()
+	{
+		var players = new[] { TestFixtures.NewPlayer("a"), TestFixtures.NewPlayer("b"), TestFixtures.NewPlayer("c") };
+		var state = TestFixtures.NewState(players);
+		state.CurrentTurn = "a";
+		state.MustRollAgain = true;
+		state.ActiveTrade = new TradeState
+		{
+			Id = "t", InitiatorId = "b", InitiatorName = "b", TargetId = "a", TargetName = "a",
+			Initiator = new TradeOffer(), Target = new TradeOffer(),
+		};
+		state.PendingPurchase = new PendingPurchase { PlayerId = "a", SquareIndex = 1, SquareName = "s", Price = 60 };
+		state.PendingBusChoice = new PendingBusChoice { PlayerId = "a", Die1 = 1, Die2 = 2, FromPosition = 0 };
+		state.PendingExpressMove = new PendingExpressMove { PlayerId = "a" };
+		var context = TestFixtures.NewContext(state);
+
+		await new CorroRulebook().DeclareBankruptcyAsync(players[0], context);
+
+		Assert.Null(state.ActiveTrade);
+		Assert.Null(state.PendingPurchase);
+		Assert.Null(state.PendingBusChoice);
+		Assert.Null(state.PendingExpressMove);
+		Assert.False(state.MustRollAgain);
+		Assert.Equal("b", state.CurrentTurn);
+	}
 }

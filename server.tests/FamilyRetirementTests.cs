@@ -106,7 +106,7 @@ public class FamilyRetirementTests
 			.Select(m => TestFixtures.NewPlayer(m.PlayerId)).ToList();
 		var state = TestFixtures.NewState(players);
 		state.GameType = "journey";
-		state.Journey = new JourneyState { Seats = seats.ToList() };
+		state.Journey = new JourneyState { Seats = seats.ToList(), DrawPile = { JInst("distance-25", 9) } };
 		return state;
 	}
 

@@ -365,7 +365,9 @@ public static class AssemblyRulebook
 		/// "plays a remedy" line said nothing, and locking a piece is a game-deciding event.</summary>
 		string? RemedyOutcome = null,
 		/// <summary>Remedies only — the treated piece's NameKey (the client resolves it).</summary>
-		string? RemediedPieceKey = null);
+		string? RemediedPieceKey = null,
+		/// <summary>Plague only — each rival piece an affliction jumped to: whose, and its NameKey.</summary>
+		IReadOnlyList<(string VictimId, string PieceKey)>? SpreadTo = null);
 
 	/// <summary>Play a card from the hand (authoritative re-check of legality).</summary>
 	public static PlayResult Play(
@@ -411,6 +413,7 @@ public static class AssemblyRulebook
 		string? givenPieceKey = null;
 		string? remedyOutcome = null;
 		string? remediedPieceKey = null;
+		List<(string VictimId, string PieceKey)>? spreadTo = null;
 		switch (card.Type)
 		{
 			case "piece":
@@ -477,6 +480,14 @@ public static class AssemblyRulebook
 						givenPieceKey = PieceKeyAt(seat, giveColor, catalog);
 					}
 				}
+				else if (card.SpecialKind == "plague")
+				{
+					spreadTo = PlagueMoves(seat, state, catalog)
+						.Select(move => (move.VictimSeat.PlayerId, PieceKey: catalog.GetValueOrDefault(move.To.Piece.CardId)?.NameKey))
+						.Where(hit => hit.PieceKey != null)
+						.Select(hit => (hit.PlayerId, hit.PieceKey!))
+						.ToList();
+				}
 				ApplySpecial(card, seat, target, targetColor, giveColor, state, instance, catalog);
 				break;
 		}
@@ -485,7 +496,7 @@ public static class AssemblyRulebook
 		return new PlayResult(true, Card: card, Won: HasWon(seat, rules),
 			AttackOutcome: attackOutcome, AttackedPieceKey: attackedPieceKey,
 			TakenPieceKey: takenPieceKey, GivenPieceKey: givenPieceKey,
-			RemedyOutcome: remedyOutcome, RemediedPieceKey: remediedPieceKey);
+			RemedyOutcome: remedyOutcome, RemediedPieceKey: remediedPieceKey, SpreadTo: spreadTo);
 	}
 
 	private static void ApplySpecial(

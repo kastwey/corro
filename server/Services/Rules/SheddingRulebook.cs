@@ -107,6 +107,9 @@ public static class SheddingRulebook
 
 		state.Direction = 1;
 		state.PendingDrawnPlay = null;
+		// The card that ended the last round may have been piled on a penalty: it dies with the round.
+		state.PendingPenalty = null;
+		state.PendingLastCardCall = null;
 
 		var catalog = Catalog(deck);
 		for (var n = 0; n < rules.HandSize; n++)

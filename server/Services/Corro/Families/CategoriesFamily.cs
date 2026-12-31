@@ -378,6 +378,13 @@ public sealed class CategoriesFamily : IGameFamily
 
 		if (categories.Round.JudgeId != player.Id)
 		{
+			// Everybody else had finished: there is nothing left to wait for.
+			if (categories.Round.Phase == CategoriesRoundPhase.Writing
+				&& CategoriesRulebook.Writers(categories, categories.Round)
+					.All(id => categories.Round.FinishedWriterIds.Contains(id)))
+			{
+				await CategoriesRoundFlow.BeginReviewAsync(context, "finish", timedOut: false);
+			}
 			return;
 		}
 

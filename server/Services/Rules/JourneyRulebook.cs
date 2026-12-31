@@ -59,17 +59,21 @@ public static class JourneyRulebook
 			Seats = seatings.Select(members => NewSeat(members, rules)).ToList(),
 			DrawPile = BuildShuffledPile(deck, random),
 		};
-		DealOpeningHands(state, rules);
+		DealOpeningHands(state, rules, NobodyLeft);
 		SyncCounts(state);
 		return state;
 	}
 
-	/// <summary>A fresh hand of the SAME match: new deck/hands/kilometres, scores carried over.</summary>
+	private static readonly IReadOnlySet<string> NobodyLeft = new HashSet<string>();
+
+	/// <summary>A fresh hand of the SAME match: new deck/hands/kilometres, scores carried over.
+	/// Whoever <paramref name="left"/> the match is dealt nothing, and their seat stays retired.</summary>
 	public static JourneyState StartNextHand(
 		JourneyState finished,
 		IReadOnlyList<JourneyCardDef> deck,
 		JourneyRulesConfig rules,
-		IRandomSource random)
+		IRandomSource random,
+		IReadOnlySet<string>? left = null)
 	{
 		var state = new JourneyState
 		{
@@ -77,12 +81,13 @@ public static class JourneyRulebook
 			{
 				var seat = NewSeat(s.Members.Select(m => m.PlayerId).ToList(), rules);
 				seat.Score = s.Score;
+				seat.Retired = s.Retired;
 				return seat;
 			}).ToList(),
 			DrawPile = BuildShuffledPile(deck, random),
 			Round = finished.Round + 1,
 		};
-		DealOpeningHands(state, rules);
+		DealOpeningHands(state, rules, left ?? NobodyLeft);
 		SyncCounts(state);
 		return state;
 	}
@@ -117,11 +122,11 @@ public static class JourneyRulebook
 		return random.Shuffle(pile).ToList();
 	}
 
-	private static void DealOpeningHands(JourneyState state, JourneyRulesConfig rules)
+	private static void DealOpeningHands(JourneyState state, JourneyRulesConfig rules, IReadOnlySet<string> left)
 	{
 		for (var n = 0; n < rules.HandSize; n++)
 		{
-			foreach (var member in state.Seats.SelectMany(s => s.Members))
+			foreach (var member in state.Seats.SelectMany(s => s.Members).Where(m => !left.Contains(m.PlayerId)))
 			{
 				if (state.DrawPile.Count > 0)
 				{
@@ -384,7 +389,9 @@ public static class JourneyRulebook
 		return new DiscardResult(true, Card: catalog.GetValueOrDefault(instance.CardId));
 	}
 
-	public sealed record CoupResult(bool Ok, string? ReasonKey = null, bool Accepted = false);
+	/// <summary><c>Replacement</c> is the card drawn for the immunity just played, when the pile had one.</summary>
+	public sealed record CoupResult(bool Ok, string? ReasonKey = null, bool Accepted = false,
+		JourneyCardInstance? Replacement = null);
 
 	/// <summary>
 	/// Resolve the pending coup fourré. Accepting cancels the hazard, plays the immunity out
@@ -424,13 +431,14 @@ public static class JourneyRulebook
 		ApplyImmunity(seat, card);
 		seat.CoupFourres++;
 		// The classic replacement draw, when the pile still has cards.
-		if (state.DrawPile.Count > 0)
+		var replacement = state.DrawPile.LastOrDefault();
+		if (replacement != null)
 		{
-			member.Hand.Add(state.DrawPile[^1]);
+			member.Hand.Add(replacement);
 			state.DrawPile.RemoveAt(state.DrawPile.Count - 1);
 		}
 		SyncCounts(state);
-		return new CoupResult(true, Accepted: true);
+		return new CoupResult(true, Accepted: true, Replacement: replacement);
 	}
 
 	private static void ApplyImmunity(JourneySeatState seat, JourneyCardDef card)
@@ -462,17 +470,19 @@ public static class JourneyRulebook
 		=> state.Seats.Any(s => s.Km == rules.GoalKm)
 			|| (state.DrawPile.Count == 0 && state.Seats.SelectMany(s => s.Members).All(m => m.Hand.Count == 0));
 
-	/// <summary>Score a finished hand with the official table and add it to the match scores.</summary>
+	/// <summary>Score a finished hand with the official table and add it to the match scores. A
+	/// retired seat scores nothing, and is no rival left at zero either.</summary>
 	public static List<JourneyHandScore> ScoreHand(JourneyState state,
 		IReadOnlyDictionary<string, JourneyCardDef> catalog, JourneyRulesConfig rules)
 	{
 		var immunityDefs = catalog.Values.Count(c => c.Type == "immunity");
 		var scores = new List<JourneyHandScore>();
-		foreach (var seat in state.Seats)
+		var playing = state.Seats.Where(s => !s.Retired).ToList();
+		foreach (var seat in playing)
 		{
 			var completed = seat.Km == rules.GoalKm;
 			var allImmunities = immunityDefs > 0 && seat.Immunities.Distinct().Count() == immunityDefs;
-			var capot = completed && state.Seats.Any(r => r.PlayerId != seat.PlayerId && r.Km == 0);
+			var capot = completed && playing.Any(r => r.PlayerId != seat.PlayerId && r.Km == 0);
 
 			var score = new JourneyHandScore
 			{

@@ -257,6 +257,16 @@ public static class ExplodingTurnFlow
 					// turn waits (PendingFavor), like a drawn bomb waits for its tuck.
 					var targetName = context.GameState.Players.FirstOrDefault(p => p.Id == pending.TargetId)?.Name
 						?? pending.TargetId ?? "";
+					if (ExplodingRulebook.SeatOf(exploding, pending.TargetId!).Hand.Count == 0)
+					{
+						// Nothing to give: waiting for a card would stop the table for good.
+						await context.Announce("game.exploding_favor_empty", VisualNarrativeVars.Add(new()
+						{
+							["player"] = actorName, ["actorId"] = pending.ActorId, ["target"] = targetName,
+						}, "outcome", pending.ActorId, pending.TargetId));
+						break;
+					}
+
 					exploding.PendingFavor = new PendingExplodingFavor
 					{
 						RequesterId = pending.ActorId,
@@ -432,8 +442,16 @@ public static class ExplodingTurnFlow
 		ExplodingRulebook.SyncCounts(exploding);
 
 		// Private: only the tucker learns where it went (their memory is the whole point).
-		await context.Announcer.ToPlayer(player.Id, "game.exploding_tucked_self",
-			VisualNarrativeVars.Add(new() { ["depth"] = Math.Clamp(command.Depth, 0, exploding.DrawPile.Count) },
+		// The pile already holds the bomb again, so the deepest place is one less than its size.
+		var depth = Math.Clamp(command.Depth, 0, exploding.DrawPile.Count - 1);
+		var tuckedKey = depth switch
+		{
+			0 => "game.exploding_tucked_top_self",
+			1 => "game.exploding_tucked_second_self",
+			_ => "game.exploding_tucked_self",
+		};
+		await context.Announcer.ToPlayer(player.Id, tuckedKey,
+			VisualNarrativeVars.Add(new() { ["depth"] = depth },
 				"card-tuck", player.Id, cardId: bomb.CardId, cardType: "bomb"));
 
 		// Drawing the bomb and defusing it WAS this turn's draw: the turn resolves now.

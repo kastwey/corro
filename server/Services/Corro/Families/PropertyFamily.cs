@@ -1,6 +1,7 @@
 using CorroServer.Models;
 using CorroServer.Models.Corro;
 using CorroServer.Services.Commands;
+using CorroServer.Services.Rules;
 
 namespace CorroServer.Services.Corro.Families;
 
@@ -18,6 +19,10 @@ public sealed class PropertyFamily : IGameFamily
 	/// <summary>Leaving THIS family forfeits an estate: the classic bankruptcy wording.
 	/// Every other family speaks the neutral retirement line instead.</summary>
 	public string LeaveAnnouncementKey => "game.player_bankrupt";
+
+	/// <summary>An auction goes on without the leaver, and ends when only one bidder is left.</summary>
+	public Task OnPlayerRetiredAsync(Player player, GameContext context)
+		=> new AuctionRulebook().WithdrawAsync(player.Id, context);
 
 	/// <summary>The order of the draw piles. A drawn card arrives by its own message.</summary>
 	public bool HasHiddenInformation => true;

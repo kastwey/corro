@@ -212,4 +212,16 @@ public class TrackFamilyTests
 		Assert.Contains(sent, a => a.Key == "game.track_won");
 		Assert.Contains(sent, a => a.Key == "game.game_over");
 	}
+
+	[Fact]
+	public async Task A_bounce_that_ends_where_it_began_still_moves_and_keeps_the_extra_roll()
+	{
+		var (state, ctx) = Game(new TrackRulesConfig { RollAgainOnMax = true });
+		TrackRulebook.PositionOf(state.Track!, "A").Square = 27; // 27 + 6 = 33, back to 27
+
+		await TrackTurnFlow.ProcessRollAsync(6, state.Players[0], ctx);
+
+		Assert.Contains(TestFixtures.Announcer(ctx).Sent, a => a.Key.StartsWith("game.track_bounced"));
+		Assert.Equal("A", state.CurrentTurn);
+	}
 }

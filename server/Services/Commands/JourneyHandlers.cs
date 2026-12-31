@@ -36,21 +36,25 @@ public static class JourneyTurnFlow
 		// Everyone hears THAT you drew; only you hear WHAT (two dispatches, never shared vars).
 		// actorId makes the drawer's private batch flush before the hand repaint, rather than
 		// letting the newly-added list row reach the screen reader before the draw announcement.
-		var runtime = context.Family<JourneyRuntime>();
-		var drawn = runtime.Catalog.GetValueOrDefault(result.Card!.CardId);
 		await context.Announcer.ToAllExcept(player.Id, "game.journey_drew",
 			VisualNarrativeVars.Add(new() { ["player"] = player.Name, ["actorId"] = player.Id },
 				"card-draw", targetPlayerId: player.Id));
+		await WhisperDrawnAsync(player, result.Card!, context);
+		return new JourneyActionResponse { Action = "draw" };
+	}
+
+	/// <summary>Name a drawn card to its drawer alone.</summary>
+	private static async Task WhisperDrawnAsync(Player player, JourneyCardInstance card, GameContext context)
+	{
+		var drawn = context.Family<JourneyRuntime>().Catalog.GetValueOrDefault(card.CardId);
 		await context.Announcer.ToPlayer(player.Id, "game.journey_drew_self",
 			VisualNarrativeVars.Add(new() { ["actorId"] = player.Id }, "card-draw",
-				targetPlayerId: player.Id, cardId: result.Card.CardId, cardType: drawn?.Type));
+				targetPlayerId: player.Id, cardId: card.CardId, cardType: drawn?.Type));
 		if (drawn != null)
 		{
 			await context.Announcer.ToPlayer(player.Id, drawn.NameKey,
 				VisualNarrativeVars.Add(new(), "detail"));
 		}
-
-		return new JourneyActionResponse { Action = "draw" };
 	}
 
 	public static async Task<ServerResponse> PlayAsync(JourneyPlayCommand command, Player player, GameContext context, IRandomSource random)
@@ -266,6 +270,11 @@ public static class JourneyTurnFlow
 					VisualNarrativeVars.Add(new() { ["actorId"] = player.Id }, "detail"));
 			}
 
+			if (result.Replacement is { } replacement)
+			{
+				await WhisperDrawnAsync(player, replacement, context);
+			}
+
 			// The classic reward: the turn passes to the coup's author — unless the coup
 			// played their LAST card with a dry pile (no replacement): a cardless turn
 			// would deadlock, so the skip applies here too.
@@ -320,6 +329,38 @@ public static class JourneyTurnFlow
 		=> seat.Members.Count > 1
 			? $"__team:{EnginePalette.NameFor(journey.Seats.IndexOf(seat))}"
 			: context.GameState.Players.FirstOrDefault(p => p.Id == seat.PlayerId)?.Name ?? seat.PlayerId;
+
+	/// <summary>
+	/// Go on after <paramref name="leaver"/> left (their cards are already on the discards): close
+	/// the coup window that waited on them, end a hand that nobody can play any more, and pass the
+	/// turn when it was theirs or when the attack they had to answer was all that held it.
+	/// </summary>
+	public static async Task ContinueWithoutAsync(Player leaver, GameContext context)
+	{
+		var journey = context.GameState.Journey!;
+		var turnIsOver = context.GameState.CurrentTurn == leaver.Id;
+		if (journey.PendingCoup is { } coup)
+		{
+			if (coup.VictimId == leaver.Id || coup.AttackerId == leaver.Id)
+			{
+				journey.PendingCoup = null; // the silent decline: the hazard stays where it fell
+				turnIsOver = true;
+			}
+			else
+			{
+				return; // somebody else still has to answer
+			}
+		}
+
+		if (journey.DrawPile.Count == 0 && journey.Seats.SelectMany(s => s.Members).All(m => m.Hand.Count == 0))
+		{
+			await EndHandAsync(context, completer: null, context.Random);
+		}
+		else if (turnIsOver)
+		{
+			await EndJourneyTurnAsync(context);
+		}
+	}
 
 	private static async Task EndJourneyTurnAsync(GameContext context)
 	{
@@ -414,8 +455,8 @@ public static class JourneyTurnFlow
 		{
 			// Placings by match score (best first); the end screen reads FinishPlace/WinnerId
 			// exactly like the race and track families. EVERY member of a seat shares its
-			// place — partners win and lose together.
-			var ordered = journey.Seats.OrderByDescending(s => s.Score).ToList();
+			// place — partners win and lose together. A retired seat keeps the place it left with.
+			var ordered = journey.Seats.Where(s => !s.Retired).OrderByDescending(s => s.Score).ToList();
 			foreach (var (seat, index) in ordered.Select((s, i) => (s, i)))
 			{
 				foreach (var member in seat.Members)
@@ -441,7 +482,8 @@ public static class JourneyTurnFlow
 		}
 
 		// Same match, next hand: fresh deal, scores carried; the rotation simply continues.
-		context.GameState.Journey = JourneyRulebook.StartNextHand(journey, runtime.Deck, runtime.Rules, random);
+		var left = context.GameState.Players.Where(p => p.IsBankrupt).Select(p => p.Id).ToHashSet();
+		context.GameState.Journey = JourneyRulebook.StartNextHand(journey, runtime.Deck, runtime.Rules, random, left);
 		await context.Announce("game.journey_new_hand", VisualNarrativeVars.Add(
 			new() { ["round"] = context.GameState.Journey.Round }, "deck-shuffle"));
 		await RoundPause.BeginAsync(context);

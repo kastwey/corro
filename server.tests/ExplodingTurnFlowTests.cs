@@ -255,7 +255,7 @@ public class ExplodingTurnFlowTests
 		Assert.Equal("b", state.CurrentTurn);
 		var tuckedLine = TestFixtures.Announcer(context).Sent.Single(d =>
 			d.Audience == AnnouncementAudience.Player && d.PlayerId == "a"
-			&& d.Key == "game.exploding_tucked_self");
+			&& d.Key == "game.exploding_tucked_top_self");
 		Assert.Equal("card-tuck", tuckedLine.Vars["visualKind"]);
 		Assert.Equal("bomb", tuckedLine.Vars["visualCardId"]);
 	}
@@ -379,5 +379,68 @@ public class ExplodingTurnFlowTests
 		Assert.Equal("EXPLODING_ILLEGAL",
 			Assert.IsType<ErrorResponse>(await PlayTargeted(context, state, "a", "favor#1", "a")).Code);
 		Assert.Null(state.Exploding!.PendingAction); // neither opened a window
+	}
+
+	// ── Nobody to wait for ────────────────────────────────────────────────────
+
+	private static Task Leave(GameState state, GameContext context, string id)
+		=> new CorroRulebook().DeclareBankruptcyAsync(P(state, id), context);
+
+	[Fact]
+	public async Task A_favor_asked_of_an_empty_hand_does_not_wait_for_a_card()
+	{
+		var (state, context) = Game(("a", new[] { "favor" }), ("b", System.Array.Empty<string>()));
+		state.Exploding!.PendingAction = new PendingExplodingAction { CardId = "favor", ActorId = "a", TargetId = "b" };
+
+		await ExplodingTurnFlow.ResolveWindowAsync(context, new ScriptedRandomSource());
+
+		Assert.Null(state.Exploding.PendingFavor);
+		Assert.True(TestFixtures.Announcer(context).Has(AnnouncementAudience.Player, "a", "game.exploding_favor_empty_self"));
+		Assert.True(TestFixtures.Announcer(context).Has(AnnouncementAudience.AllExcept, "a", "game.exploding_favor_empty"));
+	}
+
+	[Theory]
+	[InlineData("a")]
+	[InlineData("b")]
+	public async Task A_favor_dies_with_whoever_asked_or_owed_it(string leaver)
+	{
+		var (state, context) = Game(("a", new[] { "skip" }), ("b", new[] { "skip" }), ("c", new[] { "skip" }));
+		state.Exploding!.PendingFavor = new PendingExplodingFavor { RequesterId = "a", TargetId = "b" };
+
+		await Leave(state, context, leaver);
+
+		Assert.Null(state.Exploding.PendingFavor);
+	}
+
+	[Fact]
+	public async Task A_bomb_waiting_for_its_place_leaves_play_with_the_leaver()
+	{
+		var (state, context) = Game(("a", new[] { "skip" }), ("b", new[] { "skip" }), ("c", new[] { "skip" }));
+		state.Exploding!.PendingBomb = new PendingExplodingBomb { PlayerId = "a", CardId = "bomb", InstanceId = "bomb#7" };
+
+		await Leave(state, context, "a");
+
+		Assert.Null(state.Exploding.PendingBomb);
+		Assert.Contains(state.Exploding.DiscardPile, c => c.InstanceId == "bomb#7");
+		Assert.Equal("b", state.CurrentTurn);
+	}
+
+	[Theory]
+	[InlineData(0, "game.exploding_tucked_top_self", 0)]
+	[InlineData(1, "game.exploding_tucked_second_self", 1)]
+	[InlineData(2, "game.exploding_tucked_self", 2)]
+	[InlineData(99, "game.exploding_tucked_self", 3)] // the bottom of a pile of three
+	public async Task The_tucker_hears_the_place_in_words_that_fit_it(int depth, string key, int said)
+	{
+		var (state, context) = Game(("a", new[] { "skip" }), ("b", new[] { "skip" }));
+		state.Exploding!.DrawPile.AddRange(new[] { Inst("skip", 5), Inst("skip", 6), Inst("skip", 7) });
+		state.Exploding.PendingBomb = new PendingExplodingBomb { PlayerId = "a", CardId = "bomb", InstanceId = "bomb#7" };
+
+		await ExplodingTurnFlow.DefuseReinsertAsync(
+			new ExplodingDefuseCommand { PlayerId = "a", Depth = depth }, P(state, "a"), context);
+
+		var line = TestFixtures.Announcer(context).Sent.Single(a => a.Key.StartsWith("game.exploding_tucked"));
+		Assert.Equal((key, "a"), (line.Key, line.PlayerId));
+		Assert.Equal(said, line.Vars["depth"]);
 	}
 }

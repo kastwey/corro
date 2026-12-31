@@ -54,15 +54,27 @@ public static class DraftTurnFlow
 			VisualNarrativeVars.AddPrivateCardIds(cardVars, new[] { result.Card.Id, result.SecondCard.Id });
 		}
 
-		if (result.Replaced)
+		if (result.Unchanged)
+		{
+			await context.Announcer.ToPlayer(player.Id,
+				two ? "game.draft_repicked_same_two_self" : "game.draft_repicked_same_self", cardVars);
+		}
+		else if (result.Replaced)
 		{
 			await context.Announcer.ToPlayer(player.Id,
 				two ? "game.draft_repicked_two_self" : "game.draft_repicked_self", cardVars);
 		}
 		else
 		{
-			await context.Announcer.ToPlayer(player.Id,
-				two ? "game.draft_picked_two_self" : "game.draft_picked_self", cardVars);
+			// The last to pick waits for nobody: the reveal follows in the same breath.
+			var pickedKey = (two, result.AllCommitted) switch
+			{
+				(false, false) => "game.draft_picked_self",
+				(true, false) => "game.draft_picked_two_self",
+				(false, true) => "game.draft_picked_last_self",
+				(true, true) => "game.draft_picked_last_two_self",
+			};
+			await context.Announcer.ToPlayer(player.Id, pickedKey, cardVars);
 			await context.Announcer.ToAllExcept(player.Id, "game.draft_picked",
 				VisualNarrativeVars.Add(new() { ["player"] = player.Name },
 					"state-change", player.Id, player.Id, count: two ? 2 : 1));
@@ -140,7 +152,7 @@ public static class DraftTurnFlow
 
 		if (!reveal.RoundEnded)
 		{
-			var handSize = draft.Seats.FirstOrDefault()?.Hand.Count ?? 0;
+			var handSize = DraftRulebook.ActiveSeats(draft).FirstOrDefault()?.Hand.Count ?? 0;
 			await context.Announce("game.draft_hands_passed", VisualNarrativeVars.Add(
 				new() { ["count"] = handSize }, "hands-pass", count: handSize));
 			return (false, false);
