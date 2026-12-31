@@ -179,6 +179,10 @@ The rest of the games follow the same pattern, from the same parts:
   a phone has no Escape key, and the actions rotor has them too
   where the browser supports it. The orders and displays of the hand, one Tab stop on a keyboard, are one
   button too, **Sort and show cards**: its menu says what is chosen in each group.
+- **The answers a judge rules on** in the categories game are one button each as well. Activating one, or a long press,
+  opens its three verdicts, and the name of the answer says the one in force. The ones painted beside it are for the
+  eye and the finger. When the judge moves to the next category, whoever was reading the answers stays on those of
+  the same player.
 - **A choice about a card** (a target, a colour) is asked with `popupMenu.ask()`: beside the row of that card,
   never beside whatever has the focus, because Safari does not focus a button that is tapped. On touch it ends
   with **Close menu**, which cancels as Escape does, and every submenu has **Back** too. A question the game waits
