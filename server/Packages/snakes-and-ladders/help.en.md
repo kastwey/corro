@@ -10,6 +10,15 @@ advances, and the board does the rest. First to reach square 100 wins.
 - **Ctrl+F1** opens the complete list of shortcuts available in this game.
 - **Ctrl+Shift+F1** shows the active rules, such as board size, extra rolls and exact finishing.
 
+## On a phone
+
+With VoiceOver or TalkBack, double-tap where this says tap, and double-tap keeping the second tap down for a long press.
+
+- **Tap Roll dice**, above the board: that is the whole turn.
+- **Swipe through the squares** to hear their number, who is on them and where a snake or a ladder leads. A tap or a **long press** opens the menu of the square.
+- **More game actions** takes you to your square and to every square with pieces. It also says whose turn it is, which piece is yours and the last announcements.
+- **Shake to take the default action**, in the **Settings** menu, lets you roll by shaking the phone.
+
 ## How to play
 
 - On your turn, roll the die (Space or the **Roll dice** button). Your piece

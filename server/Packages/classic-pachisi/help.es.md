@@ -10,6 +10,15 @@ hasta la meta, dando la vuelta a un circuito de **68 casillas** y subiendo por s
 - **Ctrl+F1** abre la lista completa de atajos disponibles en esta partida.
 - **Ctrl+Shift+F1** muestra las reglas activas, incluidos el dado, las barreras, las capturas y el juego por parejas.
 
+## En el móvil
+
+Con VoiceOver o TalkBack, haz doble toque donde aquí se habla de tocar, y doble toque manteniendo el segundo para la pulsación larga.
+
+- **Toca Tirar dado**, encima del tablero. Si pueden mover varias fichas, se abre una lista con lo que haría cada una: toca la que quieras. **Minimizar** deja la lista para después y así puedes mirar el tablero; **Más acciones del juego** vuelve a ella.
+- **Toca una casilla** a la que llegue la tirada para mover allí. Cualquier otro toque, o una **pulsación larga**, abre el menú de esa casilla.
+- **Más acciones del juego** te lleva a tus fichas, a las de todos, a las barreras y a las salidas y entradas de pasillo. También dice de quién es el turno, tu color y los últimos anuncios.
+- **Agitar para ejecutar la acción principal**, en el menú **Ajustes**, permite tirar el dado agitando el móvil, pero nunca se salta una elección pendiente.
+
 ## Reglas
 
 - **Salir de casa**: solo con un **5**. Si puedes sacar ficha, es obligatorio.

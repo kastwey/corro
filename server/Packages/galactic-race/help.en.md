@@ -11,6 +11,15 @@ their **goal hangar**. The first full squadron home wins.
 - **Ctrl+F1** opens the complete list of shortcuts available in this game.
 - **Ctrl+Shift+F1** shows the active rules, including the die, barriers, bonuses and team play.
 
+## On a phone
+
+With VoiceOver or TalkBack, double-tap where this says tap, and double-tap keeping the second tap down for a long press.
+
+- **Tap Roll dice**, above the board. If several ships can move, a list opens with what each one would do: tap the one you want. **Minimize** leaves the list for later, so you can look at the board; **More game actions** goes back to it.
+- **Tap a square** the roll can reach to move there. Any other tap, or a **long press**, opens the menu of that square.
+- **More game actions** takes you to your ships, to everybody's, to the barriers and to the starts and corridor entrances. It also says whose turn it is, your colour and the last announcements.
+- **Shake to take the default action**, in the **Settings** menu, lets you roll by shaking the phone, never past a choice that is waiting.
+
 ## Objective
 
 Bring your 4 ships from your **base** to the **goal**: launch onto the circuit,

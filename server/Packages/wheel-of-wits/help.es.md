@@ -8,6 +8,16 @@ Responde preguntas de seis categorías, gana un quesito en cada casa de color y 
 - **Ctrl+F1** abre la lista completa de atajos disponibles en esta partida.
 - **Ctrl+Shift+F1** muestra las reglas activas, incluidos el tipo de juez, la dificultad y las condiciones de victoria.
 
+## En el móvil
+
+Con VoiceOver o TalkBack, haz doble toque donde aquí se habla de tocar, y doble toque manteniendo el segundo para la pulsación larga.
+
+- **Toca Tirar dado**, encima de la rueda. Se abre una lista con las casillas a las que llegas, en el sentido del reloj desde las 12: toca una. **Minimizar** deja la lista para después y así puedes mirar la rueda; **Más acciones del juego** vuelve a ella.
+- **Toca una casilla** que diga que puedes mover allí para ir a ella. Cualquier otro toque, o una **pulsación larga**, abre el menú de esa casilla.
+- **La pregunta** dice qué está en juego, y el cursor ya está en el cuadro para escribir la respuesta.
+- **Más acciones del juego** te lleva a tu casilla y a todas las que tienen fichas, y dice la pregunta actual y a quién espera, tus quesitos, los de los demás, de quién es el turno y los últimos anuncios.
+- **Agitar para ejecutar la acción principal**, en el menú **Ajustes**, permite tirar el dado agitando el móvil, pero nunca se salta una elección ni una pregunta pendiente.
+
 ## Tu turno
 - **Espacio**: tira el dado.
 - Tras tirar se abre la lista de destinos posibles (puedes **arrastrarla** por su título o **minimizarla** para ver todo el tablero): confirma uno ahí, o pulsa **Escape** para ir al tablero —las casillas alcanzables quedan resaltadas—, recórrelas con **D** (**Mayús+D** hacia atrás) y pulsa **Enter** en la que quieras. Con el ratón, basta con **hacer clic en la casilla resaltada**.

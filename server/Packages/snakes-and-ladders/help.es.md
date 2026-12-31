@@ -10,6 +10,15 @@ el tablero decide el resto. Gana quien llega primero a la casilla 100.
 - **Ctrl+F1** abre la lista completa de atajos disponibles en esta partida.
 - **Ctrl+Shift+F1** muestra las reglas activas, como el tamaño del tablero, la tirada extra y la llegada exacta.
 
+## En el móvil
+
+Con VoiceOver o TalkBack, haz doble toque donde aquí se habla de tocar, y doble toque manteniendo el segundo para la pulsación larga.
+
+- **Toca Tirar dado**, encima del tablero: ese es todo el turno.
+- **Desliza por las casillas** para oír su número, quién está en ellas y adónde lleva una serpiente o una escalera. Un toque o una **pulsación larga** abre el menú de la casilla.
+- **Más acciones del juego** te lleva a tu casilla y a todas las que tienen fichas. También dice de quién es el turno, cuál es tu ficha y los últimos anuncios.
+- **Agitar para ejecutar la acción principal**, en el menú **Ajustes**, permite tirar el dado agitando el móvil.
+
 ## Cómo se juega
 
 - En tu turno, tira el dado (Espacio o el botón **Tirar dado**). Tu ficha avanza
