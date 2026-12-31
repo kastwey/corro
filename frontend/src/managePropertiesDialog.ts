@@ -12,6 +12,7 @@ import { RovingToolbarList } from './accessibleList.js';
 import { reconcileChildren } from './domReconcile.js';
 import { reconcileToolbarButtons, type ToolbarAction } from './toolbarButtons.js';
 import { setAnnouncerHost } from './announcer.js';
+import { operateSurface } from './dialogDescription.js';
 
 const t = (key: string, vars?: Record<string, any>) => tSync(`game.${key}`, vars);
 
@@ -170,8 +171,7 @@ class ManagePropertiesDialog {
 		panel.className = 'manage-panel';
 		// The native dialog keeps its implicit role. Only the keyboard-intensive surface enters
 		// application mode, so arrows reach the roving rows and their toolbars.
-		panel.setAttribute('role', 'application');
-		panel.setAttribute('aria-labelledby', 'manage-title');
+		operateSurface(panel, 'manage-title');
 
 		const header = document.createElement('div');
 		header.className = 'manage-panel__header';

@@ -14,6 +14,7 @@ import type { Square } from './models.js';
 import { groupDisplayName } from './localizeSquare.js';
 import { RovingToolbarList } from './accessibleList.js';
 import { setAnnouncerHost } from './announcer.js';
+import { operateSurface } from './dialogDescription.js';
 
 const t = (key: string, vars?: Record<string, any>) => tSync(`game.${key}`, vars);
 
@@ -153,8 +154,7 @@ class PlayerDetailDialog {
 
 		const surface = document.createElement('div');
 		surface.className = 'player-detail-application';
-		surface.setAttribute('role', 'application');
-		surface.setAttribute('aria-labelledby', 'player-detail-title');
+		operateSurface(surface, 'player-detail-title');
 
 		const header = document.createElement('div');
 		header.className = 'player-detail-panel__header';

@@ -82,7 +82,7 @@ test('for VoiceOver a question opens on its message, with no description to repe
 			{ label: 'Cancel', action: () => {} }, { label: 'Discard', focus: true, action: () => {} },
 		] });
 		const dialog = document.getElementById(modal ? 'game-dialog' : 'game-dialog-nonmodal')!;
-		return { dialog, discard: dialog.querySelectorAll('button')[1] };
+		return { dialog, discard: dialog.querySelectorAll('.dialog-buttons button')[1] };
 	};
 	const close = () => { dialogManager.close(); dialogManager.closeNonModal(); };
 
@@ -93,7 +93,7 @@ test('for VoiceOver a question opens on its message, with no description to repe
 		assert.equal(document.activeElement, dialog.querySelector('p'));
 		assert.equal((document.activeElement as HTMLElement).tabIndex, -1, 'not one more Tab stop');
 		assert.equal(dialog.querySelector('[role="application"]'), null, 'nor one more flick before the answers');
-		const [cancel, discard] = dialog.querySelectorAll('button');
+		const [cancel, discard] = dialog.querySelectorAll<HTMLElement>('.dialog-buttons button');
 		cancel.focus();
 		cancel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
 		assert.equal(document.activeElement, discard, 'the arrows of a keyboard still walk them');

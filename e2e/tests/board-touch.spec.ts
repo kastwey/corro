@@ -93,7 +93,18 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 	await expect(dialog).toBeVisible();
 	await expectNoSidewaysScroll(ana, 'the choice of a landing on a phone');
 	await flushAxeAudit(ana);
-	await dialog.locator('.dialog-minimize').tap();
+	const minimize = dialog.locator('.dialog-minimize');
+	await expectTargets(minimize, 44);
+	expect(await minimize.evaluate(button => button.previousElementSibling?.className)).toBe('dialog-title');
+	// A phone on its side: every landing can be scrolled to, inside the dialog.
+	await ana.setViewportSize({ width: 727, height: 200 });
+	const last = dialog.locator('.dialog-buttons button').last();
+	await last.scrollIntoViewIfNeeded();
+	await expect(last).toBeInViewport({ ratio: 0.9 });
+	await flushAxeAudit(ana);
+	await ana.setViewportSize(PHONE);
+	await minimize.scrollIntoViewIfNeeded();
+	await minimize.tap();
 	const landing = ana.locator('.trivia-cell[data-node="R0"]');
 	await expect(landing).toHaveAccessibleName(new RegExp(labels.trivia_cell_destination));
 	await flushAxeAudit(ana);

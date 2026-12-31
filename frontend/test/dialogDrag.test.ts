@@ -1,7 +1,7 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers/dom.js';
-import { makeDialogDraggable } from '../src/dialogDrag.js';
+import { makeDialogDraggable, makeDialogMinimizable } from '../src/dialogDrag.js';
 
 /**
  * Floating dialogs can be dragged by their title bar so the player can uncover the board
@@ -69,4 +69,11 @@ test('closing clears the dragged position so the next open re-centers', async ()
 test('marks the dialog as draggable for the CSS handle affordance', () => {
 	const dialog = makeDialog();
 	assert.ok(dialog.classList.contains('dialog--draggable'));
+});
+
+test('the minimise button is in the page where it is painted: right after the title', () => {
+	const dialog = document.createElement('dialog');
+	dialog.innerHTML = '<h2 class="dialog-title">Which piece?</h2><div class="dialog-buttons"><button>First</button></div>';
+	makeDialogMinimizable(dialog, { minimize: () => 'Minimise', expand: () => 'Expand' });
+	assert.equal(dialog.querySelector('.dialog-title')!.nextElementSibling!.className, 'dialog-minimize');
 });
