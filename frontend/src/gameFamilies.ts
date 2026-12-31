@@ -571,6 +571,7 @@ function buildCategoriesBoard(deps: FamilyDeps) {
 		getMyPlayerId: deps.getMyPlayerId,
 		announce: deps.announce,
 		tSync: deps.tSync,
+		openGameActions: deps.openGameActions,
 		sounds: soundEvents,
 		commands: {
 			startRound: round => { void gameManager.categoriesStartRound(round); },

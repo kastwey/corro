@@ -20,12 +20,14 @@ import {
 	appI18n,
 	createGame,
 	expectAnnouncement,
+	forgetAnnouncements,
 	joinGame,
 	newPlayerPage,
 	resetDice,
 	setRoundBreak,
 	startGame,
 } from '../helpers/game';
+import { expectTargets, labels, startOnPhone } from '../helpers/touch';
 
 const BOARD = 'grand-tapas-feast';
 
@@ -230,4 +232,52 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 	await expect(berto.locator('#board .draft-table').first()).not.toContainText('Pinzas de servir');
 	await expect(berto.locator('#board .draft-table').first()).toContainText('Banderilla');
 	await expect(anaCards).toHaveCount(8); // played two, and the tongs left with the tray
+});
+
+
+test('draft on a phone: a tap orders, the card says so before the line does, and the new tray keeps the focus on a card', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, BOARD);
+	const face = (page: typeof ana, name: RegExp) => page.locator('.hand-card__main', { hasText: name }).first();
+
+	// VoiceOver drops a line when the page changes under it, so the page has to change first.
+	await ana.evaluate(() => {
+		const order: string[] = (window as any).__pickOrder = [];
+		new MutationObserver(records => {
+			for (const record of records) {
+				const el = record.target instanceof Element ? record.target : record.target.parentElement;
+				if (record.type === 'attributes' && /tu elección actual/.test(el!.getAttribute('aria-label') ?? '')) order.push('card');
+				if (el?.closest('[aria-live]') && /Pides Pincho/.test(el.textContent ?? '')) order.push('line');
+			}
+		}).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] });
+	});
+	await face(ana, /Pincho de gamba/).tap();
+	await expectAnnouncement(ana, /Pides Pincho de gamba\. Esperando al resto/);
+	expect((await ana.evaluate(() => (window as any).__pickOrder as string[])).slice(0, 2)).toEqual(['card', 'line']);
+	await expect(face(ana, /Pincho de gamba/)).toHaveAccessibleName(/tu elección actual/);
+	await flushAxeAudit(ana);
+
+	// The same card again is no change of mind; another card is.
+	await face(ana, /Pincho de gamba/).tap();
+	await expectAnnouncement(ana, /Tu petición sigue siendo Pincho de gamba/);
+	await face(ana, /Salsa brava/).tap();
+	await expectAnnouncement(ana, /Cambias tu petición a Salsa brava/);
+	await expect(ana.locator('.hand-card__main[aria-label*="tu elección actual"]')).toHaveCount(1);
+
+	// The last one to order waits for nobody, and both land on a card of the tray that arrives.
+	await face(berto, /Pincho de gamba/).tap();
+	await expectAnnouncement(berto, /Pides Pincho de gamba\. ¡Toda la mesa ha pedido!/);
+	await expectAnnouncement(ana, /Berto se sirve Pincho de gamba/);
+	await expect(ana.locator('.hand-card__main')).toHaveCount(9);
+	await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
+
+	// Two cards without the tongs: refused in the words of this game.
+	await ana.getByRole('button', { name: labels.hand_multi_toggle }).tap();
+	await expectTargets(ana.locator('.hand-panel__list-actions button:visible'), 44);
+	await ana.locator('.hand-card__main').nth(0).tap();
+	await ana.locator('.hand-card__main').nth(1).tap();
+	await forgetAnnouncements(ana);
+	await ana.getByRole('button', { name: 'Enviar (2)' }).tap();
+	await expectAnnouncement(ana, /necesitas unas pinzas de servir esperando en tu mesa/);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
 });

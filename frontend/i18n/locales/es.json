@@ -1774,6 +1774,7 @@
     "draft_help_majority": "Aporta {{icons}} al recuento de la ronda: quien más reúna suma {{first}} y el segundo {{second}}. Empate arriba: se reparte el primero y nadie lleva el segundo.",
     "draft_help_dessert": "Se guarda hasta el final de la partida: quien más postres tenga suma {{bonus}} y quien menos pierde {{penalty}} (a dos jugadores nadie pierde).",
     "draft_help_extra": "Espera en tu mesa: gástala para coger DOS cartas en un mismo turno (modo selección múltiple, Ctrl+Espacio); entonces vuelve a la mano que pasas. No vale puntos.",
+    "draft_help_extra_touch": "Espera en tu mesa: sirve para coger DOS cartas en un mismo turno. Activa Selección múltiple, que está antes de tus cartas, luego las dos cartas en el orden en que quieras jugarlas y después Enviar. Entonces vuelve a la mano que pasas. No vale puntos.",
     "hand_multi_toggle": "Selección múltiple",
     "hand_multi_send": "Enviar ({{count}})",
     "hand_multi_on": "Modo selección múltiple: marca cartas con Espacio y envíalas con Intro.",

@@ -12,6 +12,14 @@ One player judges each round, and the job rotates so everybody judges the same n
 
 The judge writes nothing that round, which is exactly why they can rule on the answers without ruling on their own.
 
+## On a phone
+
+- **Writing:** the button at the bottom right of the phone's keyboard goes to the next box and, from the last one, to **I have finished**. After that button your boxes can still be read, but they take no more changes.
+- **Judging:** tap an answer, or double-tap it with a screen reader, to choose between valid, invalid and repeated. The answer says which one is in force. You can also tap the verdict painted beside it. **Confirm this category** is below the answers.
+- A **long press** on an answer you are judging opens the same menu, which also leads to **More game actions**.
+- **More game actions** says the letter, the time left, your score, everybody else's and the last announcements. **Go back to your answers**, in the same menu, returns to the box you were writing in.
+- **Shaking** the phone does nothing in this game.
+
 ## Writing
 
 The host chooses one shared content language when creating the game and may change it in the waiting room. Everyone writes to the same categories, in the same language, while buttons and help remain in each player's own interface language.

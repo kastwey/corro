@@ -1774,6 +1774,7 @@
     "draft_help_majority": "Adds {{icons}} to the round's tally: whoever gathers the most gains {{first}} and the runner-up {{second}}. A tie up top splits the first prize and nobody takes the second.",
     "draft_help_dessert": "Kept until the end of the game: the most desserts gains {{bonus}} and the fewest loses {{penalty}} (with two players nobody loses).",
     "draft_help_extra": "Waits on your table: spend it to take TWO cards in one turn (multi-select mode, Ctrl+Space); it then rejoins the hand you pass. Worth no points.",
+    "draft_help_extra_touch": "Waits on your table: spend it to take TWO cards in one turn. Turn on Multi-select, before your cards, activate the two cards in the order you want them played, and then Send. It then rejoins the hand you pass. Worth no points.",
     "hand_multi_toggle": "Multi-select",
     "hand_multi_send": "Send ({{count}})",
     "hand_multi_on": "Multi-select mode: mark cards with Space and send them with Enter.",

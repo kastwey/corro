@@ -78,6 +78,8 @@ interface Harness {
 	finished: number[];
 	announced: string[];
 	loops: string[];
+	/** What "More game actions" was opened from. */
+	opened: HTMLElement[];
 	runTimers: () => void;
 	render: () => void;
 }
@@ -95,12 +97,14 @@ function harness(myId: string, phase: CategoriesRoundPhase = 'preparing'): Harne
 	const finished: number[] = [];
 	const announced: string[] = [];
 	const loops: string[] = [];
+	const opened: HTMLElement[] = [];
 	let pending: (() => void)[] = [];
 
 	const board = new CategoriesBoard(element, {
 		getGameState: () => state,
 		getMyPlayerId: () => myId,
 		announce: text => { announced.push(text); },
+		openGameActions: opener => { opened.push(opener); },
 		tSync: translate,
 		sounds: {
 			playEvent: key => { loops.push(`play:${key}`); },
@@ -121,7 +125,7 @@ function harness(myId: string, phase: CategoriesRoundPhase = 'preparing'): Harne
 	const render = () => board.update(state);
 	render();
 	return {
-		board, element, state, writes, rulings, started, finished, announced, loops,
+		board, element, state, writes, rulings, started, finished, announced, loops, opened,
 		runTimers: () => { const due = pending; pending = []; due.forEach(fn => fn()); },
 		render,
 	};
@@ -591,4 +595,120 @@ test('More game actions: the letter, the clock and the scores, as the keys say t
 	}
 	items.find(i => i.actionKey === 'focusMyTask')!.onSelect!();
 	assert.ok(element.contains(document.activeElement));
+});
+
+// ── Phone, and the place of whoever is reading or writing ─────────────────────
+
+function onTouch(run: () => void): void {
+	const real = window.matchMedia;
+	window.matchMedia = ((media: string) => ({ media, matches: media === '(pointer: coarse)' })) as typeof window.matchMedia;
+	try { run(); } finally { window.matchMedia = real; }
+}
+
+const nextCategory = (h: Harness) => {
+	h.state.categories!.round.reviewIndex = 1;
+	h.state.categories!.round.prompts[1].answers = [answer('p1', 'Rome'), answer('p2', 'Reus')];
+	h.render();
+};
+
+test('on a touch screen each answer to rule on is one button, and it opens its verdicts', () => onTouch(() => {
+	const h = reviewHarness('p0');
+	const faces = Array.from(h.element.querySelectorAll<HTMLElement>('.categories-review-list [role="button"]'));
+	assert.equal(faces.length, 2);
+	assert.match(faces[0].getAttribute('aria-label')!, /Berto wrote rabbit\. Currently marked Valid/);
+	assert.equal(rows(h)[0].hasAttribute('aria-label'), false);
+	for (const button of Array.from(h.element.querySelectorAll('.categories-verdict'))) {
+		assert.ok(button.closest('[aria-hidden="true"]'), 'the painted verdicts are not read');
+	}
+
+	faces[1].click();
+	const menu = h.element.querySelector<HTMLElement>('[role="menu"]')!;
+	const items = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
+	assert.deepEqual(items.map(item => item.textContent), ['Valid', 'Invalid', 'Repeated', 'More game actions', 'Close menu']);
+	assert.equal(items[1].getAttribute('aria-checked'), 'true');
+	items[0].click();
+	assert.match(faces[1].getAttribute('aria-label')!, /Currently marked Valid/);
+	assert.match(h.announced.at(-1)!, /Cora: Valid/);
+	assert.equal(document.activeElement, faces[1]);
+
+	const painted = rows(h)[0].querySelector<HTMLButtonElement>('[data-verdict="rejected"]')!;
+	painted.focus();
+	painted.click();
+	assert.equal(document.activeElement, faces[0], 'a finger does not leave the focus on a hidden button');
+
+	faces[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+	assert.ok(h.element.querySelector('[role="menu"]'), 'a keyboard on a tablet opens it too');
+}));
+
+test('the menu of an answer leads to More game actions, and comes back to the answer', () => onTouch(() => {
+	const h = reviewHarness('p0');
+	const face = h.element.querySelector<HTMLElement>('.categories-review-list [role="button"]')!;
+	face.click();
+	Array.from(h.element.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent === 'More game actions')!.click();
+	assert.deepEqual(h.opened, [face]);
+}));
+
+test('on a touch screen an answer with nothing to rule on is plain text', () => onTouch(() => {
+	const h = reviewHarness('p1');
+	assert.equal(h.element.querySelectorAll('.categories-review-list [role="button"], .categories-review-list [aria-label]').length, 0);
+	assert.match(rows(h)[0].textContent!, /Berto wrote rabbit/);
+	h.board.focusHand();
+	assert.ok(rows(h)[0].contains(document.activeElement));
+}));
+
+for (const touch of [false, true]) test(`the next category keeps the reader on the same player's answer (${touch ? 'touch' : 'keys'})`, () => {
+	const run = () => {
+		const h = reviewHarness('p1');
+		(touch ? rows(h)[1].querySelector<HTMLElement>('.categories-answer__main')! : rows(h)[1]).focus();
+		nextCategory(h);
+		assert.equal(document.activeElement!.closest<HTMLElement>('.categories-answer')?.dataset.playerId, 'p2');
+		assert.match(document.activeElement!.textContent!, /Reus/);
+	};
+	if (touch) onTouch(run); else run();
+});
+
+test('after "I have finished" the boxes take no more writing, and say why', () => {
+	const h = harness('p1', 'writing');
+	assert.equal(inputs(h)[0].readOnly, false);
+	h.state.categories!.round.finishedWriterIds = ['p1'];
+	h.render();
+	for (const input of inputs(h)) {
+		assert.equal(input.readOnly, true);
+		assert.match(h.element.querySelector(`#${input.getAttribute('aria-describedby')}`)!.textContent!, /already finished/);
+	}
+	h.state.categories!.round = { ...h.state.categories!.round, roundNumber: 2, finishedWriterIds: [] };
+	h.render();
+	assert.ok(inputs(h).every(input => !input.readOnly && !input.hasAttribute('aria-describedby')));
+});
+
+test('the way back to my answers is the box I was writing in, until the round changes', () => {
+	const h = harness('p1', 'writing');
+	inputs(h)[1].focus();
+	h.element.querySelector<HTMLElement>('.categories-shell')!.focus();
+	h.board.focusHand();
+	assert.equal(document.activeElement, inputs(h)[1]);
+	h.state.categories!.round = { ...h.state.categories!.round, roundNumber: 2 };
+	h.render();
+	h.board.focusHand();
+	assert.equal(document.activeElement, inputs(h)[0]);
+});
+
+test('a judge who starts the first clock is left on the round, not on a button of a hidden section', () => {
+	const h = harness('p0');
+	h.element.querySelector<HTMLElement>('.categories-start')!.focus();
+	h.state.categories!.round.phase = 'writing';
+	h.render();
+	assert.equal(document.activeElement, h.element.querySelector('.categories-shell'));
+});
+
+test('a repaint that changes nothing touches nothing, so nobody loses their place', async () => {
+	const h = harness('p1', 'writing');
+	const seen: MutationRecord[] = [];
+	const observer = new window.MutationObserver(records => { seen.push(...records); });
+	observer.observe(h.element, { childList: true, subtree: true, characterData: true });
+	h.render();
+	await new Promise(resolve => setTimeout(resolve, 0));
+	const spoken = seen.filter(record => !(record.target as Element).closest?.('[aria-hidden="true"]'));
+	observer.disconnect();
+	assert.deepEqual(spoken.map(record => (record.target as Element).className), []);
 });
