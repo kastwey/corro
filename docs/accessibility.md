@@ -125,7 +125,7 @@ where Safari delivers it to the page. With a coarse primary pointer, squares are
 also references the actual menu items so the rotor can activate them without opening the
 menu. WebKit exposes this API behind its experimental **aria-actions** feature flag. The toolbar
 and the separate **More game actions** button still work without rotor
-support. **Shake to take the default action** is an optional toggle in the **Settings** menu of a match, on touch devices. A shake rolls if a roll is available (including a doubles re-roll); otherwise it ends the turn if allowed. The same purchase-forfeit confirmation applies as with the toolbar. In a secure context, a browser's existing motion grant can enable the gesture without a new prompt. Corro saves an explicit choice on that site, including turning the gesture off. The keyboard and buttons remain available.
+support. **Shake to take the default action** is an optional toggle in the **Settings** menu, in the lobby and in a match, on touch devices. A shake rolls if a roll is available (including a doubles re-roll); otherwise it ends the turn if allowed. The same purchase-forfeit confirmation applies as with the toolbar. In a secure context, a browser's existing motion grant can enable the gesture without a new prompt. Corro saves an explicit choice on that site, including turning the gesture off. The keyboard and buttons remain available.
 
 With a coarse primary pointer, each property-square button's accessible name ends with its position around the board, such as “Top-left corner” or “Upper section of the left edge.” The four corners and three sections per edge use the same coordinates as the drawn board. This does not change the swipe order, the visible board, the desktop labels or the live narration.
 

@@ -21,6 +21,7 @@ test('each setting says whether it is on when the menu opens, and what a change 
 		announce: text => spoken.push(text),
 		toggleSound: () => { soundEvents.toggleMute(); },
 		soundShortcut: 'ctrl+alt+m',
+		motion: () => [],
 		accessibility: from => { openers.push(from); return [{ label: 'Accessibility settings' }]; },
 	});
 	const state = () => menu.items(opener).map(item => [item.label, item.checked, item.shortcut]);

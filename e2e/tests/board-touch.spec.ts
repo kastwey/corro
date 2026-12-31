@@ -8,9 +8,11 @@
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { expectNoSidewaysScroll } from '../helpers/reflow';
-import { actionButton, expectAnnouncement, resetDice, scriptDice } from '../helpers/game';
 import {
-	labels, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, shake,
+	actionButton, createGame, expectAnnouncement, gotoLobbyHome, joinGame, newPlayerPage, resetDice, scriptDice, startGame,
+} from '../helpers/game';
+import {
+	labels, PHONE, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, shake,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -112,6 +114,30 @@ test('a shake takes the roll in a game whose whole turn is the die, and says no 
 	await scriptDice(5);
 	await shake(ana);
 	await expectAnnouncement(berto, /Ana .*5/);
+	await flushAxeAudit(ana);
+});
+
+test('the shake turned on in the lobby is on at the table', async ({ browser }) => {
+	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: PHONE });
+	await gotoLobbyHome(ana);
+	const settings = ana.locator('#settings-button');
+	const toggle = ana.getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action });
+	await settings.tap();
+	await expect(toggle).not.toBeChecked();
+	await expectTargets(menu(ana).locator('[role^="menuitem"]'), 44);
+	await toggle.tap();
+	await expect(ana.locator('#lobby-live')).toHaveText(labels.actions.shake_enabled);
+	await settings.tap();
+	await expect(toggle).toBeChecked();
+	await flushAxeAudit(ana);
+	await ana.keyboard.press('Escape');
+
+	const code = await createGame(ana, 'Ana', 'snakes-and-ladders');
+	const berto = await newPlayerPage(browser);
+	await joinGame(berto, code, 'Berto');
+	await startGame(ana, [ana, berto]);
+	await settings.tap();
+	await expect(toggle).toBeChecked();
 	await flushAxeAudit(ana);
 });
 

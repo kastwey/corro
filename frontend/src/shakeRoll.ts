@@ -51,8 +51,13 @@ export class ShakeRoll {
 			await new Promise(resolve => setTimeout(resolve, 250));
 		}
 		if (this.manualChoice || navigator.userActivation?.isActive !== false) return;
-		const granted = await requestShakePermission();
-		if (granted && !this.manualChoice && readPreference() !== 'disabled') this.enable();
+		if (await requestShakePermission()) this.adoptGrant();
+	}
+
+	/** The person let this site read the motion, here or for another gesture of it. */
+	adoptGrant(): void {
+		// Without a prompt nobody was asked, so there is no answer to adopt.
+		if (hasShakePermissionPrompt() && !this.manualChoice && readPreference() !== 'disabled') this.enable();
 	}
 
 	private enable(): void {

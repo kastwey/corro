@@ -54,6 +54,8 @@ import { FriendsList } from '../friendsList.js';
 import { isOwnEcho, messagesButtonLabel, unreadAfterArrival } from './unreadMessages.js';
 import { fetchFriends, type FriendEntry } from '../friends.js';
 import { listenForShake, requestShakePermission } from '../shakeGesture.js';
+import { ShakeRoll } from '../shakeRoll.js';
+import { motionUnavailable, refreshShakeSetting, shakeSettingItems } from '../shakeSetting.js';
 import { initializeSiteMetrics, renderActivity } from '../siteMetrics.js';
 import { initializeBuildVersion } from '../buildVersion.js';
 import { showSecondAccountNotice } from '../secondAccountNotice.js';
@@ -86,6 +88,8 @@ class UnifiedLobbyUI {
 	/** The package operation Create must wait for. A user can select a board and submit before its
 	 *  POST+i18n chain settles; reading uploadedPackage earlier created the PREVIOUS game instead. */
 	private pendingPackageStage: Promise<void> = Promise.resolve();
+	/** The setting of the matches. There is no turn to take in the lobby. */
+	private readonly shakeRoll = new ShakeRoll(() => false);
 	/** Pending wipe of the lobby's spoken region (see announceInLobby). */
 	private liveClearTimer: number | null = null;
 	/** The game picker. Owns the catalogue, its ordering and its filtering. */
@@ -341,7 +345,11 @@ class UnifiedLobbyUI {
 		const askForMotion = () => {
 			window.removeEventListener('pointerdown', askForMotion);
 			window.removeEventListener('keydown', askForMotion);
-			void requestShakePermission();
+			void requestShakePermission().then(granted => {
+				if (!granted) return;
+				this.shakeRoll.adoptGrant();
+				refreshShakeSetting();
+			});
 		};
 		window.addEventListener('pointerdown', askForMotion);
 		window.addEventListener('keydown', askForMotion);
@@ -488,8 +496,10 @@ class UnifiedLobbyUI {
 		document.getElementById('settings-menu-mount')?.append(createMenuButton(settingsMenu({
 			announce,
 			toggleSound: () => announce(i18nBinder.tSync(soundEvents.toggleMute() ? 'game.sound_muted' : 'game.sound_unmuted')),
+			motion: () => shakeSettingItems(this.shakeRoll, announce),
 			accessibility: opener => [allAccessibilityItem(opener, { announce })],
 		})));
+		if (!motionUnavailable()) void this.shakeRoll.restore().then(refreshShakeSetting);
 	}
 
 	private setupCreateGameForm(): void {
