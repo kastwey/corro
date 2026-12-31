@@ -729,3 +729,31 @@ test('More game actions: draw and every question the keys answer, in the words o
 		assert.equal(announced[0], announced[1], `${actionKey} says what the key says`);
 	}
 });
+
+test('while the card just drawn waits for an answer, the draw says what it does then', () => {
+	const draw = boardEl.querySelector<HTMLElement>('.hand-panel__draw')!;
+	const entry = () => view.gameMenuItems()[0];
+	assert.equal(draw.textContent, 'game.hand_draw');
+	assert.equal(entry().actionKey, 'draw');
+
+	gs.shedding!.pendingDrawnPlay = { playerId: 'me', instanceId: 'red-7@0' };
+	view.update(gs);
+	assert.equal(draw.textContent, 'game.shedding_keep_and_pass');
+	assert.equal(entry().label, 'game.shedding_keep_and_pass');
+	assert.notEqual(entry().actionKey, 'draw', 'a shake looks for that one, and must not pass the turn');
+	entry().onSelect!();
+	assert.deepEqual([drawn, kept], [0, 1]);
+
+	gs.shedding!.pendingDrawnPlay = null;
+	view.update(gs);
+	assert.equal(draw.textContent, 'game.hand_draw');
+});
+
+test('the colour is asked in the row of the wild, even when Safari did not focus the button tapped', () => {
+	const wild = rows().find(r => r.getAttribute('aria-label')!.startsWith('c.wild'))!;
+	(document.activeElement as HTMLElement).blur();
+	wild.querySelector<HTMLElement>('[data-focus-id="play"]')!.click();
+	assert.ok(wild.contains(document.querySelector('.popup-menu')));
+	key(document.activeElement!, 'Escape');
+	assert.equal(wild.hasAttribute('aria-expanded'), false);
+});

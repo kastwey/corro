@@ -258,6 +258,7 @@ export class SheddingBoard {
 			// words the refusal; the panel never disables anything.
 			canDraw: () => this.canDrawNow(),
 			onDraw: () => this.drawOrKeep(),
+			drawLabel: () => this.decidingDrawnCard() ? this.deps.tSync('game.shedding_keep_and_pass') : null,
 			onPlay: card => this.playCard(card),
 			// No discards in this genre (no onDiscard: the affordance disappears).
 			playSound: event => soundEvents.playEvent(event),
@@ -541,12 +542,15 @@ export class SheddingBoard {
 		return { ok: true };
 	}
 
+	/** I drew a card that can be played, and have not said yet whether I play it. */
+	private decidingDrawnCard(): boolean {
+		const myId = this.deps.getMyPlayerId();
+		return !!myId && this.deps.getGameState()?.shedding?.pendingDrawnPlay?.playerId === myId;
+	}
+
 	/** Space: draw — or resolve the drawn-card pause by KEEPING the card. */
 	private drawOrKeep(): void {
-		const gs = this.deps.getGameState();
-		const myId = this.deps.getMyPlayerId();
-		if (!gs || !myId) return;
-		if (gs.shedding?.pendingDrawnPlay?.playerId === myId) {
+		if (this.decidingDrawnCard()) {
 			this.deps.commands.keep();
 			return;
 		}
@@ -569,11 +573,10 @@ export class SheddingBoard {
 		}
 
 		const colors = deckColors(gs);
-		popupMenu.open({
-			ariaLabel: this.deps.tSync('game.shedding_pick_color', { card: card.label }),
-			openAnnouncement: this.deps.tSync('game.shedding_pick_color', { card: card.label }),
-			anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-			items: colors.map(color => ({
+		popupMenu.ask({
+			question: this.deps.tSync('game.shedding_pick_color', { card: card.label }),
+			about: this.hand.cardElement(card.id),
+			choices: colors.map(color => ({
 				label: this.deps.tSync(`colors.${color}`),
 				onSelect: () => this.deps.commands.play(card.id, color),
 			})),

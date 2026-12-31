@@ -422,7 +422,7 @@ const journeyFamily = makeCardFamily('journey', journeyStatusText, deps =>
 	commands: {
 		draw: () => { void gameManager.journeyDraw(); },
 		play: (instanceId, targetId) => { void gameManager.journeyPlay(instanceId, targetId ?? null); },
-		discard: (instanceId) => { void gameManager.journeyDiscard(instanceId); },
+		discard: instanceId => gameManager.journeyDiscard(instanceId),
 		coup: (accept) => { void gameManager.journeyCoup(accept); },
 	},
 	}));
@@ -438,7 +438,7 @@ const assemblyFamily = makeCardFamily('assembly', assemblyStatusText, deps =>
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, targeting) => { void gameManager.assemblyPlay(instanceId, targeting ?? {}); },
-		discard: (instanceIds) => { void gameManager.assemblyDiscard(instanceIds); },
+		discard: instanceIds => gameManager.assemblyDiscard(instanceIds),
 	},
 	}));
 

@@ -70,6 +70,10 @@ for (const { board, name, draws } of [
 		await menu(ana).getByRole('menuitem', { name: labels.hand_playability_group }).tap();
 		await expect(ana.getByRole('menuitemradio', { name: labels.hand_show_all })).toBeChecked();
 		await flushAxeAudit(ana);
+		// There is no Escape nor left arrow: a submenu has its way back.
+		await entry(ana, labels.actions.menu_back).tap();
+		await expect(menu(ana).getByRole('menuitem', { name: labels.hand_playability_group })).toBeFocused();
+		await menu(ana).getByRole('menuitem', { name: labels.hand_playability_group }).tap();
 		await ana.getByRole('menuitemradio', { name: labels.hand_prioritize_playable }).tap();
 		await expectAnnouncement(ana, labels.hand_prioritize_playable_applied);
 		await expect(view).toBeFocused();
@@ -163,6 +167,35 @@ test('while cards are being marked, activating one marks it instead of playing i
 	await faces.nth(1).tap();
 	await expect(faces.nth(1)).not.toHaveAccessibleName(new RegExp(`, ${labels.hand_multi_marked_tag}$`));
 	await flushAxeAudit(ana);
+});
+
+test('exploding: the bomb waits for its place, whatever is touched, and the draw asks again', async ({ browser }, testInfo) => {
+	const { ana, berto } = await startOnPhone(browser, 'the-mine');
+	const draw = ana.locator('.hand-panel__draw');
+	await draw.tap();
+	await expect(menu(ana)).toBeVisible();
+	await expectBesideOpener(menu(ana), draw);
+	await expect(menu(ana)).toHaveAccessibleName(labels.exploding_pick_depth);
+	await expectTargets(menu(ana).locator('[role="menuitem"]'), 44);
+	await reviewThemes(ana, testInfo, 'touch-exploding-bomb');
+
+	// A touch anywhere else answers nothing and leaves the question where it is.
+	await ana.touchscreen.tap(5, 5);
+	await expect(menu(ana)).toBeVisible();
+	await entry(ana, labels.actions.close_menu).tap();
+	await expect(menu(ana)).toHaveCount(0);
+	await expectAnnouncement(ana, new RegExp(labels.exploding_bomb_waits.slice(0, 30)));
+	await expect(draw).toHaveText(labels.exploding_choose_depth);
+	await flushAxeAudit(ana);
+
+	await moreActions(ana).tap();
+	await entry(ana, labels.exploding_choose_depth).tap();
+	await expect(menu(ana)).toHaveAccessibleName(labels.exploding_pick_depth);
+	await entry(ana, labels.exploding_depth_bottom).tap();
+	await expectAnnouncement(ana, /Escondes el gris/i);
+	await expect(draw).toHaveText(labels.hand_draw);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
 });
 
 test('a draw refused from the menu says why and leaves the player where they were', async ({ browser }) => {
