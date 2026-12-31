@@ -24,6 +24,8 @@ import {
 } from './houseRules.js';
 import { RovingToolbar, type ToolbarItem } from './rovingToolbar.js';
 import { RovingToolbarList } from './accessibleList.js';
+import { reconcileChildren } from './domReconcile.js';
+import { prefersTouchInteraction } from './browserCapabilities.js';
 import type { GameInfo, GameState, PackageUploadResponse } from './models.js';
 
 export interface TableViewDeps {
@@ -370,8 +372,9 @@ export class TableView {
 
 		section.hidden = invitations.length === 0 || !this.deps.answerInvitation;
 		const t = this.deps.t;
-		list.replaceChildren(...invitations.map(invitation => {
+		this.syncRows(list, invitations.map(invitation => {
 			const item = document.createElement('li');
+			item.dataset.rowKey = invitation.gameId;
 			item.className = 'player-item';
 			item.tabIndex = -1;
 			const line = t('lobby.invites.invited').replace('{{from}}', invitation.from);
@@ -451,6 +454,8 @@ export class TableView {
 			// somebody confirm a name they just picked off a list is a step that answers nothing.
 			onChoose: handle => {
 				input.value = '';
+				// The list closes with the name that had the focus in it.
+				input.focus();
 				// Ask, THEN ask again who is left: the server drops somebody already invited, and a
 				// list still offering them would invite the same person twice on the next Enter.
 				void (async () => {
@@ -523,9 +528,10 @@ export class TableView {
 		const asking = table.joinRequests ?? [];
 		// An empty region is a heading and a tab stop for nothing.
 		section.hidden = asking.length === 0 || !this.deps.answerJoinRequest;
-		list.replaceChildren(...asking.map(request => {
+		this.syncRows(list, asking.map(request => {
 			const t = this.deps!.t;
 			const item = document.createElement('li');
+			item.dataset.rowKey = request.handle;
 			item.className = 'player-item';
 			item.tabIndex = -1;
 			const line = t('table.joinRequestFrom').replace('{{handle}}', request.handle);
@@ -553,7 +559,7 @@ export class TableView {
 		if (!this.players || !this.deps) return;
 		const t = this.deps.t;
 		const host = this.deps.isHost();
-		this.players.replaceChildren();
+		const rows: HTMLElement[] = [];
 		for (const player of table.players ?? []) {
 			const tokenKey = convertTokenToSnakeCase(player.token as unknown as string);
 			// getTokenName resolves a PACKAGE key and falls back to a readable name; the fallback
@@ -577,6 +583,7 @@ export class TableView {
 			const item = document.createElement('li');
 			item.className = 'player-item';
 			item.dataset.playerId = player.id;
+			item.dataset.rowKey = player.id;
 			item.tabIndex = -1;
 			// The row speaks as ONE line, so the label is written as one rather than left to be
 			// assembled out of the visible parts a screen reader would otherwise glue together.
@@ -625,10 +632,55 @@ export class TableView {
 					() => void this.deps?.askToBeFriends?.(player.id)));
 			}
 			if (actions.childElementCount > 0) item.appendChild(actions);
-			this.players.appendChild(item);
+			rows.push(item);
 		}
+		this.syncRows(this.players, rows);
 		this.ensurePlayerNav();
 		this.playerNav?.refreshRovingTabindex();
+	}
+
+	/** Repaint a list of people without taking away the row or the button that is being read: the
+	 *  table repaints whenever anybody comes or goes. */
+	private syncRows(list: HTMLElement, rows: HTMLElement[]): void {
+		const focusedRow = Array.from(list.children).findIndex(row => row.contains(document.activeElement));
+		const row = reconcileChildren(list, {
+			items: rows,
+			key: item => item.dataset.rowKey!,
+			keyOf: el => (el as HTMLElement).dataset.rowKey,
+			create: item => item,
+			update: (el, item) => this.updateRow(el, item),
+		})[Math.min(focusedRow, rows.length - 1)];
+		if (focusedRow < 0 || list.contains(document.activeElement)) return;
+		// iOS reads the buttons of a row, not the row.
+		const button = prefersTouchInteraction(document) ? row?.querySelector<HTMLElement>('button') : null;
+		(button ?? row ?? this.heading)?.focus();
+	}
+
+	private updateRow(row: HTMLElement, fresh: HTMLElement): void {
+		row.setAttribute('aria-label', fresh.getAttribute('aria-label')!);
+		if (!row.firstElementChild!.isEqualNode(fresh.firstElementChild)) {
+			row.firstElementChild!.replaceWith(fresh.firstElementChild!);
+		}
+		let actions = row.querySelector<HTMLElement>('.player-item__actions');
+		const wanted = Array.from(fresh.querySelectorAll<HTMLElement>('.player-item__actions > button'));
+		if (!actions) {
+			if (wanted.length === 0) return;
+			actions = document.createElement('div');
+			actions.className = 'player-item__actions';
+			row.firstElementChild!.after(actions);
+		}
+		reconcileChildren(actions, {
+			items: wanted,
+			key: button => button.className,
+			keyOf: button => button.className,
+			create: button => button,
+			update: (button, latest) => {
+				if (button.textContent !== latest.textContent) button.textContent = latest.textContent;
+				button.setAttribute('aria-label', latest.getAttribute('aria-label')!);
+			},
+			rescueFocus: () => row,
+		});
+		if (wanted.length === 0) actions.remove();
 	}
 
 	private rowAction(
