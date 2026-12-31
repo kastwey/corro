@@ -88,6 +88,9 @@ Forbidden Words also separates **content language** from interface language. The
 package-supplied word deck in the lobby (defaulting to the host interface), and that shared choice is
 visible to the room and locked when play starts. The clue-giver and monitor therefore adjudicate the
 same target and forbidden words even when their buttons and help are localized differently.
+The state says which language it is (`contentLanguage`), and the card is marked with it, so that a screen
+reader says the words with the right voice. After an action the focus goes back to the card only when
+the next word is on it.
 
 ## Timed rounds
 

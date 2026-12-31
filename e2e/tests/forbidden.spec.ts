@@ -611,9 +611,23 @@ test('three players play everyone for themselves, with no teams to arrange', asy
 	await expect(ana.locator('.forbidden-score').first()).toHaveText('Ana: 2 points.');
 	await flushAxeAudit(ana);
 
-	// A reported slip costs the clue-giver alone.
-	await carlaCard.focus();
-	await carla.keyboard.press('v');
+	// The words are marked with the language of the deck, whatever the interface speaks.
+	await expect(anaCard).toHaveAttribute('lang', 'es');
+
+	// A reported slip costs the clue-giver alone. On a phone, the button leads back to the card once
+	// the new word is on it, and so does the menu.
+	const slipped = await carlaCard.inputValue();
+	await carlaCard.evaluate(card => card.addEventListener('focus', () => {
+		card.dataset.readOnFocus = (card as HTMLTextAreaElement).value;
+	}));
+	await carla.locator('.forbidden-violation').tap();
+	await expect(carlaCard).toBeFocused();
+	await expect(carlaCard).not.toHaveValue(slipped);
+	expect(await carlaCard.getAttribute('data-read-on-focus')).toBe(await carlaCard.inputValue());
+	await carla.locator('#more-game-actions').tap();
+	await flushAxeAudit(carla);
+	await carla.getByRole('menuitem', { name: appI18n('es').game.help_cmd_forbidden_card }).tap();
+	await expect(carlaCard).toBeFocused();
 	await expectAnnouncement(berto, /Carla señala que Ana dijo .*Ana pierde 1 punto/);
 	await expect(ana.locator('.forbidden-score')).toHaveText([
 		'Ana: 1 points.', 'Berto: 2 points.', 'Carla: 0 points.',
@@ -623,6 +637,9 @@ test('three players play everyone for themselves, with no teams to arrange', asy
 	// Time up: the three roles move one seat along — Berto gives, Carla guesses, Ana monitors.
 	await expireRoundClock(tableId);
 	await expectAnnouncement(berto, /Tiempo\. Ana ha acertado 2/);
+	// Carla's card is gone with her job: she stands on a heading, not on a box without a name.
+	await expect(carla.locator('#forbidden-turn-title')).toBeFocused();
+	await expectAnnouncement(carla, /Siguiente turno: Berto da las pistas/);
 	await expect(berto.locator('.forbidden-now__line')).toHaveText('Vas a jugar.');
 	await expect(ana.locator('.forbidden-role-list li')).toHaveText([
 		'Berto gives the clues.', 'Carla guesses.', 'You monitor.',

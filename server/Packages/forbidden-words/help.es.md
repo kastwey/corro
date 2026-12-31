@@ -2,6 +2,14 @@
 
 Describe un objetivo a quien adivina sin decir el objetivo ni ninguna palabra de su carta privada, mientras un supervisor vigila los deslices. Corro nunca escucha, graba ni transcribe la conversación: las personas deciden cuándo una respuesta es correcta y cuándo se ha usado una palabra prohibida.
 
+## En el móvil
+
+Cada acción es un botón debajo de la carta. Si te toca dar las pistas, **Iniciar el temporizador** empieza tu turno, y después ocupan su lugar **Correcta, siguiente carta** y **Pasar**. Quien supervisa tiene **Objetivo o palabra prohibida**. Tras cada acción vuelves a la carta, ya con la palabra nueva.
+
+**Más acciones del juego** tiene lo demás: volver a las palabras, los segundos que quedan, tu puntuación y tu función, la puntuación de los demás, de quién es el turno y los últimos anuncios. En este juego nada necesita una pulsación larga.
+
+**Agitar el móvil** hace la acción que te toque en ese momento. Si das las pistas, inicia el temporizador y, con el reloj en marcha, marca la palabra como adivinada. Si supervisas, señala el objetivo o una palabra prohibida, que le quita un punto al otro bando. No hace nada para los demás, ni con un menú o un diálogo abierto. Se activa en el menú **Ajustes**, con **Agitar para ejecutar la acción principal**, y vale para todos los juegos; el navegador puede pedirte entonces permiso para leer el movimiento del dispositivo. Los botones siguen siempre ahí.
+
 ## Equipos y funciones
 
 Cada turno tiene tres funciones.
@@ -53,8 +61,6 @@ El foco entra en la mesa de funciones. La carta privada es el tablero de esta fa
 - Un reloj audible suena mientras el turno está activo y respeta los ajustes habituales de silencio y volumen. La cuenta atrás no anuncia cada segundo por encima de la conversación, y la barra de progreso visual queda oculta para las ayudas técnicas para que no vaya pitando durante toda la partida; usa **R** cuando necesites saber el tiempo restante exacto.
 - **Ctrl+F6** y **Ctrl+Shift+F6** recorren los paneles del juego, jugadores y conexión.
 - **Ctrl+Shift+R** abre el chat de texto. El chat de voz tiene sus propios controles y sigue siendo opcional.
-
-En el móvil, **agitar el teléfono** hace la acción que te toque en ese momento: inicia el temporizador si eres el portavoz y aún no está en marcha, marca la palabra como adivinada mientras corre el tiempo y, si eres el supervisor, señala el objetivo o la palabra prohibida. Señalar es lo único que **Intro** no hace a propósito: le quita un punto al otro equipo, así que sigue siendo una tecla que se pulsa queriendo. Agitar nunca es la única forma de hacer algo: los botones y las teclas siguen ahí. Se activa en el menú **Ajustes**, con **Agitar para ejecutar la acción principal**, y vale para todos los juegos; el navegador puede pedirte entonces permiso para leer el movimiento del dispositivo.
 
 ## Capas de ayuda
 

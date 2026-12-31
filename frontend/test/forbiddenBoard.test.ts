@@ -310,10 +310,16 @@ test('role surface lets the clue-giver start directly and keeps unavailable cont
 	assert.deepEqual(commands.correct, [1, 1]);
 	card.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true }));
 	assert.deepEqual(commands.violation, [], 'V cannot report a violation for the clue-giver');
+	correct.focus();
 	correct.click();
 	pass.click();
 	assert.deepEqual(commands.correct, [1, 1, 1]);
 	assert.deepEqual(commands.pass, [1]);
+	Object.assign(state.forbidden!.turn, { cardSequence: 2 });
+	pass.focus();
+	board.update(state);
+	Object.assign(state.forbidden!.turn, { cardSequence: 1 });
+	board.update(state);
 	// Reported live: pressing "correct" left the clue-giver standing on a button while the next
 	// word — the only thing they need — sat behind them. The words ARE the board here.
 	assert.equal(document.activeElement, card, 'acting comes back to the words');
@@ -391,7 +397,8 @@ test('role surface lets the clue-giver start directly and keeps unavailable cont
 		[...root.querySelectorAll('.forbidden-role-list li')].map(item => item.textContent),
 		['Ada gives the clues.', 'Berto guesses.', 'Cora monitors.']);
 	assert.equal(root.querySelector('.forbidden-now__line')!.textContent, 'The Red team is playing.');
-	assert.equal(document.activeElement, root.querySelector('.forbidden-shell'));
+	assert.equal(document.activeElement, root.querySelector('#forbidden-turn-title'),
+		'something with a name, since the card is gone');
 
 	myId = 'p2';
 	board.update(state);
@@ -656,5 +663,106 @@ test('everyone for themselves names players, never teams, on every surface and s
 	assert.equal(forbiddenRivalStatus(state, 'p3', translate),
 		'Ada: 2 points. Berto: 3 points. Cora: 0 points. Eli: 1 points.');
 
+	root.remove();
+});
+
+/** A board for the clue-giver, with the clock running and the first word on the card. */
+function runningBoard() {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	const state = gameState();
+	state.forbidden!.turn.phase = 'active';
+	state.forbidden!.turn.startedAt = new Date().toISOString();
+	dealCard(state);
+	const board = new ForbiddenBoard(root, {
+		getGameState: () => state,
+		getMyPlayerId: () => 'p0',
+		announce() {},
+		tSync: translate,
+		sounds: soundSpy().player,
+		commands: { start() {}, correct() {}, pass() {}, violation() {} },
+	});
+	board.update(state);
+	return {
+		root, state, board,
+		card: root.querySelector<HTMLTextAreaElement>('.forbidden-secret__text')!,
+		correct: root.querySelector<HTMLButtonElement>('.forbidden-correct')!,
+		next: () => {
+			Object.assign(state.forbidden!.turn, { cardSequence: state.forbidden!.turn.cardSequence + 1, target: 'bridge' });
+			board.update(state);
+		},
+	};
+}
+
+test('the focus goes back to the card only when the new word is on it, read from its beginning', () => {
+	const { root, state, board, card, correct, next } = runningBoard();
+	card.setSelectionRange(20, 20);
+	const read: string[] = [];
+	card.addEventListener('focus', () => read.push(card.value.split('\n')[0]));
+	correct.focus();
+	correct.click();
+	board.update(state); // a state that brings no new card
+	assert.deepEqual(read, [], 'the word just guessed is not read again');
+	next();
+	assert.deepEqual(read, ['Target word: bridge.']);
+	assert.equal(card.selectionStart, 0);
+	assert.equal(card.selectionEnd, 0);
+
+	// Safari leaves the focus on the page when a button is tapped.
+	card.blur();
+	correct.click();
+	next();
+	assert.equal(document.activeElement, card);
+
+	// Whoever went elsewhere meanwhile stays there, and a card changed by somebody else moves nobody.
+	const elsewhere = document.body.appendChild(document.createElement('button'));
+	correct.click();
+	elsewhere.focus();
+	next();
+	assert.equal(document.activeElement, elsewhere);
+	correct.focus();
+	next();
+	assert.equal(document.activeElement, correct);
+	elsewhere.remove();
+	root.remove();
+});
+
+test('a state that changes nothing keeps the text a screen reader is on', () => {
+	const { root, state, board } = runningBoard();
+	const texts = () => [...root.querySelectorAll('h2, h3, p, li, button, label, .forbidden-secret__eyebrow')].map(element => element.firstChild);
+	const before = texts();
+	board.update(state);
+	texts().forEach((node, index) => assert.equal(node, before[index]));
+
+	const rows = [...root.querySelectorAll('.forbidden-score')];
+	state.forbidden!.teams[0].score = 4;
+	board.update(state);
+	assert.deepEqual([...root.querySelectorAll('.forbidden-score')], rows, 'a point changes the row, not the list');
+	assert.match(rows[0].textContent!, /4/);
+	assert.equal(rows[0].getAttribute('aria-label'), rows[0].textContent);
+	root.remove();
+});
+
+test('the words carry the language of the deck; the wait for them is in the interface\'s', () => {
+	const { root, state, board, card } = runningBoard();
+	assert.equal(card.hasAttribute('lang'), false, 'a match saved before the language was sent');
+	state.forbidden!.contentLanguage = 'es';
+	board.update(state);
+	assert.equal(card.lang, 'es');
+	state.forbidden!.turn.target = null;
+	board.update(state);
+	assert.equal(card.hasAttribute('lang'), false);
+	root.remove();
+});
+
+test('the menu of the game leads back to the words, for whoever has a card', () => {
+	const { root, state, board, card } = runningBoard();
+	const item = board.gameMenuItems().find(entry => entry.actionKey === 'focusCard')!;
+	assert.equal(item.label, 'Go back to the words');
+	item.onSelect!();
+	assert.equal(document.activeElement, card);
+	state.forbidden!.turn.clueGiverId = 'p3';
+	board.update(state);
+	assert.equal(board.gameMenuItems().some(entry => entry.actionKey === 'focusCard'), false);
 	root.remove();
 });

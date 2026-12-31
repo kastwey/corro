@@ -260,6 +260,8 @@ export interface ForbiddenState {
   cycle: number;
   cardCursor: number;
   cardSequence: number;
+  /** The language of the words, chosen by the host. Absent in a match saved before it was sent. */
+  contentLanguage?: string | null;
   turn: ForbiddenTurnState;
 }
 

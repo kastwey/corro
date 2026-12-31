@@ -2,6 +2,14 @@
 
 Describe a target to the guesser without saying the target or any word listed on its private card, while a monitor listens for slips. Corro never listens to, records or transcribes the conversation: people decide when an answer is correct and when a forbidden word was used.
 
+## On a phone
+
+Every action is a button below the card. **Start the timer** begins your turn as clue-giver; then **Correct, next card** and **Pass** take its place. The monitor has **Target or forbidden word**. After each of them you are back on the card, with the new word on it.
+
+**More game actions** has the rest: going back to the words, the seconds that remain, your score and role, everybody else's score, whose turn it is and the last announcements. Nothing in this game needs a long press.
+
+**Shaking the phone** takes the action that is yours right now. As clue-giver it starts the timer, and marks the word guessed while the clock runs. As monitor it reports the target or a forbidden word, which costs the other side a point. It does nothing for anybody else, or while a menu or a dialog is open. Turn it on in the **Settings** menu, with **Shake to take the default action**; it is one setting for every game, and the browser may then ask permission to read device motion. The buttons are always there too.
+
 ## Teams and roles
 
 Every turn has three roles.
@@ -53,8 +61,6 @@ Focus enters the role table. The private card is this family's board: **Enter** 
 - An audible clock ticks while the turn is active and follows the normal sound mute and volume setting. The countdown does not announce every second over the conversation, and the visual progress bar is hidden from assistive technology so it cannot beep its way through the game; use **R** whenever you need the exact remaining time.
 - **Ctrl+F6** and **Ctrl+Shift+F6** move through the game, players and connection panels.
 - **Ctrl+Shift+R** opens text chat. Voice chat has its own controls and remains optional.
-
-On a phone, **shaking the device** takes whichever action is yours right now: it starts the timer if you are the clue-giver and it is not running, marks the word guessed while the clock runs, and reports the target or a forbidden word if you are the monitor. Reporting is the one action **Enter** deliberately does not take — it costs the other team a point, so it stays a key you press on purpose. Shaking is never the only way to reach an action: the buttons and keys are all still there. Turn it on in the **Settings** menu, with **Shake to take the default action**; it is one setting for every game, and the browser may then ask permission to read device motion.
 
 ## Help layers
 

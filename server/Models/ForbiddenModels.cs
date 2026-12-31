@@ -52,5 +52,8 @@ public record ForbiddenState
 	public int Cycle { get; set; } = 1;
 	public int CardCursor { get; set; }
 	public int CardSequence { get; set; }
+	/// <summary>The language of the words, so that a screen reader can say them with the right
+	/// voice. Null in a match saved before it was recorded.</summary>
+	public string? ContentLanguage { get; init; }
 	public required ForbiddenTurnState Turn { get; set; }
 }
