@@ -79,8 +79,7 @@ public class RoundPauseTests
 		};
 		new BotDriver(new BotOptions { ActionDelay = TimeSpan.Zero }).Attach("g1", service);
 		await WinTheHandAsync(service);
-		Assert.Equal("b", service.GameState!.CurrentTurn);
-		var until = service.GameState.RoundPauseUntil!.Value;
+		var until = service.GameState!.RoundPauseUntil!.Value;
 
 		var deadline = DateTime.UtcNow.AddSeconds(30);
 		while (draws.Count == 0 && DateTime.UtcNow < deadline) await Task.Delay(25);

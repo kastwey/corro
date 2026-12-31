@@ -236,10 +236,11 @@ public sealed class BotDriver
 		{
 			await Task.Delay(_options.ActionDelay, stop);
 			// Nor does a bot talk over the results of a round. Only what is left: its own pause counts.
-			if (attachment.Service.GameState is { } resting
+			// A timer may wake a moment early, and the move would then be refused: hence the loop.
+			while (attachment.Service.GameState is { } resting
 				&& RoundPause.Remaining(resting, DateTime.UtcNow) is var rest && rest > TimeSpan.Zero)
 			{
-				await Task.Delay(rest, stop);
+				await Task.Delay(rest + TimeSpan.FromMilliseconds(1), stop);
 			}
 		}
 
