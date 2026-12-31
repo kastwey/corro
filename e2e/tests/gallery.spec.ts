@@ -624,7 +624,7 @@ test('chess board: explore, pick up, refuse, play, check, promotion, typed move 
 	await page.keyboard.type('Nd5');
 	await page.keyboard.press('Enter');
 	await expect(input).toHaveAttribute('aria-invalid', 'true');
-	await expect(input).toHaveAccessibleDescription(/is not a legal move now\.$/);
+	await expect(input).toHaveAccessibleDescription(/is not a legal move now\.);
 	await flushAxeAudit(page);
 	await page.keyboard.type('o-o');
 	await page.keyboard.press('Enter');

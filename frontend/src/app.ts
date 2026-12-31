@@ -1640,12 +1640,12 @@ async function initBoard() {
 	 */
 	let focusGameOnNextState = true;
 	function focusGame(): void {
-		const family = currentFamilyView();
 		// Property and chess tell a new player where they stand; elsewhere the opening lines do.
-		if (!family || chessMatchActive()) board.focus();
-		// Not through the container when the family has a home: on a touch screen, focus that comes
-		// from inside it (a closed dialog gives it back there) is taken for somebody leaving.
-		else if (!family.onBoardFocus?.(true)) quietly(() => board.focus());
+		if (!currentFamilyView() || chessMatchActive()) { board.focus(); return; }
+		quietly(() => board.focus());
+		// On a touch screen, focus that comes from inside the board (a closed dialog gives it back there)
+		// is taken for somebody leaving, and stays on the container instead of going to its home.
+		if (document.activeElement === board) currentFamilyView()?.onBoardFocus?.(true);
 	}
 
 	const roundBreak = new RoundBreakScreen({
