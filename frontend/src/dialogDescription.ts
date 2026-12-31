@@ -1,25 +1,24 @@
-// dialogDescription.ts — the message a dialog reads when it opens.
+// dialogDescription.ts — how a dialog says the message it opens with.
+//
+// NVDA and JAWS read the description of a dialog on entry, and the focus goes straight to its answer.
+// VoiceOver does not: on a Mac it reads the title and ignores the description (WebKit bug 282773), and
+// on iOS it reads it again before each button. There the message is not a description: the focus
+// starts on the message itself, as the ARIA Authoring Practices allow, and the answers follow it.
+//
+// This is the only place that tells them apart. The day one way serves everybody, it is here.
 
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { speechYieldsToFocus } from './browserCapabilities.js';
 
-/**
- * How long the message stays attached to its dialog on a touch screen. VoiceOver on iOS reads the
- * description of a dialog again before each of its buttons, not just on entry, so once it has been
- * read it goes. The message is still in the page to flick to.
- */
-export const DESCRIPTION_HEARD_MS = 1000;
+/** Call it before the dialog shows. `id` names the element with the message, or null for none. */
+export function describeDialog(dialog: HTMLDialogElement, id: string | null): void {
+	if (id === null || speechYieldsToFocus(document)) dialog.removeAttribute('aria-describedby');
+	else dialog.setAttribute('aria-describedby', id);
+}
 
-const pending = new WeakMap<HTMLDialogElement, number>();
-
-/** Call it each time the dialog opens: `id` names the element to read, or null for none. */
-export function describeOnOpening(dialog: HTMLDialogElement, id: string | null): void {
-	window.clearTimeout(pending.get(dialog));
-	pending.delete(dialog);
-	if (id === null) {
-		dialog.removeAttribute('aria-describedby');
-		return;
-	}
-	dialog.setAttribute('aria-describedby', id);
-	if (!prefersTouchInteraction(document)) return;
-	pending.set(dialog, window.setTimeout(() => dialog.removeAttribute('aria-describedby'), DESCRIPTION_HEARD_MS));
+/** Where a dialog with a message opens, when that is the message: its first paragraph. */
+export function messageToFocus(content: HTMLElement): HTMLElement | null {
+	if (!speechYieldsToFocus(document) || !content.textContent?.trim()) return null;
+	const message = content.querySelector<HTMLElement>('p') ?? content;
+	message.tabIndex = -1;
+	return message;
 }

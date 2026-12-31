@@ -13,7 +13,7 @@
 // full status is exposed via aria-describedby so it is read once when the dialog opens and
 // remains reachable on demand.
 
-import { describeOnOpening } from './dialogDescription.js';
+import { describeDialog } from './dialogDescription.js';
 import { tSync, money } from './i18nBinder.js';
 import { setAnnouncerHost } from './announcer.js';
 import { makeDialogDraggable, makeDialogMinimizable } from './dialogDrag.js';
@@ -180,7 +180,7 @@ class AuctionDialogClass {
 		// page background is NOT inert, so the body-level aria-live regions keep working — leave
 		// announcements hosted on <body> (a minimized dialog is still open, so they still play).
 		if (!this.dialog!.open) {
-			describeOnOpening(this.dialog!, 'auction-dialog-desc');
+			describeDialog(this.dialog!, 'auction-dialog-desc');
 			this.dialog!.show();
 		}
 		setAnnouncerHost(null);

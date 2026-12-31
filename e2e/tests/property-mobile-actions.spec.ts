@@ -293,7 +293,7 @@ test('shake opts in, rolls, and asks before ending a turn with a pending purchas
 	await shake(page);
 	const confirm = page.getByRole('dialog', { name: labels.actions.confirm_pass_title });
 	await expect(confirm).toBeVisible();
-	await expect(confirm.getByRole('button', { name: appI18n('es').common.cancel })).toBeFocused();
+	await expect(confirm.locator('p')).toBeFocused();
 	await expect(other.locator('.auction-dialog')).toBeHidden();
 	await flushAxeAudit(page);
 	await confirm.getByRole('button', { name: appI18n('es').common.cancel }).tap();

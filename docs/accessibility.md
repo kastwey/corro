@@ -160,9 +160,11 @@ The rest of the games follow the same pattern, from the same parts:
   nothing. It is one setting for every game: on in one, on in all.
 - **Sound after the background.** iOS resumes audio only from a gesture, and may hand back a context that
   says it is running and is silent. The first touch after coming back opens a new one (`audioRepair()`).
-- **What a dialog says, it says once.** VoiceOver on iOS reads the description of a dialog again before each of
-  its buttons, so on a touch screen every dialog that has one goes through `describeOnOpening()`, which
-  takes it off a second after opening. The message stays in the page, right before the answers.
+- **What a dialog says, it says once.** VoiceOver ignores the description of a dialog on a Mac (WebKit bug
+  282773) and repeats it before each button on iOS. So on a Mac and on a touch screen a question opens
+  with the focus on its message and no description, and the answers are the next stops; a dialog with a
+  field still opens on the field. Elsewhere it opens on the answer, and NVDA and JAWS read the description
+  on entry. `dialogDescription.ts` is the one place that decides.
 
 ### Chess board: a grid two ways (`chessBoard.ts`)
 

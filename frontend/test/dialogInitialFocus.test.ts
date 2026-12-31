@@ -2,7 +2,6 @@ import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import { auctionDialog } from '../src/auctionDialog.js';
-import { DESCRIPTION_HEARD_MS } from '../src/dialogDescription.js';
 
 // A dialog places its opening focus on a short timer, because doing it in the same turn as
 // showModal() bounced. That timer used to focus UNCONDITIONALLY, which made it a keystroke thief:
@@ -73,53 +72,65 @@ test('omitting a form description does not remove the next question dialog descr
 	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content');
 });
 
-test('on a touch screen the question leaves the dialog once it has been read, and stays in the page', async (t) => {
-	t.mock.timers.enable({ apis: ['setTimeout'] });
-	window.setTimeout = globalThis.setTimeout as typeof window.setTimeout;
-	window.clearTimeout = globalThis.clearTimeout as typeof window.clearTimeout;
+test('for VoiceOver a question opens on its message, with no description to repeat on each button', async (t) => {
 	const original = window.matchMedia;
 	let coarse = true;
 	window.matchMedia = (() => ({ matches: coarse })) as unknown as typeof window.matchMedia;
 	t.after(() => { window.matchMedia = original; });
-	const ask = (question: string, modal = true) => dialogManager.show({ title: 'Discard', modal, content: `<p>${question}</p>`, buttons: [] });
-	const dialog = document.getElementById('game-dialog')!;
+	const ask = (modal: boolean, content = '<p>Discard 25 km?</p><p>It is gone for good.</p>') => {
+		dialogManager.show({ title: 'Discard', modal, content, buttons: [
+			{ label: 'Cancel', action: () => {} }, { label: 'Discard', focus: true, action: () => {} },
+		] });
+		const dialog = document.getElementById(modal ? 'game-dialog' : 'game-dialog-nonmodal')!;
+		return { dialog, discard: dialog.querySelectorAll('button')[1] };
+	};
+	const close = () => { dialogManager.close(); dialogManager.closeNonModal(); };
 
-	ask('Discard 25 km?');
-	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content', 'read on entry');
-	t.mock.timers.tick(DESCRIPTION_HEARD_MS - 1);
-	dialogManager.close();
-	ask('Discard 50 km?');
-	t.mock.timers.tick(DESCRIPTION_HEARD_MS - 1);
-	assert.equal(dialog.hasAttribute('aria-describedby'), true, 'the previous question does not cut the next one short');
-	t.mock.timers.tick(1);
-	assert.equal(dialog.hasAttribute('aria-describedby'), false, 'not again on each button');
-	assert.match(dialog.textContent!, /Discard 50 km\?/);
-	dialogManager.close();
-
-	ask('Which die?', false);
-	const nonModal = document.getElementById('game-dialog-nonmodal')!;
-	assert.equal(nonModal.hasAttribute('aria-describedby'), true);
-	t.mock.timers.tick(DESCRIPTION_HEARD_MS);
-	assert.equal(nonModal.hasAttribute('aria-describedby'), false, 'a dialog that is not modal is no different');
-	dialogManager.closeNonModal();
-
-	auctionDialog.init();
-	const auction = document.getElementById('auction-dialog')!;
-	for (const round of ['first', 'next']) {
-		auctionDialog.open({
-			squareIndex: 1, squareName: 'Main Square', currentBid: 0, highestBidderName: null,
-			secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
-		});
-		assert.equal(auction.getAttribute('aria-describedby'), 'auction-dialog-desc', `the ${round} auction reads its state`);
-		t.mock.timers.tick(DESCRIPTION_HEARD_MS);
-		assert.equal(auction.hasAttribute('aria-describedby'), false);
-		auctionDialog.end();
+	for (const modal of [true, false]) {
+		const { dialog } = ask(modal);
+		await settled();
+		assert.equal(dialog.querySelector('[aria-describedby]') ?? dialog.getAttribute('aria-describedby'), null);
+		assert.equal(document.activeElement, dialog.querySelector('p'));
+		assert.equal((document.activeElement as HTMLElement).tabIndex, -1, 'not one more Tab stop');
+		close();
 	}
 
+	const { discard: only } = ask(true, '');
+	await settled();
+	assert.equal(document.activeElement, only, 'a dialog that is only its answers opens on them');
+	close();
+
+	const { content, first } = twoFieldForm();
+	showForm(content, first);
+	await settled();
+	assert.equal(document.activeElement, first, 'a form still opens on its field');
+	close();
+
 	coarse = false;
-	ask('Discard 75 km?');
-	t.mock.timers.tick(DESCRIPTION_HEARD_MS * 2);
-	assert.equal(dialog.hasAttribute('aria-describedby'), true, 'JAWS and NVDA read it on entry only');
+	const { dialog, discard } = ask(true);
+	await settled();
+	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content', 'JAWS and NVDA read it on entry');
+	assert.equal(document.activeElement, discard);
+	close();
+});
+
+test('the auction opens on the bid for everybody, and VoiceOver gets no description to repeat', (t) => {
+	const original = window.matchMedia;
+	let coarse = true;
+	window.matchMedia = (() => ({ matches: coarse })) as unknown as typeof window.matchMedia;
+	t.after(() => { window.matchMedia = original; });
+	auctionDialog.init();
+	const auction = document.getElementById('auction-dialog')!;
+	for (const [touch, description] of [[true, null], [false, 'auction-dialog-desc']] as const) {
+		coarse = touch;
+		auctionDialog.open({
+			squareIndex: 1, squareName: 'Main Square', currentBid: 100, highestBidderName: 'Berto',
+			secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
+		});
+		assert.equal(auction.getAttribute('aria-describedby'), description);
+		assert.equal(document.activeElement, auction.querySelector('input'));
+		auctionDialog.end();
+	}
 });
 
 test('typing in another field is not interrupted by the opening focus', async () => {

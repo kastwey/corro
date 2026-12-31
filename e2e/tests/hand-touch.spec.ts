@@ -108,7 +108,8 @@ test('activating a card plays it, or asks about discarding the one that cannot b
 	const name = await stuck.getAttribute('aria-label');
 	await stuck.tap();
 	await expect(confirm).toContainText('¿Quieres descartar');
-	await expect(confirm, 'read on entry, and not again on each button').not.toHaveAttribute('aria-describedby');
+	await expect(confirm, 'iOS would read it before every button').not.toHaveAttribute('aria-describedby');
+	await expect(confirm.locator('p')).toBeFocused();
 	await flushAxeAudit(ana);
 	await confirm.getByRole('button', { name: labels.hand_discard }).press('Escape');
 	await expect(confirm).toBeHidden();
