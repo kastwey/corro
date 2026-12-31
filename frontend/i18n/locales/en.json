@@ -1875,6 +1875,7 @@
     "shedding_drew": "{{player}} draws a card",
     "shedding_drew_playable": "You draw $t({{card}}): Enter plays it, Space keeps it and passes.",
     "shedding_drew_unplayable": "You draw $t({{card}}). It doesn't fit: the turn passes.",
+    "shedding_keep_drawn": "Keep the drawn card and pass",
     "shedding_kept": "{{player}} keeps the drawn card",
     "shedding_kept_self": "You keep the drawn card",
     "shedding_deck_empty": "{{player}} cannot draw: no cards remain",

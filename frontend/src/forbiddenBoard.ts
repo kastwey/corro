@@ -14,7 +14,6 @@ import {
 	forbiddenTurnContextText,
 	formatForbiddenCard,
 } from './forbiddenRules.js';
-import { listenForShake, requestShakePermission } from './shakeGesture.js';
 import { forbiddenPlaysSolo } from './models.js';
 import type { GameState } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
@@ -35,8 +34,6 @@ export interface ForbiddenBoardDeps {
 		pass: (cardSequence: number) => void;
 		violation: (cardSequence: number) => void;
 	};
-	/** Where device-motion events come from. Defaults to `window`; tests supply their own. */
-	motionTarget?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null;
 }
 
 const TIMER_SOUND_EVENT = 'forbidden.tick';
@@ -321,20 +318,6 @@ export class ForbiddenBoard {
 			{ actionKey: 'timer', labelKey: 'game.help_cmd_forbidden_timer', run: () => this.announceTimer() },
 			...status,
 		];
-
-		// On a phone there is no keyboard and no comfortable way to find a button while holding the
-		// device, listening and talking. A shake is the same single action the surface already
-		// offers — whichever one is mine right now — and never the only way to reach it.
-		listenForShake(() => this.handleShake(), { target: deps.motionTarget });
-		// iOS only hands out motion events after the person agrees, and only asks from inside a real
-		// gesture. The first touch or key on the surface is that gesture; it is asked once.
-		const askForMotion = () => {
-			element.removeEventListener('pointerdown', askForMotion);
-			element.removeEventListener('keydown', askForMotion);
-			void requestShakePermission();
-		};
-		element.addEventListener('pointerdown', askForMotion);
-		element.addEventListener('keydown', askForMotion);
 	}
 
 	/** The first of these controls that is on offer AND available, or null. */
@@ -357,16 +340,13 @@ export class ForbiddenBoard {
 	 * A shake, on a phone: the clue-giver starts the clock and then banks each word as it is
 	 * guessed; the monitor reports the slip. A shake is a whole-arm movement nobody makes by
 	 * accident, so unlike Enter it does carry the monitor's action — the one role whose hands are
-	 * otherwise free and whose button is hardest to find while listening. Public so the routing
-	 * can be tested without an accelerometer.
+	 * otherwise free and whose button is hardest to find while listening. The setting and the open
+	 * dialogs are app.ts's to respect. False when this role has nothing to do now.
 	 */
-	handleShake(): void {
-		// A table plays match after match, and each one builds a new surface over the same element
-		// while this listener is on `window`. Without this, a shake in the second match would also
-		// fire the FIRST board's buttons — detached, still holding their handlers, still able to
-		// send a real command. A board that no longer owns the surface does nothing.
-		if (!this.element.contains(this.shell)) return;
-		this.offered(this.startButton, this.correctButton, this.violationButton)?.click();
+	shake(): boolean {
+		const action = this.offered(this.startButton, this.correctButton, this.violationButton);
+		action?.click();
+		return !!action;
 	}
 
 	/**

@@ -306,7 +306,7 @@ test('role surface lets the clue-giver start directly and keeps unavailable cont
 	assert.deepEqual(commands.correct, [1], 'and now marks the word guessed instead');
 	assert.equal(document.activeElement, card, 'which never moves the reading position off the words');
 	// A shake is the same action, for a phone with no keyboard and a hand already holding it.
-	board.handleShake();
+	assert.equal(board.shake(), true);
 	assert.deepEqual(commands.correct, [1, 1]);
 	card.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true }));
 	assert.deepEqual(commands.violation, [], 'V cannot report a violation for the clue-giver');
@@ -415,7 +415,7 @@ test('role surface lets the clue-giver start directly and keeps unavailable cont
 	assert.equal(document.activeElement, card);
 	assert.deepEqual(commands.violation, [1]);
 	// The monitor's phone: a shake is routed to the only thing a monitor can do.
-	board.handleShake();
+	assert.equal(board.shake(), true);
 	assert.deepEqual(commands.violation, [1, 1]);
 	// Enter is NOT: reporting costs the rivals a point, so it stays a key pressed on purpose.
 	card.focus();
@@ -440,19 +440,8 @@ test('role surface lets the clue-giver start directly and keeps unavailable cont
 	assert.equal(root.querySelectorAll('.forbidden-controls button:not([hidden])').length, 0);
 	// A guesser holds no action at all, so a shake — like Enter — has nothing to fire.
 	const before = commands.correct.length + commands.violation.length;
-	board.handleShake();
+	assert.equal(board.shake(), false);
 	assert.equal(commands.correct.length + commands.violation.length, before);
-
-	// A table plays match after match: the next one builds a new surface over the same element,
-	// and this board's shake listener is still on the window. It must go quiet, or a shake in the
-	// second match would also fire the first board's detached — but still wired — buttons.
-	myId = 'p0';
-	state.forbidden!.turn.phase = 'active';
-	board.update(state);
-	root.replaceChildren();
-	const beforeStale = commands.correct.length;
-	board.handleShake();
-	assert.equal(commands.correct.length, beforeStale, 'a board that lost the surface acts no more');
 
 	root.remove();
 });

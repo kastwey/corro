@@ -417,6 +417,7 @@ async function initBoard() {
 		send: text => gameClient.sendChatMessage(gameId, playerSession.playerId, playerSession.playerSecretId, text),
 		focusBoard: () => board.focus(),
 		beforeOpen: () => { if (voicePanel.isOpen()) voicePanel.closePanel(); },
+		announce: text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 		recordHistory: recordAnnouncementHistory,
 	});
 	}
@@ -491,7 +492,7 @@ async function initBoard() {
 			setEnabled: enabled => gameClient.setVoiceChatEnabled(enabled),
 			muteParticipant: playerId => gameClient.muteVoiceParticipant(playerId),
 			announce: (key, vars = {}, instant = false) =>
-				announce(createAnnouncement(key, vars), { instant }),
+				announce(createAnnouncement(key, vars), { instant, afterInteraction: instant }),
 			onPresenceChanged: participants => playerPanel.setVoiceParticipants(participants),
 			beforeOpen: () => { if (chatPanel.isOpen()) chatPanel.closePanel(); },
 		});
@@ -1146,6 +1147,9 @@ async function initBoard() {
 	});
 	}
 
+	/** This page asked to leave or to end its table, and goes home by itself. */
+	let leavingTable = false;
+
 	/**
 	 * Giving up the seat for good — not the same as forfeiting a match (which leaves you at the
 	 * table) or going back to the lobby (which keeps your seat). Confirmed, because the re-entry
@@ -1160,6 +1164,7 @@ async function initBoard() {
 			label: 'Leave', i18nKey: 'table.abandonConfirmYes', variant: 'danger',
 			action: async () => {
 			dialogManager.close();
+			leavingTable = true;
 			try {
 				await gameClient.leaveTable();
 				// The seat is gone, so this browser's note about it must go too — otherwise the
@@ -1167,6 +1172,7 @@ async function initBoard() {
 				GameSessionStore.removeGame(tableId);
 				window.location.href = '/';
 			} catch {
+				leavingTable = false;
 				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
 			}
 			},
@@ -1189,11 +1195,13 @@ async function initBoard() {
 			label: 'Delete', i18nKey: 'table.deleteConfirmYes', variant: 'danger',
 			action: async () => {
 			dialogManager.close();
+			leavingTable = true;
 			try {
 				await gameClient.deleteGame(tableId, session.playerId, session.playerSecretId);
 				GameSessionStore.removeGame(tableId);
 				window.location.href = '/';
 			} catch {
+				leavingTable = false;
 				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
 			}
 			},
@@ -1265,7 +1273,12 @@ async function initBoard() {
 	const shakeRoll = new ShakeRoll(() => {
 		if (!shakeAdvancesTurn() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
 			turnCommands.busy('advance') || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
-			document.activeElement?.closest('dialog[open], input, textarea, select, [contenteditable="true"]')) return false;
+			document.activeElement?.closest('dialog[open]')) return false;
+		// Somebody is typing. A field of the board itself is what is being played, not a text.
+		const field = document.activeElement?.closest('input, textarea, select, [contenteditable="true"]');
+		if (field && !board.contains(field)) return false;
+		const view = currentFamilyView();
+		if (view?.shake) return view.shake();
 		const draw = familyDraw();
 		if (draw) {
 			if (draw.disabled) return false;
@@ -1299,10 +1312,10 @@ async function initBoard() {
 		return matchActive() ? currentFamilyView()?.gameMenuItems?.().find(item => item.actionKey === 'draw') : undefined;
 	}
 
-	/** Property, the games whose whole turn is the die, and the hands with a card to draw. The
-	 *  activity games have a shake of their own. */
+	/** Property, the games whose whole turn is the die, the hands with a card to draw, and the
+	 *  games with an action of their own for it. */
 	function shakeAdvancesTurn(): boolean {
-		return propertyMatchActive() || !!familyDraw()
+		return propertyMatchActive() || !!familyDraw() || (matchActive() && !!currentFamilyView()?.shake)
 			|| (matchActive() && isRollOnlyFamily(gameManager.getCurrentGameState()?.gameType));
 	}
 
@@ -2506,6 +2519,7 @@ async function initBoard() {
 	gameClient.on('gameDeleted', (data) => {
 	if (data?.gameId && data.gameId !== gameId) return;
 	GameSessionStore.removeGame(gameId);
+	if (leavingTable) return; // whoever ended it is already on the way out
 	dialogManager.init();
 	dialogManager.showInfo({
 		title: 'Game deleted',
@@ -2641,12 +2655,6 @@ async function initBoard() {
 			text: tSync('table.hostChanged').replace('{{name}}', data.hostName ?? ''),
 		}), { instant: true });
 		if (currentTable) applyTable(currentTable);
-	});
-	// The table is gone — the host ended it, or its last player left. Nobody stays on a page that
-	// no longer has anything behind it.
-	gameClient.on('gameDeleted', () => {
-		GameSessionStore.removeGame(gameId);
-		window.location.href = '/';
 	});
 	// A team move is silent in the repaint that carries it, so the table is told out loud.
 	gameClient.on('teamAssigned', data => teamPanel.announceAssigned(data));

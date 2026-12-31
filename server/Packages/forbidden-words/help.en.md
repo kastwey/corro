@@ -54,7 +54,7 @@ Focus enters the role table. The private card is this family's board: **Enter** 
 - **Ctrl+F6** and **Ctrl+Shift+F6** move through the game, players and connection panels.
 - **Ctrl+Shift+R** opens text chat. Voice chat has its own controls and remains optional.
 
-On a phone, **shaking the device** takes whichever action is yours right now: it starts the timer if you are the clue-giver and it is not running, marks the word guessed while the clock runs, and reports the target or a forbidden word if you are the monitor. Reporting is the one action **Enter** deliberately does not take — it costs the other team a point, so it stays a key you press on purpose. Shaking is never the only way to reach an action: the buttons and keys are all still there. The first time you touch the surface, the browser may ask permission to read device motion.
+On a phone, **shaking the device** takes whichever action is yours right now: it starts the timer if you are the clue-giver and it is not running, marks the word guessed while the clock runs, and reports the target or a forbidden word if you are the monitor. Reporting is the one action **Enter** deliberately does not take — it costs the other team a point, so it stays a key you press on purpose. Shaking is never the only way to reach an action: the buttons and keys are all still there. Turn it on in the **Settings** menu, with **Shake to take the default action**; it is one setting for every game, and the browser may then ask permission to read device motion.
 
 ## Help layers
 

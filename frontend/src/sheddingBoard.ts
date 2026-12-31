@@ -180,7 +180,13 @@ export class SheddingBoard {
 
 	/** What this game adds to "More game actions". */
 	gameMenuItems(): PopupMenuItem[] {
-		return cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
+		const items = cardBoardMenuItems(this.hand, this.queries, this.deps.tSync);
+		// With a drawn card to decide on, the same key gives the turn away: it is not a draw any
+		// more, and a shake must not do it.
+		return this.decidingDrawnCard()
+			? items.map(item => item.actionKey === 'draw'
+				? { ...item, actionKey: 'keep', label: this.deps.tSync('game.shedding_keep_drawn') } : item)
+			: items;
 	}
 
 	/** Every RIVAL's status (Shift+S), each led by their name — the on-demand "who is
@@ -541,12 +547,14 @@ export class SheddingBoard {
 		return { ok: true };
 	}
 
+	private decidingDrawnCard(): boolean {
+		const myId = this.deps.getMyPlayerId();
+		return !!myId && this.deps.getGameState()?.shedding?.pendingDrawnPlay?.playerId === myId;
+	}
+
 	/** Space: draw — or resolve the drawn-card pause by KEEPING the card. */
 	private drawOrKeep(): void {
-		const gs = this.deps.getGameState();
-		const myId = this.deps.getMyPlayerId();
-		if (!gs || !myId) return;
-		if (gs.shedding?.pendingDrawnPlay?.playerId === myId) {
+		if (this.decidingDrawnCard()) {
 			this.deps.commands.keep();
 			return;
 		}

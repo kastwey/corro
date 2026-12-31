@@ -106,6 +106,9 @@ export interface FamilyView {
 	/** What this family adds to "More game actions": everything its keys can do or answer, for
 	 *  whoever has no keyboard. Chess builds its own menu (see app.ts). */
 	gameMenuItems?(): PopupMenuItem[];
+	/** What a shake does here, in a game with an action of its own: true when it did something.
+	 *  Without it the shake draws, rolls or ends the turn (see app.ts). */
+	shake?(): boolean;
 	/** The menu of one square, in the families whose board has them. */
 	squareMenu?(cell: HTMLElement): SquareMenu;
 }
@@ -361,6 +364,8 @@ interface CardFamilyBoard {
 	rulesSummary?(): string[] | null;
 	/** Optional family-specific T answer; the shared key layer retains the generic fallback. */
 	announceTurn?(): boolean;
+	/** This board's own action for a shake (see FamilyView). */
+	shake?(): boolean;
 }
 
 /**
@@ -404,6 +409,7 @@ function makeCardFamily(
 		rulesSummary: () => board.rulesSummary?.() ?? null,
 		announceTurn: () => board.announceTurn?.() ?? false,
 		gameMenuItems: () => board.gameMenuItems(),
+		shake: board.shake && (() => board.shake!()),
 		};
 	},
 	};

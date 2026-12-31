@@ -167,7 +167,10 @@ The rest of the games follow the same pattern, from the same parts:
   button too, **Sort and show cards**: its menu says what is chosen in each group.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
-  nothing. It is one setting for every game: on in one, on in all.
+  nothing. It never answers a pending choice, nor gives a turn away: with a drawn card to decide on, it does
+  nothing. A game with an action of its own for it (the word game) says so with `shake()` on its board and
+  never listens to the motion itself, so the setting and the open dialogs count there too. It is one setting
+  for every game: on in one, on in all.
 - **Sound after the background.** iOS resumes audio only from a gesture, and may hand back a context that
   says it is running and is silent. The first touch after coming back opens a new one (`audioRepair()`).
 - **What a dialog says, it says once.** VoiceOver ignores the description of a dialog on a Mac (WebKit bug

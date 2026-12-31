@@ -1875,6 +1875,7 @@
     "shedding_drew": "{{player}} roba una carta",
     "shedding_drew_playable": "Robas $t({{card}}, {\"context\": \"indefinite\"}): Intro la juega, Espacio te la quedas y pasas.",
     "shedding_drew_unplayable": "Robas $t({{card}}, {\"context\": \"indefinite\"}). No encaja: el turno pasa.",
+    "shedding_keep_drawn": "Quedarse con la carta robada y pasar",
     "shedding_kept": "{{player}} se queda la carta robada",
     "shedding_kept_self": "Te quedas la carta robada",
     "shedding_deck_empty": "{{player}} no puede robar: no quedan cartas",
