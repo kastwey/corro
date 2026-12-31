@@ -12,6 +12,14 @@ away (Enter) or keep it and pass (Space again).
 - **Ctrl+Shift+F1** shows the active rules, such as the scoring direction, draw stacking, doubles and the last-card call.
 - With a card in your hand focused, **Shift+F1** opens its help and explains what it does and when it can be played.
 
+## On a phone
+
+- **Tap a card** (double-tap with VoiceOver or TalkBack) to play it. If it does not fit, the game says why. A wild asks for its colour beside the card.
+- **Hold a card** (double-tap and hold) for its options: play, help and **More game actions**.
+- **Draw a card** is a button above your hand. When the card you drew fits, the same button becomes **Keep the card and pass**; when a stacked penalty reaches you, it says how many cards you would draw.
+- With **Shake to take the default action** turned on in Settings, a shake draws a card. It never passes the turn nor takes a penalty for you.
+- **More game actions** also draws, says your status and your rivals', and reads the card on the table. With the last-card rule on, it begins with declaring yours, catching a rival and the watch list, which are buttons above your hand as well.
+
 ## The cards
 
 - **Numbers (0–9)**: score their value at the count.

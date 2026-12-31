@@ -9,6 +9,13 @@ Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros 
 - **Ctrl+Shift+F1** muestra las reglas activas elegidas para la partida, como la distancia del viaje, la puntuación objetivo y las bonificaciones.
 - Con una carta de tu mano enfocada, **Shift+F1** abre su ayuda y explica qué hace y cuándo puede jugarse.
 
+## En el móvil
+
+- **Toca una carta** (doble toque con VoiceOver o TalkBack) para jugarla. Si no se puede jugar, el juego dice por qué y, cuando ya has robado, propone descartarla. Un ataque que puede caer en varios rivales pregunta a cuál.
+- **Mantén pulsada una carta** (doble toque y mantener) para ver sus opciones: jugar, descartar, ayuda y **Más acciones del juego**.
+- **Robar carta** es un botón encima de la mano. Con **Agitar para ejecutar la acción principal** activado en Ajustes, agitar el móvil también roba cuando toca robar.
+- **Más acciones del juego** también roba, dice cómo vas y cómo van los rivales, y cuenta el mazo. Mientras un golpe bajo espera tu respuesta, ahí está la vuelta a la pregunta.
+
 ## Tu turno
 
 1. **Roba** una carta (Espacio).

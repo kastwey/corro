@@ -9,6 +9,13 @@ A road-trip card game: be the first to complete **exactly 1,000 kilometres**. Se
 - **Ctrl+Shift+F1** shows the active rules chosen for the game, such as the journey distance, target score and bonuses.
 - With a card in your hand focused, **Shift+F1** opens its help and explains what it does and when it can be played.
 
+## On a phone
+
+- **Tap a card** (double-tap with VoiceOver or TalkBack) to play it. If it cannot be played, the game says why and, once you have drawn, offers to discard it. An attack that could land on several rivals asks which one.
+- **Hold a card** (double-tap and hold) for its options: play, discard, help and **More game actions**.
+- **Draw a card** is a button above your hand. With **Shake to take the default action** turned on in Settings, a shake draws too, when it is time to draw.
+- **More game actions** also draws, says your status and your rivals', and counts the deck. While a coup fourré waits for your answer, it has the way back to the question.
+
 ## Your turn
 
 1. **Draw** a card (Space).
