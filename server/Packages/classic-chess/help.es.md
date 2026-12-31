@@ -4,6 +4,18 @@ El ajedrez enfrenta a dos ejércitos y no deja nada al azar. Dos jugadores, uno 
 
 Para usar esta guía no hace falta saber nada de ajedrez. Si ya juegas, ve directamente a **El teclado** o a **En el móvil o la tableta**.
 
+## En el móvil o la tableta
+
+Puedes jugar la partida entera sin teclado. Toca una pieza para levantarla y se marcarán sus destinos legales; toca uno de ellos para moverla allí. Toca otra vez la pieza para dejarla donde estaba, o toca otra de las tuyas para levantar esa en su lugar.
+
+Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice si la pieza que tienes en la mano puede ir allí, la pieza que hay y su nombre.
+
+Mantén pulsada una casilla para abrir su menú; con VoiceOver o TalkBack, toca dos veces y mantén el segundo toque. Dice quién ataca y quién defiende la pieza que hay, qué ataca ella y hasta dónde llega, y te lleva a la pieza que acabas de oír y de vuelta. Si el navegador lo permite, VoiceOver ofrece lo mismo en las acciones del rotor.
+
+Los botones que hay antes del tablero sirven para escribir una jugada, ofrecer tablas y abandonar. **Más acciones del juego** abre todo lo demás: el menú de la última casilla visitada, **Volver a oír la última jugada**, el estado de cada bando con el material y si hay jaque, las piezas de cada bando para ir a cualquiera de ellas, la lista de jugadas, el resumen del tablero, las líneas que cambia la última jugada y de quién es el turno. Si te has perdido algo, **Últimos anuncios** lo repite. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
+
+Agitar el móvil no hace nada en el ajedrez: la jugada la eliges siempre tú.
+
 ## El tablero y las casillas
 
 El tablero tiene ocho columnas y ocho filas. Las columnas se nombran con las letras de la a a la h, y las filas con los números del 1 al 8. Cada casilla se llama por su columna y después su fila: e4 está en la columna e, fila 4.
@@ -202,20 +214,10 @@ Añade **Shift** a una de ellas, o a una flecha, para recorrer la línea hasta l
 - **Alt+F1** activa la ayuda de teclado: cada tecla que pulses dice qué hace, sin hacerlo, hasta que pulses **Escape**.
 - **F1** abre esta guía, **Ctrl+F1** muestra todos los atajos y **Ctrl+Shift+F1** lee las reglas de esta partida.
 
-## En el móvil o la tableta
-
-No necesitas teclado para nada. Toca una pieza para levantarla y se marcarán sus destinos legales; toca uno de ellos para moverla allí. Toca otra vez la pieza para dejarla donde estaba, o toca otra de las tuyas para levantar esa en su lugar.
-
-Con VoiceOver o TalkBack, desliza el dedo para recorrer las casillas y toca dos veces en lugar de una. Cada casilla dice si la pieza que tienes en la mano puede ir allí, la pieza que hay y su nombre.
-
-Mantén pulsada una casilla para abrir su menú; con VoiceOver o TalkBack, toca dos veces y mantén el segundo toque. Dice quién ataca y quién defiende la pieza que hay, qué ataca ella y hasta dónde llega, y te lleva a la pieza que acabas de oír y de vuelta. Si el navegador lo permite, VoiceOver ofrece lo mismo en las acciones del rotor.
-
-Los botones que hay antes del tablero sirven para escribir una jugada, ofrecer tablas y abandonar. **Más acciones del juego** abre todo lo demás: el menú de la última casilla visitada, las piezas de cada bando para ir a cualquiera de ellas, la lista de jugadas, el resumen del tablero y las líneas que cambia la última jugada. El panel de jugadores dice el color de cada uno, quién lleva ventaja y qué ha capturado.
-
 ## Consejos para tus primeras partidas
 
 - Empieza por los peones de las columnas d y e, que dejan sitio a las demás piezas.
 - Saca pronto los caballos y los alfiles, y enroca cuanto antes para proteger al rey.
 - Antes de cada jugada, pregúntate qué amenaza la última de tu rival.
-- Si pierdes el hilo de la posición, abre el resumen con **V** o lee las filas con los números, del 8 al 1.
-- Antes de soltar una pieza en una casilla, pulsa **X** en ella para saber quién podría capturarla.
+- Si pierdes el hilo de la posición, abre el resumen con **V** o desde **Más acciones del juego**, o lee las filas con los números, del 8 al 1.
+- Antes de soltar una pieza en una casilla, pulsa **X** en ella, o abre el menú de la casilla, para saber quién podría capturarla.

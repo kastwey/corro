@@ -1112,6 +1112,7 @@
     "chess_typed_illegal_in_check": "“{{move}}” is not a legal move: you are in check and must answer it.",
     "chess_typed_ambiguous": "“{{move}}” could be the piece on {{squares}}. Type both squares instead.",
     "chess_typed_promotion": "That pawn promotes: add the piece at the end, {{q}}, {{r}}, {{b}} or {{n}}.",
+    "chess_move_sending": "Your last move is still being sent. Wait a moment.",
     "chess_no_moves": "No moves have been played yet.",
     "chess_move_list_title": "Moves played",
     "chess_move_number": "Move",

@@ -213,6 +213,9 @@ explores and a double tap acts. Both reach one two-step action: pick a piece up,
   there, what is on it, and its name ("Legal capture, black pawn, e5"). A player who would rather
   hear the square first says so in the accessibility settings. Whether it is light or dark is left to
   a key of its own.
+- **More game actions** also says the last move again and the state of each side (check, material, a waiting
+  draw), and whose turn it is, in the words of L, S, Shift+S and T.
+- A move chosen while the last one is still on its way to the server is refused in words, never in silence.
 - Picking up a piece says where it can go. D and Shift+D walk those squares, so no player has to
   search 64 of them for the few that matter.
 - Walking square by square gives facts, not a picture. R, Shift+R and the numbers say a whole rank or

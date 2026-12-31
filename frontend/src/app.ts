@@ -1370,6 +1370,10 @@ async function initBoard() {
 		return { actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } };
 	}
 
+	function turnItem(): PopupMenuItem {
+		return { actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } };
+	}
+
 	const say = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
 
 	function announcementsItem(): PopupMenuItem {
@@ -1389,7 +1393,7 @@ async function initBoard() {
 			...openDialogItems(document, tSync),
 			...actionItems(computeAvailableActions(buildActionContext()), opener),
 			...(currentFamilyView()?.gameMenuItems?.() ?? []),
-			{ actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } },
+			turnItem(),
 			announcementsItem(),
 			playersItem(),
 			closeActionsItem(),
@@ -1456,10 +1460,14 @@ async function initBoard() {
 	function chessGameItems(opener: HTMLElement): PopupMenuItem[] {
 		const chess = chessBoard();
 		if (!chess) return [];
+		const actions = computeAvailableActions(buildActionContext());
 		return [
 			{ label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
+			...chess.queryMenuItems(),
 			...chess.pieceMenus(),
-			...actionItems(computeAvailableActions(buildActionContext()), opener),
+			...actionItems(actions, opener),
+			// With a clock, "Time left" gives the turn as well.
+			...(actions.some(action => action.id === 'chessTime') ? [] : [turnItem()]),
 			announcementsItem(),
 			playersItem(),
 			{ label: tSync('game.actions.close_menu'), onSelect: () => { if (opener === board) chess.menuDismissed(); } },
