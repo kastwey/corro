@@ -137,6 +137,13 @@ test('Enter commits the pick, and Enter on another card re-commits', () => {
 	assert.equal(w.document.querySelectorAll('dialog[open]').length, 0); // no confirm dialog
 });
 
+test('both cards of a double pick say that they are my pick', () => {
+	Object.assign(gs.draft!.seats[0], { committedInstanceId: 'bite3@0', committedSecondId: 'pair@0', hasPicked: true });
+	view.update(gs);
+	assert.deepEqual(rows().filter(row => row.getAttribute('aria-label')!.startsWith('game.draft_card_picked'))
+		.map(row => row.dataset.focusId).sort(), ['bite3@0', 'pair@0']);
+});
+
 test('a finished game refuses the pick out loud', () => {
 	gs.isGameOver = true;
 	key(rows()[0], 'Enter');

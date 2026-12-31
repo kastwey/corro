@@ -11,6 +11,7 @@
     "draft_repicked_same_two_self": "Your order is still $t({{card}}) and $t({{card2}}).",
     "draft_extra_returned": "{{player}} spends their $t({{extra}}): they rejoin the passing tray",
     "draft_extra_returned_self": "You spend your $t({{extra}}): they rejoin the tray you pass",
+    "draft_needs_extra": "To order two tapas you need serving tongs waiting on your table",
     "draft_all_picked": "The whole table has ordered!",
     "draft_revealed": "{{player}} helps themselves to $t({{card}})",
     "draft_revealed_self": "You help yourself to $t({{card}})",

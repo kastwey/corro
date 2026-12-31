@@ -11,6 +11,7 @@
     "draft_repicked_same_two_self": "Tu petición sigue siendo $t({{card}}) y $t({{card2}}).",
     "draft_extra_returned": "{{player}} gasta sus $t({{extra}}): vuelven a la bandeja que pasa",
     "draft_extra_returned_self": "Gastas tus $t({{extra}}): vuelven a la bandeja que pasas",
+    "draft_needs_extra": "Para pedir dos tapas necesitas unas pinzas de servir esperando en tu mesa",
     "draft_all_picked": "¡Toda la mesa ha pedido!",
     "draft_revealed": "{{player}} se sirve $t({{card}})",
     "draft_revealed_self": "Te sirves $t({{card}})",

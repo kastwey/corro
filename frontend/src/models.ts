@@ -575,6 +575,8 @@ export interface DraftSeatState {
   handCount: number;
   /** MY pending pick; stripped for rivals (hasPicked is all they see). */
   committedInstanceId?: string | null;
+  /** The other card of a double pick; mine only, like the first. */
+  committedSecondId?: string | null;
   /** Whether this seat committed a pick this trick (public). */
   hasPicked: boolean;
   /** Cards revealed this round (public; cleared by the round scoring). */

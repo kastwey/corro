@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
 	draftCardHelp, draftCatalog, draftHandSize, draftSeat, draftStatusText, tableSummary,
 } from '../src/draftRules.js';
@@ -117,6 +119,39 @@ test('card help composes from the scoring data, one shape per type', () => {
 	assert.equal(draftCardHelp(gs, 'icon3', t), 'game.draft_help_majority(3|6|3)');
 	assert.equal(draftCardHelp(gs, 'caramel-custard', t), 'game.draft_help_dessert(6|6)');
 	assert.equal(draftCardHelp(gs, 'ghost', t), null);
+});
+
+/** The hidden draft package is checked too wherever it is linked. */
+const PACKAGES = ['grand-tapas-feast', 'sushigo']
+	.map(id => join(import.meta.dirname, '../../server/Packages', id)).filter(existsSync);
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+
+test('every card of the shipped decks has help, and on a touch screen it names no key', () => {
+	for (const folder of PACKAGES) {
+		const cards = read(join(folder, 'cards.json')) as { id: string }[];
+		const gs = { ...game([seat('me'), seat('r1')]), draftDeck: cards } as unknown as GameState;
+		for (const lang of ['en', 'es']) {
+			const words = read(join(import.meta.dirname, `../i18n/locales/${lang}.json`)).game;
+			const say = (key: string) => words[key.replace('game.', '')] ?? key;
+			assert.ok(cards.length > 5);
+			for (const card of cards) {
+				const text = draftCardHelp(gs, card.id, say, true);
+				assert.ok(text && !text.startsWith('game.'), `${folder}: ${card.id} in ${lang}`);
+				assert.doesNotMatch(text!, /Ctrl|Espacio|Space\b/, `${folder}: ${card.id} in ${lang}`);
+			}
+		}
+	}
+	const gs = { ...game([seat('me'), seat('r1')]), draftDeck: [{ id: 'x', type: 'extra', nameKey: 'c.x' }] } as unknown as GameState;
+	assert.equal(draftCardHelp(gs, 'x', t), 'game.draft_help_extra', 'the keyboard keeps its keys');
+});
+
+test('each shipped deck says in its own words what a pick is and what pays for two', () => {
+	for (const folder of PACKAGES) for (const lang of ['en', 'es']) {
+		const words = read(join(folder, `i18n/${lang}.json`)).game;
+		for (const key of ['draft_needs_extra', 'draft_picked_last_self', 'draft_picked_last_two_self', 'draft_repicked_same_self', 'draft_repicked_same_two_self']) {
+			assert.ok(words[key], `${folder}: ${key} in ${lang}`);
+		}
+	}
 });
 
 test('a package may override a card help via <nameKey>_help', () => {
