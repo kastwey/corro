@@ -38,6 +38,22 @@ test('track actions: NVDA hears the menu, the focus return and the roll', async 
 	await expect(page.locator('.track-cell[data-square="3"] .track-piece')).toHaveCount(1);
 	expect(await heard(nvda)).toContain('you roll a 3');
 	await expect(opener).toBeFocused();
+
+	// The same line, looked up afterwards: read in the list, and said again from it.
+	await nvda.press('Enter');
+	const last = page.locator('.popup-menu [role="menuitem"]', { hasText: 'Last announcements' });
+	await expect(last).toBeVisible();
+	for (let i = 0; i < 12 && !(await last.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await nvda.press('Enter');
+	const line = page.locator('.popup-menu [role="menuitem"]', { hasText: 'You roll a 3' }).first();
+	await expect(line).toBeVisible();
+	await nvda.clearSpokenPhraseLog();
+	for (let i = 0; i < 12 && !(await line.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await expect(line).toBeFocused();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toContain('you roll a 3');
+	await expect(opener).toBeFocused();
 });
 
 test('track ladder: NVDA hears the roll and then the whole climb while the piece moves', async ({ page, nvda }) => {

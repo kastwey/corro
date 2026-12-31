@@ -579,7 +579,7 @@ test('three players play everyone for themselves, with no teams to arrange', asy
 		'You give the clues.', 'Berto guesses.', 'Carla monitors.',
 	]);
 	await expect(carla.locator('.forbidden-role-detail')).toHaveText(
-		'Eres el supervisor: pulsa V si Ana dice el objetivo o cualquiera de las palabras prohibidas.');
+		'Eres el supervisor. Usa el botón «Objetivo o palabra prohibida» si Ana dice el objetivo o una palabra prohibida.');
 	for (const page of pages) await flushAxeAudit(page);
 
 	const anaCard = ana.locator('.forbidden-secret__text');
