@@ -30,14 +30,14 @@ export function openDialogItems(doc: Document, t: Translate): PopupMenuItem[] {
 }
 
 /** Put the focus back inside an open floating dialog. Its first stop in document order, a line to
- *  read included, is where it lands when it opens. */
+ *  read included (a phone opens on the question itself), is where it lands when it opens. */
 export function enterDialog(dialog: HTMLElement): boolean {
 	// Minimized to its title bar, its buttons are display:none and cannot take the focus.
 	if (dialog.classList.contains('dialog--minimized')) {
 		dialog.classList.remove('dialog--minimized');
 		(dialog as unknown as { syncMinimize?: () => void }).syncMinimize?.();
 	}
-	const target = dialog.querySelector<HTMLElement>('[tabindex="0"], button:not(.dialog-minimize), [href], input, select, textarea');
+	const target = dialog.querySelector<HTMLElement>('[autofocus][tabindex="-1"], [tabindex="0"], button:not(.dialog-minimize), [href], input, select, textarea');
 	target?.focus();
 	return !!target;
 }

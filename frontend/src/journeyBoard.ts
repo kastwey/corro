@@ -15,6 +15,7 @@
 // reconnect-safe — it re-opens from PendingCoup) and the victim picker for attacks with
 // more than one legal target.
 
+import { contrastingTextColor } from './colorContrast.js';
 import type { BoardQuery } from './boardQueries.js';
 import { teamDisplayName } from './enginePalette.js';
 import { tokenIconHtml } from './tokenIcons.js';
@@ -480,7 +481,8 @@ export class JourneyBoard {
 		const closeAnd = (accept: boolean) => () => {
 			this.coupShownFor = null;
 			dialogManager.closeNonModal();
-			document.getElementById('board')?.focus();
+			// Not through the board: on a phone it keeps a focus that comes from inside it, as this one does.
+			this.hand.focus();
 			this.deps.commands.coup(accept);
 		};
 		dialogManager.show({
@@ -513,7 +515,8 @@ export class JourneyBoard {
 		const catalog = journeyCatalog(gs);
 		const rows = (gs.journey?.seats ?? []).map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const color = escapeHtml(player?.color ?? '#888');
+			const rawColor = player?.color ?? '#888';
+			const color = escapeHtml(rawColor);
 			// One dashboard per SEAT: a lone player by name, a team by all its members'.
 			const names = seat.members
 				.map(m => gs.players.find(p => p.id === m.playerId)?.name ?? m.playerId)
@@ -540,7 +543,7 @@ export class JourneyBoard {
 			const flag = journeyDashFlag(gs, seat, this.deps.tSync);
 			const flagChip = `<span class="journey-dash__flag journey-dash__flag--${flag.kind}">${escapeHtml(flag.label)}</span>`;
 			const stopped = isStopped(seat, catalog) ? ' journey-dash--stopped' : '';
-			return `<div class="journey-dash${stopped}" style="--seat-color:${color}">`
+			return `<div class="journey-dash${stopped}" style="--seat-color:${color};--seat-ink:${contrastingTextColor(rawColor)}">`
 				+ `<span class="journey-dash__name">${escapeHtml(names)}</span>`
 				+ `<span class="journey-dash__odo">${digits}<span class="journey-dash__odo-unit">km</span></span>`
 				+ flagChip
