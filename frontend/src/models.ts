@@ -919,6 +919,8 @@ export interface GameState {
   gameType?: string;
   /** Public platform state: players may opt in to the voice room while true. */
   voiceChatEnabled?: boolean;
+  /** Until when the table rests before the round just dealt. The server refuses any move until then. */
+  roundPauseUntil?: string | null;
   /** Race sub-state and board definition; only present in race games. */
   race?: RaceState | null;
   raceBoard?: RaceBoardDef | null;

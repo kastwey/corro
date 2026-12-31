@@ -119,3 +119,29 @@ test('touch hand: NVDA hears each card as one button, and why the one just activ
 	await expect(stuck).toBeFocused();
 	await expect(page.locator('.hand-card')).toHaveCount(count);
 });
+
+test('end of a round: NVDA hears the results and the rest, and why a card sent early is refused', async ({ page, nvda }) => {
+	await startBotMatch(page, 'grand-tapas-feast');
+	await readerOn(page, nvda);
+	const cards = page.locator('.hand-card:not(.hand-card--info)');
+	await expect(cards).toHaveCount(10);
+	for (let left = 9; left > 0; left--) {
+		await cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
+		await expect(cards).toHaveCount(left);
+	}
+	expect((await page.request.post('/e2e/round-pause/60')).ok()).toBe(true);
+	await cards.first().focus();
+	const results = await heardDuring(nvda, async () => {
+		await nvda.press('Enter');
+		await expect(cards).toHaveCount(10);
+	});
+	expect(results).toMatch(/round 1: you score.*the game goes on in 60 seconds/);
+
+	await cards.first().focus();
+	const refusal = await heardDuring(nvda, async () => {
+		await nvda.press('Enter');
+		await expect(page.locator('.board-toast')).toContainText('has not started yet');
+	});
+	expect(refusal).toContain('has not started yet');
+	await expect(cards).toHaveCount(10);
+});

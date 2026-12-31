@@ -11,7 +11,7 @@ import { GameSessionStore, reconcileRejoinCode } from './sessionUtils.js';
 import { createCommandRegistry, createAnnouncement } from './commands/registry.js';
 import type { CommandContext } from './commands/registry.js';
 import { TurnSequencer } from './turnSequencer.js';
-import { localHandChanged } from './cardHandState.js';
+import { localHandChanged, localHandLostCard } from './cardHandState.js';
 
 export interface AuctionStartedData {
 	squareIndex: number;
@@ -181,6 +181,7 @@ export class GameManager {
 		// give the accessibility tree its own timer turn before any state-driven DOM mutation.
 		beforeApplyState: (_events, state) => commitAnnouncerBeforeState({
 			paceChangingHand: localHandChanged(this.GameState, state, this.getMyPlayerId()),
+			cardLeavesHand: localHandLostCard(this.GameState, state, this.getMyPlayerId()),
 		}),
 		applyState: (state) => {
 			this.GameState = state;

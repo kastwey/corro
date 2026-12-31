@@ -171,6 +171,13 @@ const PLAYABILITY_MODES: readonly PlayabilityMode[] = ['all', 'first', 'only'];
  *  this browser. */
 const PREFS_KEY = 'corro.handPreferences';
 
+/**
+ * VoiceOver on iOS skips a list item that arrives while it is in the list, for as long as the player
+ * stays there (WebKit 222613, fixed for a later iOS than today's). Detached and attached again it is
+ * taken for new. After the arrival has been drawn, which attaching again would restart.
+ */
+const REATTACH_DELAY_MS = 700;
+
 export class HandPanel {
 	private deps: HandPanelDeps | null = null;
 	private root: HTMLElement | null = null;
@@ -318,7 +325,7 @@ export class HandPanel {
 			for (const id of this.discardsInFlight) if (!present.has(id)) this.discardsInFlight.delete(id);
 		}
 		const visible = this.visibleCards(all);
-		const arrivingIds = this.hasRenderedCards && !isTokenMotionDisabled()
+		const arrivingIds = this.hasRenderedCards
 			? new Set(all.filter(card => !this.renderedCardIds.has(card.id)).map(card => card.id))
 			: new Set<string>();
 
@@ -367,6 +374,8 @@ export class HandPanel {
 		for (const id of arrivingIds) {
 			const row = Array.from(this.listEl.children).find(item => (item as HTMLElement).dataset.focusId === id) as HTMLElement | undefined;
 			if (!row) continue;
+			if (this.touch) window.setTimeout(() => this.reattach(row), REATTACH_DELAY_MS);
+			if (isTokenMotionDisabled()) continue;
 			row.classList.remove('hand-card--arriving');
 			void row.offsetWidth;
 			row.classList.add('hand-card--arriving');
@@ -387,6 +396,16 @@ export class HandPanel {
 			this.viewButton()?.setAttribute('aria-haspopup', 'menu');
 			this.toolsNav?.refreshRovingTabindex();
 		}
+	}
+
+	private reattach(row: HTMLElement): void {
+		// The player is already on it, so it was found.
+		if (!row.isConnected || row.contains(document.activeElement)) return;
+		row.classList.remove('hand-card--arriving');
+		const next = row.nextSibling;
+		const parent = row.parentNode!;
+		row.remove();
+		parent.insertBefore(row, next);
 	}
 
 	/** Put keyboard focus on the hand (the current card, else the empty list/message). */

@@ -34,6 +34,12 @@ export async function resetDice(): Promise<void> {
 	if (!res.ok) throw new Error(`resetDice failed: HTTP ${res.status}`);
 }
 
+/** Give the matches a rest between rounds, as in production. resetDice() takes it away again. */
+export async function setRoundPause(seconds: number): Promise<void> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/round-pause/${seconds}`, { method: 'POST' });
+	if (!res.ok) throw new Error(`setRoundPause failed: HTTP ${res.status}`);
+}
+
 /**
  * End the running round clock now, as the server would when it reaches zero. A timed turn cannot
  * be ended any other way, so a scenario that needs a FINISHED match would otherwise wait a real

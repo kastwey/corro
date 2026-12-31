@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localHandChanged, localHandInstanceIds } from '../src/cardHandState.js';
+import { localHandChanged, localHandInstanceIds, localHandLostCard } from '../src/cardHandState.js';
 import type { GameState } from '../src/models.js';
 
 const asState = (value: object): GameState => value as GameState;
@@ -26,6 +26,14 @@ test('detects additions, removals and replacements but ignores pure hand-order c
 		assert.equal(localHandChanged(familyState(family, 'a', 'b'), familyState(family, 'a', 'c'), 'me'), true);
 		assert.equal(localHandChanged(familyState(family, 'a', 'b'), familyState(family, 'b', 'a'), 'me'), false);
 	}
+});
+
+test('a card that arrives is not one that leaves, and a refill is both', () => {
+	const hand = (...ids: string[]) => familyState('journey', ...ids);
+	assert.equal(localHandLostCard(hand('a', 'b'), hand('a', 'b', 'c'), 'me'), false);
+	assert.equal(localHandLostCard(hand('a', 'b'), hand('a'), 'me'), true);
+	assert.equal(localHandLostCard(hand('a', 'b'), hand('a', 'c'), 'me'), true);
+	assert.equal(localHandLostCard(null, hand('a'), 'me'), false);
 });
 
 test('does not arm hand narration before the first projected state or outside card families', () => {

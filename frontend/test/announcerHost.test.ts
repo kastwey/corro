@@ -368,7 +368,7 @@ for (const [device, target, property, value] of [
 	const start = performance.now();
 
 	announce({ key: '_raw', vars: { text: 'You play 100 km' } }, { assertive: true });
-	assert.equal(commitAnnouncerBeforeState({ paceChangingHand: true }), undefined, 'the state does not wait');
+	assert.equal(commitAnnouncerBeforeState({ paceChangingHand: true, cardLeavesHand: true }), undefined, 'the state does not wait');
 	assert.equal(takeHandUpdateDelay(), 0, 'nor does the hand');
 	announce({ key: '_raw', vars: { text: 'It is Berto\'s turn' } });
 	assert.equal(commitAnnouncerBeforeState(), undefined, 'the next state does not send the story out early');
@@ -376,6 +376,13 @@ for (const [device, target, property, value] of [
 
 	assert.equal(await waitForText(assertive(), /100 km/), "You play 100 km. It is Berto's turn.");
 	assert.ok(performance.now() - start >= AFTER_HAND_CHANGE_DELAY_MS - 2);
+
+	const drawnAt = performance.now();
+	announce({ key: '_raw', vars: { text: 'You draw Spare wheel' } }, { assertive: true });
+	assert.equal(commitAnnouncerBeforeState({ paceChangingHand: true }), undefined);
+	assert.equal(await waitForText(assertive(), /Spare wheel/), 'You draw Spare wheel.');
+	const wait = performance.now() - drawnAt;
+	assert.ok(wait >= AFTER_INTERACTION_DELAY_MS - 2 && wait < AFTER_HAND_CHANGE_DELAY_MS - 100, `a drawn card moves no focus, so it is said soon: ${wait} ms`);
 
 	announce({ key: '_raw', vars: { text: 'Berto draws' } });
 	await commitAnnouncerBeforeState();

@@ -12,12 +12,14 @@ public class GameServiceFactory : IGameServiceFactory
 	private readonly IAuctionRulebook _auctionRulebook;
 	private readonly IRandomSource _randomSource;
 	private readonly ILoggerFactory _loggerFactory;
+	private readonly RoundPauseOptions _roundPause;
 
 	public GameServiceFactory(
 		ICorroRulebook rulebook,
 		IAuctionRulebook auctionRulebook,
 		IRandomSource randomSource,
-		ILoggerFactory loggerFactory)
+		ILoggerFactory loggerFactory,
+		RoundPauseOptions roundPause)
 	{
 		_rulebook = rulebook;
 		_auctionRulebook = auctionRulebook;
@@ -25,6 +27,7 @@ public class GameServiceFactory : IGameServiceFactory
 		// (identity-shuffle) source under the test environment.
 		_randomSource = randomSource;
 		_loggerFactory = loggerFactory;
+		_roundPause = roundPause;
 	}
 
 	public IGameService Create(string? gameId = null)
@@ -34,7 +37,8 @@ public class GameServiceFactory : IGameServiceFactory
 			_auctionRulebook,
 			gameId,
 			_loggerFactory.CreateLogger<GameService>(),
-			_randomSource
+			_randomSource,
+			_roundPause
 		);
 	}
 }

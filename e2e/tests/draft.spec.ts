@@ -14,12 +14,15 @@
 // rides the REAL multi-select mode (Ctrl+Space, Space marks, Enter sends).
 
 import { test, expect } from '../helpers/test';
+import { flushAxeAudit } from '../helpers/axeAudit';
 import {
+	appI18n,
 	createGame,
 	expectAnnouncement,
 	joinGame,
 	newPlayerPage,
 	resetDice,
+	setRoundPause,
 	startGame,
 } from '../helpers/game';
 
@@ -136,6 +139,7 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 		await berto.keyboard.press('Enter');
 		await expectAnnouncement(ana, new RegExp(`cinta de bandejas: ${10 - trick} tapas`));
 	}
+	await setRoundPause(8);
 	await expect(anaCards).toHaveCount(1);
 	await expect(berto.locator('.hand-card:not(.hand-card--info)')).toHaveCount(1);
 	await ana.locator('#board').focus();
@@ -148,10 +152,20 @@ test('draft: secret pick, re-pick, reveal, tray rotation, boosted serve, status 
 	await expectAnnouncement(ana, /Ronda 1: Berto suma \d+ puntos/);
 	await expectAnnouncement(ana, /Ronda 2: se reparten 10 cartas/);
 	await expect(anaCards).toHaveCount(10);
+
+	// ── The table rests so that the results are heard: a card sent early is refused aloud,
+	// the piles can be read meanwhile, and then the round goes on by itself. ──
+	await expectAnnouncement(ana, /La partida sigue en 8 segundos/);
+	await anaCards.first().focus();
+	await ana.keyboard.press('Enter');
+	await expectAnnouncement(ana, new RegExp(appI18n('es').serverErrors.ROUND_PAUSE));
+	await expect(anaCards).toHaveCount(10);
 	await expect(ana.locator('.draft-piles [data-pile="deck"] .gcard__back-label')).toHaveText('69');
 	await ana.locator('.hand-card').first().focus();
 	await ana.keyboard.press('d');
 	await expectAnnouncement(ana, /Mazo: 69 cartas/);
+	await flushAxeAudit(ana);
+	await ana.waitForTimeout(8000);
 
 	// ── Round two dealt the tongs. Trick 1: Ana serves them (a plain pick). ──
 	await ana.locator('#board').focus();

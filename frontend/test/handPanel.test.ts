@@ -996,3 +996,22 @@ test('touch: with no card left to show, the button that brings them back is stil
 	show('game.hand_show_all');
 	assert.equal(faces().length, 3);
 });
+
+test('touch: a card that arrives is attached a second time, for the VoiceOver that skipped it', async () => {
+	const { faces } = touchHand();
+	faces()[0].focus();
+	cards.splice(1, 0, card({ id: 'c4', label: 'Repair', value: 50 }));
+	panel.update();
+	const order = rowNames();
+	const moved: string[] = [];
+	const watch = new (globalThis as any).window.MutationObserver((changes: MutationRecord[]) => {
+		for (const change of changes) for (const node of change.addedNodes) moved.push((node as HTMLElement).dataset.focusId!);
+	});
+	watch.observe(document.querySelector('.hand-panel__list')!, { childList: true });
+	await new Promise(resolve => setTimeout(resolve, 800));
+	watch.disconnect();
+	assert.deepEqual(moved, ['c4'], 'the new card, once, and no other');
+	assert.deepEqual(rowNames(), order, 'in the same place');
+	assert.equal(document.activeElement, faces()[0], 'the focus stays');
+	assert.equal(rows().some(row => row.classList.contains('hand-card--arriving')), false, 'its arrival is not drawn again');
+});

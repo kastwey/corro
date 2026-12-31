@@ -53,6 +53,8 @@ public static class E2EExtensions
 		{
 			ActionDelay = TimeSpan.FromMilliseconds(50),
 		});
+		// Nor do rounds rest, except in the scenario that asks for it.
+		services.AddSingleton(new RoundPauseOptions { Duration = TimeSpan.Zero });
 		// No chess engine process either: its replies are queued like the dice.
 		services.AddSingleton<ScriptedChessEngine>();
 		services.AddSingleton<IChessEngine>(sp => sp.GetRequiredService<ScriptedChessEngine>());
@@ -103,11 +105,19 @@ public static class E2EExtensions
 		});
 
 		// Drop any unconsumed values (between tests, so one test's leftovers can't leak).
-		app.MapPost("/e2e/reset", (ScriptedRandomSource rng, ScriptedChessEngine chessEngine) =>
+		app.MapPost("/e2e/reset", (ScriptedRandomSource rng, ScriptedChessEngine chessEngine, RoundPauseOptions roundPause) =>
 		{
+			roundPause.Duration = TimeSpan.Zero;
 			rng.Reset();
 			chessEngine.Reset();
 			return Results.Ok(new { pending = rng.PendingCount });
+		});
+
+		// The rest between two rounds, for the scenarios about it. A reset takes it away again.
+		app.MapPost("/e2e/round-pause/{seconds:int}", (int seconds, RoundPauseOptions roundPause) =>
+		{
+			roundPause.Duration = TimeSpan.FromSeconds(seconds);
+			return Results.Ok(new { seconds });
 		});
 
 		// Queue the chess bot's next replies ("e7e5"). Script them BEFORE handing it the turn.

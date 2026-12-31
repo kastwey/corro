@@ -12,7 +12,7 @@ import { getAriaNotify, prefersTouchInteraction, speechYieldsToFocus, type Annou
 export const AFTER_INTERACTION_DELAY_MS = 100;
 
 /**
- * How long the story of a move waits, on a touch screen or a Mac, for the hand it changed. The card
+ * How long the story of a move waits, on a touch screen or a Mac, for a card that leaves the hand. The card
  * that was played takes the focus with it, and VoiceOver drops whatever it is saying to read the card
  * the focus lands on. So there the hand changes first and the story, said last, is the one that stays.
  */
@@ -182,6 +182,8 @@ export type AnnounceFn = (event: AnnouncementEvent, options?: AnnounceOptions) =
 export interface CommitBeforeStateOptions {
 	/** The paired state changes local cards: keep the story and the hand repaint apart. */
 	paceChangingHand?: boolean;
+	/** One of them leaves, and may take the focus with it to the next card. */
+	cardLeavesHand?: boolean;
 }
 
 /**
@@ -468,7 +470,9 @@ class AnnouncerQueue {
 	commitBeforeState(options: CommitBeforeStateOptions = {}): Promise<void> | undefined {
 		if (this.batch.length === 0) return undefined;
 		if (options.paceChangingHand && speechYieldsToFocus(document)) {
-			this.heldUntil = performance.now() + AFTER_HAND_CHANGE_DELAY_MS;
+			// A drawn card leaves the focus where it is: its line waits only like any other answer.
+			const wait = options.cardLeavesHand ? AFTER_HAND_CHANGE_DELAY_MS : AFTER_INTERACTION_DELAY_MS;
+			this.heldUntil = Math.max(this.heldUntil, performance.now() + wait);
 			this.scheduleFlush();
 		}
 		if (performance.now() < this.heldUntil) return undefined;

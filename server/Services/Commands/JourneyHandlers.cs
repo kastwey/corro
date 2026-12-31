@@ -444,6 +444,7 @@ public static class JourneyTurnFlow
 		context.GameState.Journey = JourneyRulebook.StartNextHand(journey, runtime.Deck, runtime.Rules, random);
 		await context.Announce("game.journey_new_hand", VisualNarrativeVars.Add(
 			new() { ["round"] = context.GameState.Journey.Round }, "deck-shuffle"));
+		await RoundPause.BeginAsync(context);
 		await EndJourneyTurnAsync(context);
 	}
 }

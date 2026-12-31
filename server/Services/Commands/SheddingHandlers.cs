@@ -450,6 +450,7 @@ public static class SheddingTurnFlow
 				["count"] = runtime.Rules.HandSize,
 				["card"] = opener.NameKey,
 			}, "deck-shuffle"));
+			await RoundPause.BeginAsync(context);
 			await context.Announce("game.turn_of", new()
 			{
 				["player"] = winner.Name,

@@ -170,6 +170,7 @@ public static class DraftTurnFlow
 				["round"] = draft.Round,
 				["count"] = DraftRulebook.HandSizeFor(runtime.Rules, draft.Seats.Count),
 			}, "deck-shuffle"));
+			await RoundPause.BeginAsync(context);
 			return (true, false);
 		}
 

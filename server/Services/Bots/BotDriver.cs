@@ -235,6 +235,12 @@ public sealed class BotDriver
 		if (!policy.ThinksDuringPause)
 		{
 			await Task.Delay(_options.ActionDelay, stop);
+			// Nor does a bot talk over the results of a round. Only what is left: its own pause counts.
+			if (attachment.Service.GameState is { } resting
+				&& RoundPause.Remaining(resting, DateTime.UtcNow) is var rest && rest > TimeSpan.Zero)
+			{
+				await Task.Delay(rest, stop);
+			}
 		}
 
 		// Cleared BEFORE looking: whatever happens from here on is seen by the next pass.

@@ -37,7 +37,8 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   takes the focus with it, it drops the sentence and reads the card the focus lands on. So the hand
   changes at once and the sentence follows 500 ms later (`AFTER_HAND_CHANGE_DELAY_MS`), the last
   thing said. VoiceOver on a Mac confirms the order (`screen-reader/voiceover/`); the length has not
-  been measured on a real iPhone yet.
+  been measured on a real iPhone yet. A card that only arrives moves no focus, so a draw is told after
+  the 100 ms of any other answer.
 - The batch is **paced against animation**: if a piece is still sliding across the board,
   the announcements wait at a "gate" until it settles, so "Ana moves to Mayfair" doesn't
   arrive before the token gets there.
@@ -50,6 +51,15 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   callers never time it themselves. What arrives by itself does not carry it. VoiceOver on iOS says a
   button again right after it is activated, even when the focus stays there, and a line that arrives
   at that moment is lost. The delay was found on a real iPhone; no browser test can hear it.
+
+- **Nobody plays over the results of a round.** The next round is dealt at once, but the server refuses
+  every move in it for ten seconds and the bots wait as well (`RoundPause.cs`). The table hears how
+  long the rest is, and a move sent early is refused with the reason.
+
+- **A card that arrives on a touch screen is attached twice.** VoiceOver on iOS can skip an item added
+  to the list its cursor is in ([WebKit 222613](https://bugs.webkit.org/show_bug.cgi?id=222613), fixed
+  for a later iOS). `handPanel.ts` detaches the new card and puts it back 700 ms later. Not confirmed
+  on an iPhone yet: remove it if it does not help, or once that iOS is the oldest one supported.
 
 - **Nothing else may speak when the state repaints.** VoiceOver on iOS reads a change of `aria-current`
   aloud wherever its cursor is, and it silenced the opponent's move when the players panel marked the

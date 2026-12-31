@@ -200,8 +200,17 @@ public class CommandDispatcher
 	}
 
 	/// <summary>
+	/// The rest between two rounds: the next one is dealt, but nobody plays in it until the results
+	/// have had time to be heard. Reading the table is always allowed. Pure for unit testing.
+	/// </summary>
+	public static string? CheckRoundPause(GameCommand command, GameState state)
+		=> command.MutatesState && RoundPause.Remaining(state, DateTime.UtcNow) > TimeSpan.Zero
+			? RoundPause.ErrorCode
+			: null;
+
+	/// <summary>
 	/// The pre-dispatch gate, in order: turn ownership first (a turn-bound command from anyone
-	/// but the current player never runs, whatever the client did), then the three freezes. A
+	/// but the current player never runs, whatever the client did), then the four freezes. A
 	/// pending trade or auction is a TABLE event: while one is open, only the commands that resolve
 	/// it (plus read-only queries) may mutate, for anybody. A pending Bus choice is one player's
 	/// own decision and freezes only them. The auction freeze matters twice over: the player who
@@ -214,6 +223,7 @@ public class CommandDispatcher
 		(CheckTradeFreeze, "A trade is in progress"),
 		(CheckAuctionFreeze, "An auction is in progress"),
 		(CheckBusChoiceFreeze, "A bonus-die movement choice is required"),
+		(CheckRoundPause, "The next round has not started yet"),
 	};
 
 	/// <summary>
