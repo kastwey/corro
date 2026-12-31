@@ -146,7 +146,6 @@ test('end of a round: NVDA lands on the results, reads them at its own pace, and
 		await expect(cards).toHaveCount(left);
 	}
 	expect((await page.request.post('/e2e/round-break/60')).ok()).toBe(true);
-	// A key of NVDA inside heardDuring would wait for the log that heardDuring is still filling.
 	const results = page.getByRole('dialog', { name: 'End of round 1' });
 	const opening = await heardDuring(nvda, async () => {
 		await cards.first().locator('[data-focus-id="play"]').dispatchEvent('click');
@@ -178,13 +177,13 @@ test('bomb picker: NVDA hears that leaving it hides nothing, and the draw asks a
 	await expect(top).toBeFocused();
 
 	const left = await heardDuring(nvda, async () => {
-		await nvda.press('Escape');
+		await page.keyboard.press('Escape');
 		await expect(top).toHaveCount(0);
 	});
 	expect(left).toContain('the bomb still has no place');
 
 	const again = await heardDuring(nvda, async () => {
-		await nvda.press('Space');
+		await page.keyboard.press('Space');
 		await expect(top).toBeFocused();
 	});
 	expect(again).toContain('where do you hide the bomb');
@@ -238,7 +237,7 @@ test('exploding hand: NVDA hears the bomb, where it goes, and who pays an attack
 	const card = page.locator('.hand-card').first();
 	await card.focus();
 	const drawn = await heardDuring(nvda, async () => {
-		await nvda.press('Space');
+		await page.keyboard.press('Space');
 		await expect(page.locator('.popup-menu [role="menuitem"]').first()).toBeFocused();
 	});
 	expect(drawn).toContain('cut the fuse in time');
@@ -249,7 +248,7 @@ test('exploding hand: NVDA hears the bomb, where it goes, and who pays an attack
 	for (let i = 0; i < 3 && !(await bottom.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
 	await expect(bottom).toBeFocused();
 	const hidden = await heardDuring(nvda, async () => {
-		await nvda.press('Enter');
+		await page.keyboard.press('Enter');
 		await expect(page.locator('.hand-card:focus')).toHaveCount(1);
 	});
 	expect(hidden).toMatch(/you tuck the firedamp back into the gallery, \d+ cards from the mouth/);
@@ -259,7 +258,7 @@ test('exploding hand: NVDA hears the bomb, where it goes, and who pays an attack
 	const attack = page.locator('.hand-card', { hasText: 'Cave-in' }).first();
 	await attack.focus();
 	const attacked = await heardDuring(nvda, async () => {
-		await nvda.press('Enter');
+		await page.keyboard.press('Enter');
 		await expect(page.locator('.exploding-seat--turn .exploding-seat__name')).toHaveText('Berto');
 	});
 	expect(attacked).toMatch(/you trigger a cave-in: berto must dig 2 cards/);

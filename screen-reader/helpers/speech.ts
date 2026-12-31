@@ -35,10 +35,19 @@ export function normalise(speech: string): string {
 /**
  * Everything NVDA says from the start of `action` until a second of silence after it ends, whether
  * or not a key caused it. End the action on something the page shows once the line is out.
+ *
+ * Keys inside the action go through `page.keyboard`: Guidepup runs one capture at a time, so
+ * `nvda.press` would wait for the capture it is in, and the test would hang until its timeout.
  */
 export async function heardDuring(nvda: NVDAPlaywright, action: () => Promise<void>): Promise<string> {
-	const { spokenPhrase } = await nvda.capture(action, { capture: true });
-	return normalise(spokenPhrase);
+	const press = nvda.press;
+	nvda.press = () => { throw new Error('nvda.press inside heardDuring never ends: use page.keyboard.press'); };
+	try {
+		const { spokenPhrase } = await nvda.capture(action, { capture: true });
+		return normalise(spokenPhrase);
+	} finally {
+		nvda.press = press;
+	}
 }
 
 /** The same as `heard`, with the squares of a chess board written as squares: NVDA reads "e2" as "e 2". */

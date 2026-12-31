@@ -1,7 +1,7 @@
 import { startBotMatch } from '../helpers/botMatch';
 import { expect, listen, press, readerOn, spoken, test } from '../helpers/voiceOverTest';
 
-test('a pick on a phone: the order is heard, although the card changes its name under the cursor', async ({ page, voiceOver }) => {
+test('a pick on a phone: the order is heard, although the tray changes at once', async ({ page, voiceOver }) => {
 	await page.addInitScript(() => {
 		const real = window.matchMedia.bind(window);
 		window.matchMedia = query => real(query === '(pointer: coarse)' ? 'all' : query);
@@ -12,7 +12,8 @@ test('a pick on a phone: the order is heard, although the card changes its name 
 	await card.focus();
 	const said = await listen(async () => {
 		await press(voiceOver, 'Enter', { capture: false });
-		await expect(page.locator('.hand-card__main[aria-label*="your current pick"]')).toHaveCount(1);
+		// The bot has already picked, so the tray passes as soon as the order is in.
+		await expect(page.locator('.hand-card:not(.hand-card--info)')).toHaveCount(9);
 	});
 	expect(spoken(said)).toContain('you order');
 });
