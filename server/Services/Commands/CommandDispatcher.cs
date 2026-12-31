@@ -201,10 +201,12 @@ public class CommandDispatcher
 
 	/// <summary>
 	/// The rest between two rounds: the next one is dealt, but nobody plays in it until the results
-	/// have had time to be heard. Reading the table is always allowed. Pure for unit testing.
+	/// have had time to be heard. Reading the table is always allowed, and so is leaving it: the seat
+	/// goes either way, and a match that did not hear of it would wait for that player forever. Pure
+	/// for unit testing.
 	/// </summary>
 	public static string? CheckRoundPause(GameCommand command, GameState state)
-		=> command.MutatesState && RoundPause.Remaining(state, DateTime.UtcNow) > TimeSpan.Zero
+		=> command.MutatesState && command is not DeclareBankruptcyCommand && RoundPause.Remaining(state, DateTime.UtcNow) > TimeSpan.Zero
 			? RoundPause.ErrorCode
 			: null;
 

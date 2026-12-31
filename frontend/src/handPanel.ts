@@ -354,6 +354,7 @@ export class HandPanel {
 		const activeCardId = (document.activeElement as HTMLElement | null)
 			?.closest?.<HTMLElement>('.hand-card')?.dataset.focusId ?? null;
 
+		const listed = new Set(Array.from(this.listEl.children));
 		reconcileChildren(this.listEl, {
 			items: visible,
 			key: card => card.id,
@@ -371,10 +372,14 @@ export class HandPanel {
 			},
 		});
 		this.nav?.refreshRovingTabindex();
+		// In a hand that is new from end to end no card was skipped for the one beside it.
+		const added = this.touch ? Array.from(this.listEl.children).filter(row => !listed.has(row)) as HTMLElement[] : [];
+		if (added.length < visible.length) {
+			for (const row of added) window.setTimeout(() => this.reattach(row), REATTACH_DELAY_MS);
+		}
 		for (const id of arrivingIds) {
 			const row = Array.from(this.listEl.children).find(item => (item as HTMLElement).dataset.focusId === id) as HTMLElement | undefined;
 			if (!row) continue;
-			if (this.touch) window.setTimeout(() => this.reattach(row), REATTACH_DELAY_MS);
 			if (isTokenMotionDisabled()) continue;
 			row.classList.remove('hand-card--arriving');
 			void row.offsetWidth;

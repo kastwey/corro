@@ -1014,4 +1014,12 @@ test('touch: a card that arrives is attached a second time, for the VoiceOver th
 	assert.deepEqual(rowNames(), order, 'in the same place');
 	assert.equal(document.activeElement, faces()[0], 'the focus stays');
 	assert.equal(rows().some(row => row.classList.contains('hand-card--arriving')), false, 'its arrival is not drawn again');
+
+	cards = [card({ id: 'n1' }), card({ id: 'n2' }), card({ id: 'n3' })];
+	panel.update();
+	moved.length = 0;
+	watch.observe(document.querySelector('.hand-panel__list')!, { childList: true });
+	await new Promise(resolve => setTimeout(resolve, 800));
+	watch.disconnect();
+	assert.deepEqual(moved, [], 'a hand dealt anew stays still under the story of the round');
 });

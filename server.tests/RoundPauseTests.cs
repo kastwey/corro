@@ -98,6 +98,16 @@ public class RoundPauseTests
 	}
 
 	[Fact]
+	public async Task Whoever_leaves_during_the_rest_leaves_the_match_too()
+	{
+		var (service, _) = await OneCardFromTheEndAsync(TimeSpan.FromSeconds(60));
+		await WinTheHandAsync(service);
+		var response = await service.ExecuteCommandAsync(new DeclareBankruptcyCommand { PlayerId = "a" });
+		Assert.IsNotType<ErrorResponse>(response);
+		Assert.True(service.GameState!.IsGameOver, "with one player left there is no match to wait for");
+	}
+
+	[Fact]
 	public void The_table_can_still_be_read_during_the_rest()
 	{
 		var state = TestFixtures.NewState([TestFixtures.NewPlayer("a")]);
