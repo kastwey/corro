@@ -54,6 +54,10 @@ secretly picks one tapa from their tray, all picks are flipped at once, and the 
 Press **S** for how you are doing (points, your table and your flans); **Shift+S** sweeps
 the rival tables in one go. Press **Ctrl+F1** for the full keyboard shortcut list.
 
+## Between rounds
+
+When a round ends and the match goes on, a screen opens with everybody's points. Take your time with it: the next round starts when everybody has pressed **Ready** or, at most, after thirty seconds.
+
 ## Playing with a screen reader
 
 ### Your tray

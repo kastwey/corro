@@ -3,7 +3,7 @@
     "group": {
       "journey": "Reglas de la partida"
     },
-    "journeyTargetScore": "Puntos para ganar la partida (0: una sola mano)",
+    "journeyTargetScore": "Puntos para ganar la partida (0: una sola ronda)",
     "journeyGoalKm": "Kilómetros de la meta",
     "journeyStackHazards": "Acumular problemas sobre un rival ya parado",
     "journeyAllImmunitiesBonus": "Bonificación por jugar las cuatro inmunidades"

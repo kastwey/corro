@@ -54,6 +54,10 @@ izquierda**. Se juegan **3 rondas**; gana quien más puntos acumule.
 La **S** dice cómo vas (puntos, tu mesa y tus flanes); **Shift+S** repasa las mesas
 rivales de un tirón. Pulsa **Ctrl+F1** para ver la lista completa de atajos de teclado.
 
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
+
 ## Cómo jugar con lector de pantalla
 
 ### Tu bandeja

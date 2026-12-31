@@ -46,6 +46,10 @@ El portavoz describe el objetivo en voz alta. El adivinante responde en voz alta
 
 La puntuación puede bajar de cero. Cómo termina la partida lo decide el anfitrión al crearla: **por rondas**, jugando las rotaciones que haya elegido y ganando entonces quien tenga más puntos —un empate en cabeza añade otra rotación completa, una ronda de muerte súbita—, o **por puntos**, ganando el primer equipo o jugador que llegue a la cifra fijada. En ambos casos todos tienen siempre el mismo número de turnos: una partida por puntos no se corta en cuanto alguien cruza, sino cuando los demás han jugado sus turnos.
 
+## Entre rondas
+
+Cuando todo el mundo ha dado pistas las mismas veces, acaba una ronda y, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
+
 ## Cómo jugar con lector de pantalla
 
 El foco entra en la mesa de funciones. La carta privada es el tablero de esta familia: **Intro** hace desde ahí lo único que te toca hacer, **Escape** vuelve siempre a ella y, tras cada acción, el foco regresa a las palabras.

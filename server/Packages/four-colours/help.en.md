@@ -54,6 +54,10 @@ Nobody shouts here: every player's card count is **yours to check whenever you w
 sweeps the rivals in one go. Noticing who is running short is part of the game. Press
 **Ctrl+F1** for the full shortcut list.
 
+## Between rounds
+
+When a round ends and the match goes on, a screen opens with everybody's points. Take your time with it: the next round starts when everybody has pressed **Ready** or, at most, after thirty seconds.
+
 ## Playing with a screen reader
 
 ### Your hand

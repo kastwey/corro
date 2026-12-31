@@ -54,6 +54,10 @@ la **S** dice cómo vas (cartas, color en vigor, carta de arriba y puntos) y **S
 repasa a los rivales de un tirón. Fijarte en quién anda corto de cartas es parte del
 juego. Pulsa **Ctrl+F1** para ver todos los atajos.
 
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
+
 ## Cómo jugar con lector de pantalla
 
 ### Tu mano

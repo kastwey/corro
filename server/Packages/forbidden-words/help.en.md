@@ -46,6 +46,10 @@ The clue-giver describes the target aloud. The guesser answers aloud. Corro deli
 
 The score is allowed to fall below zero. How the match ends is the host's choice when creating it: **by rounds**, playing the rotations they chose, after which the higher score wins — a tie at the top adding another complete rotation, a sudden-death round — or **by points**, won by the first team or player to reach the figure set. Either way every side always receives the same number of turns: a match on points does not stop the moment somebody crosses, but when everyone has had their turn.
 
+## Between rounds
+
+A round ends once everybody has given clues the same number of times. If the match goes on, a screen opens with everybody's points. Take your time with it: the next round starts when everybody has pressed **Ready** or, at most, after thirty seconds.
+
 ## Playing with a screen reader
 
 Focus enters the role table. The private card is this family's board: **Enter** does the one thing that is yours to do from there, **Escape** always comes back to it, and focus returns to the words after every action.

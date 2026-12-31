@@ -43,6 +43,10 @@ Corro pre-marks each answer with what it can work out on its own: a blank answer
 
 Everyone at the table sees the same answers during this phase and hears the result of each category. Each writer also hears privately what happened to their own answer.
 
+## Between rounds
+
+When a round ends and the match goes on, a screen opens with everybody's points. Take your time with it: the next round starts when everybody has pressed **Ready** or, at most, after thirty seconds.
+
 ## Playing with a screen reader
 
 Focus enters whatever this round has given you: your sheet while the clock runs, the answers while they are being judged. **Escape** from anywhere on the surface always comes back to it.

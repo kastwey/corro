@@ -43,6 +43,10 @@ Corro marca de antemano lo que puede deducir por su cuenta: una respuesta en bla
 
 Durante esta fase toda la mesa ve las mismas respuestas y oye el resultado de cada categoría. Además, cada jugador oye en privado qué ha pasado con la suya.
 
+## Entre rondas
+
+Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos de cada cual. Puedes leerla con calma: la ronda siguiente empieza cuando todas las personas pulsan **Listo** o, como mucho, a los treinta segundos.
+
 ## Cómo jugar con lector de pantalla
 
 El foco entra en lo que te toque esta ronda: tu hoja mientras corre el reloj, las respuestas mientras se juzgan. **Escape** desde cualquier punto de la superficie vuelve siempre ahí.
