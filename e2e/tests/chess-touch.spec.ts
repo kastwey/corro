@@ -270,7 +270,7 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	await ana.locator('#more-game-actions').tap();
 	await expectTappable(ana, items, 44);
 	await items.first().tap();
-	await expect(items).toHaveCount(5);
+	await expect(items).toHaveCount(7); // the last two leave the submenu
 	await expectTappable(ana, items, 44);
 	await ana.keyboard.press('Escape');
 	await ana.keyboard.press('Escape');
@@ -300,10 +300,10 @@ test('holding a square opens its menu, and leads to the pieces mentioned and bac
 	// To any piece without walking the squares: the reader's focus goes to it.
 	await ana.locator('#more-game-actions').tap();
 	await ana.getByRole('menuitem', { name: es('chess_menu_my_pieces') }).tap();
-	await expect(items).toHaveText(['Rey blanco, g1', 'Torre blanca, a8']);
+	await expect(items).toHaveText(['Rey blanco, g1', 'Torre blanca, a8', spoken('es', 'actions.menu_back'), spoken('es', 'actions.close_menu')]);
 	await expectTappable(ana, items, 44);
 	await flushAxeAudit(ana);
-	await items.last().tap();
+	await items.filter({ hasText: 'Torre blanca, a8' }).tap();
 	await expect(chessSquare(ana, 'a8')).toBeFocused();
 
 	await hold(queen);
