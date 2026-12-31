@@ -49,6 +49,22 @@ test('a hand of cards: a flick from the one button above them reads a card, and 
 	expect(walk, 'the painted buttons are not read').not.toContain('discard');
 });
 
+for (const phone of [true, false]) test(`a question ${phone ? 'on a phone' : 'on a Mac'}: it is read when the dialog opens, and not again on each answer`, async ({ page, voiceOver }) => {
+	if (phone) await asOnAPhone(page);
+	await page.goto('/gallery.html?story=dialog');
+	await readerOn(page, voiceOver);
+	await arriveAt(page.locator('#story-dialog-confirm'), voiceOver);
+	const opened = await listen(async () => {
+		await press(voiceOver, 'Enter', { capture: false });
+		await expect(page.locator('#game-dialog p')).toBeFocused();
+	});
+	expect(spoken(opened)).toContain('discard pile');
+	const [cancel, confirm] = await walkOn(voiceOver, 2);
+	expect(cancel).toContain('cancel');
+	expect(confirm).toContain('confirm');
+	expect(cancel + confirm).not.toContain('discard pile');
+});
+
 for (const phone of [true, false]) test(`playing a card on a ${phone ? 'phone' : 'Mac'}: what happened is said after the card that takes the focus`, async ({ page, voiceOver }) => {
 	if (phone) await asOnAPhone(page);
 	await startBotMatch(page, 'great-route');

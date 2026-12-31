@@ -17,7 +17,7 @@ import {
 import { attachKeyHandlers, hasNumberedSquares, hiddenHelpCommands } from './keys.js';
 import { attachCommandPrefix, type CommandPrefixCue } from './commandPrefix.js';
 import { buildGroupKeyMap, buildGroupSquareIndex } from './groupKeys.js';
-import { AUDIO_UNLOCK_EVENTS, shouldResumeAudioContext, tokenHopCue } from './audioGating.js';
+import { AUDIO_UNLOCK_EVENTS, audioRepair, shouldResumeAudioContext, tokenHopCue } from './audioGating.js';
 import { Board } from './board.js';
 import { TokenAnimator } from './tokenAnimator.js';
 import { makeSettleGuard } from './settleGuard.js';
@@ -690,6 +690,7 @@ async function initBoard() {
 	motionDisabled: () => isTokenMotionDisabled(),
 	openSquareMenu: (cell, opener) => openFamilySquareMenu(cell, opener),
 	openChessSquareMenu: (cell, opener) => openChessSquareMenu(cell, opener),
+	openGameActions: opener => openGameActions(opener),
 	};
 	function ensureFamilyView(gameType: string | undefined): FamilyView | null {
 	const family = familyFor(gameType);
@@ -836,8 +837,15 @@ async function initBoard() {
 	// The very FIRST user gesture (anywhere on the page) unlocks the AudioContext and must
 	// preload the earcon pack — otherwise a player who rolls the dice with Enter without ever
 	// arrow-navigating a square would never hear any game sound (the buffers stay unloaded).
-	const enableAudioOnFirstInteraction = (e: Event) => {
-	if (userInteractionDetected) return;
+	let audioWasInBackground = false;
+	const keepAudioAwake = (e: Event) => {
+	if (userInteractionDetected) {
+		const repair = audioRepair(soundManager.getAudioContextState(), touch, audioWasInBackground);
+		audioWasInBackground = false;
+		if (repair === 'renew') soundManager.renew();
+		else if (repair === 'resume') soundManager.unlock();
+		return;
+	}
 	userInteractionDetected = true;
 	console.debug('[sound] first interaction detected via', e.type);
 	// Resume the AudioContext SYNCHRONOUSLY inside the gesture so browsers actually
@@ -847,9 +855,10 @@ async function initBoard() {
 	};
 	// Cover the gesture types iPadOS/iOS Safari may deliver first: a tap can surface as
 	// pointerdown / touchstart / touchend / click depending on context, and keyboard players
-	// get keydown. Any one of them unlocks (the handler self-guards against re-entry).
+	// get keydown. Any one of them unlocks, and later ones repair what the background broke.
+	// Captured, because menus and dialogs keep some of these events to themselves.
 	AUDIO_UNLOCK_EVENTS.forEach(event =>
-	document.addEventListener(event, enableAudioOnFirstInteraction, { once: true }));
+	document.addEventListener(event, keepAudioAwake, { capture: true, passive: true }));
 
 	// Browsers suspend a tab's AudioContext when it goes to the background. When a second
 	// (in-private) window is open to simulate another player, only the focused tab keeps
@@ -865,7 +874,8 @@ async function initBoard() {
 	}
 	};
 	document.addEventListener('visibilitychange', () => {
-	if (!document.hidden) resumeAudioOnForeground('page visible');
+	if (document.hidden) audioWasInBackground = true;
+	else resumeAudioOnForeground('page visible');
 	});
 	window.addEventListener('focus', () => resumeAudioOnForeground('window focus'));
 
@@ -1255,6 +1265,12 @@ async function initBoard() {
 		if (!shakeAdvancesTurn() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
 			turnCommands.busy('advance') || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
 			document.activeElement?.closest('dialog[open], input, textarea, select, [contenteditable="true"]')) return false;
+		const draw = familyDraw();
+		if (draw) {
+			if (draw.disabled) return false;
+			draw.onSelect?.();
+			return true;
+		}
 		const action = shakeTurnAction(buildActionContext());
 		if (!action) return false;
 		activateAction(action);
@@ -1278,10 +1294,16 @@ async function initBoard() {
 		return !!state && !state.isGameOver;
 	}
 
-	/** Property and the games whose whole turn is the die. In a hand of cards a stray shake would
-	 *  draw one, and the activity games have a shake of their own. */
+	/** The draw of a hand of cards that is drawn by the player, allowed at this moment or not. */
+	function familyDraw(): PopupMenuItem | undefined {
+		return matchActive() ? currentFamilyView()?.gameMenuItems?.().find(item => item.actionKey === 'draw') : undefined;
+	}
+
+	/** Property, the games whose whole turn is the die, and the hands with a card to draw. The
+	 *  activity games have a shake of their own. */
 	function shakeAdvancesTurn(): boolean {
-		return propertyMatchActive() || (matchActive() && isRollOnlyFamily(gameManager.getCurrentGameState()?.gameType));
+		return propertyMatchActive() || !!familyDraw()
+			|| (matchActive() && isRollOnlyFamily(gameManager.getCurrentGameState()?.gameType));
 	}
 
 	function restoreActionFocus(opener: HTMLElement): void {
@@ -1299,9 +1321,9 @@ async function initBoard() {
 		const active = matchActive();
 		gameActionsButton.hidden = !active;
 		gameActionsHeading.hidden = !active && !actionBar.hasActions;
-		if (shakeAdvancesTurn() && !motionUnavailable && !shakeRestoreStarted) {
+		if (active && !motionUnavailable && !shakeRestoreStarted) {
 			shakeRestoreStarted = true;
-			void shakeRoll.restore().then(() => popupMenu.refreshChecks(gameActionsButton));
+			void shakeRoll.restore().then(() => refreshShakeCheck());
 		}
 		boardMenus.sync(active ? [gameActionsButton, ...Array.from(board.querySelectorAll<HTMLElement>('.square[data-index], .chess-square, .board-cell--touch'))] : []);
 	}
@@ -1320,17 +1342,22 @@ async function initBoard() {
 		return { actionKey: 'players', label: tSync('game.actions.players'), onSelect: () => { playerPanel.focus(); } };
 	}
 
+	function refreshShakeCheck(): void {
+		const settings = document.getElementById('settings-button');
+		if (settings) popupMenu.refreshChecks(settings);
+	}
+
+	/** One setting for every game. Only a device held in the hand can be shaken. */
 	function shakeItems(opener: HTMLElement): PopupMenuItem[] {
+		if (!prefersTouchInteraction(document)) return [];
 		return [
 			{
 				label: tSync('game.actions.shake_default_action'), get checked() { return shakeRoll.enabled; }, checkRole: 'menuitemcheckbox',
 				disabled: motionUnavailable, reason: motionUnavailable ? tSync('game.actions.shake_unavailable') : undefined,
 				onSelect: () => {
 					void shakeRoll.toggle().then(result => {
-						popupMenu.refreshChecks(gameActionsButton);
-						// Only property has a turn to end by hand; the other games are told about the roll.
-						const suffix = result === 'disabled' || propertyMatchActive() ? '' : '_roll';
-						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}${suffix}`, {}), { instant: true, afterInteraction: true });
+						refreshShakeCheck();
+						if (result) globalAnnounce(createAnnouncement(`game.actions.shake_${result}`, {}), { instant: true, afterInteraction: true });
 					});
 				},
 			},
@@ -1346,7 +1373,6 @@ async function initBoard() {
 			...(currentFamilyView()?.gameMenuItems?.() ?? []),
 			{ actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } },
 			playersItem(),
-			...(shakeAdvancesTurn() ? shakeItems(opener) : []),
 			closeActionsItem(),
 		];
 	}
@@ -1384,7 +1410,6 @@ async function initBoard() {
 			...(!actions.some(action => action.id === 'manageProperties') ? [{
 				actionKey: 'manageProperties', label: tSync('game.actions.manage_properties'), onSelect: () => openManageProperties(opener),
 			}] : []),
-			...shakeItems(opener),
 			closeActionsItem(),
 		];
 	}
@@ -2831,6 +2856,7 @@ async function initBoard() {
 				announce: sayAtOnce,
 				toggleSound,
 				soundShortcut: keyOf('ToggleSound'),
+				motion: shakeItems,
 				accessibility: opener => gameAccessibilityItem(tableGame, opener, { announce: sayAtOnce }),
 			}),
 		]);

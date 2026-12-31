@@ -75,6 +75,7 @@ export interface ExplodingBoardDeps {
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	motionDisabled: () => boolean;
+	openGameActions?: (opener: HTMLElement) => void;
 	/** Injectable timer hooks keep the focus-delay regression deterministic in DOM tests. */
 	setTimer?: (callback: () => void, delayMs: number) => unknown;
 	clearTimer?: (handle: unknown) => void;
@@ -185,6 +186,7 @@ export class ExplodingBoard {
 		this.element.appendChild(handMount);
 
 		this.hand.init(handMount, {
+			openGameActions: this.deps.openGameActions,
 			getCards: () => this.myHandCards(),
 			maxVisualColumns: 4,
 			sorting: EXPLODING_HAND_SORTING,

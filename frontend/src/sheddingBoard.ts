@@ -99,6 +99,7 @@ export interface SheddingBoardDeps {
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	motionDisabled: () => boolean;
+	openGameActions?: (opener: HTMLElement) => void;
 	commands: {
 		play: (instanceId: string, chosenColor?: string | null, extraInstanceIds?: string[] | null) => void;
 		draw: () => void;
@@ -250,6 +251,7 @@ export class SheddingBoard {
 		const doubles = this.deps.getGameState()?.sheddingRules?.allowDoubles ?? false;
 
 		this.hand.init(handMount, {
+			openGameActions: this.deps.openGameActions,
 			getCards: () => this.myHandCards(),
 			sorting: SHEDDING_HAND_SORTING,
 			// Space: draw — or, mid drawn-card pause, KEEP the card and pass. The gate

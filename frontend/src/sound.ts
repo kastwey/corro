@@ -17,7 +17,7 @@ class SoundManager {
 	private masterGain: GainNode | null = null;
 	private sounds = new Map<string, SoundInstance>();
 	private audioBuffers = new Map<string, AudioBuffer>();
-	/** iOS only unlocks audio output after a real buffer plays in a gesture; primed once. */
+	/** iOS only unlocks audio output after a real buffer plays in a gesture. */
 	private outputPrimed = false;
 	/** Optional subscriber notified whenever the AudioContext changes state. */
 	private onStateChange: ((state: string) => void) | null = null;
@@ -27,35 +27,40 @@ class SoundManager {
 	// It will be created lazily when actually needed
 	}
 
+	private createContext(): AudioContext {
+	const context: AudioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+	this.audioContext = context;
+	this.masterGain = context.createGain();
+	this.masterGain.connect(context.destination);
+	context.onstatechange = () => this.notifyStateChange();
+	return context;
+	}
+
 	/**
 	* Ensures the audio context is active (required for some browsers)
 	* Only creates the AudioContext when it's actually needed
 	*/
 	private async ensureAudioContext(): Promise<boolean> {
-	// Don't create AudioContext until it's actually needed
-	if (!this.audioContext) {
+	let context = this.audioContext;
+	if (!context) {
 		try {
-		// This is the first time audio is being used, create context
-		this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-		this.masterGain = this.audioContext.createGain();
-		this.masterGain.connect(this.audioContext.destination);
-		this.audioContext.onstatechange = () => this.notifyStateChange();
+		context = this.createContext();
 		} catch (error) {
 		console.warn('Web Audio API not available:', error);
 		return false;
 		}
 	}
 
-	if (this.audioContext.state === 'suspended') {
+	if (context.state === 'suspended') {
 		try {
-		await this.audioContext.resume();
+		await context.resume();
 		} catch (error) {
 		console.warn('Could not resume audio context:', error);
 		return false;
 		}
 	}
 
-	return this.audioContext !== null && this.masterGain !== null;
+	return this.masterGain !== null;
 	}
 
 	/**
@@ -410,22 +415,21 @@ class SoundManager {
 	unlock(): void {
 	if (!this.audioContext) {
 		try {
-		this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-		this.masterGain = this.audioContext.createGain();
-		this.masterGain.connect(this.audioContext.destination);
-		this.audioContext.onstatechange = () => this.notifyStateChange();
+		this.createContext();
 		} catch (error) {
 		console.debug('[sound] unlock: could not create AudioContext', error);
 		return;
 		}
 	}
-	console.debug('[sound] unlock: AudioContext state before resume =', this.audioContext.state);
 	// 'interrupted' is a non-standard Safari/iOS state (not in the TS AudioContextState
 	// union) that also needs resuming, so compare as a plain string.
-	const state: string = this.audioContext.state;
+	const state: string = this.audioContext!.state;
+	console.debug('[sound] unlock: AudioContext state before resume =', state);
+	// Whatever silenced the context closed the output with it.
+	if (state !== 'running') this.outputPrimed = false;
 	if (state === 'suspended' || state === 'interrupted') {
 		// Fire-and-forget, but the call itself happens synchronously in the gesture.
-		this.audioContext.resume()
+		this.audioContext!.resume()
 		.then(() => console.debug('[sound] unlock: resume() resolved, state =', this.audioContext?.state))
 		.catch(error => console.debug('[sound] unlock: resume() failed', error));
 	}
@@ -441,9 +445,32 @@ class SoundManager {
 	}
 
 	/**
+	* Swaps the context for a fresh one, from within a user gesture. A phone that sent the page to
+	* the background can hand back a context that never resumes, or that says it is running and is
+	* silent; only a new one is sure to sound. The decoded sounds belong to no context and stay.
+	*/
+	renew(): void {
+	const old = this.audioContext;
+	if (!old) return;
+	const loops = [...this.sounds].filter(([, sound]) => sound.isPlaying && sound.source?.loop);
+	for (const { source } of this.sounds.values()) if (source) source.onended = null; // it would end the new one
+	this.stopAllSounds();
+	this.sounds.clear();
+	old.onstatechange = null;
+	this.audioContext = null;
+	this.masterGain = null;
+	this.outputPrimed = false;
+	old.close().catch(error => console.debug('[sound] renew: could not close the old context', error));
+	this.unlock();
+	for (const [id, sound] of loops) {
+		void this.playSound(id, { loop: true, volume: sound.gainNode.gain.value, pan: sound.pannerNode.pan.value, pitch: sound.currentPitch });
+	}
+	}
+
+	/**
 	* Play a single silent sample synchronously to unlock audio output on iOS/iPadOS, where
 	* resuming the context is not enough — the output stays muted until a buffer has actually
-	* started from within a user gesture. Idempotent: the route only needs priming once.
+	* started from within a user gesture. Done once for as long as the context keeps running.
 	*/
 	private primeOutput(): void {
 	if (this.outputPrimed) return;

@@ -8,7 +8,7 @@ import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { expectAnnouncement, resetDice, watchAnnouncementAndHandUpdate } from '../helpers/game';
 import {
-	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor,
+	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, shake,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -49,6 +49,15 @@ for (const { board, name, draws } of [
 		await flushAxeAudit(ana);
 		await cardMenu.getByRole('menuitem', { name: labels.actions.close_menu }).tap();
 		await expect(cardMenu).toHaveCount(0);
+		await expect(faces.first()).toBeFocused();
+
+		// The questions of the game are one more step from the card, and the focus comes back to it.
+		await hold(cards.first());
+		await cardMenu.getByRole('menuitem', { name: labels.actions.more }).tap();
+		await expect(cardMenu).toHaveCount(0);
+		await expect(entry(ana, labels.help_cmd_turn)).toBeVisible();
+		await flushAxeAudit(ana);
+		await entry(ana, labels.help_cmd_status_mine).tap();
 		await expect(faces.first()).toBeFocused();
 
 		// Between the player and the cards there is one button for every order and display.
@@ -99,6 +108,8 @@ test('activating a card plays it, or asks about discarding the one that cannot b
 	const name = await stuck.getAttribute('aria-label');
 	await stuck.tap();
 	await expect(confirm).toContainText('¿Quieres descartar');
+	await expect(confirm, 'iOS would read it before every button').not.toHaveAttribute('aria-describedby');
+	await expect(confirm.locator('p')).toBeFocused();
 	await flushAxeAudit(ana);
 	await confirm.getByRole('button', { name: labels.hand_discard }).press('Escape');
 	await expect(confirm).toBeHidden();
@@ -115,6 +126,27 @@ test('activating a card plays it, or asks about discarding the one that cannot b
 	await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
 	await expectAnnouncement(berto, /Ana se corona/);
 	await flushAxeAudit(ana);
+});
+
+test('a shake draws the card when it is time to draw, and does nothing when it is not', async ({ browser }) => {
+	const { ana, berto } = await startOnPhone(browser, 'great-route');
+	const count = await ana.locator('.hand-card').count();
+	for (const player of [ana, berto]) {
+		await player.locator('#settings-button').tap();
+		await menu(player).getByRole('menuitemcheckbox', { name: labels.actions.shake_default_action }).tap();
+		await expectAnnouncement(player, new RegExp(labels.actions.shake_enabled));
+		await flushAxeAudit(player);
+		if (await menu(player).count()) await entry(player, labels.actions.close_menu).tap();
+	}
+	await shake(berto);
+	await shake(ana);
+	await expect(ana.locator('.hand-card')).toHaveCount(count + 1);
+	await shake(ana);
+	await expectAnnouncement(berto, /Ana roba/);
+	await expect(ana.locator('.hand-card')).toHaveCount(count + 1);
+	await expect(berto.locator('.hand-card')).toHaveCount(count);
+	await flushAxeAudit(ana);
+	await flushAxeAudit(berto);
 });
 
 test('while cards are being marked, activating one marks it instead of playing it', async ({ browser }, testInfo) => {

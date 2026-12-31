@@ -184,6 +184,8 @@ export interface RovingToolbarListOptions {
 	/** Naming this makes the menu one for touch as well: a long press on an item opens it, and it
 	 *  ends with this entry, since there is no Escape key to leave it. */
 	closeLabel?: () => string;
+	/** An entry before that one, for a finger: the way from an item to another menu. */
+	touchExit?: { label: () => string; open: (item: HTMLElement) => void };
 	/** Class for the context-menu container (so each host can theme it). */
 	menuClass: string;
 	/** Class for each context-menu item. */
@@ -448,7 +450,7 @@ export class RovingToolbarList {
 				mirrorsAvailability(mi, action);
 				activates(mi, action);
 			}
-			this.addCloseEntry(newEntry);
+			this.addExits(newEntry);
 			return;
 		}
 
@@ -481,18 +483,24 @@ export class RovingToolbarList {
 			mirrorsAvailability(mi, action);
 			activates(mi, action);
 		}
-		this.addCloseEntry(newEntry);
+		this.addExits(newEntry);
 	}
 
-	private addCloseEntry(newEntry: (label: string) => HTMLElement): void {
+	private addExits(newEntry: (label: string) => HTMLElement): void {
 		if (!this.touchMenu()) return;
-		const entry = newEntry(this.opts.closeLabel!());
-		entry.setAttribute('role', 'menuitem');
-		entry.addEventListener('click', () => {
-			const owner = this.contextMenu?.owner;
-			this.closeContextMenu();
-			owner?.focus();
-		});
+		const leave = (label: string, then?: (item: HTMLElement) => void) => {
+			const entry = newEntry(label);
+			entry.setAttribute('role', 'menuitem');
+			entry.addEventListener('click', () => {
+				const owner = this.contextMenu?.owner;
+				this.closeContextMenu();
+				owner?.focus();
+				if (owner) then?.(owner);
+			});
+		};
+		const { touchExit } = this.opts;
+		if (touchExit) leave(touchExit.label(), touchExit.open);
+		leave(this.opts.closeLabel!());
 	}
 
 	private focusFirstMenuItem(): void {

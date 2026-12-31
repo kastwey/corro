@@ -22,6 +22,17 @@ export function shouldResumeAudioContext(state: string): boolean {
 	return state === 'suspended' || state === 'interrupted';
 }
 
+/**
+ * What the player's next gesture must do for the audio. A page coming back to the foreground has no
+ * gesture to offer, and iOS will not resume without one, so the repair waits for the next touch.
+ * On a phone the old context is not trusted at all: it may claim to be running and be silent.
+ */
+export function audioRepair(state: string, touch: boolean, wasInBackground: boolean): 'renew' | 'resume' | 'none' {
+	if (state === 'none') return 'none';
+	if (touch && wasInBackground) return 'renew';
+	return shouldResumeAudioContext(state) ? 'resume' : 'none';
+}
+
 /** What a travelling token's hop should sound like on this step. */
 export type TokenHopCue =
 	/** The package ships a themed `token.hop` (a car's vroom, a die's tap): it wins. */

@@ -900,6 +900,18 @@ test('touch: the menu of a card has its actions and returns to it', () => {
 	assert.equal(document.activeElement, face('25 km'));
 });
 
+test('touch: the menu of a card leads to the actions of the game, right before the way out', () => {
+	const opened: HTMLElement[] = [];
+	const { face } = touchHand({ openGameActions: opener => { opened.push(opener); } });
+	const w = (globalThis as any).window;
+	face('25 km').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+	const entries = [...document.querySelectorAll<HTMLElement>('.hand-context-menu-item')];
+	assert.deepEqual(entries.slice(-2).map(e => e.textContent), ['game.actions.more', 'game.actions.close_menu']);
+	entries.at(-2)!.click();
+	assert.equal(document.querySelector('.hand-context-menu'), null, 'one menu at a time');
+	assert.deepEqual(opened, [face('25 km')], 'and the focus has a card to come back to');
+});
+
 test('touch: a connected keyboard keeps the keys of the hand and never enters the hidden buttons', () => {
 	const { faces } = touchHand();
 	faces()[0].focus();

@@ -43,6 +43,7 @@ export interface JourneyBoardDeps {
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	motionDisabled: () => boolean;
+	openGameActions?: (opener: HTMLElement) => void;
 	commands: {
 		draw: () => void;
 		play: (instanceId: string, targetId?: string | null) => void;
@@ -306,6 +307,7 @@ export class JourneyBoard {
 		this.element.appendChild(handMount);
 
 		this.hand.init(handMount, {
+			openGameActions: this.deps.openGameActions,
 			getCards: () => this.myHandCards(),
 			canDraw: () => {
 				const gs = this.deps.getGameState();

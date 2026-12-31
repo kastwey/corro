@@ -71,6 +71,8 @@ export interface FamilyDeps {
 	/** Open the context menu of a square; the focus goes back to `opener`. */
 	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 	openChessSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
+	/** Open "More game actions"; the focus goes back to `opener`. */
+	openGameActions: (opener: HTMLElement) => void;
 }
 
 /** A family's live surfaces: its navigation board and its animation pacing. */
@@ -415,6 +417,7 @@ const journeyFamily = makeCardFamily('journey', journeyStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
+	openGameActions: deps.openGameActions,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		draw: () => { void gameManager.journeyDraw(); },
@@ -431,6 +434,7 @@ const assemblyFamily = makeCardFamily('assembly', assemblyStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
+	openGameActions: deps.openGameActions,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, targeting) => { void gameManager.assemblyPlay(instanceId, targeting ?? {}); },
@@ -445,6 +449,7 @@ const draftFamily = makeCardFamily('draft', draftStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
+	openGameActions: deps.openGameActions,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		pick: (instanceId, secondInstanceId) => {
@@ -461,6 +466,7 @@ const sheddingFamily = makeCardFamily('shedding', sheddingStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
+	openGameActions: deps.openGameActions,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, chosenColor, extraInstanceIds) => {
@@ -481,6 +487,7 @@ const explodingFamily = makeCardFamily('exploding', explodingStatusText, deps =>
 	getMyPlayerId: deps.getMyPlayerId,
 	announce: deps.announce,
 	tSync: deps.tSync,
+	openGameActions: deps.openGameActions,
 	motionDisabled: deps.motionDisabled,
 	commands: {
 		play: (instanceId, targetId, secondInstanceId) => {

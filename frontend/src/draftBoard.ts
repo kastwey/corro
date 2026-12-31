@@ -29,6 +29,7 @@ export interface DraftBoardDeps {
 	announce: (text: string) => void;
 	tSync: (key: string, vars?: Record<string, unknown>) => string;
 	motionDisabled: () => boolean;
+	openGameActions?: (opener: HTMLElement) => void;
 	commands: {
 		/** Commit the secret pick; the second card rides an "extra" on my table. */
 		pick: (instanceId: string, secondInstanceId?: string | null) => void;
@@ -120,6 +121,7 @@ export class DraftBoard {
 		this.element.appendChild(handMount);
 
 		this.hand.init(handMount, {
+			openGameActions: this.deps.openGameActions,
 			getCards: () => this.myHandCards(),
 			// No onDiscard either: the pick IS the whole turn, so the discard
 			// affordance disappears (button, Delete and the unplayable offer).

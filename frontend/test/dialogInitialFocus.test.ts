@@ -1,6 +1,7 @@
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
+import { auctionDialog } from '../src/auctionDialog.js';
 
 // A dialog places its opening focus on a short timer, because doing it in the same turn as
 // showModal() bounced. That timer used to focus UNCONDITIONALLY, which made it a keystroke thief:
@@ -69,6 +70,72 @@ test('omitting a form description does not remove the next question dialog descr
 	dialogManager.close();
 	dialogManager.show({ title: 'Continue?', content: '<p>A short explanation.</p>', buttons: [] });
 	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content');
+});
+
+test('for VoiceOver a question opens on its message, with no description to repeat on each button', async (t) => {
+	const original = window.matchMedia;
+	let coarse = true;
+	window.matchMedia = (() => ({ matches: coarse })) as unknown as typeof window.matchMedia;
+	t.after(() => { window.matchMedia = original; });
+	const ask = (modal: boolean, content = '<p>Discard 25 km?</p><p>It is gone for good.</p>') => {
+		dialogManager.show({ title: 'Discard', modal, content, buttons: [
+			{ label: 'Cancel', action: () => {} }, { label: 'Discard', focus: true, action: () => {} },
+		] });
+		const dialog = document.getElementById(modal ? 'game-dialog' : 'game-dialog-nonmodal')!;
+		return { dialog, discard: dialog.querySelectorAll('button')[1] };
+	};
+	const close = () => { dialogManager.close(); dialogManager.closeNonModal(); };
+
+	for (const modal of [true, false]) {
+		const { dialog } = ask(modal);
+		await settled();
+		assert.equal(dialog.querySelector('[aria-describedby]') ?? dialog.getAttribute('aria-describedby'), null);
+		assert.equal(document.activeElement, dialog.querySelector('p'));
+		assert.equal((document.activeElement as HTMLElement).tabIndex, -1, 'not one more Tab stop');
+		assert.equal(dialog.querySelector('[role="application"]'), null, 'nor one more flick before the answers');
+		const [cancel, discard] = dialog.querySelectorAll('button');
+		cancel.focus();
+		cancel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+		assert.equal(document.activeElement, discard, 'the arrows of a keyboard still walk them');
+		close();
+	}
+
+	const { discard: only } = ask(true, '');
+	await settled();
+	assert.equal(document.activeElement, only, 'a dialog that is only its answers opens on them');
+	close();
+
+	const { content, first } = twoFieldForm();
+	showForm(content, first);
+	await settled();
+	assert.equal(document.activeElement, first, 'a form still opens on its field');
+	close();
+
+	coarse = false;
+	const { dialog, discard } = ask(true);
+	await settled();
+	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content', 'JAWS and NVDA read it on entry');
+	assert.equal(document.activeElement, discard);
+	close();
+});
+
+test('the auction opens on the bid for everybody, and VoiceOver gets no description to repeat', (t) => {
+	const original = window.matchMedia;
+	let coarse = true;
+	window.matchMedia = (() => ({ matches: coarse })) as unknown as typeof window.matchMedia;
+	t.after(() => { window.matchMedia = original; });
+	auctionDialog.init();
+	const auction = document.getElementById('auction-dialog')!;
+	for (const [touch, description] of [[true, null], [false, 'auction-dialog-desc']] as const) {
+		coarse = touch;
+		auctionDialog.open({
+			squareIndex: 1, squareName: 'Main Square', currentBid: 100, highestBidderName: 'Berto',
+			secondsRemaining: 20, playerMoney: 1500, onBid: () => {}, onPass: () => {},
+		});
+		assert.equal(auction.getAttribute('aria-describedby'), description);
+		assert.equal(document.activeElement, auction.querySelector('input'));
+		auctionDialog.end();
+	}
 });
 
 test('typing in another field is not interrupted by the opening focus', async () => {

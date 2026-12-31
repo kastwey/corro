@@ -7,6 +7,7 @@ import { tSync, money } from './i18nBinder.js';
 import { escapeHtml } from './escapeHtml.js';
 
 import { setAnnouncerHost } from './announcer.js';
+import { describeDialog, messageToFocus, operateAnswers } from './dialogDescription.js';
 import { makeDialogDraggable, makeDialogMinimizable } from './dialogDrag.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger';
@@ -125,7 +126,7 @@ class DialogManagerClass {
 		dialog.innerHTML = `
 			<h2 class="dialog-title" id="${id}-title"></h2>
 			<div class="dialog-content" id="${id}-content"></div>
-			<div class="dialog-buttons" role="application"></div>
+			<div class="dialog-buttons"></div>
 		`;
 		// The title is the dialog's accessible NAME: screen readers announce it when
 		// focus enters the dialog (essential for the non-modal one, where the player
@@ -140,12 +141,12 @@ class DialogManagerClass {
 
 		// Arrow keys move between the dialog's buttons, in addition to Tab — a keyboard/screen
 		// reader user on "Accept" reaches "Cancel" with Down (or Right) without tabbing. Only
-		// active when the buttons row is an application (the accept/cancel confirmations,
+		// active when the buttons row is there to operate (the accept/cancel confirmations,
 		// choices…): a reading dialog (documentMode) or a plain-buttons list leaves the row in
 		// browse mode, where the arrows must stay the screen reader's own line navigation.
 		const buttonsEl = dialog.querySelector('.dialog-buttons') as HTMLElement;
 		buttonsEl.addEventListener('keydown', (e: KeyboardEvent) => {
-			if (buttonsEl.getAttribute('role') !== 'application') return;
+			if (!buttonsEl.hasAttribute('data-arrow-keys')) return;
 			const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight';
 			const backward = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
 			if (!forward && !backward) return;
@@ -250,8 +251,7 @@ class DialogManagerClass {
 		// and its initial focus goes to the TITLE (focusable via tabindex=-1) instead of the
 		// close button, so the screen reader starts reading from the top of the document.
 		if (options.documentMode) {
-			buttonsEl.removeAttribute('role');
-			dialog.removeAttribute('aria-describedby');
+			operateAnswers(buttonsEl, false);
 			titleEl.tabIndex = -1;
 			// Help/guide content is the scroll container. Make it a real keyboard stop so a
 			// sighted keyboard user can scroll long documentation without leaving the dialog.
@@ -260,10 +260,7 @@ class DialogManagerClass {
 		} else {
 			// A plain-buttons choice dialog drops role="application" so NVDA reads the whole
 			// dialog (title + content + every option), not just the focused button.
-			if (options.plainButtons) buttonsEl.removeAttribute('role');
-			else buttonsEl.setAttribute('role', 'application');
-			if (options.describeContent === false) dialog.removeAttribute('aria-describedby');
-			else dialog.setAttribute('aria-describedby', `${dialog.id}-content`);
+			operateAnswers(buttonsEl, !options.plainButtons);
 			titleEl.removeAttribute('tabindex');
 			contentEl.removeAttribute('tabindex');
 		}
@@ -292,11 +289,16 @@ class DialogManagerClass {
 
 		// Show the dialog. data-modal lets the keyboard layer (and CSS) treat a non-modal
 		// dialog as one more panel instead of a focus trap.
-		// Let native dialog focus select the field during the opening gesture. A later
-		// script focus may update the DOM but miss VoiceOver or the iOS keyboard.
-		if (!options.documentMode && options.initialFocus && contentEl.contains(options.initialFocus)) {
-			options.initialFocus.setAttribute('autofocus', '');
-		}
+		// Let native dialog focus select the control during the opening gesture. A later
+		// script focus may update the DOM but miss VoiceOver or the iOS keyboard, and VoiceOver
+		// says both controls when it opens on one and moves to another.
+		const flagged = options.buttons.findIndex(b => b.focus);
+		const described = !options.documentMode && options.describeContent !== false;
+		describeDialog(dialog, described ? `${dialog.id}-content` : null);
+		const answer = buttonsEl.children[Math.max(flagged, 0)] as HTMLButtonElement | undefined ?? null;
+		const opensOn = options.documentMode ? titleEl
+			: options.initialFocus ?? (described ? messageToFocus(contentEl) : null) ?? answer;
+		if (!options.documentMode && opensOn && dialog.contains(opensOn)) opensOn.setAttribute('autofocus', '');
 		dialog.dataset.modal = isModal ? 'true' : 'false';
 		if (isModal) {
 			this.currentOnClose = options.onClose ?? null;
@@ -315,7 +317,7 @@ class DialogManagerClass {
 
 		// Initial focus: a reading dialog starts at its title (the top of the document);
 		// any other dialog starts on the button marked `focus` — the question's expected
-		// answer — else its first enabled button, ready to operate.
+		// answer — else its first button, ready to operate, or on its message for VoiceOver.
 		//
 		// The delay exists because placing focus in the same turn as showModal() bounced. But a
 		// timer that focuses UNCONDITIONALLY fifty milliseconds later is a keystroke thief:
@@ -342,18 +344,7 @@ class DialogManagerClass {
 			}, 50);
 		};
 
-		if (options.documentMode) {
-			placeFocus(titleEl);
-		} else if (options.initialFocus) {
-			// A form dialog: land on its input directly (single, stable focus) so the caller
-			// never has to re-focus it and cause a bounce.
-			placeFocus(options.initialFocus);
-		} else {
-			const flagged = options.buttons.findIndex(b => b.focus);
-			placeFocus(flagged >= 0
-				? (buttonsEl.children[flagged] as HTMLButtonElement)
-				: buttonsEl.querySelector('button'));
-		}
+		placeFocus(opensOn);
 	}
 
 	/**
