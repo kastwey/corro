@@ -28,6 +28,8 @@
     "exploding_drew_bomb_defused": "{{player}} strikes firedamp but cuts the fuse in time.",
     "exploding_drew_bomb_defused_self": "You strike firedamp but cut the fuse in time.",
     "exploding_tucked_self": "You tuck the firedamp back into the gallery, {{depth}} cards from the mouth.",
+    "exploding_tucked_top_self": "You tuck the firedamp back at the very mouth of the gallery.",
+    "exploding_tucked_second_self": "You tuck the firedamp back into the gallery, one card from the mouth.",
     "exploding_skipped": "{{player}} leaves the shaft without digging.",
     "exploding_skipped_self": "You leave the shaft without digging.",
     "exploding_attacked": "{{player}} triggers a cave-in: the next miner digs extra.",

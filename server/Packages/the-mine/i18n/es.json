@@ -28,6 +28,8 @@
     "exploding_drew_bomb_defused": "{{player}} destapa grisú, pero corta la mecha a tiempo.",
     "exploding_drew_bomb_defused_self": "Destapas grisú, pero cortas la mecha a tiempo.",
     "exploding_tucked_self": "Escondes el grisú de vuelta en la galería, a {{depth}} cartas de la boca.",
+    "exploding_tucked_top_self": "Escondes el grisú en la misma boca de la galería.",
+    "exploding_tucked_second_self": "Escondes el grisú en la galería, a una carta de la boca.",
     "exploding_skipped": "{{player}} sale del pozo sin picar.",
     "exploding_skipped_self": "Sales del pozo sin picar.",
     "exploding_attacked": "{{player}} provoca un derrumbe: el siguiente pica de más.",
