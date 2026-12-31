@@ -2,7 +2,7 @@ import { resetCardBoard, registerStatusKeys, CARD_STATUS_SHORTCUTS } from './car
 import { queryItems, type BoardQuery } from './boardQueries.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { buildForbiddenRulesLines } from './rulesSummaries.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import {
 	forbiddenCastLines,
 	forbiddenDutyText,
@@ -150,7 +150,7 @@ export class ForbiddenBoard {
 	constructor(private readonly element: HTMLElement, private readonly deps: ForbiddenBoardDeps) {
 		resetCardBoard(element, 'forbidden-board');
 		element.setAttribute('aria-label', this.t('forbidden_surface_label'));
-		element.setAttribute('role', 'application');
+		element.setAttribute('role', surfaceRole(document));
 
 		this.shell = document.createElement('div');
 		this.shell.className = 'forbidden-shell';

@@ -8,7 +8,7 @@ import { soundEvents } from './soundEvents.js';
 import { RovingToolbarList } from './accessibleList.js';
 import { RovingToolbar, type ToolbarItem } from './rovingToolbar.js';
 import { reconcileChildren } from './domReconcile.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import {
 	createVoiceTransport,
@@ -289,7 +289,7 @@ export class VoicePanel {
 					 people are in the room. Scoped to the roster alone, so the panel's title, status
 					 and controls stay ordinary browsable page. The same shape the chat uses for its
 					 message list. -->
-				<div class="voice-participants-application" role="application" id="voice-participants-surface">
+				<div class="voice-participants-application" role="${surfaceRole(document)}" id="voice-participants-surface">
 					<ul class="voice-participants" id="voice-participants" role="list"></ul>
 				</div>
 			</div>`;

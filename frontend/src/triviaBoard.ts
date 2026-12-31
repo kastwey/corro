@@ -17,7 +17,7 @@ import type { GameState, TriviaBoardDef } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
 import { queryItems, type BoardQuery, type SquareMenu } from './boardQueries.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import { tokenIconHtml } from './tokenIcons.js';
 
@@ -237,8 +237,17 @@ export class TriviaBoard {
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
 	visit(node: string): void {
 		this.selectQuietly(node);
-		if (!this.touch) this.applyCursor(true);
-		(this.touch ? this.cellEl(node) : this.element)?.focus();
+		if (this.touch) this.cellEl(node)?.focus();
+		else if (document.activeElement === this.element) this.announceCursor();
+		else this.element.focus(); // which says the square (see arrive)
+	}
+
+	/** The focus reached the board itself. A keyboard explores from the cursor; a touch screen has no
+	 *  cursor, so the focus goes on to the square of my piece. */
+	arrive(quiet: boolean): boolean {
+		if (this.touch) this.visit(this.nodeOf(this.deps.getMyPlayerId()) ?? this.cursor);
+		else if (!quiet) this.announceCursor();
+		return true;
 	}
 
 	/** Offer the roll's legal landings for direct board selection: highlight them and set the
@@ -542,7 +551,7 @@ export class TriviaBoard {
 		this.nodes = layoutWheel(board);
 
 		this.element.classList.add('trivia-board');
-		this.element.setAttribute('role', 'application');
+		this.element.setAttribute('role', surfaceRole(document));
 		this.element.setAttribute('aria-label', t(this.deps, 'trivia_board_label'));
 		this.element.tabIndex = 0;
 		this.touch = prefersTouchInteraction(document);

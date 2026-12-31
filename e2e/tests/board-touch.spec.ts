@@ -71,6 +71,36 @@ test('track: my square is one tap away, and the mark follows my piece without mo
 	await entry(ana, labels.actions.focus_my_square).tap();
 	await expect(square(3)).toBeFocused();
 	await flushAxeAudit(ana);
+
+	// What was said can be read again, newest first, and heard again.
+	await moreActions(ana).tap();
+	await entry(ana, labels.actions.last_announcements).tap();
+	const lines = menu(ana).last().getByRole('menuitem').filter({ hasText: /casilla 3/ });
+	await expect(lines.first()).toBeVisible();
+	await expectNoSidewaysScroll(ana, 'the last announcements on a phone');
+	await flushAxeAudit(ana);
+	const line = (await lines.first().textContent())!;
+	await ana.evaluate(() => { (window as unknown as { __announcements: string[] }).__announcements.length = 0; });
+	await lines.first().tap();
+	await expectAnnouncement(ana, new RegExp(line.trim().replace(/[^\p{L}\d ]/gu, '.')));
+	await expect(moreActions(ana)).toBeFocused();
+
+	// The details of a player speak of this game, and give the focus back to their button.
+	const info = ana.locator('.player-card__btn[data-action="info"]').first();
+	await expect(info).toHaveAccessibleName(`${labels.player_info_action}: Ana`);
+	await info.tap();
+	const details = ana.locator('.player-detail-dialog');
+	await expect(details).toContainText((labels.track_cell as string).replace('{{square}}', '3').replace('{{total}}', '100'));
+	await expect(details).not.toContainText(labels.player_detail_no_properties);
+	await expectTargets(details.getByRole('button'), 44);
+	await flushAxeAudit(ana);
+	await details.getByRole('button', { name: labels.player_detail_close }).tap();
+	await expect(info).toBeFocused();
+
+	// The board itself is nothing to stand on: the focus goes on to my square.
+	await expect(ana.locator('#board')).toHaveAttribute('role', 'group');
+	await ana.locator('#board').evaluate(el => el.focus());
+	await expect(square(3)).toBeFocused();
 });
 
 test('race: my pieces are listed in the menu and take me to them', async ({ browser }) => {
@@ -93,6 +123,13 @@ test('trivia: a landing says so and is chosen with a tap', async ({ browser }) =
 	await expect(dialog).toBeVisible();
 	await expectNoSidewaysScroll(ana, 'the choice of a landing on a phone');
 	await flushAxeAudit(ana);
+	await dialog.locator('.dialog-minimize').tap();
+	// The question waits for an answer: nothing rolls again, and the menu goes back to it.
+	await moreActions(ana).tap();
+	await expect(entry(ana, labels.actions.roll_dice)).toHaveCount(0);
+	await flushAxeAudit(ana);
+	await entry(ana, (labels.actions.back_to_dialog as string).replace('{{title}}', labels.trivia_choose_destination)).tap();
+	await expect(dialog.locator('.dialog-buttons button').first()).toBeFocused();
 	await dialog.locator('.dialog-minimize').tap();
 	const landing = ana.locator('.trivia-cell[data-node="R0"]');
 	await expect(landing).toHaveAccessibleName(new RegExp(labels.trivia_cell_destination));

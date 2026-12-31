@@ -26,7 +26,7 @@ import {
 	completeMention as replaceMentionText, mentionAtCaret, TABLE_NAME_SHAPE,
 } from './mentions.js';
 import { MentionList } from './mentionList.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import { soundEvents } from './soundEvents.js';
 import type { ChatMessageDto, Player } from './models.js';
 
@@ -117,7 +117,7 @@ export class ChatPanel {
 		panel.className = 'game-dialog chat-panel';
 		panel.hidden = true;
 		panel.innerHTML = `
-			<div class="chat-application" role="application" aria-labelledby="chat-panel-title">
+			<div class="chat-application" role="${surfaceRole(document)}" aria-labelledby="chat-panel-title">
 				<h2 class="dialog-title" id="chat-panel-title"></h2>
 				<div class="chat-disclaimer" id="chat-panel-disclaimer" hidden>
 					<p id="chat-disclaimer-text" tabindex="0"></p>

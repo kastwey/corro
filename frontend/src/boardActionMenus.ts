@@ -1,5 +1,47 @@
 import { LinkedMenuActions, popupMenu, type PopupMenuItem } from './popupMenu.js';
 
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+/** How far back the menu goes: what was missed a moment ago, not the whole match. */
+const LAST_ANNOUNCEMENTS = 10;
+
+/** The last things said, newest first, to read again or to hear again. The keys that walk them do
+ *  not exist on a phone. */
+export function lastAnnouncementsItem(
+	history: readonly string[], say: (text: string) => void, t: Translate,
+): PopupMenuItem {
+	const label = t('game.actions.last_announcements');
+	if (history.length === 0) return { label, disabled: true, reason: t('game.history_empty') };
+	return {
+		label,
+		submenu: {
+			items: history.slice(-LAST_ANNOUNCEMENTS).reverse().map(text => ({ label: text, onSelect: () => say(text) })),
+		},
+	};
+}
+
+/** The floating questions that were left open to look at the board. An auction has an action of its own. */
+export function openDialogItems(doc: Document, t: Translate): PopupMenuItem[] {
+	return Array.from(doc.querySelectorAll<HTMLElement>('dialog[open][data-modal="false"]:not(.auction-dialog)'))
+		.map(dialog => ({
+			label: t('game.actions.back_to_dialog', { title: dialog.querySelector('.dialog-title')?.textContent?.trim() ?? '' }),
+			onSelect: () => { enterDialog(dialog); },
+		}));
+}
+
+/** Put the focus back inside an open floating dialog. Its first stop in document order, a line to
+ *  read included, is where it lands when it opens. */
+export function enterDialog(dialog: HTMLElement): boolean {
+	// Minimized to its title bar, its buttons are display:none and cannot take the focus.
+	if (dialog.classList.contains('dialog--minimized')) {
+		dialog.classList.remove('dialog--minimized');
+		(dialog as unknown as { syncMinimize?: () => void }).syncMinimize?.();
+	}
+	const target = dialog.querySelector<HTMLElement>('[tabindex="0"], button, [href], input, select, textarea');
+	target?.focus();
+	return !!target;
+}
+
 /** Context menus share actual buttons with the rotor where the browser exposes the native API. */
 export class BoardActionMenus {
 	private readonly links = new Map<HTMLElement, LinkedMenuActions>();

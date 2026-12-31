@@ -12,6 +12,7 @@ import { RovingToolbarList } from './accessibleList.js';
 import { reconcileChildren } from './domReconcile.js';
 import { reconcileToolbarButtons, type ToolbarAction } from './toolbarButtons.js';
 import type { Player, Square } from './models.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 
 const t = (key: string, vars?: Record<string, any>) => tSync(`game.${key}`, vars);
 
@@ -90,7 +91,7 @@ export class PlayerPanel {
 		// stay ordinary browsable page. Same shape as the voice roster and the chat's messages.
 		const surface = document.createElement('div');
 		surface.className = 'players-panel__surface';
-		surface.setAttribute('role', 'application');
+		surface.setAttribute('role', surfaceRole(document));
 		surface.setAttribute('aria-labelledby', title.id);
 
 		const list = document.createElement('ul');
@@ -331,16 +332,22 @@ export class PlayerPanel {
 		if (refs.toolbar.getAttribute('aria-label') !== toolbarLabel) {
 			refs.toolbar.setAttribute('aria-label', toolbarLabel);
 		}
+		// A keyboard enters the row's toolbar, which names the player. A flick meets the button alone.
+		const touch = prefersTouchInteraction(document);
+		const named = (key: string) => ({
+			label: t(key),
+			...(touch ? { ariaLabel: t('player_action_of', { action: t(key), name: p.name }) } : {}),
+		});
 		const actions: ToolbarAction[] = [
-			{ key: 'info', label: t('player_info_action'), onClick: () => this.deps!.onShowInfo(p.id) },
+			{ key: 'info', ...named('player_info_action'), onClick: () => this.deps!.onShowInfo(p.id) },
 		];
 		// No trade action for a bankrupt player (out of the game; the server rejects it
 		// too) — nor in families without an economy to trade with (race, track, journey).
 		if (this.deps!.showTrade?.() !== false && this.deps!.isMyTurn() && p.id !== myId && !p.isBankrupt) {
-			actions.push({ key: 'trade', label: t('player_trade_action'), onClick: () => this.deps!.onProposeTrade(p.id) });
+			actions.push({ key: 'trade', ...named('player_trade_action'), onClick: () => this.deps!.onProposeTrade(p.id) });
 		}
 		if (this.deps!.showGoToPlayer?.() !== false) {
-			actions.push({ key: 'goto', label: t('player_goto_action'), onClick: () => this.deps!.onGoToPlayer(p.id) });
+			actions.push({ key: 'goto', ...named('player_goto_action'), onClick: () => this.deps!.onGoToPlayer(p.id) });
 		}
 		reconcileToolbarButtons(refs.toolbar, actions, {
 			buttonClass: 'player-card__btn',

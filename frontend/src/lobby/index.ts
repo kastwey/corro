@@ -1,7 +1,7 @@
 /**
  * Lobby - Main orchestrator for game creation and joining
  */
-import { prefersTouchInteraction } from '../browserCapabilities.js';
+import { easeStaticSurfaces, prefersTouchInteraction } from '../browserCapabilities.js';
 import {
 	TokenKey, GameInfo,
 	CreateGameRequest, CreateGameResponse, JoinGameResponse, ResolvedJoinCode,
@@ -122,6 +122,7 @@ class UnifiedLobbyUI {
 	}
 
 	private async init(): Promise<void> {
+		easeStaticSurfaces(document);
 		await this.initializeI18n();
 		await initializeSiteBranding(document, fetch, () => i18nBinder.getCurrentLanguage());
 		this.setupSettingsMenu();

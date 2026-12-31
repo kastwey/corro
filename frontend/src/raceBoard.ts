@@ -10,7 +10,7 @@
 
 import type { GameState, RaceBoardDef } from './models.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
-import { prefersTouchInteraction } from './browserCapabilities.js';
+import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
 import type { SquareMenu } from './boardQueries.js';
 import type { PopupMenuItem } from './popupMenu.js';
 import {
@@ -301,8 +301,23 @@ export class RaceBoard {
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */
 	private visit(cursor: RaceCursor): void {
 		this.cursor = cursor;
-		this.applyCursor(!this.touch);
-		(this.touch ? this.cellEl(cursor) : this.element)?.focus();
+		this.applyCursor(false);
+		if (this.touch) this.cellEl(cursor)?.focus();
+		else if (document.activeElement === this.element) this.announceCursor();
+		else this.element.focus(); // which says the square (see arrive)
+	}
+
+	/** The focus reached the board itself. A keyboard explores from the cursor; a touch screen has no
+	 *  cursor, so the focus goes on to a square with a piece of mine. */
+	arrive(quiet: boolean): boolean {
+		if (!this.touch) {
+			if (!quiet) this.announceCursor();
+			return true;
+		}
+		const gs = this.deps.getGameState();
+		const mine = gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : [];
+		this.visit(mine.find(cursor => cursorsEqual(cursor, this.cursor)) ?? mine[0] ?? this.cursor);
+		return true;
 	}
 
 	// ── internals ────────────────────────────────────────────────────────────
@@ -371,7 +386,7 @@ export class RaceBoard {
 
 		clearPropertyGrid(this.element);
 		this.element.classList.add('race-board');
-		this.element.setAttribute('role', 'application');
+		this.element.setAttribute('role', surfaceRole(document));
 		this.element.setAttribute('aria-label', t(this.deps, 'race_board_label'));
 		this.element.tabIndex = 0;
 		this.element.innerHTML = '';

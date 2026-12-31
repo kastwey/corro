@@ -13,6 +13,7 @@ import { flushAxeAudit } from '../helpers/axeAudit';
 import {
 	appI18n, closeAccountSettings, createGame, expectAnnouncement, gotoLobbyHome, joinGame, newPlayerPage, openAccountSettings,
 } from '../helpers/game';
+import { expectTargets, PHONE } from '../helpers/touch';
 import type { Page } from '../helpers/test';
 
 const account = appI18n('es').account.settings as Record<string, string>;
@@ -25,8 +26,9 @@ const withHandle = (template: string, handle: string) =>
 /** A signed-in player who has claimed a public name and asked to be listed. */
 async function listedPlayer(
 	browser: import('@playwright/test').Browser, subject: string, handle: string,
+	device?: Parameters<typeof newPlayerPage>[2],
 ): Promise<Page> {
-	const page = await newPlayerPage(browser, 'es-ES');
+	const page = await newPlayerPage(browser, 'es-ES', device);
 	await page.goto(`/api/auth/signin/e2e?returnUrl=%2F&subject=${subject}`);
 	await expect(page.locator('#account-bar .account-status')).toBeVisible();
 
@@ -196,6 +198,23 @@ test('the roster is one tab stop with arrows inside it, and Shift+F10 opens a pe
 	await flushAxeAudit(ana);
 	await ana.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
+});
+
+test('on a phone the buttons beside a person are big enough, and nothing is an application', async ({ browser }) => {
+	const ana = await listedPlayer(browser, 'friends-touch-a', 'touchana', { touch: true, viewport: PHONE });
+	const berto = await listedPlayer(browser, 'friends-touch-b', 'touchberto');
+	const row = (await openOnline(berto)).filter({ hasText: 'touchana' });
+	await row.getByRole('button', { name: withHandle(friends.actionRequest, 'touchana') }).click();
+	await expect(berto.locator('#online-status')).toHaveText(withHandle(friends.resultSent, 'touchana'));
+
+	const waiting = await openRequests(ana);
+	await expect(waiting).toHaveCount(1);
+	await expectTargets(waiting.getByRole('button'), 44);
+	await expect(ana.locator('[role="application"]')).toHaveCount(0);
+	await flushAxeAudit(ana);
+	await openOnline(ana);
+	await expectTargets(ana.locator('#online-list .online-player__btn'), 44);
+	await flushAxeAudit(ana);
 });
 
 test('signed out, neither way in is offered at all', async ({ browser }) => {

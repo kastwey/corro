@@ -16,6 +16,8 @@ import { reconcileChildren } from './domReconcile.js';
 export interface ToolbarAction {
 	key: string;
 	label: string;
+	/** The accessible name, where the label alone does not say what it acts on. */
+	ariaLabel?: string;
 	onClick: () => void;
 	/** For TOGGLE actions: renders aria-pressed (and the shared context menu mirrors the
 	 *  button as a checkable menu item). Omit for plain actions. */
@@ -59,7 +61,7 @@ export function reconcileToolbarButtons(
 			btn.tabIndex = -1;
 			btn.dataset[opts.keyAttr] = a.key;
 			btn.textContent = a.label;
-			if (opts.labelAsAriaLabel) btn.setAttribute('aria-label', a.label);
+			if (opts.labelAsAriaLabel) btn.setAttribute('aria-label', a.ariaLabel ?? a.label);
 			if (a.pressed !== undefined) btn.setAttribute('aria-pressed', String(a.pressed));
 			if (a.group) btn.dataset.menuGroup = a.group;
 			btn.onclick = a.onClick;
@@ -67,8 +69,9 @@ export function reconcileToolbarButtons(
 		},
 		update: (btn, a) => {
 			if (btn.textContent !== a.label) btn.textContent = a.label;
-			if (opts.labelAsAriaLabel && btn.getAttribute('aria-label') !== a.label) {
-				btn.setAttribute('aria-label', a.label);
+			const name = a.ariaLabel ?? a.label;
+			if (opts.labelAsAriaLabel && btn.getAttribute('aria-label') !== name) {
+				btn.setAttribute('aria-label', name);
 			}
 			if (a.pressed !== undefined) {
 				if (btn.getAttribute('aria-pressed') !== String(a.pressed)) {

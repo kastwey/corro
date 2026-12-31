@@ -22,6 +22,7 @@ import type {
 	CategoriesVerdict, GameState,
 } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
+import { surfaceRole } from './browserCapabilities.js';
 
 export interface CategoriesBoardDeps {
 	getGameState: () => GameState | null;
@@ -118,7 +119,7 @@ export class CategoriesBoard {
 	constructor(private readonly element: HTMLElement, private readonly deps: CategoriesBoardDeps) {
 		resetCardBoard(element, 'categories-board');
 		element.setAttribute('aria-label', this.t('categories_surface_label'));
-		element.setAttribute('role', 'application');
+		element.setAttribute('role', surfaceRole(document));
 
 		this.shell = document.createElement('div');
 		this.shell.className = 'categories-shell';

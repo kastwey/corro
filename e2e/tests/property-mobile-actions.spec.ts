@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { actionButton, appI18n, buyPendingProperty, createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, scriptDice, startGame } from '../helpers/game';
-import { shake } from '../helpers/touch';
+import { expectTargets, shake } from '../helpers/touch';
 
 const labels = appI18n('es').game;
 const phone = { touch: true, viewport: { width: 393, height: 727 } };
@@ -387,5 +387,43 @@ test('an existing motion grant restores the shake setting, but not after an expl
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	expect(await page.evaluate(() => localStorage.getItem('corro-shake-actions'))).toBe('disabled');
 	await expect(page.locator('html')).not.toHaveAttribute('data-motion-requested');
+	await flushAxeAudit(page);
+});
+
+test('on a phone the property dialogs have targets a finger hits, and give the focus back', async ({ browser }) => {
+	const { page } = await startProperty(browser);
+	await scriptDice(1, 2);
+	await actionButton(page, 'rollDice').tap();
+	await buyPendingProperty(page);
+	const square = page.locator('#property-square-3');
+
+	const trade = page.locator('.player-card__btn[data-action="trade"]').first();
+	await expect(trade).toHaveAccessibleName(`${labels.player_trade_action}: Berto`);
+	await trade.tap();
+	const builder = page.locator('.trade-builder');
+	await expectTargets(builder.locator('.trade-prop-row label'), 44);
+	await expectTargets(builder.locator('button:visible'), 44);
+	await flushAxeAudit(page);
+	await page.keyboard.press('Escape');
+	await expect(builder).toBeHidden();
+
+	const info = page.locator('.player-card__btn[data-action="info"]').first();
+	await info.tap();
+	const details = page.locator('.player-detail-dialog');
+	await expectTargets(details.getByRole('button'), 44);
+	await flushAxeAudit(page);
+	await details.getByRole('button', { name: labels.player_detail_close }).tap();
+	await expect(info).toBeFocused();
+
+	await page.locator('#more-game-actions').tap();
+	await page.getByRole('menuitem', { name: labels.actions.manage_properties }).tap();
+	const manage = page.locator('.manage-dialog');
+	await expectTargets(manage.getByRole('button'), 44);
+	await flushAxeAudit(page);
+	await manage.locator('.manage-panel__close').tap();
+
+	// The board itself is nothing to stand on: the focus goes on to my square.
+	await page.locator('#board').evaluate(el => el.focus());
+	await expect(square).toBeFocused();
 	await flushAxeAudit(page);
 });
