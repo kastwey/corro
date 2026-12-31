@@ -11,6 +11,17 @@ fuse** on and you are buried and out. The last miner left in the mine wins.
 - **Ctrl+Shift+F1** shows the active rules, such as starting cards, attacks and reaction duration.
 - With a card in your hand focused, **Shift+F1** opens its help and explains what it does and when it can be played.
 
+## On a phone
+
+With VoiceOver or TalkBack, double-tap where this says tap.
+
+- **Tap a card** to play it. If it cannot be played now, the game says why. If it needs a player and there are several to choose from, a menu asks which one; **Close menu** leaves the card in your hand.
+- **Press and hold a card** to open its menu, with its help and **More game actions**. With a screen reader, double-tap and keep the second tap down.
+- **Draw a card**, above your hand, digs and ends your turn. If you cut a fuse and close the menu without hiding the firedamp, the same button asks again: the turn waits for your answer.
+- When a player asks you for a card, tap the one you want to give.
+- **More game actions** has the draw, your cards and those of your rivals, the deck, whose turn it is, the last announcements and a jump to your "No way!" card.
+- **Shake to take the default action**, in the **Settings** menu, draws a card when it is your turn to draw. A shake never plays a card nor answers a question.
+
 ## The cards
 
 - **Firedamp**: dig it without cutting the fuse and you blow up, out of the mine.
@@ -44,7 +55,7 @@ shortcut list.
 
 - **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu and **Escape** returns to the hand.
 - **Shift+F1** opens the focused card's help. **Enter** plays that card and **Space** digs from the deck to end your turn.
-- When you cut a fuse, a dialog opens to choose where to hide the firedamp; its options remain focusable and announce their depth.
+- When you cut a fuse, a menu opens to choose where to hide the firedamp. If you leave it, **Space** asks again.
 
 ### Checking and reacting
 

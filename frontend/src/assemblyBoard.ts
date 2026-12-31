@@ -6,7 +6,7 @@
 // my own. Targeted cards walk short picker chains (victim → slot) through popupMenu.
 
 import type { BoardQuery } from './boardQueries.js';
-import { HandPanel, type HandCard } from './handPanel.js';
+import { HandPanel, type HandCard, type HandSorting } from './handPanel.js';
 import { cardArtHtml, genericCardArtHtml, genericCardBackHtml } from './cardArt.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -39,6 +39,33 @@ export interface AssemblyBoardDeps {
  *  to gray — the piece NAME carries the meaning either way. */
 const SLOT_COLORS: Record<string, string> = {
 	red: '#e53935', green: '#43a047', blue: '#1e88e5', yellow: '#fdd835', wild: '#8e24aa',
+};
+
+/** These cards have no value: what orders them is the piece they are about, or their type. */
+const ASSEMBLY_HAND_SORTING: HandSorting = {
+	preferenceScope: 'assembly',
+	defaultId: 'hand',
+	options: [
+		{
+			id: 'piece',
+			labelKey: 'game.assembly_sort_piece',
+			announcementKey: 'game.assembly_sorted_piece',
+			// The cards for any piece go last.
+			compare: (a, b) => (a.colourOrder ?? Number.MAX_SAFE_INTEGER) - (b.colourOrder ?? Number.MAX_SAFE_INTEGER),
+		},
+		{
+			id: 'type',
+			labelKey: 'game.hand_sort_by_type',
+			announcementKey: 'game.hand_sorted_type',
+			compare: (a, b) => a.typeKey.localeCompare(b.typeKey),
+		},
+		{
+			id: 'hand',
+			labelKey: 'game.hand_sort_hand',
+			announcementKey: 'game.hand_sorted_hand',
+			compare: () => 0,
+		},
+	],
 };
 
 export class AssemblyBoard {
@@ -122,11 +149,11 @@ export class AssemblyBoard {
 		this.hand.init(handMount, {
 			openGameActions: this.deps.openGameActions,
 			getCards: () => this.myHandCards(),
+			sorting: ASSEMBLY_HAND_SORTING,
 			onPlay: card => this.playCard(card),
+			canDiscard: () => this.turnGate(),
 			onDiscard: card => {
-				const gs = this.deps.getGameState();
-				const myId = this.deps.getMyPlayerId();
-				if (!gs || !myId || !this.canActNow(gs, myId)) return false;
+				if (!this.canActNow()) return false; // the turn may have gone while the question was open
 				return this.deps.commands.discard([card.id]);
 			},
 			announce: text => this.deps.announce(text),
@@ -164,8 +191,8 @@ export class AssemblyBoard {
 
 	// ── The hand ──────────────────────────────────────────────────────────────
 
-	/** The deck's systems ranked by their organ NAME in the current language — so "sort by
-	 *  colour" groups them the way the player reads them (alphabetical: Bone, Brain, Heart…),
+	/** The deck's systems ranked by their piece's NAME in the current language — so "sort by
+	 *  piece" groups them the way the player reads them (alphabetical: Bone, Brain, Heart…),
 	 *  not in raw deck order. The colour's name is its piece card's name (as the help uses). */
 	private orderedColours(gs: GameState): string[] {
 		const catalog = assemblyCatalog(gs);
@@ -183,7 +210,7 @@ export class AssemblyBoard {
 		const seat = assemblySeat(gs, myId);
 		if (!seat) return [];
 		const catalog = assemblyCatalog(gs);
-		// Colour rank for "sort by colour" = the card's place in the systems ranked by their
+		// Colour rank for "sort by piece" = the card's place in the systems ranked by their
 		// NAME in the current language (wilds match anything → no colour → they pool last).
 		const colourRank = this.orderedColours(gs);
 
@@ -208,12 +235,16 @@ export class AssemblyBoard {
 	}
 
 	/** Turn gate shared by play and discard: spoken, never silently swallowed. */
-	private canActNow(gs: GameState, myId: string): boolean {
-		if (gs.currentTurn !== myId) {
-			this.deps.announce(this.deps.tSync('game.assembly_not_your_turn'));
-			return false;
-		}
-		return true;
+	private turnGate(): { ok: true } | { ok: false; reason: string } {
+		return this.deps.getGameState()?.currentTurn === this.deps.getMyPlayerId()
+			? { ok: true }
+			: { ok: false, reason: this.deps.tSync('game.assembly_not_your_turn') };
+	}
+
+	private canActNow(): boolean {
+		const gate = this.turnGate();
+		if (!gate.ok) this.deps.announce(gate.reason);
+		return gate.ok;
 	}
 
 	/** A slot's pick-list label: its piece's name plus its state, so choosing a target
@@ -268,7 +299,7 @@ export class AssemblyBoard {
 	private playCard(card: HandCard): void {
 		const gs = this.deps.getGameState();
 		const myId = this.deps.getMyPlayerId();
-		if (!gs || !myId || !this.canActNow(gs, myId)) return;
+		if (!gs || !myId || !this.canActNow()) return;
 		const seat = assemblySeat(gs, myId);
 		const instance = seat?.hand.find(c => c.instanceId === card.id);
 		const catalog = assemblyCatalog(gs);

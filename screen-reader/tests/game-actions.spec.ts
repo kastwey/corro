@@ -231,3 +231,47 @@ test('drawn card: NVDA hears that it waits for an answer, and my status says so 
 	await nvda.press('s');
 	expect(await heard(nvda)).toContain('deciding whether to play red 9');
 });
+
+test('exploding hand: NVDA hears the bomb, where it goes, and who pays an attack', async ({ page, nvda }) => {
+	await startBotMatch(page, 'the-mine');
+	await readerOn(page, nvda);
+	const card = page.locator('.hand-card').first();
+	await card.focus();
+	const drawn = await heardDuring(nvda, async () => {
+		await nvda.press('Space');
+		await expect(page.locator('.popup-menu [role="menuitem"]').first()).toBeFocused();
+	});
+	expect(drawn).toContain('cut the fuse in time');
+	expect(drawn).toContain('where do you hide the bomb');
+
+	// At the bottom, so that the bot meets no bomb and the turn comes back.
+	const bottom = page.locator('.popup-menu [role="menuitem"]', { hasText: 'At the very bottom' });
+	for (let i = 0; i < 3 && !(await bottom.evaluate(el => el === document.activeElement)); i++) await nvda.press('ArrowDown');
+	await expect(bottom).toBeFocused();
+	const hidden = await heardDuring(nvda, async () => {
+		await nvda.press('Enter');
+		await expect(page.locator('.hand-card:focus')).toHaveCount(1);
+	});
+	expect(hidden).toMatch(/you tuck the firedamp back into the gallery, \d+ cards from the mouth/);
+	await expect(page.locator('.exploding-seat--turn .exploding-seat__name')).toHaveText('Ana', { timeout: 15_000 });
+
+	// An attack says who draws and how many.
+	const attack = page.locator('.hand-card', { hasText: 'Cave-in' }).first();
+	await attack.focus();
+	const attacked = await heardDuring(nvda, async () => {
+		await nvda.press('Enter');
+		await expect(page.locator('.exploding-seat--turn .exploding-seat__name')).toHaveText('Berto');
+	});
+	expect(attacked).toMatch(/you trigger a cave-in: berto must dig 2 cards/);
+});
+
+test('assembly hand: NVDA hears the order by system', async ({ page, nvda }) => {
+	await startBotMatch(page, 'galactic-workshop');
+	await readerOn(page, nvda);
+	const order = page.locator('.hand-panel__list-actions [data-focus-id="sort-piece"]');
+	await order.focus();
+	expect(await heard(nvda)).toContain('system');
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Enter');
+	expect(await heard(nvda)).toContain('sorted by system');
+});

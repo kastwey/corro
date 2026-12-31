@@ -194,7 +194,9 @@ The rest of the games follow the same pattern, from the same parts:
   nothing. Its board must offer a way to ask again, as the draw button does for the bomb of the exploding games.
 - **The draw button says what it does now.** Where drawing means something else for a moment (keep the card just
   drawn and pass, take a stacked penalty), `drawLabel()` renames the button and its entry in the menu, and a shake
-  does nothing meanwhile.
+  does nothing meanwhile. Where activating a card gives it away instead of playing it, `playLabel()` renames its action.
+- **T says what the table waits for.** A family answers with `announceTurn()` when that is more than a turn: a
+  card somebody was asked for, or the draws an attack left.
 - **No line names a key on a phone.** A line that tells which key to press has a second wording, `<key>_touch`,
   which `touchWording()` takes on a touch screen for whatever the server announces or refuses.
 - **Who has to wait is not told what for.** While a player decides about a coup fourré, the attacker hears only that
@@ -343,7 +345,7 @@ accessible list:
 - **D reads the shared piles on demand** in every card family. The exact sentence follows
   the genre (deck only, deck + discards, or deck + discard top) and focus stays in the hand.
 - An optional **multi-select mode** (Ctrl+Space) for families that need to send several
-  cards at once (draft's "chopsticks", assembly's multi-discard): Space marks, Enter sends,
+  cards at once (draft's "chopsticks"): Space marks, Enter sends,
   and a rules-forced multi-pick switches it on automatically with its own earcon.
 - If a server action adds/removes a local card, the authoritative state and other surfaces
   update normally, but the accessible hand waits briefly after the live-region write. No

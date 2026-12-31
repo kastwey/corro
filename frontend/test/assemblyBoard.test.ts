@@ -21,6 +21,7 @@ let boardElement: HTMLElement;
 let state: GameState;
 let view: AssemblyBoard;
 let announced: string[];
+let discarded: string[][];
 
 function key(target: EventTarget, keyName: string, opts: Record<string, unknown> = {}): void {
 	target.dispatchEvent(new KeyboardEvent('keydown', {
@@ -45,6 +46,7 @@ beforeEach(() => {
 	document.body.innerHTML = '<div id="board"></div>';
 	boardElement = document.getElementById('board')!;
 	announced = [];
+	discarded = [];
 	state = {
 		gameType: 'assembly',
 		assembly: {
@@ -65,7 +67,7 @@ beforeEach(() => {
 		announce: text => announced.push(text),
 		tSync: t,
 		motionDisabled: () => true,
-		commands: { play: () => {}, discard: () => {} },
+		commands: { play: () => {}, discard: ids => { discarded.push(ids); } },
 	};
 	view = new AssemblyBoard(boardElement, deps);
 	view.update(state);
@@ -133,4 +135,36 @@ test('a victim whose only reachable piece is known reads with that piece and its
 		'game.assembly_pick_victim_slot(Berto|cards.piece_a (game.assembly_state_ok))',
 		'game.assembly_pick_victim_slot(Carla|cards.piece_a (game.assembly_state_afflicted))',
 	]);
+});
+
+test('a discard out of turn gives the reason instead of asking, and works on my turn', () => {
+	const card = boardElement.querySelector<HTMLElement>('.hand-card')!;
+	const question = () => document.querySelector<HTMLElement>('.game-dialog.dialog-confirm');
+	state.currentTurn = 'rival';
+	view.update(state);
+	card.focus();
+	key(card, 'Delete');
+	assert.equal(question(), null);
+	assert.deepEqual(announced, ['game.assembly_not_your_turn']);
+
+	state.currentTurn = 'me';
+	view.update(state);
+	key(card, 'Delete');
+	question()!.querySelector<HTMLElement>('.btn-primary')!.click();
+	assert.deepEqual(discarded, [['piece-a#0']]);
+});
+
+test('the hand is ordered by piece, by type or as it came, never by a value no card has', () => {
+	state.assembly!.seats[0] = seat('me', ['piece-b', 'attack-a', 'piece-a']);
+	view.update(state);
+	const tool = (id: string) => boardElement.querySelector<HTMLElement>(`.hand-panel__list-actions [data-focus-id="${id}"]`);
+	const cards = () => Array.from(boardElement.querySelectorAll<HTMLElement>('.hand-card')).map(row => row.dataset.focusId);
+	assert.deepEqual(Array.from(boardElement.querySelectorAll<HTMLElement>('.hand-panel__list-actions [data-focus-id^="sort-"]'))
+		.map(button => button.dataset.focusId), ['sort-piece', 'sort-type', 'sort-hand']);
+	assert.deepEqual(cards(), ['piece-b#0', 'attack-a#1', 'piece-a#2']);
+	tool('sort-piece')!.click();
+	assert.deepEqual(cards(), ['attack-a#1', 'piece-a#2', 'piece-b#0']);
+	assert.equal(announced.at(-1), 'game.assembly_sorted_piece');
+	tool('sort-type')!.click();
+	assert.deepEqual(cards(), ['attack-a#1', 'piece-b#0', 'piece-a#2']);
 });

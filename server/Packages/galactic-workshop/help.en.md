@@ -12,6 +12,15 @@ shield and strike back.
 - **Ctrl+Shift+F1** shows the active rules, such as hand size and systems required to win.
 - With a card in your hand focused, **Shift+F1** opens its help and explains what it does and which targets it accepts.
 
+## On a phone
+
+With VoiceOver or TalkBack, double-tap where this says tap.
+
+- **Tap a card** to play it. If it cannot be played, the game says why and asks whether to discard it. If there is more than one target, a menu asks which one; **Close menu** leaves the card in your hand.
+- **Press and hold a card** to open its menu, with **Discard**, its help and **More game actions**. With a screen reader, double-tap and keep the second tap down.
+- Your hand refills by itself, so there is no draw button and a shake does nothing.
+- **More game actions** has the state of your workshop and of the rival ones, the deck and the discards, whose turn it is and the last announcements.
+
 ## Your turn
 
 1. Play **one** card from your hand, **or** discard 1 to 3 face-down.
@@ -57,7 +66,7 @@ keyboard shortcuts.
 
 - **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu and **Escape** returns to the hand.
 - **Shift+F1** opens the focused card's help. **Enter** plays it and **Delete** offers to discard it; the hand refills automatically when the turn ends.
-- If a card needs a system or rival, a dialog opens with its legal targets and the reason for the choice.
+- If a card needs a system or rival, a menu opens with its legal targets.
 
 ### Checking the workshop
 
