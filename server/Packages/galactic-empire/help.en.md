@@ -10,6 +10,14 @@ them, and drive your rivals into bankruptcy. The last solvent player wins.
 - **Ctrl+F1** opens the complete list of shortcuts available in this game.
 - **Ctrl+Shift+F1** shows the active economy, building, auction and Black Hole rules.
 
+## On a phone
+
+- **Tap** a square to read everything about it. If you can do something there, such as buying, building or mortgaging, its menu opens instead. With VoiceOver or TalkBack, double-tap.
+- **Touch and hold** a square to open its menu always. With VoiceOver or TalkBack, double-tap and hold the second tap.
+- The buttons before the board are what you can do now: roll, buy, end your turn.
+- **More game actions** has everything else: your credits, whose turn it is, how an auction is going, your properties, the last announcements, and the way to your ship's square or to the next free square.
+- **Shaking the phone** rolls the dice, or ends your turn once you have rolled. It asks first if you would lose a square you can still buy. Turn it on in **Settings**, with **Shake to take the default action**.
+
 ## Goal
 
 Be the only player who hasn't gone bankrupt. Buy planets, build colonies, and
