@@ -40,6 +40,42 @@ display name), which is **inline** because the lobby shows it in the board selec
 **before** the package i18n is merged. Untranslatable symbols and codes
 (`currency.symbol`/`code`, `group.color`) are also inline.
 
+## Package limits
+
+A package is uploaded content, so every size and count it declares is bounded. The engine checks
+these when it loads a package (`corro-package validate` runs the same loader) and rejects the
+package by naming the offending file or field; the SDK's JSON schemas state the same numbers. The
+limits sit well above every shipped package and are format rules, not server settings.
+
+| What | Limit |
+| --- | --- |
+| Archive (`.corro`) | 10 MiB compressed, 2 048 entries, 25 MiB per entry, 50 MiB expanded |
+| `manifest.json`, `board.json`, `cards.json`, `questions.<lang>.json`, `words.<lang>.json`, `categories.<lang>.json` | 1 MiB each |
+| `i18n/<lang>.json` | 256 KiB and 5 000 translation entries each |
+| `help.<lang>.md` | 256 KiB each |
+| Any of the JSON files above | nesting ≤ 32 levels; ≤ 2 000 items per array and properties per object; ≤ 16 KiB per string or property name; every number within ±10 000 000 |
+| `assets/sounds/pack.json` | 1 MiB (a larger one is ignored: the package plays the engine's sounds only); each sound it declares must be a plain file name inside `assets/sounds/` |
+| SVG source file (`assets/tokens/*.svg`, `assets/cards/*.svg`) | 256 KiB; ≤ 48 KiB per attribute value (see [SVG art subset](#svg-art-subset-tokens-and-cards) for the limits on the rebuilt drawing) |
+| `locales` | ≤ 16 tags, each ≤ 35 characters and matching `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$` (`en`, `es`, `pt-BR`) — a tag names the package's per-locale files, so nothing else is accepted |
+| `players.max` | ≤ 16 (the engine's table limit) |
+| `tokens`, `groups`, `houseRules`, `botNames` | ≤ 64 entries each |
+| `decks`, `ruleGroups`, options of one `choice` house rule | ≤ 16 entries each |
+| `terminology` | ≤ 32 entries |
+| `building.levels` | ≤ 10 |
+| Cards (`cards.json`) | ≤ 500 card definitions; `count` ≤ 200 copies per card; ≤ 1 000 cards in the built deck (the sum of every `count`) |
+| Hand sizes (`handSize`, `handSizeBase`, `maxDiscard`, `lastCardPenalty`, `defusesPerPlayer`, `seeFutureCount`, `attackDraws`) | ≤ 100 |
+| `draftRules.rounds`, `sheddingRules.rounds` | ≤ 1 000 |
+| Property board | 40 squares |
+| Track board | `trackLength` ≤ 400 (and as many `effects`) |
+| Race board | `circuitLength` ≤ 240, `corridorLength` ≤ 40, `piecesPerPlayer` ≤ 8, ≤ 16 `seats` |
+| Trivia board | `spokeLength` ≤ 20, ≤ 120 `ring` slots |
+| `group.color`, race `seat.color` | `#rgb`, `#rrggbb`, or one of the engine's named group colours (a bare lower-case word such as `brown`) |
+| Card `color` (shedding, assembly) | an id of letters, digits, `-` or `_`, ≤ 32 characters |
+| Card `artColor` | `#RRGGBB` |
+
+A file name inside a package is never taken from package content as a path: a locale, a card or
+token id and a sound file name must each be a plain name that resolves inside the package folder.
+
 ## In-game guide
 
 Every declared locale should ship a `help.<lang>.md`. The safe client renderer supports
@@ -285,7 +321,7 @@ the package — the engine only reads and relays them; it never knows what a boa
 ```jsonc
 {
   // ...alongside the other identity fields...
-  "unlockCode": "onlywithblinds",   // OPTIONAL: hide this board behind a code
+  "unlockCode": "example-code",   // OPTIONAL: hide this board behind a code
   "warning": "notice.blindsOnly"    // OPTIONAL: an i18n key shown when a host creates a game with it
 }
 ```
@@ -601,6 +637,12 @@ firing the matching earcon from the sound table). A package can **override any**
 texts by including them in its `i18n/{lang}.json` under a `game` object; the loader
 merges them over the engine's (deep-merge with override). No need to declare the ones you
 don't change: the default applies.
+
+`game` is the only engine namespace a package may redefine. Keys under the engine's other roots
+(`lobby`, `account`, `table`, `serverErrors`, `common`, `accessibility` and the rest of the
+application's own interface) are dropped from a package's bundle when it is loaded: a board
+restyles the game it is, not the site it is played on. Every text is shown as text — markup in
+a translation is displayed literally, never interpreted.
 
 Example — rewriting "three doubles → holding":
 

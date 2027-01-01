@@ -6,6 +6,7 @@
  * `disabled` attribute, which would hide the option (and the why) from a screen-reader
  * user — and a change guard bounces any attempt back to a free option.
  */
+import { safeCssColor } from '../safeColor.js';
 import { HouseRuleDef, LobbySeatInfo, LobbyPlayer } from '../models.js';
 import { tokenIconHtml } from '../tokenIcons.js';
 
@@ -82,7 +83,8 @@ export function renderSeatSelector(
 
 		const swatch = document.createElement('span');
 		swatch.className = 'seat-swatch';
-		if (seat.color) swatch.style.backgroundColor = seat.color;
+		const swatchColor = safeCssColor(seat.color, '');
+		if (swatchColor) swatch.style.backgroundColor = swatchColor;
 		swatch.setAttribute('aria-hidden', 'true');
 
 		const nameSpan = document.createElement('span');

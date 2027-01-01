@@ -794,11 +794,9 @@ export class HandPanel {
 	/** "What does this card do?" — a READING dialog (documentMode: browseable with the
 	 *  screen reader's virtual cursor), titled by the card, closing back onto the hand. */
 	private showHelp(card: HandCard): void {
-		const escape = (s: string) => s.replace(/[&<>"']/g, c =>
-			({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 		dialogManager.show({
 			title: card.label,
-			content: `<p>${escape(card.help ?? '')}</p>`,
+			message: card.help ?? '',
 			className: 'dialog-card-help',
 			documentMode: true,
 			buttons: [{
@@ -1223,5 +1221,3 @@ export class HandPanel {
 		}
 	}
 }
-
-export const handPanel = new HandPanel();

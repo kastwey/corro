@@ -14,25 +14,13 @@ public class AccessibilitySettingsTests
 {
 	private readonly InMemoryUserRepository _users = new();
 
-	private UserAccountService Service => new(_users, NullLogger<UserAccountService>.Instance);
+	private UserAccountService Service => AccountTestSupport.Service(_users);
 
 	private Task<UserDocument> SignInAsync(string issuer, int month = 1) => Service.SignInAsync(
 		new ExternalIdentity(issuer, "s-1", "ana@example.test"), new DateTime(2026, month, 1));
 
-	private AuthController ControllerFor(string? userId)
-	{
-		var http = new DefaultHttpContext();
-		if (userId is not null)
-		{
-			http.User = SessionPrincipal.For(userId);
-		}
-
-		return new AuthController(
-			new AuthProviderCatalog(Array.Empty<AuthProviderDescriptor>()), Service, NullLogger<AuthController>.Instance)
-		{
-			ControllerContext = new ControllerContext { HttpContext = http },
-		};
-	}
+	private AuthController ControllerFor(string? userId) =>
+		AccountTestSupport.AuthController(_users, userId is null ? null : SessionPrincipal.For(userId)).Controller;
 
 	private static async Task<JsonElement> MeAsync(AuthController controller)
 	{
@@ -71,7 +59,10 @@ public class AccessibilitySettingsTests
 	[Fact]
 	public async Task Without_an_account_there_is_nothing_to_save_to()
 	{
-		Assert.IsType<UnauthorizedResult>((await ControllerFor(null).SetAccessibility(new("Square"), default)).Result);
+		// Nobody signed in: the action never runs.
+		Assert.IsType<UnauthorizedResult>(
+			AccountTestSupport.RunFilters(ControllerFor(null), nameof(AuthController.SetAccessibility)));
+		// Signed in, and the account has since been erased.
 		Assert.IsType<UnauthorizedResult>((await ControllerFor("erased").SetAccessibility(new("Square"), default)).Result);
 	}
 

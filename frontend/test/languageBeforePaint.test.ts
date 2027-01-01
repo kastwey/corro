@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 
 /**
  * Where each page's language comes from, and why the two differ.
@@ -20,29 +21,79 @@ const headOf = (page: string) => {
 	return html.slice(0, html.indexOf('</head>'));
 };
 
-test('the board resolves the language before its first paint, like the theme does', () => {
+/** Runs a classic pre-paint script the way a page does, against the globals it is handed. */
+function runClassicScript(file: string, globals: Record<string, unknown>): void {
+	const source = ts.transpileModule(read(file), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+	assert.doesNotMatch(source, /^\s*(import|export)\b/m, `${file} compiles to a module, which would not block rendering`);
+	// eslint-disable-next-line @typescript-eslint/no-implied-eval -- the test plays the browser loading a script file
+	new Function(...Object.keys(globals), source)(...Object.values(globals));
+}
+
+function boardLanguage(cookie: string, browserLanguage: string): string {
+	const document = { cookie, documentElement: { lang: 'en' } };
+	runClassicScript('src/languageBeforePaint.ts', { document, navigator: { language: browserLanguage } });
+	return document.documentElement.lang;
+}
+
+test('the board resolves the language before its first paint, with a render-blocking script', () => {
 	const head = headOf('src/board.html');
 
-	// Inline and in <head>: a module import would run after the first paint, which is the whole
-	// problem being avoided.
-	assert.match(head, /corro_language/, 'the board never reads the language cookie before paint');
-	assert.match(head, /documentElement\.lang\s*=/, 'the board never sets the document language');
+	// A classic script in <head>, before the stylesheets: it blocks rendering. A module, `defer`
+	// or `async` would run after the first paint, which is the whole problem being avoided.
+	const tag = /<script\b[^>]*\bsrc="languageBeforePaint\.js"[^>]*>/.exec(head)?.[0];
+	assert.ok(tag, 'the board never loads its pre-paint language script');
+	assert.doesNotMatch(tag, /\b(type="module"|defer|async)\b/, 'the pre-paint script no longer blocks rendering');
+	assert.ok(head.indexOf(tag) < head.indexOf('rel="stylesheet"'), 'the pre-paint script comes after the stylesheets');
+});
+
+test('no page carries an inline script: the Content-Security-Policy would refuse to run it', () => {
+	// Regression: the board resolved its language in an inline <script>, which `script-src 'self'`
+	// blocks — the page would have kept lang="en" until the strings arrived.
+	for (const page of ['src/board.html', 'src/index.html', 'src/privacy.html', 'src/gallery.html']) {
+		const inline = [...read(page).matchAll(/<script\b([^>]*)>/g)].filter(([, attributes]) => !/\bsrc=/.test(attributes));
+		assert.deepEqual(inline.map(([tag]) => tag), [], `${page} has an inline script`);
+		// The same policy refuses inline event handlers, and AGENTS.md refuses inline styles.
+		assert.doesNotMatch(read(page), /<style\b/, `${page} has an inline stylesheet`);
+		assert.doesNotMatch(read(page), /<[^>]+\sstyle\s*=/, `${page} has an inline style attribute`);
+		assert.doesNotMatch(read(page), /<[^>]+\son[a-z]+\s*=/, `${page} has an inline event handler`);
+	}
 });
 
 test('the board prefers the saved choice over the browser locale, and validates it', () => {
-	const head = headOf('src/board.html');
-
 	// The cookie is the player's explicit choice; navigator.language is only the fallback, so an
 	// English browser with Spanish selected must still start in Spanish.
-	assert.ok(head.indexOf('corro_language') < head.indexOf('navigator.language'),
-		"the board consults the browser before the player's own choice");
-	assert.match(head, /lang !== 'en' && lang !== 'es'/, 'the board does not validate the cookie');
+	assert.equal(boardLanguage('corro_language=es', 'en-US'), 'es');
+	assert.equal(boardLanguage('theme=dark; corro_language=en', 'es-ES'), 'en');
+	assert.equal(boardLanguage('', 'es-ES'), 'es');
+	assert.equal(boardLanguage('', 'fr-FR'), 'en');
+	assert.equal(boardLanguage('corro_language=%3Cscript%3E', 'es-ES'), 'es', 'the board does not validate the cookie');
 });
 
 test('a failure in the board script never blocks the page', () => {
 	// Cookies can throw in a sandboxed context. The page must still render; the binder re-applies
 	// the language once the strings arrive.
-	assert.match(headOf('src/board.html'), /catch \(e\) \{/, 'a cookie failure escapes');
+	const document = { get cookie(): string { throw new Error('sandboxed'); }, documentElement: { lang: 'en' } };
+	assert.doesNotThrow(() => runClassicScript('src/languageBeforePaint.ts', { document, navigator: { language: 'es' } }));
+	assert.equal(document.documentElement.lang, 'en');
+});
+
+test('the gallery applies the stored theme before its first paint, from a file of its own', () => {
+	const head = headOf('src/gallery.html');
+	assert.match(head, /<script src="gallery\/themeBeforePaint\.js"><\/script>/);
+
+	const themeFor = (stored: string | null, prefersDark: boolean): string | undefined => {
+		const attributes: Record<string, string> = {};
+		runClassicScript('src/gallery/themeBeforePaint.ts', {
+			localStorage: { getItem: () => stored },
+			window: { matchMedia: () => ({ matches: prefersDark }) },
+			document: { documentElement: { setAttribute: (name: string, value: string) => { attributes[name] = value; } } },
+		});
+		return attributes['data-theme'];
+	};
+	assert.equal(themeFor('dark', false), 'dark');
+	assert.equal(themeFor('light', true), 'light');
+	assert.equal(themeFor(null, true), 'dark');
+	assert.equal(themeFor('<b>', false), 'light');
 });
 
 test('the lobby does NOT guess: it is served already translated', () => {

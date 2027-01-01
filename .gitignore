@@ -595,7 +595,6 @@ frontend/assets/sounds/finger_backup.*
 
 # Temporary build scripts
 frontend/generate-test-sound.js
-frontend/serve.js
 
 # Development HTML files
 frontend/sound-test.html

@@ -58,7 +58,7 @@ test('a reading dialog opens on its title at once, and the next question does no
 	const title = dialog().querySelector('.dialog-title')!;
 	assert.equal(title.hasAttribute('autofocus'), true, 'the browser itself opens there');
 	dialogManager.close();
-	dialogManager.show({ title: 'Continue?', content: '<p>Sure?</p>', buttons: [{ label: 'Yes', action: () => {} }] });
+	dialogManager.show({ title: 'Continue?', contentHtml: '<p>Sure?</p>', buttons: [{ label: 'Yes', action: () => {} }] });
 	assert.deepEqual(Array.from(dialog().querySelectorAll('[autofocus]')).map(el => el.textContent), ['Yes']);
 	dialogManager.close();
 });

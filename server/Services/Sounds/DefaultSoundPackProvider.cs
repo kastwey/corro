@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CorroServer.Models;
+using CorroServer.Services.Corro;
 using Microsoft.Extensions.Logging;
 
 namespace CorroServer.Services.Sounds;
@@ -7,8 +8,8 @@ namespace CorroServer.Services.Sounds;
 /// <summary>
 /// Serves the bundled default sound pack from a directory on disk (defaults to
 /// <c>Assets/Sounds</c>). The pack definition (<c>pack.json</c>) is loaded once and cached.
-/// All file access is constrained to files the pack actually declares, which removes any
-/// path-traversal surface.
+/// A file is served only when the pack declares it AND its name resolves inside the pack's own
+/// folder: a package's <c>pack.json</c> is uploaded content, so "declared" alone proves nothing.
 /// </summary>
 public sealed class DefaultSoundPackProvider : ISoundPackProvider
 {
@@ -51,8 +52,7 @@ public sealed class DefaultSoundPackProvider : ISoundPackProvider
 		physicalPath = string.Empty;
 		contentType = string.Empty;
 
-		// Only files the pack actually declares can be served — this removes any path
-		// traversal surface (a caller can never reach an arbitrary file on disk).
+		// Only files the pack actually declares can be served: a caller cannot name a file.
 		var declared = _pack.Value.Events.Values.SelectMany(files => files);
 		if (!declared.Contains(fileName, StringComparer.Ordinal))
 		{
@@ -65,8 +65,9 @@ public sealed class DefaultSoundPackProvider : ISoundPackProvider
 			return false;
 		}
 
-		var candidate = Path.Combine(_rootDir, fileName);
-		if (!File.Exists(candidate))
+		// The declared names come from pack.json, which for a package pack is uploaded content:
+		// a declared name is served only if it is a plain file name that resolves inside the pack.
+		if (PackagePaths.TryResolveInside(_rootDir, fileName) is not { } candidate || !File.Exists(candidate))
 		{
 			return false;
 		}
@@ -83,6 +84,10 @@ public sealed class DefaultSoundPackProvider : ISoundPackProvider
 		{
 			if (File.Exists(manifestPath))
 			{
+				if (new FileInfo(manifestPath).Length > PackageLimits.MaxJsonFileBytes)
+				{
+					throw new InvalidOperationException("pack.json is larger than the package JSON limit.");
+				}
 				var json = File.ReadAllText(manifestPath);
 				var pack = JsonSerializer.Deserialize<SoundPackDefinition>(json, JsonOptions);
 				if (pack != null)

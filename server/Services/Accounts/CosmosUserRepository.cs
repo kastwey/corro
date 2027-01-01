@@ -52,7 +52,7 @@ public class CosmosUserRepository : IUserRepository
 				id: userId,
 				partitionKey: new PartitionKey(userId),
 				cancellationToken: ct);
-			return response.Resource;
+			return response.Resource with { ETag = response.ETag };
 		}
 		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
 		{
@@ -98,9 +98,9 @@ public class CosmosUserRepository : IUserRepository
 		}
 		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
 		{
+			// The key is (issuer, subject) — the identity itself — so it stays out of the log.
 			_logger.LogInformation(
-				"Identity {IdentityKey} was already linked by a concurrent sign-in; using the stored account.",
-				link.IdentityKey);
+				"A login was already linked by a concurrent sign-in; using the stored account.");
 
 			// The winner must exist: Cosmos only reports the conflict once the item is durable.
 			var existing = await GetIdentityLinkAsync(link.IdentityKey, ct);
@@ -109,9 +109,21 @@ public class CosmosUserRepository : IUserRepository
 		}
 	}
 
+	public async Task<IdentityLinkDocument> ReplaceIdentityLinkAsync(
+		IdentityLinkDocument link,
+		CancellationToken ct = default)
+	{
+		var response = await _identities.UpsertItemAsync(
+			link,
+			new PartitionKey(link.IdentityKey),
+			cancellationToken: ct);
+		return response.Resource;
+	}
+
 	/// <summary>
 	/// Which providers another account with this address signs in with, or empty when there is no
-	/// such account. A cross-partition query, and deliberately a rare one: it runs on a FIRST
+	/// such account. Only an address a provider VERIFIED on that other account counts: one nobody
+	/// checked is one anybody could have typed into a provider of their own. A cross-partition query, and deliberately a rare one: it runs on a FIRST
 	/// sign-in only, to tell somebody that the account they just made is their second — and which
 	/// service opens the first. `Users` is partitioned by userId, so there is no cheaper way, and
 	/// an email index would create a second place where an address lives, which is precisely what
@@ -121,7 +133,9 @@ public class CosmosUserRepository : IUserRepository
 		string email, string exceptUserId, CancellationToken ct = default)
 	{
 		var query = new QueryDefinition(
-			"SELECT VALUE c FROM c WHERE LOWER(c.email) = LOWER(@email) AND c.userId != @exceptUserId")
+			"SELECT VALUE c FROM c WHERE c.userId != @exceptUserId AND EXISTS("
+			+ "SELECT VALUE i FROM i IN c.identities "
+			+ "WHERE i.emailVerified = true AND LOWER(i.email) = LOWER(@email))")
 			.WithParameter("@email", email)
 			.WithParameter("@exceptUserId", exceptUserId);
 
@@ -151,7 +165,7 @@ public class CosmosUserRepository : IUserRepository
 				user,
 				new PartitionKey(user.UserId),
 				cancellationToken: ct);
-			return response.Resource;
+			return response.Resource with { ETag = response.ETag };
 		}
 		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
 		{
@@ -163,7 +177,31 @@ public class CosmosUserRepository : IUserRepository
 				user,
 				new PartitionKey(user.UserId),
 				cancellationToken: ct);
-			return retry.Resource;
+			return retry.Resource with { ETag = retry.ETag };
+		}
+	}
+
+	/// <summary>
+	/// A replace the store only performs while the document is still the version the caller read
+	/// (<c>If-Match</c>). 412 is "somebody wrote first" and 404 is "it was erased": either way
+	/// nothing was written and the caller decides again from a fresh read.
+	/// </summary>
+	public async Task<UserDocument?> TryReplaceUserAsync(UserDocument user, CancellationToken ct = default)
+	{
+		try
+		{
+			var response = await _users.ReplaceItemAsync(
+				user,
+				user.UserId,
+				new PartitionKey(user.UserId),
+				new ItemRequestOptions { IfMatchEtag = user.ETag },
+				ct);
+			return response.Resource with { ETag = response.ETag };
+		}
+		catch (CosmosException ex) when (
+			ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+		{
+			return null;
 		}
 	}
 
@@ -207,7 +245,7 @@ public class CosmosUserRepository : IUserRepository
 				normalizedHandle,
 				partitionKey: new PartitionKey(normalizedHandle),
 				cancellationToken: ct);
-			return response.Resource;
+			return response.Resource with { ETag = response.ETag };
 		}
 		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
 		{
@@ -229,7 +267,7 @@ public class CosmosUserRepository : IUserRepository
 				claim,
 				new PartitionKey(claim.Handle),
 				cancellationToken: ct);
-			return response.Resource;
+			return response.Resource with { ETag = response.ETag };
 		}
 		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
 		{
@@ -240,15 +278,77 @@ public class CosmosUserRepository : IUserRepository
 		}
 	}
 
-	public async Task<HandleClaimDocument> ReplaceHandleClaimAsync(
+	public async Task<HandleClaimDocument?> TryReplaceHandleClaimAsync(
 		HandleClaimDocument claim,
 		CancellationToken ct = default)
 	{
-		var response = await _handles.UpsertItemAsync(
-			claim,
-			new PartitionKey(claim.Handle),
-			cancellationToken: ct);
-		return response.Resource;
+		try
+		{
+			var response = await _handles.ReplaceItemAsync(
+				claim,
+				claim.Id,
+				new PartitionKey(claim.Handle),
+				new ItemRequestOptions { IfMatchEtag = claim.ETag },
+				ct);
+			return response.Resource with { ETag = response.ETag };
+		}
+		catch (CosmosException ex) when (
+			ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+		{
+			return null;
+		}
+	}
+
+	public async Task DeleteHandleClaimAsync(HandleClaimDocument claim, CancellationToken ct = default)
+	{
+		try
+		{
+			await _handles.DeleteItemAsync<HandleClaimDocument>(
+				claim.Id,
+				new PartitionKey(claim.Handle),
+				new ItemRequestOptions { IfMatchEtag = claim.ETag },
+				ct);
+		}
+		catch (CosmosException ex) when (
+			ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+		{
+			// Changed or already gone: it is no longer the unworn claim this caller made.
+		}
+	}
+
+	public async Task<ErasureMarkerDocument?> GetErasureMarkerAsync(
+		string markerId, CancellationToken ct = default)
+	{
+		try
+		{
+			var response = await _identities.ReadItemAsync<ErasureMarkerDocument>(
+				markerId,
+				new PartitionKey(markerId),
+				cancellationToken: ct);
+			return response.Resource;
+		}
+		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+		{
+			return null;
+		}
+	}
+
+	public async Task UpsertErasureMarkerAsync(ErasureMarkerDocument marker, CancellationToken ct = default) =>
+		await _identities.UpsertItemAsync(marker, new PartitionKey(marker.IdentityKey), cancellationToken: ct);
+
+	public async Task DeleteErasureMarkerAsync(string markerId, CancellationToken ct = default)
+	{
+		try
+		{
+			await _identities.DeleteItemAsync<ErasureMarkerDocument>(
+				markerId,
+				new PartitionKey(markerId),
+				cancellationToken: ct);
+		}
+		catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+		{
+			// Already gone.
+		}
 	}
 
 	public async Task<FriendshipDocument?> GetFriendshipAsync(

@@ -1,4 +1,5 @@
 using CorroServer.Services.Accounts;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace CorroServer.Extensions;
@@ -44,6 +45,12 @@ public static class AuthenticationExtensions
 		// time, so a provider cannot be switched on without a restart anyway.
 		var options = section.Get<ExternalAuthOptions>() ?? new ExternalAuthOptions();
 
+		// Whether a session is still honoured. One per process: it holds the short cache that keeps
+		// the check from being a storage read per request, and the record of what was ended here.
+		services.AddSingleton(provider => new AccountSessions(
+			provider.GetRequiredService<IUserRepository>(),
+			TimeSpan.FromDays(options.SessionDays)));
+
 		services.AddSingleton<UserAccountService>();
 		services.AddSingleton<FriendshipService>();
 		services.AddSingleton(new AuthProviderCatalog(
@@ -81,6 +88,10 @@ public static class AuthenticationExtensions
 					context.Response.StatusCode = StatusCodes.Status403Forbidden;
 					return Task.CompletedTask;
 				};
+				// A valid signature is not enough: the account must still honour this session.
+				// Without this, signing out only asked the browser to forget a cookie that kept
+				// working for whoever had a copy.
+				cookie.Events.OnValidatePrincipal = ValidateSessionAsync;
 			})
 			.AddCookie(ExternalScheme, cookie =>
 			{
@@ -103,6 +114,7 @@ public static class AuthenticationExtensions
 				// Provider access tokens are of no use after sign-in: this app reads no Google data.
 				// Not saving them means there is nothing there to leak.
 				google.SaveTokens = false;
+				ExternalClaimMapping.MapGoogle(google.ClaimActions);
 			});
 		}
 
@@ -137,5 +149,29 @@ public static class AuthenticationExtensions
 		}
 
 		return services;
+	}
+
+	/// <summary>
+	/// Asks the account whether it still honours the session a cookie carries, on every request
+	/// that presents one (cached briefly inside <see cref="AccountSessions"/>).
+	///
+	/// An ended session is rejected AND its cookie is dropped. When the store cannot be asked, the
+	/// request goes ahead signed out but the cookie is left alone: an outage must not sign everybody
+	/// out for good.
+	/// </summary>
+	internal static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
+	{
+		var sessions = context.HttpContext.RequestServices.GetRequiredService<AccountSessions>();
+		var verdict = await sessions.ValidateAsync(context.Principal, context.HttpContext.RequestAborted);
+		if (verdict == AccountSessions.Verdict.Valid)
+		{
+			return;
+		}
+
+		context.RejectPrincipal();
+		if (verdict == AccountSessions.Verdict.Ended)
+		{
+			await context.HttpContext.SignOutAsync(SessionScheme);
+		}
 	}
 }

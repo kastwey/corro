@@ -27,15 +27,19 @@ import {
 import { renderSeatSelector, renderSideSelector, openSideKey, getUsedSeats } from './seats.js';
 import { familySideRule } from '../familyTraits.js';
 import { LatestOnly } from './latestOnly.js';
-import { tokenIconHtml, setPackageTokens } from '../tokenIcons.js';
+import { setPackageTokens } from '../tokenIcons.js';
+import { createSavedGameInfo } from './savedGameRow.js';
 import { createMenuButton } from '../menuButton.js';
 import { popupMenu } from '../popupMenu.js';
 import { settingsMenu } from '../settingsMenu.js';
 import { soundEvents } from '../soundEvents.js';
 import { allAccessibilityItem } from '../accessibilityDialog.js';
 import { accessibility } from '../accessibilitySettings.js';
-import { adoptUnlockCodes, initAccountBar, type AccountSession } from '../account.js';
-import { renderAccountSettings, type LinkReturn } from '../accountSettings.js';
+import {
+	adoptUnlockCodes, initAccountBar, parseReturnOutcome, RETURN_OUTCOME_PARAMS,
+	type AccountSession, type LinkReturn,
+} from '../account.js';
+import { renderAccountSettings } from '../accountSettings.js';
 import {
 	arrivalText, lobbyArrivalsSetting, setLobbyArrivalsSetting, shouldAnnounceArrival,
 } from '../lobbyNotices.js';
@@ -171,40 +175,28 @@ class UnifiedLobbyUI {
 		// The server reports what became of a sign-in or a link through the URL, because a provider
 		// round-trip is a full page navigation with no response left to carry it. Consume the
 		// markers right away so a later reload cannot replay a stale outcome.
-		const signInFailed = getUrlParam('signInError') === '1';
-		// This login made a SECOND account rather than opening the one they already had. The most
-		// surprising thing this feature does, so it is explained rather than left to be discovered
-		// as "where did my tables go?".
-		const secondAccount = getUrlParam('secondAccount') === '1';
-		// Two accounts turned out to be one person and have just been joined.
-		const merged = getUrlParam('merged') === '1';
-		const linkCode = getUrlParam('linkResult');
-		const linkReturn = linkCode
-			? { code: linkCode, provider: getUrlParam('linkProvider') || '' }
-			: null;
-		if (signInFailed || linkReturn || secondAccount || merged) {
+		// The address bar is also something anybody can write, so the outcome is read through one
+		// parser that keeps only values from closed lists and never shows what it was given.
+		const outcome = parseReturnOutcome(new URLSearchParams(window.location.search));
+		const { signInFailed, link: linkReturn } = outcome;
+		if (signInFailed || linkReturn || outcome.secondAccount || outcome.merged) {
 			const url = new URL(window.location.href);
-			for (const marker of [
-				'signInError', 'linkResult', 'linkProvider',
-				'secondAccount', 'newProvider', 'existingProviders',
-				'merged', 'mergedTables',
-			]) {
+			for (const marker of RETURN_OUTCOME_PARAMS) {
 				url.searchParams.delete(marker);
 			}
 			window.history.replaceState({}, '', url.toString());
 		}
-		if (merged) {
-			showMergedNotice(
-				getUrlParam('linkProvider') ?? '',
-				(getUrlParam('existingProviders') ?? '').split(',').filter(Boolean),
-				Number(getUrlParam('mergedTables') ?? '0'));
+		// Two accounts turned out to be one person and have just been joined.
+		if (outcome.merged) {
+			showMergedNotice(outcome.merged.provider, outcome.merged.existingProviders, outcome.merged.tables);
 		}
-		if (secondAccount) {
-			// Both names travel in the URL: the one just used, and the one(s) on the account they
-			// already had. Naming them is most of the value of saying anything at all.
-			showSecondAccountNotice(
-				getUrlParam('newProvider') ?? '',
-				(getUrlParam('existingProviders') ?? '').split(',').filter(Boolean));
+		// This login made a SECOND account rather than opening the one they already had. The most
+		// surprising thing this feature does, so it is explained rather than left to be discovered
+		// as "where did my tables go?". Both names travel in the URL: the one just used, and the
+		// one(s) on the account they already had. Naming them is most of the value of saying
+		// anything at all.
+		if (outcome.secondAccount) {
+			showSecondAccountNotice(outcome.secondAccount.newProvider, outcome.secondAccount.existingProviders);
 		}
 
 		// Come back to the lobby exactly where the player left it (a game link keeps working).
@@ -1870,17 +1862,13 @@ class UnifiedLobbyUI {
 			? t('lobby.savedGames.created', 'Created {{date}}').replace('{{date}}', createdDate)
 			: '';
 
-		const infoWrap = document.createElement('div');
-		infoWrap.className = 'saved-game-info';
-		// The pieces are joined with a non-breaking space so screen readers do not run the
-		// texts together (a flex `gap` is purely visual and is not spoken).
-		infoWrap.innerHTML =
-			`<span class="saved-game-icon">${game.token ? tokenIconHtml(tokenKey) : ''}</span>` +
-			`<span class="saved-game-name">${boardName || game.gameId}</span>` +
-			`<span class="saved-game-status">&nbsp;${statusText}</span>` +
-			(connectedText ? `<span class="saved-game-connected">&nbsp;${connectedText}</span>` : '') +
-			(createdText ? `<span class="saved-game-created">&nbsp;${createdText}</span>` : '');
-		li.appendChild(infoWrap);
+		li.appendChild(createSavedGameInfo({
+			tokenKey: game.token ? tokenKey : '',
+			name: boardName || game.gameId,
+			statusText,
+			connectedText,
+			createdText,
+		}));
 
 		const actions = document.createElement('div');
 		actions.className = 'saved-game-actions';
@@ -2108,26 +2096,24 @@ class UnifiedLobbyUI {
 	private async attemptReconnect(session: SavedGame): Promise<void> {
 		try {
 			showLoading(true);
-			let gameState = await gameClient.getGameState(session.gameId);
-			// snake_case, as the wire actually carries it. This read 'WaitingForPlayers' for a
-			// long time, which is a comparison that was simply never true: resuming a table that
-			// had not started skipped the lobby reconnect and fell through to the generic path.
-			if (gameState?.status === 'waiting_for_players') {
-				gameState = await gameClient.reconnectLobby(
+			// Anybody may ask whether a table exists and what stage it is at; the table itself is
+			// only handed to a seat that proves it is one.
+			const summary = await gameClient.getGameSummary(session.gameId);
+			if (!summary) {
+				GameSessionStore.removeGame(session.gameId);
+				clearUrlParams();
+				return;
+			}
+			if (summary.status === 'waiting_for_players') {
+				this.currentGame = await gameClient.reconnectLobby(
 					session.gameId,
 					session.playerId,
 					session.playerSecretId,
-				);
+				) as any;
 			}
-			if (gameState) {
-				this.currentGame = gameState as any;
-				// A table is resumed through its own page, whether or not a match is running there:
-				// it shows the board when there is one and the table when there is not.
-				this.enterTable(gameState as any);
-			} else {
-				GameSessionStore.removeGame(session.gameId);
-				clearUrlParams();
-			}
+			// A table is resumed through its own page, whether or not a match is running there:
+			// it shows the board when there is one and the table when there is not.
+			this.enterTable({ gameId: summary.gameId });
 		} catch (error) {
 			console.error('Error reconnecting:', error);
 			const refusal = parseHubErrorCode(error);
@@ -2229,7 +2215,7 @@ class UnifiedLobbyUI {
 	 * (docs/tables.md). The lobby keeps what is genuinely lobby: your tables, and the forms for
 	 * creating one or asking to sit at somebody else's.
 	 */
-	private enterTable(game: GameInfo): void {
+	private enterTable(game: Pick<GameInfo, 'gameId'>): void {
 		window.location.href = `board.html?gameId=${game.gameId}`;
 	}
 

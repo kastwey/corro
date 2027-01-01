@@ -18,19 +18,22 @@
     "locales": {
       "type": "array",
       "minItems": 1,
+      "maxItems": 16,
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]*$" }
+      "items": { "type": "string", "maxLength": 35, "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }
     },
     "players": { "$ref": "#/$defs/players" },
     "tokens": {
       "type": "array",
       "description": "The set each player picks a token from. A chess package has none: the colour tells its players apart.",
       "minItems": 2,
+      "maxItems": 64,
       "items": { "$ref": "#/$defs/token" }
     },
     "botNames": {
       "type": "array",
       "description": "i18n keys for the names offered when the host asks for a random bot name, resolved against this package's own translations. Omit to use the engine's own theme-less list.",
+      "maxItems": 64,
       "items": { "type": "string", "minLength": 1 }
     },
     "currency": { "$ref": "#/$defs/currency" },
@@ -41,10 +44,12 @@
     },
     "groups": {
       "type": "array",
+      "maxItems": 64,
       "items": { "$ref": "#/$defs/group" }
     },
     "decks": {
       "type": "array",
+      "maxItems": 16,
       "items": { "$ref": "#/$defs/deck" }
     },
     "building": { "$ref": "#/$defs/building" },
@@ -62,6 +67,7 @@
     "chessRules": { "$ref": "#/$defs/chessRules" },
     "ruleGroups": {
       "type": "array",
+      "maxItems": 16,
       "items": {
         "type": "object",
         "required": ["id", "nameKey"],
@@ -74,6 +80,7 @@
     },
     "houseRules": {
       "type": "array",
+      "maxItems": 64,
       "items": { "$ref": "#/$defs/houseRule" }
     },
     "unlockCode": { "type": "string", "description": "Optional self-hosting visibility code. Never a security boundary." },
@@ -151,8 +158,8 @@
       "type": "object",
       "required": ["min", "max"],
       "properties": {
-        "min": { "type": "integer", "minimum": 2, "maximum": 8 },
-        "max": { "type": "integer", "minimum": 2, "maximum": 8 }
+        "min": { "type": "integer", "minimum": 2, "maximum": 16 },
+        "max": { "type": "integer", "minimum": 2, "maximum": 16 }
       },
       "additionalProperties": false
     },
@@ -181,7 +188,7 @@
       "required": ["id"],
       "properties": {
         "id": { "type": "string" },
-        "color": { "type": "string" },
+        "color": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6}|[a-z]{1,32})$" },
         "colorName": { "type": "string" },
         "icon": { "type": "string" },
         "key": { "type": "string", "pattern": "^[a-zA-Z]$" }
@@ -202,7 +209,7 @@
       "type": "object",
       "required": ["levels", "smallKey", "smallPluralKey", "bigKey"],
       "properties": {
-        "levels": { "type": "integer", "minimum": 1 },
+        "levels": { "type": "integer", "minimum": 1, "maximum": 10 },
         "smallKey": { "type": "string" },
         "smallPluralKey": { "type": "string" },
         "bigKey": { "type": "string" }
@@ -267,7 +274,7 @@
       "properties": {
         "goalKm": { "type": "integer", "minimum": 1 },
         "targetScore": { "type": "integer", "minimum": 0 },
-        "handSize": { "type": "integer", "minimum": 1 },
+        "handSize": { "type": "integer", "minimum": 1, "maximum": 100 },
         "stackHazards": { "type": "boolean" },
         "limitCap": { "type": "integer", "minimum": 1 },
         "initialHazard": { "type": "string" },
@@ -287,17 +294,17 @@
     "assemblyRules": {
       "type": "object",
       "properties": {
-        "handSize": { "type": "integer", "minimum": 1 },
+        "handSize": { "type": "integer", "minimum": 1, "maximum": 100 },
         "slotsToWin": { "type": "integer", "minimum": 1 },
-        "maxDiscard": { "type": "integer", "minimum": 1 }
+        "maxDiscard": { "type": "integer", "minimum": 1, "maximum": 100 }
       },
       "additionalProperties": false
     },
     "draftRules": {
       "type": "object",
       "properties": {
-        "rounds": { "type": "integer", "minimum": 1 },
-        "handSizeBase": { "type": "integer", "minimum": 1 },
+        "rounds": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "handSizeBase": { "type": "integer", "minimum": 1, "maximum": 100 },
         "majorityFirst": { "type": "integer", "minimum": 1 },
         "majoritySecond": { "type": "integer", "minimum": 0 },
         "dessertBonus": { "type": "integer", "minimum": 0 },
@@ -308,7 +315,7 @@
     "sheddingRules": {
       "type": "object",
       "properties": {
-        "handSize": { "type": "integer", "minimum": 1 },
+        "handSize": { "type": "integer", "minimum": 1, "maximum": 100 },
         "targetScore": { "type": "integer", "minimum": 0 },
         "drawnCardPlayable": { "type": "boolean" },
         "wildDrawRequiresNoMatch": { "type": "boolean" },
@@ -316,17 +323,17 @@
         "stacking": { "enum": ["none", "sameType", "cross"] },
         "scoring": { "enum": ["collect", "penalty"] },
         "lastCardCall": { "type": "boolean" },
-        "lastCardPenalty": { "type": "integer", "minimum": 0 }
+        "lastCardPenalty": { "type": "integer", "minimum": 0, "maximum": 100 }
       },
       "additionalProperties": false
     },
     "explodingRules": {
       "type": "object",
       "properties": {
-        "handSize": { "type": "integer", "minimum": 1 },
-        "defusesPerPlayer": { "type": "integer", "minimum": 1 },
-        "seeFutureCount": { "type": "integer", "minimum": 1 },
-        "attackDraws": { "type": "integer", "minimum": 1 },
+        "handSize": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "defusesPerPlayer": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "seeFutureCount": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "attackDraws": { "type": "integer", "minimum": 1, "maximum": 100 },
         "nopeWindowMillis": { "type": "integer", "minimum": 1 }
       },
       "additionalProperties": false
@@ -406,6 +413,7 @@
         "nameKey": { "type": "string" },
         "options": {
           "type": "array",
+          "maxItems": 16,
           "items": {
             "type": "object",
             "required": ["id", "nameKey"],

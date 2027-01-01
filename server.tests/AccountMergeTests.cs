@@ -23,7 +23,7 @@ public class AccountMergeTests
 		new(issuer, subject, Email: "juanjo@example.test", EmailVerified: true);
 
 	private static UserAccountService NewService(InMemoryUserRepository users) =>
-		new(users, NullLogger<UserAccountService>.Instance);
+		AccountTestSupport.Service(users);
 
 	private static GameDocument TableFor(string gameId, string userId) => new()
 	{
@@ -177,5 +177,198 @@ public class AccountMergeTests
 		Assert.Equal("g-old", google.Subject);
 		// The absorbed Google login resolves to nothing, rather than to an account that is gone.
 		Assert.Null(await users.GetIdentityLinkAsync(IdentityKey.For("google", "g-new")));
+	}
+
+	// ── what the absorbed account had ─────────────────────────────────────────────────────────
+	//
+	// The newer account is usually empty, and not always: somebody may have chosen a username and
+	// made friends on it before linking their old login. None of that may be left pointing at an
+	// account that no longer exists.
+
+	private static readonly DateTime Later = new(2026, 9, 1);
+
+	private static Task<MergeResult> MergeAsync(
+		UserAccountService service, InMemoryGameRepository games, UserDocument signedIn, string provenIssuer, string subject) =>
+		service.MergeAccountsAsync(signedIn.UserId, Id(provenIssuer, subject), games.ReassignSeatsAsync, Later);
+
+	[Fact]
+	public async Task The_absorbed_login_opens_the_surviving_account_afterwards()
+	{
+		// The mapping already existed, pointing at the account about to disappear, and it was
+		// "re-pointed" with create-if-absent — which hands the existing mapping straight back. The
+		// next sign-in with that login then resurrected the absorbed account, empty.
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+
+		await MergeAsync(service, games, newer, "google", "g-1");
+
+		var viaMicrosoft = await service.SignInAsync(Id("microsoft", "m-1"), Later);
+		var viaGoogle = await service.SignInAsync(Id("google", "g-1"), Later);
+		Assert.Equal(older.UserId, viaMicrosoft.UserId);
+		Assert.Equal(older.UserId, viaGoogle.UserId);
+		Assert.Null(await users.GetUserAsync(newer.UserId));
+	}
+
+	[Fact]
+	public async Task The_absorbed_username_is_released_under_the_cooldown_not_burned()
+	{
+		// It used to keep its claim with the deleted account as holder: untakeable by anybody, the
+		// survivor included, for ever.
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+		await service.SetHandleAsync(older.UserId, "keeper", new DateTime(2026, 2, 1));
+		await service.SetHandleAsync(newer.UserId, "spare", new DateTime(2026, 6, 2));
+
+		var result = await MergeAsync(service, games, newer, "google", "g-1");
+
+		Assert.Equal("keeper", result.User!.Handle);
+		var claim = await users.GetHandleClaimAsync("spare");
+		Assert.Equal(Later, claim!.ReleasedAtUtc);
+		Assert.Equal(older.UserId, claim.UserId);
+
+		// A stranger waits out the cooldown like for any released name…
+		var stranger = await service.SignInAsync(Id("google", "g-stranger"), Later);
+		Assert.Equal(
+			UserAccountService.HandleOutcome.Taken,
+			(await service.SetHandleAsync(stranger.UserId, "spare", Later.AddDays(1))).Outcome);
+		Assert.Equal(
+			UserAccountService.HandleOutcome.Ok,
+			(await service.SetHandleAsync(
+				stranger.UserId, "spare", Later + PlayerHandle.ReleaseCooldown)).Outcome);
+	}
+
+	[Fact]
+	public async Task The_survivor_may_take_the_absorbed_username_back_because_it_was_theirs()
+	{
+		var (_, games, service, older, newer) = await TwoAccountsAsync();
+		await service.SetHandleAsync(older.UserId, "keeper", new DateTime(2026, 2, 1));
+		await service.SetHandleAsync(newer.UserId, "spare", new DateTime(2026, 6, 2));
+		await MergeAsync(service, games, newer, "google", "g-1");
+
+		var result = await service.SetHandleAsync(older.UserId, "spare", Later.AddDays(1));
+
+		Assert.Equal(UserAccountService.HandleOutcome.Ok, result.Outcome);
+	}
+
+	[Fact]
+	public async Task A_survivor_with_no_username_takes_over_the_absorbed_one()
+	{
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+		var chosen = new DateTime(2026, 8, 20);
+		await service.SetHandleAsync(newer.UserId, "Juanjo", chosen);
+
+		var result = await MergeAsync(service, games, newer, "google", "g-1");
+
+		Assert.Equal("Juanjo", result.User!.Handle);
+		// The date it was last changed comes with it, so a merge is not a way to change name early.
+		Assert.Equal(chosen, result.User.HandleChangedAtUtc);
+		var claim = await users.GetHandleClaimAsync("juanjo");
+		Assert.Equal(older.UserId, claim!.UserId);
+		Assert.Null(claim.ReleasedAtUtc);
+	}
+
+	[Fact]
+	public async Task Friendships_of_the_absorbed_account_follow_it()
+	{
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+		var friendships = new FriendshipService(users);
+		var berto = await service.SignInAsync(Id("google", "g-berto"), new DateTime(2026, 3, 1));
+		await service.SetHandleAsync(berto.UserId, "berto", new DateTime(2026, 3, 1));
+		await service.SetVisibilityAsync(berto.UserId, PresenceVisibility.Everyone);
+		await service.SetHandleAsync(newer.UserId, "juanjo", new DateTime(2026, 6, 2));
+		await friendships.RequestAsync(newer.UserId, "berto", new DateTime(2026, 6, 3));
+		await friendships.RespondAsync(berto.UserId, "juanjo", accept: true, new DateTime(2026, 6, 4));
+
+		await MergeAsync(service, games, newer, "google", "g-1");
+
+		// Berto still has his friend, under the account that survived — and nothing names the one
+		// that is gone.
+		var bertos = await friendships.RelationshipsForAsync(berto.UserId);
+		Assert.Equal(FriendshipService.Relationship.Friends, bertos[older.UserId]);
+		Assert.DoesNotContain(newer.UserId, bertos.Keys);
+		Assert.Empty(await users.FriendshipsOfAsync(newer.UserId));
+		Assert.Equal("juanjo", Assert.Single(await friendships.ListAsync(berto.UserId)).Handle);
+	}
+
+	[Fact]
+	public async Task A_request_the_absorbed_account_sent_stays_a_request_from_the_survivor()
+	{
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+		var friendships = new FriendshipService(users);
+		var berto = await service.SignInAsync(Id("google", "g-berto"), new DateTime(2026, 3, 1));
+		await service.SetHandleAsync(berto.UserId, "berto", new DateTime(2026, 3, 1));
+		await service.SetVisibilityAsync(berto.UserId, PresenceVisibility.Everyone);
+		await friendships.RequestAsync(newer.UserId, "berto", new DateTime(2026, 6, 3));
+
+		await MergeAsync(service, games, newer, "google", "g-1");
+
+		var mine = await friendships.RelationshipsForAsync(older.UserId);
+		Assert.Equal(FriendshipService.Relationship.RequestSent, mine[berto.UserId]);
+	}
+
+	[Fact]
+	public async Task A_friendship_between_the_two_accounts_themselves_is_dropped()
+	{
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+		var friendships = new FriendshipService(users);
+		await service.SetHandleAsync(newer.UserId, "spare", new DateTime(2026, 6, 2));
+		await friendships.RequestFromTableAsync(older.UserId, newer.UserId, Later);
+		Assert.NotEmpty(await users.FriendshipsOfAsync(older.UserId));
+
+		await MergeAsync(service, games, newer, "google", "g-1");
+
+		Assert.Empty(await users.FriendshipsOfAsync(older.UserId));
+	}
+
+	[Fact]
+	public async Task When_both_knew_the_same_person_a_friendship_beats_a_request()
+	{
+		var (users, games, service, older, newer) = await TwoAccountsAsync();
+		var friendships = new FriendshipService(users);
+		var berto = await service.SignInAsync(Id("google", "g-berto"), new DateTime(2026, 3, 1));
+		await service.SetHandleAsync(berto.UserId, "berto", new DateTime(2026, 3, 1));
+		await service.SetVisibilityAsync(berto.UserId, PresenceVisibility.Everyone);
+		await service.SetHandleAsync(newer.UserId, "juanjo", new DateTime(2026, 6, 2));
+		// The survivor only ever asked; the absorbed account was accepted.
+		await friendships.RequestAsync(older.UserId, "berto", new DateTime(2026, 4, 1));
+		await friendships.RequestAsync(newer.UserId, "berto", new DateTime(2026, 6, 3));
+		await friendships.RespondAsync(berto.UserId, "juanjo", accept: true, new DateTime(2026, 6, 4));
+
+		await MergeAsync(service, games, newer, "google", "g-1");
+
+		var mine = await friendships.RelationshipsForAsync(older.UserId);
+		Assert.Equal(FriendshipService.Relationship.Friends, mine[berto.UserId]);
+		Assert.Single(await users.FriendshipsOfAsync(berto.UserId));
+	}
+
+	[Fact]
+	public async Task Unlock_codes_of_both_accounts_are_kept()
+	{
+		var (_, games, service, older, newer) = await TwoAccountsAsync();
+		await service.AddUnlockCodesAsync(older.UserId, new[] { "shared", "old-board" });
+		await service.AddUnlockCodesAsync(newer.UserId, new[] { "new-board", "shared" });
+
+		var result = await MergeAsync(service, games, newer, "google", "g-1");
+
+		Assert.Equal(
+			new[] { "new-board", "old-board", "shared" },
+			result.User!.UnlockCodes.OrderBy(code => code, StringComparer.Ordinal));
+	}
+
+	[Fact]
+	public async Task The_survivors_own_settings_stand()
+	{
+		var (_, games, service, older, newer) = await TwoAccountsAsync();
+		await service.SetVisibilityAsync(older.UserId, PresenceVisibility.Nobody);
+		await service.SetMessagePolicyAsync(older.UserId, MessagePolicy.Nobody);
+		await service.SetVisibilityAsync(newer.UserId, PresenceVisibility.Everyone);
+		await service.SetMessagePolicyAsync(newer.UserId, MessagePolicy.Anyone);
+		await service.SetAccessibilityAsync(newer.UserId, new AccessibilitySettings { SquareReading = SquareReading.Square });
+
+		var result = await MergeAsync(service, games, newer, "google", "g-1");
+
+		// Nobody who hid is published by joining their accounts.
+		Assert.Equal(PresenceVisibility.Nobody, result.User!.EffectiveVisibility);
+		Assert.Equal(MessagePolicy.Nobody, result.User.EffectiveMessagePolicy);
+		// A choice the survivor never made is the one thing taken from the other side.
+		Assert.Equal(SquareReading.Square, result.User.Accessibility!.SquareReading);
 	}
 }

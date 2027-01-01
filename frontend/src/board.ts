@@ -1,3 +1,4 @@
+import { safeCssColor } from './safeColor.js';
 import type { Player, Square } from './models.js';
 import type { GameManager } from './gameManager.js';
 import { tokenIconHtml } from './tokenIcons.js';
@@ -33,15 +34,16 @@ function squareZone({ x, y }: Pick<Square, 'x' | 'y'>, gridSize: number): string
 /**
 * Markup for a property's colour band. For the eight classic groups it uses the themed CSS class
 * (`group-brown`…); for any other group — e.g. a package using a hex like `#8a5a2b` — it paints
-* the colour inline so the band still shows. The colour is whitelisted (hex or a plain CSS word)
-* because it can come from an uploaded package, so it can't inject markup/CSS.
+* the colour inline so the band still shows. The colour goes through the shared colour grammar
+* (hex or a plain CSS word) because it can come from an uploaded package, so it can't inject
+* markup/CSS.
 */
 export function squareBandHtml(color: string): string {
 	const key = color.toLowerCase();
 	if (THEMED_GROUPS.has(key)) {
-		return `<span class="square__band group-${key}" aria-hidden="true"></span>`;
+		return `<span class="square__band group-${escapeHtml(key)}" aria-hidden="true"></span>`;
 	}
-	const safe = /^#[0-9a-fA-F]{3,8}$/.test(color) || /^[a-z]+$/i.test(color) ? color : '';
+	const safe = safeCssColor(color, '');
 	const style = safe ? ` style="background:${safe}"` : '';
 	return `<span class="square__band"${style} aria-hidden="true"></span>`;
 }
@@ -304,7 +306,7 @@ export class Board {
 		  <span class="bill bill--d"></span>
 		  <span class="bill bill--e"></span>
 		</div>
-		<div class="free-parking__label">${tSync('game.free_parking_label')}</div>
+		<div class="free-parking__label">${escapeHtml(tSync('game.free_parking_label'))}</div>
 		<div class="free-parking__amount" data-free-parking-amount>—</div>
 	  </div>`
 		: '';
@@ -320,10 +322,10 @@ export class Board {
 			<span class="deck__label">${escapeHtml(d.label)}</span>
 		  </div>`).join('')
 		: `<div class="deck deck--community" data-deck-id="community" aria-hidden="true">
-			<span class="deck__label">${tSync('game.card_deck_community')}</span>
+			<span class="deck__label">${escapeHtml(tSync('game.card_deck_community'))}</span>
 		  </div>
 		  <div class="deck deck--chance" data-deck-id="chance" aria-hidden="true">
-			<span class="deck__label">${tSync('game.card_deck_chance')}</span>
+			<span class="deck__label">${escapeHtml(tSync('game.card_deck_chance'))}</span>
 		  </div>`;
 	// A package supplies its own centre brand (e.g. "CORRO"); a built-in board uses ours.
 	// Escaped — it comes from an uploaded package.
@@ -509,7 +511,8 @@ export class Board {
 		tokenEl.setAttribute('aria-label', tokenLabel);
 		tokenEl.title = tokenLabel;
 		tokenEl.dataset.playerId = p.id;
-		if (p.color) tokenEl.style.background = p.color;
+		const tokenColor = safeCssColor(p.color, '');
+		if (tokenColor) tokenEl.style.background = tokenColor;
 		tokenEl.innerHTML = tokenIconHtml(p.token);
 		cont.appendChild(tokenEl);
 	});
@@ -526,7 +529,8 @@ export class Board {
 		if (owner) {
 		badge.setAttribute('aria-label', `${t('owner_label')}: ${owner.name}`);
 		badge.title = `${t('owner_label')}: ${owner.name}`;
-		if (owner.color) badge.style.background = owner.color;
+		const ownerColor = safeCssColor(owner.color, '');
+		if (ownerColor) badge.style.background = ownerColor;
 		badge.textContent = owner.name ? owner.name[0].toUpperCase() : '';
 		} else {
 		badge.setAttribute('aria-label', `${t('owner_label')}: ${s.ownerId}`);

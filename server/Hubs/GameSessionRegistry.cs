@@ -36,6 +36,8 @@ public sealed class GameSessionRegistry
 	private readonly ConcurrentDictionary<string, byte> _handoffConnections = new();
 	// One gate per game for read-modify-write changes to its document (see MutateDocumentAsync).
 	private readonly ConcurrentDictionary<string, SemaphoreSlim> _documentLocks = new();
+	// The tables whose match is being started right now (see TryBeginStart).
+	private readonly ConcurrentDictionary<string, byte> _starting = new();
 
 	private readonly IHubContext<GameHub> _hub;
 	private readonly IGameRepository _repository;
@@ -259,6 +261,12 @@ public sealed class GameSessionRegistry
 
 	public void ForgetLobbyConnection(string connectionId) => _lobbyConnections.TryRemove(connectionId, out _);
 
+	/// <summary>Claim the right to start a table's match. False while another call is already
+	/// starting it; whoever got true must call <see cref="EndStart"/> when done.</summary>
+	public bool TryBeginStart(string gameId) => _starting.TryAdd(gameId, 0);
+
+	public void EndStart(string gameId) => _starting.TryRemove(gameId, out _);
+
 	// ── Persistence cache ─────────────────────────────────────────────────────
 
 	/// <summary>Seed/refresh the cached document for a game (its non-state fields feed the persister).</summary>
@@ -276,26 +284,121 @@ public sealed class GameSessionRegistry
 	/// other from independent Cosmos reads. Returns the saved document, or null when the game
 	/// doesn't exist. The history is capped (oldest dropped) to bound document size.
 	/// </summary>
-	public async Task<GameDocument?> AppendChatMessageAsync(string gameId, ChatMessage message, int cap = 200)
-	{
-		if (!_persistedDocuments.TryGetValue(gameId, out var doc) || doc == null)
+	public Task<GameDocument?> AppendChatMessageAsync(string gameId, ChatMessage message, int cap = 200)
+		=> WriteThroughCacheAsync(gameId, doc =>
 		{
-			doc = await _repository.LoadGameAsync(gameId);
-			if (doc == null)
+			var messages = doc.ChatMessages.ToList();
+			messages.Add(message);
+			if (messages.Count > cap)
 			{
-				return null;
+				messages.RemoveRange(0, messages.Count - cap);
+			}
+
+			return doc with { ChatMessages = messages };
+		});
+
+	/// <summary>
+	/// One write to a game's document, on top of the freshest copy this process holds: the cached
+	/// one for a live game (no read per write), the stored one otherwise. Taken under the same
+	/// per-game gate as <see cref="MutateDocumentAsync"/> and <see cref="SaveDocumentAsync"/>, so
+	/// a chat line, a voice switch and a state snapshot can never each save a copy that lacks what
+	/// another just wrote. Returns null when the game does not exist.
+	/// </summary>
+	private async Task<GameDocument?> WriteThroughCacheAsync(string gameId, Func<GameDocument, GameDocument> change)
+	{
+		var gate = GateFor(gameId);
+		await gate.WaitAsync();
+		try
+		{
+			if (!_persistedDocuments.TryGetValue(gameId, out var doc) || doc == null)
+			{
+				doc = await _repository.LoadGameAsync(gameId);
+				if (doc == null)
+				{
+					ForgetGateOfMissingGame(gameId, gate);
+					return null;
+				}
+			}
+
+			var saved = await _repository.UpdateGameAsync(change(doc));
+			_persistedDocuments[gameId] = saved;
+			return saved;
+		}
+		finally
+		{
+			gate.Release();
+		}
+	}
+
+	/// <summary>How many per-game gates are held (one per table this process has written to).</summary>
+	internal int DocumentGateCount => _documentLocks.Count;
+
+	private SemaphoreSlim GateFor(string gameId) => _documentLocks.GetOrAdd(gameId, _ => new SemaphoreSlim(1, 1));
+
+	/// <summary>A gate is kept for as long as its table exists. One made for an id that names no
+	/// table is dropped again: the id comes from the caller, so keeping it would let anybody grow
+	/// this dictionary without limit by asking about tables that were never there.</summary>
+	private void ForgetGateOfMissingGame(string gameId, SemaphoreSlim gate)
+		=> _documentLocks.TryRemove(new KeyValuePair<string, SemaphoreSlim>(gameId, gate));
+
+	/// <summary>
+	/// Save a document the caller has already changed, under the game's gate, and refresh the
+	/// cached copy when there is one. Every hub write goes through here or through
+	/// <see cref="MutateDocumentAsync"/>: a write that went straight to the repository left the
+	/// cache holding the older document, and the next chat line or state snapshot — both written
+	/// on top of the cache — silently undid it (a seat taken in the waiting room of a table that
+	/// had already played a match vanished that way).
+	/// </summary>
+	public async Task<GameDocument> SaveDocumentAsync(GameDocument document)
+	{
+		var gate = GateFor(document.GameId);
+		await gate.WaitAsync();
+		try
+		{
+			var saved = await _repository.UpdateGameAsync(document);
+			if (_persistedDocuments.ContainsKey(document.GameId))
+			{
+				_persistedDocuments[document.GameId] = saved;
+			}
+
+			return saved;
+		}
+		finally
+		{
+			gate.Release();
+		}
+	}
+
+	/// <summary>
+	/// Re-read, from the store, the cached document of every table that still seats this account.
+	/// For a change made to the store behind this registry's back (an account merge re-points
+	/// seats across every table at once). The live state is kept: it is never older than the
+	/// stored one, and the next snapshot would write it anyway.
+	/// </summary>
+	public async Task ReloadCachedDocumentsSeatingAsync(string userId)
+	{
+		foreach (var (gameId, cached) in _persistedDocuments.ToArray())
+		{
+			if (!cached.Players.Any(player => player.UserId == userId))
+			{
+				continue;
+			}
+
+			var gate = GateFor(gameId);
+			await gate.WaitAsync();
+			try
+			{
+				var stored = await _repository.LoadGameAsync(gameId);
+				if (stored is not null && _persistedDocuments.TryGetValue(gameId, out var current))
+				{
+					_persistedDocuments[gameId] = stored with { GameState = current.GameState ?? stored.GameState };
+				}
+			}
+			finally
+			{
+				gate.Release();
 			}
 		}
-		var messages = doc.ChatMessages.ToList();
-		messages.Add(message);
-		if (messages.Count > cap)
-		{
-			messages.RemoveRange(0, messages.Count - cap);
-		}
-
-		var saved = await _repository.UpdateGameAsync(doc with { ChatMessages = messages });
-		_persistedDocuments[gameId] = saved;
-		return saved;
 	}
 
 	/// <summary>
@@ -312,13 +415,14 @@ public sealed class GameSessionRegistry
 	/// </summary>
 	public async Task<GameDocument?> MutateDocumentAsync(string gameId, Func<GameDocument, GameDocument?> mutate)
 	{
-		var gate = _documentLocks.GetOrAdd(gameId, _ => new SemaphoreSlim(1, 1));
+		var gate = GateFor(gameId);
 		await gate.WaitAsync();
 		try
 		{
 			var document = await _repository.LoadGameAsync(gameId);
 			if (document is null)
 			{
+				ForgetGateOfMissingGame(gameId, gate);
 				return null;
 			}
 			var mutated = mutate(document);
@@ -344,21 +448,8 @@ public sealed class GameSessionRegistry
 
 	/// <summary>Persist the host's platform-level voice switch through the same document cache
 	/// used by state/chat writes, so a concurrent game snapshot cannot restore an older value.</summary>
-	public async Task<GameDocument?> SetVoiceChatEnabledAsync(string gameId, bool enabled)
-	{
-		if (!_persistedDocuments.TryGetValue(gameId, out var doc) || doc == null)
-		{
-			doc = await _repository.LoadGameAsync(gameId);
-			if (doc == null)
-			{
-				return null;
-			}
-		}
-
-		var saved = await _repository.UpdateGameAsync(doc with { VoiceChatEnabled = enabled });
-		_persistedDocuments[gameId] = saved;
-		return saved;
-	}
+	public Task<GameDocument?> SetVoiceChatEnabledAsync(string gameId, bool enabled)
+		=> WriteThroughCacheAsync(gameId, doc => doc with { VoiceChatEnabled = enabled });
 
 	// ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -525,22 +616,33 @@ public sealed class GameSessionRegistry
 			catch (Exception ex) { _logger?.LogError(ex, "Error flushing persister for game {GameId}", gameId); }
 		}
 
-		var document = await _repository.LoadGameAsync(gameId)
-			?? (_persistedDocuments.TryGetValue(gameId, out var cached) ? cached : null);
-		if (document == null)
+		GameDocument saved;
+		var gate = GateFor(gameId);
+		await gate.WaitAsync();
+		try
 		{
-			return null;
-		}
+			var document = await _repository.LoadGameAsync(gameId)
+				?? (_persistedDocuments.TryGetValue(gameId, out var cached) ? cached : null);
+			if (document == null)
+			{
+				ForgetGateOfMissingGame(gameId, gate);
+				return null;
+			}
 
-		var saved = await _repository.UpdateGameAsync(document with
+			saved = await _repository.UpdateGameAsync(document with
+			{
+				Status = GameStatus.WaitingForPlayers,
+				GameState = null,
+				LastMatch = finalState,
+				MatchesPlayed = document.MatchesPlayed + 1,
+				DealtCards = RememberDealtCards(document, finalState),
+			});
+			_persistedDocuments[gameId] = saved;
+		}
+		finally
 		{
-			Status = GameStatus.WaitingForPlayers,
-			GameState = null,
-			LastMatch = finalState,
-			MatchesPlayed = document.MatchesPlayed + 1,
-			DealtCards = RememberDealtCards(document, finalState),
-		});
-		_persistedDocuments[gameId] = saved;
+			gate.Release();
+		}
 
 		// Everyone still connected has stopped playing at this table and is now just sitting at it,
 		// so they move into its waiting-room group. Without this the host's NEXT match would be
@@ -859,28 +961,32 @@ public sealed class GameSessionRegistry
 		}
 	}
 
+	/// <summary>Hand a game's latest state to its background writer and return at once.</summary>
+	internal void QueueStateWrite(string gameId, GameState state) => GetOrCreatePersister(gameId).Enqueue(state);
+
+	/// <summary>
+	/// Wait until every game's queued snapshot has reached the store. The host calls this while it
+	/// stops (<see cref="GameStateFlushOnShutdown"/>): persistence runs in the background, so a
+	/// process that simply exited — every deployment does — dropped whatever was still queued and
+	/// the restored game came back one move behind what the players had seen.
+	/// </summary>
+	public async Task FlushPendingWritesAsync()
+	{
+		foreach (var (gameId, persister) in _persisters.ToArray())
+		{
+			try { await persister.WaitForIdleAsync(); }
+			catch (Exception ex) { _logger?.LogError(ex, "Error flushing persister for game {GameId}", gameId); }
+		}
+	}
+
 	/// <summary>
 	/// Get (or lazily create) the background persister for a game. Its write delegate reuses the cached
 	/// <see cref="GameDocument"/> so no Cosmos READ happens per command; it falls back to a one-time
 	/// load only when the document isn't cached. The cache is refreshed with the upsert result.
 	/// </summary>
 	private GameStatePersister GetOrCreatePersister(string gameId)
-		=> _persisters.GetOrAdd(gameId, id => new GameStatePersister(id, async state =>
-		{
-			if (!_persistedDocuments.TryGetValue(id, out var doc) || doc == null)
-			{
-				doc = await _repository.LoadGameAsync(id);
-				if (doc == null)
-				{
-					return; // nothing persisted for this game (e.g. in-memory only)
-				}
-
-				_persistedDocuments[id] = doc;
-			}
-
-			var saved = await _repository.UpdateGameAsync(doc with { GameState = state });
-			_persistedDocuments[id] = saved; // keep the cached fields (status, history, _ts…) fresh
-		}, _logger));
+		=> _persisters.GetOrAdd(gameId, id => new GameStatePersister(id,
+			state => WriteThroughCacheAsync(id, doc => doc with { GameState = state }), _logger));
 
 	/// <summary>
 	/// Send a state update to a game's clients honouring the family's hidden-information contract:
@@ -916,7 +1022,7 @@ public sealed class GameSessionRegistry
 
 			// Persist OFF the awaited command path: a per-game background writer coalesces (latest-wins)
 			// and reuses the cached GameDocument (no per-command Cosmos read).
-			GetOrCreatePersister(gameId).Enqueue(gameState);
+			QueueStateWrite(gameId, gameState);
 		};
 
 		gameService.OnGameEvents += async (dispatches) =>

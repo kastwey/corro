@@ -9,7 +9,7 @@ let dialogManager: typeof import('../src/dialogManager.js').dialogManager;
 
 /**
  * The "your account" settings, now a tab of the settings screen rather than a dialog. The behaviours worth pinning are the ones with consequences: adding a
- * provider is a LINK because it navigates away, removing one is a button because it posts, and the
+ * provider is a FORM THAT POSTS because a link would let another site start it, removing one is a button because it posts, and the
  * last remaining sign-in method is refused with a spoken reason instead of a `disabled` attribute
  * that would leave a screen-reader user at a control that silently does nothing.
  */
@@ -79,29 +79,50 @@ test('a sign-in method reads as one flowing sentence', () => {
 	assert.equal(methodLineText('google', null), 'Google, linked to this account.');
 });
 
-test('every link outcome has its own sentence, including the unknown one', () => {
+test('every link outcome has its own sentence', () => {
 	assert.match(linkResultMessage({ code: 'linked', provider: 'microsoft' }), /Microsoft is now linked/);
 	assert.match(linkResultMessage({ code: 'already_linked', provider: 'microsoft' }), /was already linked/);
 	assert.match(linkResultMessage({ code: 'provider_in_use', provider: 'microsoft' }), /already uses a different/);
 	assert.match(linkResultMessage({ code: 'claimed', provider: 'microsoft' }), /belongs to another account/);
-	// An unrecognized code must still say something true rather than render as a raw key.
-	assert.match(linkResultMessage({ code: 'wat', provider: 'microsoft' }), /did not finish/);
+	assert.match(linkResultMessage({ code: 'failed', provider: 'microsoft' }), /did not finish/);
+});
+
+test('an outcome for a service we have no name for still reads as a sentence', () => {
+	// The address named a provider we do not know, so its text was dropped before it got here.
+	// What is said instead is ours, and whole.
+	assert.equal(
+		linkResultMessage({ code: 'linked', provider: '' }),
+		'that service is now linked to your account.');
 });
 
 // ── the methods list ─────────────────────────────────────────────────────
 
-test('linked providers offer removal and unlinked ones offer a link that navigates', async () => {
-	const { dialog } = await open();
+test('linked providers offer removal and unlinked ones offer a form that posts', async () => {
+	const { dialog } = await open({ options: { returnUrl: '/?code=ABC&x=1' } });
 
 	const unlink = dialog.querySelector('button.account-unlink-btn[data-provider="google"]');
 	assert.ok(unlink, 'the linked provider offers a button, because removing posts');
 	assert.equal(unlink!.textContent, 'Remove Google');
 
-	const add = dialog.querySelector('a.account-link-provider[data-provider="microsoft"]');
-	assert.ok(add, 'the unlinked provider offers a link, because it navigates away');
-	assert.equal(add!.getAttribute('href'), '/api/auth/link/microsoft?returnUrl=%2F');
-	// Never a button for something that leaves the page.
-	assert.equal(dialog.querySelectorAll('button.account-link-provider').length, 0);
+	const add = dialog.querySelector('button.account-link-provider[data-provider="microsoft"]') as HTMLButtonElement;
+	assert.ok(add, 'the unlinked provider offers a submit button');
+	assert.equal(add.type, 'submit');
+	assert.equal(add.textContent, 'Add Microsoft');
+
+	// Adding a sign-in method changes the account, so it is never reachable by a GET: the session
+	// cookie is SameSite=Lax and follows a top-level GET from any other site.
+	const form = add.closest('form')!;
+	assert.equal(form.getAttribute('method'), 'post');
+	assert.equal(form.getAttribute('action'), '/api/auth/link/microsoft');
+	const destination = form.querySelector('input[name="returnUrl"]') as HTMLInputElement;
+	assert.equal(destination.type, 'hidden');
+	assert.equal(destination.value, '/?code=ABC&x=1');
+	assert.equal(dialog.querySelectorAll('a[href*="/api/auth/link"]').length, 0);
+
+	// The DOM order is the visual order: the control follows the line it is about, in its row.
+	const row = form.closest('.account-method')!;
+	assert.equal(form.previousElementSibling, row.querySelector('.account-method-line'));
+	assert.equal(form.nextElementSibling, null);
 });
 
 test('the only sign-in method is refused with a spoken reason, never a disabled attribute', async () => {
@@ -173,7 +194,11 @@ test('removing a provider reports it and refreshes the list', async () => {
 	(dialog.querySelector('button.account-unlink-btn[data-provider="microsoft"]') as HTMLButtonElement).click();
 	await settle();
 
-	assert.match(dialog.querySelector('.account-settings-status')!.textContent!, /Microsoft is no longer linked/);
+	// Removing a method ends every other session of the account, so the sentence says so: it is
+	// the reason most people remove one.
+	assert.equal(
+		dialog.querySelector('.account-settings-status')!.textContent,
+		'Microsoft is no longer linked to your account. Your other devices were signed out.');
 	assert.equal(dialog.querySelectorAll('button.account-unlink-btn').length, 1);
 	assert.equal(changed, 1);
 });
@@ -257,6 +282,53 @@ test('a refused username says why, and nothing is reported as changed', async ()
 });
 
 // ── erasing ──────────────────────────────────────────────────────────────
+
+// ── every session at once ────────────────────────────────────────────────
+
+test('signing out everywhere is offered between the sign-in methods and erasing', async () => {
+	const { dialog } = await open();
+
+	const button = dialog.querySelector('#account-signout-everywhere-btn') as HTMLButtonElement;
+	assert.equal(button.textContent, 'Sign out everywhere');
+	const explanation = dialog.querySelector(`#${button.getAttribute('aria-describedby')}`)!;
+	assert.match(explanation.textContent!, /every device and browser, this one included/);
+
+	// Heading, what it does, then the control — and the section sits where it is seen.
+	const heading = explanation.previousElementSibling!;
+	assert.equal(heading.tagName, 'H3');
+	assert.equal(heading.textContent, 'Your sessions');
+	assert.equal(button.previousElementSibling, explanation);
+	assert.equal(heading.previousElementSibling!.id, 'account-last-method-hint');
+	assert.equal(button.nextElementSibling!.textContent, 'Erase your account');
+});
+
+test('signing out everywhere posts, then reports the session is over', async () => {
+	let signedOut = 0;
+	const { dialog, calls } = await open({
+		routes: { '/api/auth/signout/everywhere': { status: 204 } },
+		options: { onSignedOut: () => signedOut++ },
+	});
+
+	(dialog.querySelector('#account-signout-everywhere-btn') as HTMLButtonElement).click();
+	await settle();
+
+	assert.ok(calls.some(c => c.url === '/api/auth/signout/everywhere' && c.method === 'POST'));
+	assert.equal(signedOut, 1);
+});
+
+test('a sign-out everywhere that did not happen says so and leaves the player where they were', async () => {
+	let signedOut = 0;
+	const { dialog } = await open({
+		routes: { '/api/auth/signout/everywhere': { status: 500 } },
+		options: { onSignedOut: () => signedOut++ },
+	});
+
+	(dialog.querySelector('#account-signout-everywhere-btn') as HTMLButtonElement).click();
+	await settle();
+
+	assert.equal(signedOut, 0);
+	assert.match(dialog.querySelector('.account-settings-status')!.textContent!, /did not work/);
+});
 
 test('erasing asks first, and the safe answer holds focus', async () => {
 	// Irreversible, so the confirmation defaults to keeping the account.

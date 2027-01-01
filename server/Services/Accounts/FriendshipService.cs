@@ -333,19 +333,6 @@ public class FriendshipService
 	}
 
 	/// <summary>
-	/// Erases every relationship an account is part of. Called when the account is deleted: a
-	/// friendship is a fact about two people, so leaving half of one behind would keep naming
-	/// somebody who asked to be gone.
-	/// </summary>
-	public async Task ForgetAllAsync(string userId, CancellationToken ct = default)
-	{
-		foreach (var friendship in await _repository.FriendshipsOfAsync(userId, ct))
-		{
-			await _repository.DeleteFriendshipAsync(friendship.PairId, ct);
-		}
-	}
-
-	/// <summary>
 	/// How one side sees a stored relationship. The Declined case is the design in one line: for
 	/// the refuser it is nothing, and for the person refused it still reads as the request they
 	/// sent.

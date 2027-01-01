@@ -397,9 +397,7 @@ public class FriendshipServiceTests
 		await world.Friendships.RespondAsync("u-berto", "ana", accept: true, Now);
 		await world.Friendships.RequestAsync("u-cora", "ana", Now);
 
-		var accounts = new UserAccountService(
-			world.Repository,
-			Microsoft.Extensions.Logging.Abstractions.NullLogger<UserAccountService>.Instance);
+		var accounts = AccountTestSupport.Service(world.Repository);
 		await accounts.DeleteAccountAsync("u-ana", Now);
 
 		Assert.Null(await world.PairAsync("u-ana", "u-berto"));

@@ -50,8 +50,13 @@ Iniciar sesión es opcional. Al hacerlo se crea una cuenta que guarda:
   de tu cuenta para que puedas distinguir los métodos de acceso; Corro no la utiliza para identificar
   una cuenta ni para vincular cuentas entre sí.
 - Por cada método de acceso vinculado, el nombre del proveedor, el identificador opaco que este te
-  asigna, la dirección de correo que haya comunicado y la fecha de vinculación.
+  asigna, la dirección de correo que haya comunicado, si ese proveedor afirma haberla verificado y
+  la fecha de vinculación.
 - Las fechas de creación de la cuenta y del último inicio de sesión.
+- Lo necesario para poder cerrar tus sesiones: un valor aleatorio que debe llevar toda sesión de la
+  cuenta, y los identificadores aleatorios de las sesiones que hayas cerrado, que solo se guardan
+  hasta el momento en que esas sesiones habrían caducado de todos modos. Ninguno dice nada sobre ti
+  ni sobre tu dispositivo.
 
 Corro nunca recibe la contraseña de tu proveedor de inicio de sesión ni conserva su token de acceso.
 Una cuenta se identifica únicamente por el proveedor y su identificador opaco, nunca por la
@@ -269,9 +274,22 @@ políticas.
 ## Borrar una cuenta
 
 Puedes borrar tu cuenta en cualquier momento desde **Tu cuenta**. Se eliminan el perfil de la
-cuenta, las direcciones de correo y los vínculos con todos los métodos de inicio de sesión, y se
-cierra la sesión en el navegador actual. Si más adelante vuelves a entrar con el mismo proveedor,
-se creará otra cuenta.
+cuenta, las direcciones de correo, las amistades y los vínculos con todos los métodos de inicio de
+sesión, y se cierra la sesión de la cuenta en todos los dispositivos. Si más adelante vuelves a
+entrar con el mismo proveedor, se creará otra cuenta.
+
+Dos cosas sobreviven a la cuenta durante un tiempo limitado, y ninguna te identifica:
+
+- **Tu nombre de usuario queda reservado**, para que nadie pueda quedárselo al día siguiente y
+  hacerse pasar por ti. La reserva contiene el nombre de usuario y la fecha en que quedó libre, y ya
+  no remite a ninguna cuenta. Dura treinta días; después cualquiera puede elegir ese nombre.
+- Si habías cambiado de nombre de usuario en los treinta días anteriores al borrado, **una marca
+  guarda la fecha de ese cambio**, para que borrar la cuenta y volver a entrar no sirva para cambiar
+  de nombre de usuario más a menudo que los demás. La marca se guarda bajo un resumen criptográfico
+  irreversible del identificador que tu proveedor de inicio de sesión te asigna, y contiene esa
+  fecha y nada más: ni identificador de cuenta, ni dirección, ni nombre. Se elimina la próxima vez
+  que inicias sesión y deja de servir cuando pasan los treinta días. La misma marca se deja cuando
+  quitas de tu cuenta un único método de inicio de sesión.
 
 Borrar una cuenta **no** elimina los registros compartidos de las mesas. El registro de tu plaza, el
 nombre de jugador que hayas elegido, las acciones de las partidas y los mensajes del chat permanecen

@@ -836,12 +836,12 @@ export class UnifiedGameClient {
 	}
 
 	/**
-	 * Gets a game's state by its ID using the REST API
-	 * Useful for reconnecting to an existing game
+	 * Whether a table still exists and what stage it is at. All the server tells somebody who
+	 * has not proved a seat; the table itself comes from the hub once they have.
 	 */
-	async getGameState(gameId: string): Promise<GameInfo | null> {
+	async getGameSummary(gameId: string): Promise<{ gameId: string; status: string } | null> {
 		try {
-			const response = await fetch(`/api/game/${gameId}`);
+			const response = await fetch(`/api/game/${encodeURIComponent(gameId)}`);
 			if (!response.ok) {
 				if (response.status === 404) {
 					console.warn(`Game ${gameId} not found`);
@@ -849,25 +849,10 @@ export class UnifiedGameClient {
 				}
 				throw new Error(`HTTP Error: ${response.status}`);
 			}
-			const gameDocument = await response.json();
-
-			// Adapt GameDocument to GameInfo
-			return {
-				gameId: gameDocument.gameId || gameDocument.id,
-				hostId: gameDocument.hostId,
-				inviteCode: gameDocument.inviteCode,
-				status: gameDocument.status,
-				maxPlayers: gameDocument.maxPlayers || 4,
-				players: gameDocument.players || [],
-				board: gameDocument.board,
-				language: gameDocument.language,
-				contentLanguages: gameDocument.contentLanguages || [],
-				packageToken: gameDocument.packageToken,
-				teamCount: gameDocument.teamCount,
-				voiceChatEnabled: gameDocument.voiceChatEnabled,
-			} as GameInfo;
+			const summary = await response.json();
+			return { gameId: summary.gameId, status: summary.status };
 		} catch (error) {
-			console.error("Error getting game state:", error);
+			console.error("Error getting game summary:", error);
 			return null;
 		}
 	}

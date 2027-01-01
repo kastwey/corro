@@ -5,19 +5,9 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex, nofollow">
 	<title>Component gallery</title>
-	<script>
-		// Theme before first paint, as the board does: a dark-theme reviewer must not see the page
-		// flash light, and the Axe audit of the first settled state must see the real theme.
-		(function () {
-			try {
-				var stored = localStorage.getItem('corro-theme');
-				var theme = stored === 'dark' || stored === 'light'
-					? stored
-					: (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-				document.documentElement.setAttribute('data-theme', theme);
-			} catch (e) { /* the toggle applies it once the script runs */ }
-		})();
-	</script>
+	<!-- The theme before the first paint, as a classic (render-blocking) script: the
+		 Content-Security-Policy allows no inline script. -->
+	<script src="gallery/themeBeforePaint.js"></script>
 	<!-- The same stylesheets the widgets wear in the lobby and on the board, so a story looks and
 		 measures (focus rings, contrast, target sizes) exactly as the real thing does. -->
 	<link rel="stylesheet" href="css/theme.css">

@@ -15,20 +15,51 @@ export interface I18nConfig {
 
 const unsafeTranslationKeys = new Set(['__proto__', 'prototype', 'constructor']);
 
-/** Copies a package translation tree while dropping keys that can mutate object prototypes. */
-export function sanitizePackageTranslations(value: unknown): Record<string, unknown> {
+/**
+ * Top-level namespaces of the app's own bundle that a package has no business in: the lobby, the
+ * account and table pages, the privacy text, the operator's branding, server error messages. A
+ * package bundle is merged OVER the app's, so without this an uploaded package could reword any
+ * of them for everybody at its table (and for anybody who merely looks the table up in the lobby).
+ *
+ * `game` is deliberately absent: a package legitimately renames game vocabulary and announcements
+ * there, so those strings are untrusted wherever they are displayed and every HTML sink escapes
+ * them (`htmlSinks.test.ts` keeps it that way).
+ */
+export const ENGINE_ONLY_NAMESPACES: ReadonlySet<string> = new Set([
+	'accessibility', 'account', 'branding', 'common', 'footer', 'language', 'lobby', 'privacyPage',
+	'serverErrors', 'session', 'table',
+]);
+
+function copyTranslationTree(value: unknown, refused: ReadonlySet<string>): Record<string, unknown> {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
 
 	const safe: Record<string, unknown> = Object.create(null);
 	for (const [key, child] of Object.entries(value)) {
-	if (unsafeTranslationKeys.has(key)) continue;
+	if (refused.has(key)) continue;
 	if (typeof child === 'string' || typeof child === 'number' || typeof child === 'boolean') {
 		safe[key] = child;
 	} else if (child && typeof child === 'object' && !Array.isArray(child)) {
-		safe[key] = sanitizePackageTranslations(child);
+		safe[key] = copyTranslationTree(child, unsafeTranslationKeys);
 	}
 	}
 	return safe;
+}
+
+/**
+ * Copies a package translation tree while dropping keys that can mutate object prototypes (at
+ * every depth) and the engine-only namespaces (at the root, where they are namespaces).
+ */
+export function sanitizePackageTranslations(value: unknown): Record<string, unknown> {
+	return copyTranslationTree(value, new Set([...unsafeTranslationKeys, ...ENGINE_ONLY_NAMESPACES]));
+}
+
+/**
+ * The language cookie as written to `document.cookie`. `SameSite=Lax` keeps it off cross-site
+ * subrequests, and on an https page it is `Secure` so it never travels over plain http. (A page
+ * served over http, as in local development, cannot set a Secure cookie at all.)
+ */
+export function languageCookie(name: string, language: string, expires: Date, secure: boolean): string {
+	return `${name}=${encodeURIComponent(language)}; expires=${expires.toUTCString()}; path=/; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
 
 export class I18nBinder {
@@ -102,7 +133,7 @@ export class I18nBinder {
 	private saveLanguageToCookie(language: string): void {
 	const expires = new Date();
 	expires.setFullYear(expires.getFullYear() + 1);
-	document.cookie = `${this.LANGUAGE_COOKIE}=${encodeURIComponent(language)}; expires=${expires.toUTCString()}; path=/`;
+	document.cookie = languageCookie(this.LANGUAGE_COOKIE, language, expires, window.location.protocol === 'https:');
 	}
 
 	/**
@@ -228,7 +259,8 @@ export class I18nBinder {
 	/**
 	* Merges an uploaded package's own translations over the app's, so a package game can use its
 	* own i18n keys (group names, square/card text…). Fetches /api/packages/{token}/i18n/{lang} for
-	* each supported language and adds it to the 'translation' namespace; package keys win on
+	* each supported language and adds it to the 'translation' namespace; outside the engine-only
+	* namespaces (see ENGINE_ONLY_NAMESPACES), which are dropped, package keys win on
 	* conflict. Safe to call once the game's package token is known.
 	*/
 	async loadPackageResources(token: string): Promise<void> {

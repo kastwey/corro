@@ -22,6 +22,8 @@ namespace CorroServer.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/friends")]
+[RequireAccount]
+[RequestSizeLimit(AccountApiLimits.MaxBodyBytes)]
 public class FriendsController : ControllerBase
 {
 	private readonly FriendshipService _friendships;
@@ -44,6 +46,9 @@ public class FriendsController : ControllerBase
 		_users = users;
 	}
 
+	/// <summary>The signed-in account; every action here is behind <see cref="RequireAccountAttribute"/>.</summary>
+	private string AccountId => RequireAccountAttribute.AccountOf(this);
+
 	/// <summary>
 	/// One entry in the player's own list.
 	///
@@ -65,11 +70,7 @@ public class FriendsController : ControllerBase
 	[HttpGet]
 	public async Task<ActionResult<object>> GetFriends(CancellationToken ct)
 	{
-		if (SessionPrincipal.UserId(User) is not { Length: > 0 } userId)
-		{
-			return Unauthorized();
-		}
-
+		var userId = AccountId;
 		var entries = await _friendships.ListAsync(userId, ct);
 		var friends = new List<FriendEntry>();
 		foreach (var entry in entries)
@@ -93,11 +94,7 @@ public class FriendsController : ControllerBase
 	public async Task<IActionResult> RequestFriendship(
 		[FromBody] HandleRequest request, CancellationToken ct)
 	{
-		if (SessionPrincipal.UserId(User) is not { Length: > 0 } userId)
-		{
-			return Unauthorized();
-		}
-
+		var userId = AccountId;
 		var outcome = await _friendships.RequestAsync(
 			userId, request?.Handle ?? string.Empty, DateTime.UtcNow, ct);
 
@@ -129,11 +126,7 @@ public class FriendsController : ControllerBase
 	public async Task<IActionResult> RequestFromTable(
 		[FromBody] TableRequest request, CancellationToken ct)
 	{
-		if (SessionPrincipal.UserId(User) is not { Length: > 0 } userId)
-		{
-			return Unauthorized();
-		}
-
+		var userId = AccountId;
 		if (request is null)
 		{
 			return BadRequest(new { code = "NO_SUCH_SEAT" });
@@ -196,11 +189,7 @@ public class FriendsController : ControllerBase
 	[HttpDelete("{handle}")]
 	public async Task<IActionResult> RemoveFriend(string handle, CancellationToken ct)
 	{
-		if (SessionPrincipal.UserId(User) is not { Length: > 0 } userId)
-		{
-			return Unauthorized();
-		}
-
+		var userId = AccountId;
 		return await _friendships.RemoveFriendAsync(userId, handle, ct)
 			? NoContent()
 			: NotFound(new { code = "NO_SUCH_FRIENDSHIP" });
@@ -208,8 +197,13 @@ public class FriendsController : ControllerBase
 
 	/// <summary>
 	/// The table a friend is sitting at, if it is one this reader could join: waiting, with room,
-	/// and not one they are already at. Read from the live session registry rather than by querying
-	/// games, so it costs nothing per friend and cannot name a table nobody is actually at.
+	/// and not one they are already at. Found through the friend's LIVE connections, so it cannot
+	/// name a table nobody is actually at, and read from the live session first, as
+	/// <see cref="RequestFromTable"/> does.
+	///
+	/// Nothing at all for a friend who chose to be seen by nobody. A table id here says "connected,
+	/// right now, and where" — more than the presence list ever publishes — and "nobody" is
+	/// promised to mean friends too.
 	/// </summary>
 	private async Task<string?> JoinableTableOfAsync(
 		string handle, string readerId, CancellationToken ct)
@@ -217,7 +211,7 @@ public class FriendsController : ControllerBase
 		var friend = await _users.GetUserAsync(
 			(await _users.GetHandleClaimAsync(PlayerHandle.Normalize(handle), ct))?.UserId
 				?? string.Empty, ct);
-		if (friend is null)
+		if (friend is null || !ReachRules.IsVisibleTo(friend, FriendshipService.Relationship.Friends))
 		{
 			return null;
 		}
@@ -229,7 +223,9 @@ public class FriendsController : ControllerBase
 				continue;
 			}
 
-			var game = await _games.LoadGameAsync(gameId);
+			var game = _sessions.TryGetDocument(gameId, out var live)
+				? live
+				: await _games.LoadGameAsync(gameId);
 			if (game is null || !game.HasRoom)
 			{
 				continue;
@@ -248,11 +244,7 @@ public class FriendsController : ControllerBase
 	private async Task<IActionResult> Respond(
 		HandleRequest? request, bool accept, CancellationToken ct)
 	{
-		if (SessionPrincipal.UserId(User) is not { Length: > 0 } userId)
-		{
-			return Unauthorized();
-		}
-
+		var userId = AccountId;
 		var outcome = await _friendships.RespondAsync(
 			userId, request?.Handle ?? string.Empty, accept, DateTime.UtcNow, ct);
 

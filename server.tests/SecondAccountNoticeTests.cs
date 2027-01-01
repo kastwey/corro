@@ -19,7 +19,7 @@ namespace CorroServer.Tests;
 public class SecondAccountNoticeTests
 {
 	private static UserAccountService NewService(InMemoryUserRepository repository) =>
-		new(repository, NullLogger<UserAccountService>.Instance);
+		AccountTestSupport.Service(repository);
 
 	private static ExternalIdentity Identity(
 		string issuer, string subject, string? email, bool verified) =>

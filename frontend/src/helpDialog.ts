@@ -5,6 +5,7 @@
  */
 
 import { dialogManager } from './dialogManager.js';
+import { escapeHtml } from './escapeHtml.js';
 import { tSync } from './i18nBinder.js';
 import { TYPING_COMMAND_PREFIX, type HelpShortcut } from './shortcuts.js';
 import { humanizeKey } from './keyLabels.js';
@@ -114,11 +115,6 @@ export function describeCommand(cmd: string, args: any, family?: string): string
 	}
 }
 
-function escapeHtml(s: string): string {
-	return s.replace(/[&<>"']/g, c =>
-		({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
-}
-
 /** One shortcut row: an already-humanized key label and its localized description. */
 function shortcutRow(keyLabel: string, desc: string): string {
 	return `<tr><th scope="row" class="help-shortcuts__key"><kbd>${escapeHtml(keyLabel)}</kbd></th>`
@@ -199,8 +195,8 @@ export function showHelpDialog(keyMap: Record<string, any>, opts?: ShortcutOptio
 		<table class="help-shortcuts">
 			<thead>
 				<tr>
-					<th scope="col">${tSync('game.help_col_key')}</th>
-					<th scope="col">${tSync('game.help_col_action')}</th>
+					<th scope="col">${escapeHtml(tSync('game.help_col_key'))}</th>
+					<th scope="col">${escapeHtml(tSync('game.help_col_action'))}</th>
 				</tr>
 			</thead>
 			<tbody>${rows}</tbody>
@@ -208,7 +204,7 @@ export function showHelpDialog(keyMap: Record<string, any>, opts?: ShortcutOptio
 
 	dialogManager.show({
 		title: tSync('game.help_title'),
-		content,
+		contentHtml: content,
 		className: 'dialog-help',
 		// Reading dialog: the table must be browseable with the screen reader's virtual
 		// cursor from the moment it opens (no role="application" anywhere inside).

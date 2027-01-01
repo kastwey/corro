@@ -34,7 +34,7 @@ function openerButton(id = 'add-bot-btn'): HTMLButtonElement {
 function showSimple(): void {
 	dialogManager.show({
 		title: 'Bot',
-		content: '<p>name</p>',
+		contentHtml: '<p>name</p>',
 		buttons: [{ label: 'Add', variant: 'primary', action: () => dialogManager.close() }],
 	});
 }
@@ -106,7 +106,7 @@ test('returnFocusTo restores to the named control even when it never held DOM fo
 	assert.notEqual(document.activeElement, btn, 'the opener is NOT focused at open time');
 
 	dialogManager.show({
-		title: 'Bot', content: '<p>name</p>', returnFocusTo: 'add-bot-btn',
+		title: 'Bot', contentHtml: '<p>name</p>', returnFocusTo: 'add-bot-btn',
 		buttons: [{ label: 'Add', variant: 'primary', action: () => dialogManager.close() }],
 	});
 	dialogManager.close();
@@ -117,7 +117,7 @@ test('returnFocusTo restores to the named control even when it never held DOM fo
 test('returnFocusTo survives a re-render that swapped the control (by id)', () => {
 	const btn = openerButton('add-bot-btn');
 	dialogManager.show({
-		title: 'Bot', content: '<p>name</p>', returnFocusTo: 'add-bot-btn',
+		title: 'Bot', contentHtml: '<p>name</p>', returnFocusTo: 'add-bot-btn',
 		buttons: [{ label: 'Add', variant: 'primary', action: () => dialogManager.close() }],
 	});
 	btn.remove();

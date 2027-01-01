@@ -6,6 +6,7 @@
 // RovingToolbarList model with the notifications and manage-properties lists.
 // Ctrl+P (and the Ctrl+F6 panel cycle) focuses the row of the player whose turn it is.
 
+import { safeCssColor } from './safeColor.js';
 import { tokenIconHtml } from './tokenIcons.js';
 import { tSync, money } from './i18nBinder.js';
 import { RovingToolbarList } from './accessibleList.js';
@@ -224,7 +225,7 @@ export class PlayerPanel {
 			refs.token.dataset.token = p.token;
 			refs.token.innerHTML = tokenIconHtml(p.token);
 		}
-		const tokenBg = p.color ?? '';
+		const tokenBg = safeCssColor(p.color, '');
 		if (refs.token.style.background !== tokenBg) refs.token.style.background = tokenBg;
 
 		if (refs.nameText.textContent !== p.name) refs.nameText.textContent = p.name;
@@ -266,7 +267,7 @@ export class PlayerPanel {
 				refs.money.className = 'player-card__money player-card__seat';
 			}
 			if (refs.money.textContent !== seatName) refs.money.textContent = seatName;
-			const color = p.color ?? '';
+			const color = safeCssColor(p.color, '');
 			if (refs.money.style.getPropertyValue('--seat-color') !== color) {
 				refs.money.style.setProperty('--seat-color', color);
 			}

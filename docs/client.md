@@ -171,6 +171,27 @@ Everything spoken or shown is a **translation key**, resolved by i18next against
 neutral words ("piece" → "module") without touching code. Both locales must always define
 every key — the translation-parity tests enforce it.
 
+That power is fenced on both sides, because a package is an upload:
+
+- **Where a package may speak.** Its bundle is merged over the `game` vocabulary and its own
+  namespaces (`cards`, `squares`, `tokens`…), never over the app's other namespaces — the
+  lobby, the account and table pages, the privacy text, server errors, branding.
+  `sanitizePackageTranslations` (`i18nBinder.ts`) drops those at the root
+  (`ENGINE_ONLY_NAMESPACES`), so a package cannot reword "Leave the table" for everybody.
+- **Every translation is untrusted text.** i18next does not escape (`escapeValue: false`), and a
+  `game.*` string may be a package's. Write it with `textContent`; where markup is genuinely
+  built as a string, wrap every interpolated value in the shared `escapeHtml()`
+  (`escapeHtml.ts`, the only escaper). A dialog takes `message` (plain text) or
+  `contentElement`; `contentHtml` is the one option that is parsed as markup, and its caller
+  escapes. A colour that arrives as data goes through `safeCssColor()` (`safeColor.ts`) before
+  it reaches any `style` — escaping stops markup, not `url(...)`.
+  `frontend/test/htmlSinks.test.ts` follows every value into `innerHTML`, `contentHtml` and
+  `style` with the type checker and fails on one that is neither a literal, a number, escaped,
+  nor from its short list of reviewed producers.
+- **No inline script.** The pages run under a Content-Security-Policy with `script-src 'self'`,
+  so a script that must run before the first paint (the board's language, the default page's
+  language redirect) is a classic script file named from `<head>`, never an inline block.
+
 The **lobby** is not translated in the browser at all: `localizePages.js` emits one
 pre-translated copy per language at build time, the default at `/` and every other at
 `/<locale>/`. A language is therefore a URL, and the selector navigates to it rather than

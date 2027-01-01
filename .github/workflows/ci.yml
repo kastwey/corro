@@ -209,40 +209,6 @@ jobs:
           # would claim to be the first update of its day (build-version.ps1 refuses outright).
           fetch-depth: 0
 
-      - name: Log in to Azure with OIDC
-        if: steps.freshness.outputs.deploy == 'true'
-        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      # The daily retention worker runs inside the existing S1 App Service so it can coordinate
-      # with live SignalR sessions. Keep the worker resident; this changes no app settings or secrets.
-      - name: Ensure scheduled retention stays active
-        if: steps.freshness.outputs.deploy == 'true'
-        run: |
-          set -euo pipefail
-          always_on="$(az webapp config show \
-            --resource-group "$AZURE_RESOURCE_GROUP" \
-            --name "$AZURE_WEBAPP_NAME" \
-            --query alwaysOn \
-            --output tsv \
-            --only-show-errors)"
-          if [[ "$always_on" != "true" ]]; then
-            always_on="$(az webapp config set \
-              --resource-group "$AZURE_RESOURCE_GROUP" \
-              --name "$AZURE_WEBAPP_NAME" \
-              --always-on true \
-              --query alwaysOn \
-              --output tsv \
-              --only-show-errors)"
-          fi
-          if [[ "$always_on" != "true" ]]; then
-            echo "::error::App Service Always On was not enabled."
-            exit 1
-          fi
-
       # The hidden, non-distributable packages live in their private repository. Production always
       # ships its main; the resulting application is never uploaded as a GitHub artifact.
       - name: Restore hidden packages
@@ -365,6 +331,46 @@ jobs:
             cd "$publish_dir"
             zip -q -r "$RUNNER_TEMP/corro.zip" .
           )
+
+      # Azure is signed in to HERE, after everything that runs third-party code: the npm install,
+      # the package CLI, the tests, the publish and the engine download. The identity can read the
+      # application's settings — its database, storage and sign-in secrets — so a compromised
+      # build dependency must not find a signed-in CLI waiting for it. (The job can still mint an
+      # OIDC token at any step, since the built application cannot be handed to a separate job
+      # without publishing the hidden packages as an artifact; this closes the easy half.)
+      - name: Log in to Azure with OIDC
+        if: steps.freshness.outputs.deploy == 'true'
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The daily retention worker runs inside the existing S1 App Service so it can coordinate
+      # with live SignalR sessions. Keep the worker resident; this changes no app settings or secrets.
+      - name: Ensure scheduled retention stays active
+        if: steps.freshness.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          always_on="$(az webapp config show \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$AZURE_WEBAPP_NAME" \
+            --query alwaysOn \
+            --output tsv \
+            --only-show-errors)"
+          if [[ "$always_on" != "true" ]]; then
+            always_on="$(az webapp config set \
+              --resource-group "$AZURE_RESOURCE_GROUP" \
+              --name "$AZURE_WEBAPP_NAME" \
+              --always-on true \
+              --query alwaysOn \
+              --output tsv \
+              --only-show-errors)"
+          fi
+          if [[ "$always_on" != "true" ]]; then
+            echo "::error::App Service Always On was not enabled."
+            exit 1
+          fi
 
       - name: Deploy to Azure App Service
         if: steps.freshness.outputs.deploy == 'true'

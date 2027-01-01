@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { setupDom, installFakeI18next } from './helpers/dom.js';
 import {
-	parseSession, parseProviders, signInPath, linkPath, providerName, signedInText,
-	fetchSession, fetchProviders, signOut, initAccountBar, SIGNED_OUT,
+	parseSession, parseProviders, signInPath, linkAction, providerName, signedInText,
+	fetchSession, fetchProviders, signOut, signOutEverywhere, initAccountBar, SIGNED_OUT,
+	parseReturnOutcome, RETURN_OUTCOME_PARAMS, LINK_RESULT_CODES,
 	unlinkProvider, deleteAccount, MAX_USERNAME_LENGTH,
 } from '../src/account.js';
 
@@ -145,10 +146,95 @@ function respondWith(status: number) {
 	return { impl, calls };
 }
 
-test('linkPath points at the link route, not the sign-in one', () => {
-	// Confusing the two would sign the visitor in as the provider's owner instead of adding it to
-	// the account they are already using.
-	assert.equal(linkPath('microsoft', '/'), '/api/auth/link/microsoft?returnUrl=%2F');
+test('a link starts at the link route, and carries nothing in its address', () => {
+	// Confusing the two routes would sign the visitor in as the provider's owner instead of adding
+	// it to the account they are already using. And the address is only a form's action: a link
+	// with a query string would be a GET, which the Lax session cookie follows from any site.
+	assert.equal(linkAction('microsoft'), '/api/auth/link/microsoft');
+	assert.equal(linkAction('a b/c'), '/api/auth/link/a%20b%2Fc');
+});
+
+// ── what the address bar reports ─────────────────────────────────────────
+//
+// Anybody can write a link to this site with whatever they like in its query string, so none of
+// it is ever shown: every value is matched against a closed list, and what does not match is
+// dropped rather than echoed into a sentence the site appears to be saying.
+
+const outcomeOf = (query: string) => parseReturnOutcome(new URLSearchParams(query));
+
+test('an address with no outcome in it reports nothing', () => {
+	assert.deepEqual(outcomeOf('code=ABC'), { signInFailed: false, link: null, secondAccount: null, merged: null });
+});
+
+test('a real link outcome comes through as the server sent it', () => {
+	for (const code of LINK_RESULT_CODES) {
+		assert.deepEqual(outcomeOf(`linkResult=${code}&linkProvider=microsoft`).link, { code, provider: 'microsoft' });
+	}
+	assert.equal(outcomeOf('signInError=1').signInFailed, true);
+	assert.equal(outcomeOf('signInError=yes').signInFailed, false);
+});
+
+test('a link outcome nobody defined reads as a failure, never as its own text', () => {
+	assert.deepEqual(
+		outcomeOf('linkResult=You+won+a+prize&linkProvider=google').link,
+		{ code: 'failed', provider: 'google' });
+});
+
+test('a provider name from the address is used only when it is one of ours', () => {
+	const forged = 'Your+account+is+locked.+Call+555-0100';
+	assert.equal(outcomeOf(`linkResult=linked&linkProvider=${forged}`).link!.provider, '');
+	assert.equal(outcomeOf('linkResult=linked').link!.provider, '');
+	// Not even a well-formed slug, if nothing is translated for it.
+	assert.equal(outcomeOf('linkResult=linked&linkProvider=github').link!.provider, '');
+});
+
+test('the second-account notice is dropped whole unless every service in it is known', () => {
+	assert.deepEqual(
+		outcomeOf('secondAccount=1&newProvider=microsoft&existingProviders=google,apple,google').secondAccount,
+		{ newProvider: 'microsoft', existingProviders: ['google', 'apple'] });
+	// Unknown entries are removed from the list; with none left there is nothing true to say.
+	assert.deepEqual(
+		outcomeOf('secondAccount=1&newProvider=microsoft&existingProviders=evil+corp,google').secondAccount,
+		{ newProvider: 'microsoft', existingProviders: ['google'] });
+	assert.equal(outcomeOf('secondAccount=1&newProvider=microsoft&existingProviders=evil+corp').secondAccount, null);
+	assert.equal(outcomeOf('secondAccount=1&newProvider=evil+corp&existingProviders=google').secondAccount, null);
+	assert.equal(outcomeOf('newProvider=microsoft&existingProviders=google').secondAccount, null);
+});
+
+test('the merged notice takes a known service and a bounded whole number of tables', () => {
+	assert.deepEqual(
+		outcomeOf('merged=1&linkProvider=google&existingProviders=microsoft&mergedTables=3').merged,
+		{ provider: 'google', existingProviders: ['microsoft'], tables: 3 });
+	const tables = (value: string) => outcomeOf(`merged=1&linkProvider=google&mergedTables=${value}`).merged!.tables;
+	assert.equal(tables('999999999999'), 999);
+	assert.equal(tables('-4'), 0);
+	assert.equal(tables('2.5'), 0);
+	assert.equal(tables('1e3'), 999);
+	assert.equal(tables('lots'), 0);
+	assert.equal(tables(''), 0);
+	assert.equal(outcomeOf('merged=1&linkProvider=evil+corp&mergedTables=3').merged, null);
+});
+
+test('every marker the parser reads is one the lobby removes from the address', () => {
+	// Otherwise a reload would replay a stale outcome. The list is the one the lobby iterates.
+	const source = readFileSync(
+		join(dirname(fileURLToPath(import.meta.url)), '../src/account.ts'), 'utf8');
+	const read = [...source.matchAll(/params\.get\('([A-Za-z]+)'\)/g)].map(m => m[1]);
+	assert.ok(read.length >= RETURN_OUTCOME_PARAMS.length);
+	for (const name of read) {
+		assert.ok((RETURN_OUTCOME_PARAMS as readonly string[]).includes(name), `${name} is read but never removed`);
+	}
+});
+
+test('the lobby reads the outcome through the parser and nowhere else', () => {
+	// The wiring this whole section depends on: one raw read of these markers in the lobby and the
+	// closed lists above protect nothing.
+	const lobby = readFileSync(
+		join(dirname(fileURLToPath(import.meta.url)), '../src/lobby/index.ts'), 'utf8');
+	assert.match(lobby, /parseReturnOutcome\(new URLSearchParams\(window\.location\.search\)\)/);
+	for (const name of RETURN_OUTCOME_PARAMS) {
+		assert.ok(!lobby.includes(`'${name}'`), `the lobby reads ${name} by hand`);
+	}
 });
 
 test('unlink maps each server answer to a distinct outcome', async () => {
@@ -184,6 +270,15 @@ test('sign-out posts and reports whether it worked', async () => {
 	const { impl, calls } = fakeFetch({ '/api/auth/signout': {} });
 	assert.equal(await signOut(impl), true);
 	assert.deepEqual(calls, [{ url: '/api/auth/signout', method: 'POST' }]);
+});
+
+test('signing out everywhere posts to its own route and reports whether it worked', async () => {
+	const { impl, calls } = fakeFetch({ '/api/auth/signout/everywhere': {} });
+	assert.equal(await signOutEverywhere(impl), true);
+	assert.deepEqual(calls, [{ url: '/api/auth/signout/everywhere', method: 'POST' }]);
+	assert.equal(await signOutEverywhere(fakeFetch({}).impl), false);
+	const dead = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+	assert.equal(await signOutEverywhere(dead), false);
 });
 
 // ── rendering ────────────────────────────────────────────────────────────

@@ -25,12 +25,12 @@ test('starts empty: no codes, no header value, nothing held', () => {
 });
 
 test('addUnlockCode persists a normalized, de-duplicated code', () => {
-	addUnlockCode('  OnlyWithBlinds ');
-	assert.deepEqual(getUnlockCodes(), ['onlywithblinds']);      // trimmed + lower-cased
-	addUnlockCode('ONLYWITHBLINDS');                             // same code, different case
-	assert.deepEqual(getUnlockCodes(), ['onlywithblinds']);      // → no duplicate
-	assert.equal(hasUnlockCode('onlywithblinds'), true);
-	assert.equal(hasUnlockCode(' onlywithblinds '), true);       // membership is forgiving too
+	addUnlockCode('  Example-Code ');
+	assert.deepEqual(getUnlockCodes(), ['example-code']);      // trimmed + lower-cased
+	addUnlockCode('EXAMPLE-CODE');                               // same code, different case
+	assert.deepEqual(getUnlockCodes(), ['example-code']);      // → no duplicate
+	assert.equal(hasUnlockCode('example-code'), true);
+	assert.equal(hasUnlockCode(' example-code '), true);       // membership is forgiving too
 });
 
 test('a blank code is ignored', () => {

@@ -66,13 +66,28 @@ the login that started this, and the older is the one whose id other things alre
 1. **Seats move first** (`ReassignSeatsAsync`). Only the owner changes — the player id, the secret
    and the re-entry code are untouched, so nobody at the table sees anything and a browser mid-game
    carries on.
-2. **Then the logins are re-pointed** at the survivor, one at a time. A provider the survivor
-   already has is dropped rather than adopted: an account holds at most one login per provider.
-3. **The empty account is deleted last.**
+2. **Then the logins are re-pointed** at the survivor, one at a time (`ReplaceIdentityLinkAsync`:
+   the mapping already exists, so "create if absent" would hand the old one straight back and the
+   login would go on opening the account about to be deleted). A provider the survivor already has
+   is dropped rather than adopted: an account holds at most one login per provider.
+3. **The survivor takes what the other account had that it lacks**, in one conditional write: the
+   adopted logins, the union of both lists of unlock codes, a username if it has none, and the
+   accessibility choices if it never made any. **Where both made a choice, the survivor's stands** —
+   visibility and who may write to it above all, so nobody who hid is published by joining their
+   accounts.
+4. **The absorbed username** is moved to the survivor if the survivor took it. Otherwise its claim
+   is *released* under the usual cooldown with the survivor as previous owner, so the survivor
+   alone may take it back and nobody else can pick it up to impersonate them. It is never left
+   pointing at the deleted account, which would burn the name for ever.
+5. **Friendships follow** (`MoveFriendshipsAsync`): each is rewritten for the survivor. Where both
+   accounts knew the same person, an accepted friendship beats a pending request; one between the
+   two accounts themselves is removed.
+6. **The empty account is deleted last**, and **every session of both accounts ends**; the browser
+   that did the merge is handed a new one.
 
 That order is chosen so a failure part-way through loses nothing. Interrupted after (1), the
 survivor has gained tables and the loser still has its login. Interrupted during (2), the moved
-logins open the survivor and the rest still open the loser. Interrupted before (3), an account with
+logins open the survivor and the rest still open the loser. Interrupted before (6), an account with
 no logins is unreachable but holds nothing. The reverse order would strand tables under an account
 nobody can sign into, which is the one outcome worth engineering against.
 
@@ -85,7 +100,24 @@ nobody can sign into, which is the one outcome worth engineering against.
   so acting on an unverified one would let a stranger with their own tenant ask this service
   whether *you* have an account here. Answering that is account enumeration, and it is the one way
   a helpful notice could become a leak.
-- **another account actually holds it.**
+- **another account holds it, on a login whose provider verified it too** (`LinkedIdentity.
+  EmailVerified`, recorded at each sign-in). Otherwise the leak runs the other way: an account made
+  with an address somebody merely typed would be presented to the address's real owner as "the
+  account you already had".
+
+Who is believed about verification is decided per provider, in `ExternalClaimMapping`, and is
+deliberately conservative:
+
+| Provider | `email_verified` | Why |
+| --- | --- | --- |
+| Google | Mapped from the userinfo document. | Google states it for every account. |
+| Apple | Read from the ID token, whose claims the handler copies as they are. | Apple states it. Not exercised against the live service by any test here. |
+| Microsoft | **Never.** | The handler reads the Graph profile, whose addresses are directory attributes with no verification claim. Nothing invents one. |
+
+So a Microsoft sign-in never triggers the notice and a Microsoft-only account is never named by
+it. Until this mapping existed the claim was read and never mapped, so the notice could not fire in
+production at all. An address longer than the forty characters stored is never compared: two
+different long addresses would share their first forty.
 
 ## Linking a second provider
 
@@ -100,10 +132,22 @@ An account holds **at most one login per provider**. That is a deliberate simpli
 the settings screen show a single row per provider and lets "remove Google" mean exactly one thing.
 Linking a second Google login to an account that already has one is refused.
 
+**Starting a link is a POST**, from a form in the settings (`linkAction` in `account.ts`; the
+return address travels in the form body). It used to be a link, and that was a takeover: the
+session cookie is `SameSite=Lax`, so it rides along on a top-level GET from any site, and a page
+that pointed a signed-in player at `/api/auth/link/…` could attach an attacker's login to their
+account with no click of theirs. Signing IN stays a GET, because it acts on no existing account.
+
 Because a provider round-trip is a full page navigation, the outcome has nowhere to live but the
 URL. The server appends `linkResult` and `linkProvider` markers to the return destination; the lobby
 turns them into a translated sentence, reopens the settings dialog where the player started, and
 strips the markers so a reload cannot replay a stale outcome.
+
+The address bar is also something **anybody can write**, so nothing from it is ever shown.
+`parseReturnOutcome` (`account.ts`) is the only reader: a result code is matched against the closed
+list of outcomes, a provider against the slugs that have a translated name, a table count against
+a bounded whole number. What does not match is dropped — a notice about a service we do not know
+is not shown at all — and never echoed into a sentence the site appears to be saying.
 
 ### Removing a provider, and the guard that matters
 
@@ -120,6 +164,38 @@ Order matters in the write: the account document drops the identity **first**, t
 deleted. If the second step fails, sign-in finds a mapping the account no longer lists and re-records
 it, which is recoverable. The reverse order would leave the account advertising a provider that can
 no longer resolve to it.
+
+Removing a way in also **ends every session of the account** (see the session section): the reason
+to remove a provider is very often that somebody else had it. The browser that did it is handed a
+new session; the settings say that other devices were signed out.
+
+### Two requests at once
+
+Every change to an account is read-modify-write, and the store is shared by every request and every
+server instance. Without a check that what was read is still what is stored, the guard above
+protects nothing: two removals both read "two methods", both pass, and the account is left with
+none. So:
+
+- **Every account write is conditional** on the document's ETag (`TryReplaceUserAsync`), through one
+  helper, `MutateUserAsync`: read, apply a *pure* change, write if unchanged, otherwise read again
+  and re-apply — up to six times, then `AccountConcurrencyException`. Guards live INSIDE the change,
+  so they are re-evaluated against the document that is actually stored. `UpsertUserAsync` remains
+  only for creating an account and healing a missing one.
+- **A username is claimed before the account wears it**, and the claim is the lock: created
+  atomically, taken over conditionally. A request that claimed a name and then lost the account
+  write **gives the claim back**, so one player asking for several names at once ends up holding
+  one, not all of them.
+- **The account is the truth about a claim.** A claim whose holder no longer exists, or wears
+  another name, locks nothing once `PlayerHandle.ClaimSettleTime` has passed since it was made —
+  long enough for the request that made it to finish. This is what makes a crash between the two
+  writes harmless instead of burning a name.
+- **A sign-in that lands in the middle of a removal** would re-record the login being removed (it
+  looks exactly like an interrupted link). Both sides re-check afterwards and take it back off.
+
+`InMemoryUserRepository` models the same conflicts (a stale ETag is refused), so the tests in
+`AccountConcurrencyTests` interleave a second request between the first one's read and its write
+and assert the outcome. **The Cosmos side of this is exercised only by the emulator-backed
+integration tests**, which skip when the emulator is not running.
 
 ## Storage: two containers, because two different keys
 
@@ -176,9 +252,56 @@ Settings that should follow a player live on the account document, each with a P
 `/visibility`, `/message-policy` and `/accessibility`. The last one is null until the player has
 chosen, which is what lets the browser's own choice be adopted (see `accessibilitySettings.ts`).
 
-The principal carries **only** the account id. Everything else — username, address, linked
-providers — is read from the account document per request, so a renamed account is correct
-immediately instead of after the session expires.
+The principal carries the account id, the account's **session stamp** and this session's own id —
+nothing about the person. Everything else — username, address, linked providers — is read from the
+account document per request, so a renamed account is correct immediately instead of after the
+session expires.
+
+### Ending a session, and ending all of them
+
+A cookie that only the browser can throw away is not a session that can be ended: a copy of it goes
+on opening the account, and renewing itself, for as long as somebody uses it. So the server can
+refuse a cookie it issued, and does, on every request (`AccountSessions`, wired as the cookie
+scheme's `OnValidatePrincipal`):
+
+- The account document holds a **session stamp**. A cookie is honoured only while it carries the
+  current one. Replacing the stamp ends every session at once, which is what *Sign out everywhere*
+  (`POST /api/auth/signout/everywhere`), removing a sign-in method and joining two accounts do.
+  Erasing the account removes the document, which ends them the same way.
+- The account document also lists the **sessions that were signed out one at a time** (their ids,
+  kept only as long as the cookie could have lived, twenty at most — past that the stamp is
+  replaced instead). That is what makes an ordinary sign-out real: `POST /api/auth/signout` ends
+  THAT session on the server, so a copy of its cookie is dead too, and no other device notices.
+- A cookie issued **before** any of this carries no stamp and matches an account that has never had
+  one, so deploying it signs nobody out. Such a cookie cannot be singled out, so signing it out ends
+  every session of the account.
+
+The answer is cached per account for `AccountSessions.CacheLifetime` (one minute), so a signed-in
+request does not cost a storage read. The server that ended a session refuses it immediately;
+**another instance may go on honouring it for up to that minute.** That bound is the price of not
+reading the account on every request, and it is the number to change if it is ever too long.
+
+If the store cannot be read, the request is treated as anonymous and the cookie is **kept**: an
+outage must not sign everybody out for good.
+
+A SignalR connection authenticates once, at the handshake, and then lives for hours. Hub code must
+therefore ask `AccountSessions.ActiveUserId(Context.User)` rather than read the account id from the
+principal: it answers from memory, and answers "nobody" once the session was ended *on this
+instance*. It does not abort the connection, and it does not see an ending that happened on another
+instance until that connection is re-established.
+
+### Who may call what
+
+`[RequireAccount]` answers 401 before an action runs, and `AccountEndpointTests` keeps two closed
+lists: the actions that are a GET, and the actions an anonymous caller may reach. Adding to either
+means editing the list on purpose. Every account, friends and presence endpoint also refuses a
+request body over `AccountApiLimits.MaxBodyBytes` (16 KB; the largest legitimate one is a hundred
+unlock codes). The three settings are sent **by name** — a number is refused, so a new enum member
+can never be selected by its position.
+
+The sign-in stand-in the E2E suite uses is registered only under `ASPNETCORE_ENVIRONMENT=E2E`, and
+`AuthController` refuses it anywhere else through one guard (`E2EStandInIdentity`) even if a
+refactor ever registered it: behind it is "sign in as anybody by naming them".
 
 ## One name per account: the username
 
@@ -202,7 +325,42 @@ for a signed-in player and sat them under the provider's name, which is usually 
 - **Nobody sits under somebody else's username**, including one still in its release cooldown
   (`PLAYER_NAME_TAKEN`). A table shows one name per seat and nothing beside it, so a guest seated as
   `kastwey` would simply be kastwey to everybody listening. This does let anybody learn that a
-  username is in use, which choosing a username already tells every signed-in player.
+  username is in use, which choosing a username already tells every signed-in player. The answer is
+  the same whatever the holder chose about being seen, and says nothing else.
+- **Nor under something that only LOOKS like it.** A guest's name has no alphabet, so the check
+  compares its *skeleton* (`NameSkeleton.Of`): compatibility-decomposed, accents, invisible and
+  formatting characters and punctuation removed, the Cyrillic and Greek letters that are drawn like
+  Latin ones folded onto them, lower-cased. `kаstwey` with a Cyrillic а, `kastwey` followed by a
+  zero-width space, `ｋａｓｔｗｅｙ` and `kástwey` are all refused while kastwey holds the name.
+  Spaces are kept, so "Ana María" is not "anamaria". Two limits, stated rather than hidden: the
+  table is the common look-alikes, not the whole Unicode confusables list; and look-alikes *within*
+  the username alphabet (`I`/`l`, `O`/`0`) are two different usernames, as they always were.
+
+A username that is **released** — by a change, by a merge, or by erasing the account — keeps its
+claim for `PlayerHandle.ReleaseCooldown`, so nobody can pick it up the next minute and be taken for
+its previous holder. The previous holder alone may take it back early; after an erasure there is no
+previous holder (the claim names no account), so it is simply nobody's until the cooldown ends.
+
+**Erasing an account and signing in again is not a way round the thirty days.** The erasure leaves
+one small marker per login, in `Identities`: its id is a SHA-256 of the (issuer, subject) pair, and
+it holds the date the username was last changed, when it stops mattering, and nothing else — no
+account id, no address, no name. A new account made by that login inherits the date, and the marker
+is deleted as it is read. None is written when the interval has already passed. The privacy notice
+says so (`server/Legal/privacy.*.md`); a marker carries a `ttl`, which removes it by itself only if
+the container has time-to-live enabled — otherwise it is removed when read, or sits inert.
+
+### Unlock codes at the cap
+
+An account keeps at most `MaxUnlockCodes` (100). Nothing checks a code against a real board, so the
+cap used to be a wall anybody could build: a hundred strings, and no real code could ever be added
+again, with nothing to remove one. The rule now is **newest wins**: codes just sent count as the
+newest (a device that still sends a code keeps it alive), and when the list is full the oldest make
+room. Sending the same set again writes nothing.
+
+### What is logged
+
+Account ids and provider names. Never a provider subject, an address or a username: logs outlive
+the account, and erasing an account must erase what identifies its owner (`AccountLoggingTests`).
 
 The price of one name is the username's narrow alphabet: no accents and no spaces at the table for
 somebody who has one. The alphabet is the impersonation defence (no homoglyphs to tell apart by
@@ -348,6 +506,13 @@ instead.
 | Unit | `server.tests/UserAccountServiceTests.cs` | The sign-in policy, including the two-providers-one-address rule and the concurrency guard. |
 | Unit | `server.tests/AuthenticationConfigurationTests.cs` | The principal seam, provider configuration, the catalog. |
 | Integration | `server.tests/CosmosUserRepositoryIntegrationTests.cs` | The real store: the duplicate-id race guard and awkward subjects. Skips without the emulator. |
+| Unit | `server.tests/AccountSessionsTests.cs` | Ending one session and all of them, across instances; the cache; the cookie wiring; what a long-lived connection is told. |
+| Unit | `server.tests/AccountConcurrencyTests.cs` | Two requests at once: the last method, hoarded usernames, lost settings, a sign-in racing a removal. |
+| Unit | `server.tests/AccountMergeTests.cs` | What a merge moves: seats, logins, username, friendships, unlock codes, and whose settings stand. |
+| Unit | `server.tests/AccountErasureTests.cs` | The released username, the marker and what it holds, the thirty days surviving an erasure. |
+| Unit | `server.tests/AccountEndpointTests.cs` | The closed lists of GETs and of anonymous actions, body limits, settings by name, the E2E guard, a hidden friend's table. |
+| Unit | `server.tests/ExternalClaimMappingTests.cs` | `email_verified` per provider, and the notice in both directions. |
+| Unit | `server.tests/AccountLoggingTests.cs` | No subject, address or username in any log line. |
 | Unit | `server.tests/SeatNameTests.cs` | The one name: a username decides the seat name, a typed name may not be somebody else's username, and the hub applies both. |
 | Frontend | `frontend/test/account.test.ts` | Defensive parsing, the rendered states, links-not-buttons, language switching, and the username cap matching the server's. |
 | Frontend | `frontend/test/accountSettings.test.ts` | The settings dialog: the single username field, the last-method refusal, the erase confirmation, the stable live region. |

@@ -186,24 +186,23 @@
 	min-width: 0;
 }
 
-/* Adding a provider navigates away, so it is a link and stays visibly one. */
-.account-link-provider {
-	color: var(--text);
-	font-weight: 600;
-	text-decoration: underline;
+/* Adding a provider posts a form and leaves for the provider. The form is only a wrapper: it
+ * takes the place in the row that its one button occupies. */
+.account-link-form {
+	margin: 0;
+	flex: 0 0 auto;
 }
 
-.account-link-provider:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring);
-	border-radius: var(--radius-sm);
-}
-
+.account-link-provider,
 .account-unlink-btn {
 	width: auto;
 	padding: 6px 10px;
 	font-size: 13px;
 	flex: 0 0 auto;
+}
+
+.account-signout-everywhere-btn {
+	width: auto;
 }
 
 /* The refused state is never conveyed by dimming alone: the control keeps a fully readable

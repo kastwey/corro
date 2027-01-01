@@ -14,17 +14,10 @@
 import { tSync } from './i18nBinder.js';
 import {
 	AccountSession, MAX_USERNAME_LENGTH,
-	deleteAccount, fetchProviders, fetchSession, linkPath, providerName,
-	readSession, saveHandle, saveVisibility, saveMessagePolicy, unlinkProvider,
-	type PresenceVisibility, type MessagePolicy,
+	deleteAccount, fetchProviders, fetchSession, linkAction, providerName,
+	readSession, saveHandle, saveVisibility, saveMessagePolicy, signOutEverywhere, unlinkProvider,
+	type LinkReturn, type PresenceVisibility, type MessagePolicy,
 } from './account.js';
-
-/** What a provider redirect reported about the link the player just attempted. */
-export interface LinkReturn {
-	/** Server outcome code: linked, already_linked, provider_in_use, claimed, failed. */
-	code: string;
-	provider: string;
-}
 
 export interface AccountSettingsOptions {
 	fetchImpl?: typeof fetch;
@@ -52,15 +45,22 @@ export function methodLineText(issuer: string, email: string | null): string {
 	return tSync('account.settings.methodLinkedTo', { provider, email });
 }
 
-/** The translated outcome of a link attempt that came back through a provider redirect. */
+/**
+ * The translated outcome of a link attempt that came back through a provider redirect.
+ *
+ * Built only from the closed lists `parseReturnOutcome` keeps: a code we know and a provider we
+ * have a name for. When the address named no provider we know, the sentence says "that service"
+ * rather than repeating what the address said.
+ */
 export function linkResultMessage(result: LinkReturn): string {
-	const provider = providerName(result.provider);
+	const provider = result.provider ? providerName(result.provider) : tSync('account.settings.linkUnknownProvider');
 	const key = {
 		linked: 'account.settings.linkOk',
 		already_linked: 'account.settings.linkAlready',
 		provider_in_use: 'account.settings.linkProviderInUse',
 		claimed: 'account.settings.linkClaimed',
-	}[result.code] ?? 'account.settings.linkFailed';
+		failed: 'account.settings.linkFailed',
+	}[result.code];
 	return tSync(key, { provider });
 }
 
@@ -370,13 +370,26 @@ export async function renderAccountSettings(
 
 				item.appendChild(unlink);
 			} else {
-				// A LINK: it leaves the page for the provider.
-				const add = document.createElement('a');
-				add.className = 'account-link-provider';
+				// It leaves the page for the provider, and it is a FORM that posts, not a link: a
+				// link would be a GET, and the session cookie follows a GET from any other site.
+				const form = document.createElement('form');
+				form.className = 'account-link-form';
+				form.method = 'post';
+				form.action = linkAction(issuer);
+
+				const destination = document.createElement('input');
+				destination.type = 'hidden';
+				destination.name = 'returnUrl';
+				destination.value = returnUrl;
+
+				const add = document.createElement('button');
+				add.type = 'submit';
+				add.className = 'account-link-provider secondary-button';
 				add.dataset.provider = issuer;
-				add.href = linkPath(issuer, returnUrl);
 				add.textContent = tSync('account.settings.link', { provider: providerName(issuer) });
-				item.appendChild(add);
+
+				form.append(destination, add);
+				item.appendChild(form);
 			}
 
 			methodList.appendChild(item);
@@ -384,6 +397,31 @@ export async function renderAccountSettings(
 	};
 
 	renderMethods();
+
+	// ── ending every session ─────────────────────────────────────────────────
+
+	const sessionsHeading = document.createElement('h3');
+	sessionsHeading.textContent = tSync('account.settings.sessionsHeading');
+
+	const sessionsExplanation = document.createElement('p');
+	sessionsExplanation.className = 'account-settings-hint';
+	sessionsExplanation.id = 'account-sessions-explanation';
+	sessionsExplanation.textContent = tSync('account.settings.sessionsExplanation');
+
+	const signOutEverywhereBtn = document.createElement('button');
+	signOutEverywhereBtn.type = 'button';
+	signOutEverywhereBtn.id = 'account-signout-everywhere-btn';
+	signOutEverywhereBtn.className = 'secondary-button account-signout-everywhere-btn';
+	signOutEverywhereBtn.textContent = tSync('account.settings.signOutEverywhere');
+	signOutEverywhereBtn.setAttribute('aria-describedby', sessionsExplanation.id);
+	signOutEverywhereBtn.addEventListener('click', async () => {
+		if (await signOutEverywhere(fetchImpl)) {
+			options.onSignedOut?.();
+			return;
+		}
+		setStatus(tSync('account.settings.actionFailed'));
+	});
+	content.append(sessionsHeading, sessionsExplanation, signOutEverywhereBtn);
 
 	// ── erasing the account ──────────────────────────────────────────────────
 

@@ -7,7 +7,9 @@ namespace CorroServer.Services.Accounts;
 ///   player has one name, and the table is not a place to wear another.
 /// - Everybody else — no account, or an account with no username yet — sits as the name they
 ///   typed, exactly as before. Playing never requires an account or a username.
-/// - A typed name may not be a username somebody else holds. The table shows one name per seat
+/// - A typed name may not be a username somebody else holds — nor one that only LOOKS different
+///   from it: another alphabet's look-alike letters, an accent, an invisible character, a full
+///   stop at the end (see <see cref="NameSkeleton"/>). The table shows one name per seat
 ///   and nothing beside it, so a guest able to sit as "kastwey" would simply BE kastwey to
 ///   everyone listening. A username still in its release cooldown is refused for the same reason
 ///   the cooldown exists.
@@ -51,12 +53,20 @@ public static class SeatName
 			return new Result(Outcome.Invalid, string.Empty);
 		}
 
-		// Only a name shaped like a username can be one, which spares the lookup for "Ana María".
-		if (users is not null && PlayerHandle.Validate(typed) == PlayerHandle.Rejection.None)
+		// The name as typed when it is shaped like a username, and otherwise what it LOOKS like
+		// once look-alike letters, accents, invisible characters and stuck-on punctuation are
+		// folded away (see NameSkeleton). "kаstwey" with a Cyrillic а is not a username, and it is
+		// kastwey to everybody at the table. A name that is not username-shaped either way cannot
+		// be mistaken for one, which spares the lookup for "Ana María".
+		var candidate = PlayerHandle.Validate(typed) == PlayerHandle.Rejection.None
+			? typed
+			: NameSkeleton.Of(typed);
+		if (users is not null && PlayerHandle.Validate(candidate) == PlayerHandle.Rejection.None)
 		{
-			var claim = await users.GetHandleClaimAsync(PlayerHandle.Normalize(typed), ct);
-			if (claim is not null && !PlayerHandle.CanTakeOver(
-				new HandleClaim(claim.UserId, claim.ReleasedAtUtc), callerUserId ?? string.Empty, utcNow))
+			// One answer for a name somebody holds, whoever they are and whatever they chose about
+			// being seen: nothing about the holder is read here but whether they still wear it.
+			var claim = await users.GetHandleClaimAsync(PlayerHandle.Normalize(candidate), ct);
+			if (!await HandleClaims.IsFreeForAsync(users, claim, callerUserId, utcNow, ct))
 			{
 				return new Result(Outcome.Taken, string.Empty);
 			}

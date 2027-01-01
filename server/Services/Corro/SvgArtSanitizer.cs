@@ -64,25 +64,31 @@ public static class SvgArtSanitizer
 	private static readonly HashSet<string> RejectedAttributes = new(StringComparer.Ordinal)
 		{ "href", "clip-path", "mask", "filter", "marker-start", "marker-mid", "marker-end" };
 
-	private static readonly Regex Number = new(@"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$", RegexOptions.CultureInvariant);
-	private static readonly Regex Length = new(@"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:px)?$", RegexOptions.CultureInvariant);
-	private static readonly Regex HexColor = new(@"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", RegexOptions.CultureInvariant);
-	private static readonly Regex PathData = new(@"^[MmZzLlHhVvCcSsQqTtAa0-9.,+\-eE\s]+$", RegexOptions.CultureInvariant);
-	private static readonly Regex NumberList = new(@"^[0-9.eE+\-\s,]+$", RegexOptions.CultureInvariant);
-	private static readonly Regex TransformFunction = new(
-		@"\G\s*(matrix|translate|scale|rotate|skewX|skewY)\s*\(\s*([+\-0-9.eE\s,]*?)\s*\)\s*,?",
-		RegexOptions.CultureInvariant);
-	private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant);
-	private static readonly Regex ListSeparators = new(@"[\s,]+", RegexOptions.CultureInvariant);
+	// Every pattern is linear-time (RegexOptions.NonBacktracking) and time-boxed: the values they
+	// judge are attacker-controlled and tens of thousands of characters long. Digits are spelled
+	// [0-9], never \d, which in .NET also matches every other script's digits.
+	private const string NumberBody = @"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?";
+	private static readonly Regex Number = PackageLimits.Linear("^" + NumberBody + "$");
+	private static readonly Regex Length = PackageLimits.Linear("^" + NumberBody + "(?:px)?$");
+	private static readonly Regex HexColor = PackageLimits.Linear(@"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$");
+	private static readonly Regex PathData = PackageLimits.Linear(@"^[MmZzLlHhVvCcSsQqTtAa0-9.,+\-eE\s]+$");
+	private static readonly Regex Whitespace = PackageLimits.Linear(@"\s+");
+	private static readonly Regex ListSeparators = PackageLimits.Linear(@"[\s,]+");
+	private static readonly string[] TransformFunctions = ["matrix", "translate", "scale", "rotate", "skewX", "skewY"];
 
 	/// <summary>Parse and sanitise one SVG file. <paramref name="display"/> names it in error messages.</summary>
-	public static string SanitizeFile(string file, Profile profile, string display, long maxCharacters)
+	public static string SanitizeFile(string file, Profile profile, string display)
 	{
+		if (new FileInfo(file).Length > PackageLimits.MaxSvgFileBytes)
+		{
+			throw new InvalidOperationException(
+				$"SVG asset '{display}' is larger than the {PackageLimits.MaxSvgFileBytes}-byte limit.");
+		}
 		var settings = new XmlReaderSettings
 		{
 			DtdProcessing = DtdProcessing.Prohibit,
 			XmlResolver = null,
-			MaxCharactersInDocument = maxCharacters,
+			MaxCharactersInDocument = PackageLimits.MaxSvgFileBytes,
 		};
 		XDocument document;
 		try
@@ -99,6 +105,18 @@ public static class SvgArtSanitizer
 
 	/// <summary>Sanitise an already parsed SVG document root into canonical inner markup.</summary>
 	public static string Sanitize(XElement? root, Profile profile, string display)
+	{
+		try
+		{
+			return SanitizeRoot(root, profile, display);
+		}
+		catch (RegexMatchTimeoutException)
+		{
+			throw new InvalidOperationException($"SVG asset '{display}' takes too long to validate.");
+		}
+	}
+
+	private static string SanitizeRoot(XElement? root, Profile profile, string display)
 	{
 		if (root is null || root.Name.LocalName != "svg")
 		{
@@ -134,8 +152,19 @@ public static class SvgArtSanitizer
 	/// </summary>
 	public static string FromPathData(string pathData, string display)
 	{
-		var d = ValidatePathData(pathData, display, "d");
-		return $"<path d=\"{d}\"/>";
+		if (pathData.Length > PackageLimits.MaxSvgAttributeChars)
+		{
+			throw TooLong(display, "d");
+		}
+		try
+		{
+			var d = ValidatePathData(pathData, display, "d");
+			return $"<path d=\"{d}\"/>";
+		}
+		catch (RegexMatchTimeoutException)
+		{
+			throw new InvalidOperationException($"SVG asset '{display}' takes too long to validate.");
+		}
 	}
 
 	private readonly record struct ViewBox(double MinX, double MinY, double Size);
@@ -151,12 +180,20 @@ public static class SvgArtSanitizer
 			}
 			return null;
 		}
+		if (raw.Length > PackageLimits.MaxSvgAttributeChars)
+		{
+			throw TooLong(display, "viewBox");
+		}
 		var parts = ListSeparators.Split(raw.Trim());
 		if (parts.Length != 4 || !parts.All(p => Number.IsMatch(p)))
 		{
 			throw new InvalidOperationException($"SVG asset '{display}' has an invalid viewBox \"{Clip(raw)}\".");
 		}
 		var values = parts.Select(p => double.Parse(p, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
+		if (!values.All(double.IsFinite))
+		{
+			throw new InvalidOperationException($"SVG asset '{display}' has an invalid viewBox \"{Clip(raw)}\".");
+		}
 		if (profile == Profile.Card)
 		{
 			if (values[0] != 0 || values[1] != 0 || Math.Abs(values[2] - CardCanvas) > 0.0001 || Math.Abs(values[3] - CardCanvas) > 0.0001)
@@ -245,6 +282,10 @@ public static class SvgArtSanitizer
 			{
 				continue; // xmlns, xml:space, inkscape:label… carry nothing the drawing needs
 			}
+			if (attribute.Value.Length > PackageLimits.MaxSvgAttributeChars)
+			{
+				throw TooLong(display, Clip(local));
+			}
 			if (local == "style")
 			{
 				foreach (var (property, value) in ParseStyle(attribute.Value, display))
@@ -328,7 +369,7 @@ public static class SvgArtSanitizer
 	private static string ValidatePathData(string value, string display, string attribute)
 	{
 		var v = Whitespace.Replace(value.Trim(), " ");
-		if (v.Length == 0 || !PathData.IsMatch(v) || (v[0] != 'M' && v[0] != 'm') || !v.Any(char.IsDigit))
+		if (v.Length == 0 || !PathData.IsMatch(v) || (v[0] != 'M' && v[0] != 'm') || !v.Any(char.IsAsciiDigit))
 		{
 			throw Invalid(display, attribute, value);
 		}
@@ -401,20 +442,43 @@ public static class SvgArtSanitizer
 		return match ?? throw Invalid(display, attribute, value, "use " + string.Join(", ", allowed));
 	}
 
-	/// <summary>A transform list is re-emitted function by function from its parsed numbers.</summary>
+	/// <summary>
+	/// A transform list is re-emitted function by function from its parsed numbers. The list is
+	/// scanned by hand, left to right, once: <c>name ( numbers ) [,]</c> repeated. (A regex with
+	/// optional whitespace on both sides of a lazy argument group did this before, and took cubic
+	/// time on <c>translate(</c> followed by a long run of spaces.)
+	/// </summary>
 	private static string ValidateTransform(string v, string display, string original)
 	{
+		InvalidOperationException Malformed()
+			=> Invalid(display, "transform", original, "use matrix, translate, scale, rotate, skewX and skewY with numeric arguments");
+
 		var functions = new List<string>();
 		var index = 0;
 		while (index < v.Length)
 		{
-			var match = TransformFunction.Match(v, index);
-			if (!match.Success)
+			index = SkipWhitespace(v, index);
+			var name = TransformFunctions.FirstOrDefault(f => string.CompareOrdinal(v, index, f, 0, f.Length) == 0)
+				?? throw Malformed();
+			index = SkipWhitespace(v, index + name.Length);
+			if (index >= v.Length || v[index] != '(')
 			{
-				throw Invalid(display, "transform", original, "use matrix, translate, scale, rotate, skewX and skewY with numeric arguments");
+				throw Malformed();
 			}
-			var name = match.Groups[1].Value;
-			var args = ListSeparators.Split(match.Groups[2].Value.Trim()).Where(a => a.Length > 0).ToArray();
+			var close = v.IndexOf(')', index + 1);
+			if (close < 0)
+			{
+				throw Malformed();
+			}
+			var arguments = v.AsSpan(index + 1, close - index - 1);
+			foreach (var c in arguments)
+			{
+				if (!(c is (>= '0' and <= '9') or '+' or '-' or '.' or 'e' or 'E' or ',' || char.IsWhiteSpace(c)))
+				{
+					throw Malformed();
+				}
+			}
+			var args = ListSeparators.Split(arguments.ToString()).Where(a => a.Length > 0).ToArray();
 			var expected = name switch
 			{
 				"matrix" => new[] { 6 },
@@ -428,7 +492,11 @@ public static class SvgArtSanitizer
 				throw Invalid(display, "transform", original, $"{name} takes {string.Join(" or ", expected)} numeric arguments");
 			}
 			functions.Add($"{name}({string.Join(' ', args)})");
-			index = match.Index + match.Length;
+			index = SkipWhitespace(v, close + 1);
+			if (index < v.Length && v[index] == ',')
+			{
+				index++;
+			}
 		}
 		if (functions.Count == 0)
 		{
@@ -436,6 +504,18 @@ public static class SvgArtSanitizer
 		}
 		return string.Join(' ', functions);
 	}
+
+	private static int SkipWhitespace(string value, int index)
+	{
+		while (index < value.Length && char.IsWhiteSpace(value[index]))
+		{
+			index++;
+		}
+		return index;
+	}
+
+	private static InvalidOperationException TooLong(string display, string attribute)
+		=> new($"SVG asset '{display}' has a {attribute} value that exceeds the {PackageLimits.MaxSvgAttributeChars}-character limit.");
 
 	private static InvalidOperationException Invalid(string display, string attribute, string value, string? hint = null)
 		=> new($"SVG asset '{display}' has an invalid {attribute} value \"{Clip(value)}\"" + (hint is null ? "." : $": {hint}."));

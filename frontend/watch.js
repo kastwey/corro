@@ -1,7 +1,7 @@
 // watch.js — complete frontend development watcher.
 //
 // TypeScript's watch API emits JS into dist/ in this process. Chokidar mirrors the static
-// inputs (HTML, CSS, i18n, config and assets), including deletions. Development serves
+// inputs (HTML, CSS, i18n and assets), including deletions. Development serves
 // frontend/dist directly, so a browser refresh sees every frontend source change without
 // rebuilding or restarting the .NET server.
 const { spawnSync } = require('node:child_process');
@@ -15,7 +15,6 @@ const DIST = path.join(ROOT, 'dist');
 const STATIC_INPUTS = [
 	'src',
 	'styles.css',
-	'gameStatus.json',
 	'assets',
 	'css',
 	'i18n',
@@ -25,7 +24,7 @@ const STATIC_INPUTS = [
 function destinationFor(sourcePath) {
 	const relative = sourcePath.replaceAll('\\', '/').replace(/^\.\//, '');
 	if (/^src\/[^/]+\.html$/i.test(relative)) return path.posix.basename(relative);
-	if (relative === 'styles.css' || relative === 'gameStatus.json') return relative;
+	if (relative === 'styles.css') return relative;
 	if (/^(assets|css|i18n)\//.test(relative)) return relative;
 	return null;
 }
@@ -102,7 +101,7 @@ async function start() {
 		.on('unlinkDir', source => removeOutput(source, true))
 		.on('error', error => console.error('[frontend:watch] Static watcher error:', error));
 
-	console.log('[frontend:watch] Watching TypeScript, HTML, CSS, i18n, config and assets. Refresh the browser after a change.');
+	console.log('[frontend:watch] Watching TypeScript, HTML, CSS, i18n and assets. Refresh the browser after a change.');
 
 	let closing = false;
 	const close = async () => {

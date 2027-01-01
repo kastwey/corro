@@ -27,6 +27,8 @@ const { JSDOM } = require('jsdom');
 /** The default language, served at `/` and advertised as hreflang's x-default. */
 const DEFAULT_LOCALE = 'en';
 const LOCALES = ['en', 'es'];
+/** The compiled src/languageRedirect.ts, as the default-language pages name it. */
+const REDIRECT_SCRIPT = 'languageRedirect.js';
 const LOCALIZED_PAGES = [
 	{ source: 'index.html', route: '' },
 	{ source: 'privacy.html', route: 'privacy' },
@@ -132,21 +134,18 @@ function addHreflang(document, route = '') {
  * that `/es/` exists.
  *
  * `location.replace` leaves no history entry, so Back does not bounce the player straight in again.
+ *
+ * The logic lives in src/languageRedirect.ts and the page only NAMES it: the site's
+ * Content-Security-Policy allows no inline script. A classic script first in <head> still runs
+ * before anything is painted, which is when a redirect has to happen.
  */
 function addPreferredLanguageRedirect(document, route = '') {
-	const suffix = route ? `/${route}/` : '/';
 	const script = document.createElement('script');
-	script.textContent = [
-		'(function () {',
-		'  try {',
-		"    var m = document.cookie.match(/(?:^|;\\s*)corro_language=([^;]*)/);",
-		'    var lang = m ? decodeURIComponent(m[1]) : (navigator.language || "").slice(0, 2);',
-		`    if (lang && lang !== '${DEFAULT_LOCALE}' && ${JSON.stringify(LOCALES)}.indexOf(lang) !== -1) {`,
-		`      location.replace("/" + lang + ${JSON.stringify(suffix)} + location.search + location.hash);`,
-		'    }',
-		'  } catch (e) { /* stay on the default page */ }',
-		'})();',
-	].join('\n');
+	// Rooted, so the nested default page (/privacy/) finds it too.
+	script.setAttribute('src', `/${REDIRECT_SCRIPT}`);
+	script.setAttribute('data-default-locale', DEFAULT_LOCALE);
+	script.setAttribute('data-locales', LOCALES.join(','));
+	script.setAttribute('data-route', route);
 	document.head.insertBefore(script, document.head.firstChild);
 }
 

@@ -29,13 +29,6 @@ export function topDef(gs: GameState): ExplodingCardDef | null {
 	return top ? explodingCatalog(gs).get(top.cardId) ?? null : null;
 }
 
-/** Does this seat hold a defuse? (Used for the status line.) */
-export function holdsDefuse(gs: GameState, playerId: string): boolean {
-	const seat = explodingSeat(gs, playerId);
-	const catalog = explodingCatalog(gs);
-	return !!seat?.hand.some(c => catalog.get(c.cardId)?.type === 'defuse');
-}
-
 /**
  * Is this card legal by its own rules and the current table state? As in the other card
  * families, global turn/interrupt gates do NOT rewrite card playability: otherwise every

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 const { localizePages, flatten, localePath, DEFAULT_LOCALE, LOCALES } =
@@ -115,17 +116,74 @@ test('every language version cross-links the others, including an x-default', ()
 	}
 });
 
-test('only the default page redirects, and only on the saved cookie', () => {
+/** The redirect script named by `page`, with what the build told it. */
+function redirectTag(html: string): string | undefined {
+	return /<script\b[^>]*\bsrc="\/languageRedirect\.js"[^>]*>/.exec(html)?.[0];
+}
+
+test('only the default page redirects, through a script file of its own', () => {
 	const out = build();
 
 	// A crawler sends no cookie, so it always reaches the page it asked for and can index it.
-	assert.match(out.read('index.html'), /corro_language/);
-	assert.match(out.read('index.html'), /location\.replace/);
+	const lobby = redirectTag(out.read('index.html'));
+	assert.ok(lobby, 'the default lobby no longer redirects to the saved language');
+	assert.match(lobby, /data-default-locale="en"/);
+	assert.match(lobby, new RegExp(`data-locales="${LOCALES.join(',')}"`));
+	assert.match(lobby, /data-route=""/);
+	// Classic and first in <head>: it must run before anything is painted.
+	assert.doesNotMatch(lobby, /\b(type="module"|defer|async)\b/);
+	assert.match(out.read('index.html'), /<head>\s*<script\b[^>]*languageRedirect/);
 	// The Spanish page must NOT redirect: two pages bouncing at each other is an infinite loop.
-	assert.doesNotMatch(out.read('es/index.html'), /location\.replace/);
-	assert.match(out.read('privacy/index.html'), /corro_language/);
-	assert.match(out.read('privacy/index.html'), /\/privacy\//);
-	assert.doesNotMatch(out.read('es/privacy/index.html'), /location\.replace/);
+	assert.equal(redirectTag(out.read('es/index.html')), undefined);
+	assert.match(redirectTag(out.read('privacy/index.html')) ?? '', /data-route="privacy"/);
+	assert.equal(redirectTag(out.read('es/privacy/index.html')), undefined);
+});
+
+test('no built page carries an inline script, style or event handler', () => {
+	// Regression: the build wrote the redirect INLINE into the default pages, which the site's
+	// Content-Security-Policy (script-src 'self', no inline allowance) refuses to run.
+	const out = build();
+	for (const file of ['index.html', 'es/index.html', 'privacy/index.html', 'es/privacy/index.html']) {
+		const html = out.read(file);
+		const inline = [...html.matchAll(/<script\b([^>]*)>/g)].filter(([, attributes]) => !/\bsrc=/.test(attributes));
+		assert.deepEqual(inline.map(([tag]) => tag), [], `${file} has an inline script`);
+		assert.doesNotMatch(html, /<style\b/, `${file} has an inline stylesheet`);
+		assert.doesNotMatch(html, /<[^>]+\sstyle\s*=/, `${file} has an inline style attribute`);
+		assert.doesNotMatch(html, /<[^>]+\son[a-z]+\s*=/, `${file} has an inline event handler`);
+	}
+});
+
+/** Runs the redirect script as a page would, and reports where it sent the player (or null). */
+function redirectFrom(options: { cookie: string; browserLanguage: string; route?: string; search?: string; hash?: string }): string | null {
+	const source = ts.transpileModule(readFileSync(join(root, 'src/languageRedirect.ts'), 'utf-8'),
+		{ compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+	assert.doesNotMatch(source, /^\s*(import|export)\b/m, 'the redirect compiles to a module, which runs after the first paint');
+	let target: string | null = null;
+	const document = {
+		cookie: options.cookie,
+		currentScript: { dataset: { defaultLocale: DEFAULT_LOCALE, locales: LOCALES.join(','), route: options.route ?? '' } },
+	};
+	const location = { search: options.search ?? '', hash: options.hash ?? '', replace: (url: string) => { target = url; } };
+	// eslint-disable-next-line @typescript-eslint/no-implied-eval -- the test plays the browser loading a script file
+	new Function('document', 'navigator', 'location', source)(document, { language: options.browserLanguage }, location);
+	return target;
+}
+
+test('the redirect prefers the saved language, then the browser, and only goes where a page exists', () => {
+	assert.equal(redirectFrom({ cookie: 'corro_language=es', browserLanguage: 'en-US' }), '/es/');
+	assert.equal(redirectFrom({ cookie: '', browserLanguage: 'es-ES' }), '/es/');
+	// The saved choice wins over the browser: a Spanish browser that chose English stays.
+	assert.equal(redirectFrom({ cookie: 'corro_language=en', browserLanguage: 'es-ES' }), null);
+	assert.equal(redirectFrom({ cookie: '', browserLanguage: 'en-GB' }), null);
+	assert.equal(redirectFrom({ cookie: '', browserLanguage: 'fr-FR' }), null, 'there is no /fr/ to go to');
+	// A cookie is player-controlled text: it only ever selects one of the built locales.
+	assert.equal(redirectFrom({ cookie: 'corro_language=%2F%2Fevil.example', browserLanguage: 'en' }), null);
+});
+
+test('the redirect keeps the route, the query and the fragment', () => {
+	assert.equal(redirectFrom({ cookie: 'corro_language=es', browserLanguage: 'en', route: 'privacy' }), '/es/privacy/');
+	assert.equal(redirectFrom({ cookie: 'corro_language=es', browserLanguage: 'en', search: '?code=ABCD', hash: '#join' }),
+		'/es/?code=ABCD#join');
 });
 
 test('the subdirectory page resolves its assets and its board link from the site root', () => {

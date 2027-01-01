@@ -265,7 +265,7 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 		catch (Exception ex)
 		{
 			_logger?.LogError(ex, "ExecuteCommandAsync: Exception");
-			return new ErrorResponse { Message = ex.Message, Code = "EXECUTION_ERROR" };
+			return new ErrorResponse { Message = "EXECUTION_ERROR", Code = "EXECUTION_ERROR" };
 		}
 		finally
 		{

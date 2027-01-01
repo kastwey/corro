@@ -13,6 +13,7 @@
 // Pure helpers (tradeableProperties / summarizeSide) are exported for unit testing without DOM.
 
 import { tSync, money, localizeColor } from './i18nBinder.js';
+import { escapeHtml } from './escapeHtml.js';
 import { groupDisplayName } from './localizeSquare.js';
 import { setAnnouncerHost } from './announcer.js';
 import { operateSurface } from './dialogDescription.js';
@@ -211,7 +212,7 @@ export function amountInputIssue(raw: string, max: number): AmountIssue {
  */
 function colorSwatchHtml(color?: string): string {
 	const slug = colorGroupSlug(color);
-	return `<span class="trade-prop-swatch${slug ? ' group-' + slug : ''}" aria-hidden="true"></span>`;
+	return `<span class="trade-prop-swatch${slug ? ' group-' + escapeHtml(slug) : ''}" aria-hidden="true"></span>`;
 }
 
 /** Visible HTML for one trade side: each property is prefixed with its colour-group swatch. */
@@ -285,7 +286,7 @@ class TradeDialogClass {
 		}
 
 		const optionsHtml = opts.others
-			.map(p => `<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)}</option>`)
+			.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
 			.join('');
 
 		dialog.className = 'game-dialog trade-dialog trade-builder';
@@ -300,7 +301,7 @@ class TradeDialogClass {
 				<div class="trade-sides">
 					<fieldset class="trade-side trade-give">
 						<legend>${escapeHtml(t('trade_give_legend'))}</legend>
-						<ul class="trade-prop-list trade-give-props" aria-label="${escapeAttr(t('trade_properties_label'))}"></ul>
+						<ul class="trade-prop-list trade-give-props" aria-label="${escapeHtml(t('trade_properties_label'))}"></ul>
 						<div class="trade-row">
 							<label for="trade-give-money">${escapeHtml(t('trade_money_label'))}</label>
 							<input type="number" id="trade-give-money" class="trade-money-input" inputmode="numeric" min="0" value="0" aria-describedby="trade-give-money-error" />
@@ -314,7 +315,7 @@ class TradeDialogClass {
 					</fieldset>
 					<fieldset class="trade-side trade-receive">
 						<legend>${escapeHtml(t('trade_receive_legend'))}</legend>
-						<ul class="trade-prop-list trade-req-props" aria-label="${escapeAttr(t('trade_properties_label'))}"></ul>
+						<ul class="trade-prop-list trade-req-props" aria-label="${escapeHtml(t('trade_properties_label'))}"></ul>
 						<div class="trade-row">
 							<label for="trade-req-money">${escapeHtml(t('trade_money_label'))}</label>
 							<input type="number" id="trade-req-money" class="trade-money-input" inputmode="numeric" min="0" value="0" aria-describedby="trade-req-money-error" />
@@ -557,9 +558,9 @@ class TradeDialogClass {
 			<div class="trade-application">
 				<h2 class="dialog-title" id="trade-dialog-title">${escapeHtml(t('trade_review_title', { name: opts.initiatorName }))}</h2>
 				<div class="dialog-content trade-review-content">
-					<p class="trade-review-line" tabindex="0" aria-label="${escapeAttr(receiveLabel)}"><strong>${escapeHtml(t('trade_you_receive'))}</strong> ${sideContentHtml(opts.offered)}</p>
-					<p class="trade-review-line" tabindex="0" aria-label="${escapeAttr(giveLabel)}"><strong>${escapeHtml(t('trade_you_give'))}</strong> ${sideContentHtml(opts.requested)}</p>
-					<p class="trade-review-line trade-valuation" tabindex="0" aria-label="${escapeAttr(valuationText)}">${escapeHtml(valuationText)}</p>
+					<p class="trade-review-line" tabindex="0" aria-label="${escapeHtml(receiveLabel)}"><strong>${escapeHtml(t('trade_you_receive'))}</strong> ${sideContentHtml(opts.offered)}</p>
+					<p class="trade-review-line" tabindex="0" aria-label="${escapeHtml(giveLabel)}"><strong>${escapeHtml(t('trade_you_give'))}</strong> ${sideContentHtml(opts.requested)}</p>
+					<p class="trade-review-line trade-valuation" tabindex="0" aria-label="${escapeHtml(valuationText)}">${escapeHtml(valuationText)}</p>
 				</div>
 				<div class="dialog-buttons">
 					<button type="button" class="btn btn-primary trade-accept-btn">${escapeHtml(t('trade_accept_button'))}</button>
@@ -795,15 +796,6 @@ function clampInt(raw: string, min: number, max: number): number {
 	const n = parseInt(raw, 10);
 	if (!Number.isFinite(n)) return min;
 	return Math.max(min, Math.min(max, n));
-}
-
-function escapeHtml(s: string): string {
-	return s.replace(/[&<>"']/g, c =>
-		c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;');
-}
-
-function escapeAttr(s: string): string {
-	return escapeHtml(s);
 }
 
 export const tradeDialog = new TradeDialogClass();

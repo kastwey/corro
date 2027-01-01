@@ -5,6 +5,8 @@
 // outline that reads on both square colours. Purely decorative; the square's name says what
 // stands on it.
 
+import { escapeHtml } from './escapeHtml.js';
+
 /** Keyed by lowercase FEN letter, in a 45×45 box. `lines` are the inner strokes. */
 const PIECES: Readonly<Record<string, { shapes: string; lines: string }>> = {
 	p: {
@@ -64,7 +66,7 @@ export function chessKingEmblem(side: ChessSide, className: string): string {
 	const drawing = side === 'undecided'
 		? half(3.5, paintedKing('white')) + half(22.5, paintedKing('black'))
 		: paintedKing(side);
-	return `<svg class="${className}" viewBox="${VIEW_BOX}" aria-hidden="true" focusable="false">${drawing}</svg>`;
+	return `<svg class="${escapeHtml(className)}" viewBox="${VIEW_BOX}" aria-hidden="true" focusable="false">${drawing}</svg>`;
 }
 
 /** The drawing for a lowercase FEN letter, as markup for an aria-hidden host. */

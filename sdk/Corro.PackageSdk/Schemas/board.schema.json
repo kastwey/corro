@@ -36,19 +36,20 @@
       "type": "object",
       "required": ["circuitLength", "corridorLength", "piecesPerPlayer", "safeSquares", "seats"],
       "properties": {
-        "circuitLength": { "type": "integer", "minimum": 4 },
-        "corridorLength": { "type": "integer", "minimum": 1 },
-        "piecesPerPlayer": { "type": "integer", "minimum": 1 },
+        "circuitLength": { "type": "integer", "minimum": 4, "maximum": 240 },
+        "corridorLength": { "type": "integer", "minimum": 1, "maximum": 40 },
+        "piecesPerPlayer": { "type": "integer", "minimum": 1, "maximum": 8 },
         "safeSquares": { "type": "array", "uniqueItems": true, "items": { "type": "integer", "minimum": 1 } },
         "seats": {
           "type": "array",
           "minItems": 2,
+          "maxItems": 16,
           "items": {
             "type": "object",
             "required": ["id", "color", "nameKey", "startSquare", "corridorEntry"],
             "properties": {
               "id": { "type": "string" },
-              "color": { "type": "string" },
+              "color": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6}|[a-z]{1,32})$" },
               "nameKey": { "type": "string" },
               "startSquare": { "type": "integer", "minimum": 1 },
               "corridorEntry": { "type": "integer", "minimum": 1 }
@@ -64,7 +65,7 @@
       "type": "object",
       "required": ["trackLength", "gridWidth", "effects"],
       "properties": {
-        "trackLength": { "type": "integer", "minimum": 10 },
+        "trackLength": { "type": "integer", "minimum": 10, "maximum": 400 },
         "gridWidth": { "type": "integer", "minimum": 2 },
         "effects": {
           "type": "array",
@@ -87,10 +88,11 @@
       "type": "object",
       "required": ["spokeLength", "ring"],
       "properties": {
-        "spokeLength": { "type": "integer", "minimum": 1 },
+        "spokeLength": { "type": "integer", "minimum": 1, "maximum": 20 },
         "ring": {
           "type": "array",
           "minItems": 6,
+          "maxItems": 120,
           "items": {
             "type": "object",
             "required": ["category", "wedge", "rollAgain"],

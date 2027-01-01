@@ -295,14 +295,6 @@ export function lobbyViewFromState(state: unknown): LobbyView {
 	return view && (LOBBY_VIEWS as readonly string[]).includes(view) ? view : 'view-home';
 }
 
-/** Update URL with game params */
-export function updateUrlWithGame(gameId: string): void {
-	const url = new URL(window.location.href);
-	url.searchParams.set('gameId', gameId);
-	url.searchParams.delete('code');
-	window.history.pushState({ gameId }, '', url.toString());
-}
-
 /** Clear URL params */
 export function clearUrlParams(): void {
 	const url = new URL(window.location.href);

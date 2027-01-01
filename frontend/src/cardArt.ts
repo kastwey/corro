@@ -47,7 +47,7 @@ function svgColorStyle(value: string | null | undefined): string {
 }
 
 function safeClass(value: string): string {
-	return value.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'unknown';
+	return escapeHtml(value.toLowerCase().replace(/[^a-z0-9_-]/g, '')) || 'unknown';
 }
 
 /** Render a package drawing on the format's fixed 64×64 art canvas; parts in currentColor take the accent. */
@@ -58,7 +58,7 @@ export function packageCardArtSvg(
 ): string | null {
 	const inner = sanitizeSvgArt(art);
 	if (!inner) return null;
-	return `<svg class="${className}" viewBox="0 0 64 64" fill="currentColor"${svgColorStyle(artColor)}`
+	return `<svg class="${escapeHtml(className)}" viewBox="0 0 64 64" fill="currentColor"${svgColorStyle(artColor)}`
 		+ ` aria-hidden="true" focusable="false" data-card-art="package">${inner}</svg>`;
 }
 
@@ -69,7 +69,7 @@ export function packageCardArtPng(
 ): string | null {
 	const url = packageCardPngUrl(source);
 	if (!url) return null;
-	return `<img class="${className} card-art__image" src="${url}" alt="" aria-hidden="true" draggable="false" data-card-art="package-png">`;
+	return `<img class="${escapeHtml(className)} card-art__image" src="${escapeHtml(url)}" alt="" aria-hidden="true" draggable="false" data-card-art="package-png">`;
 }
 
 /** PNG wins for this card; otherwise use its sanitized path-only SVG. */
@@ -79,7 +79,7 @@ export function packageCardArtHtml(source: CardArtSource, className = 'card-art_
 }
 
 function svg(inner: string, className: string, artColor?: string | null): string {
-	return `<svg class="${className}" viewBox="0 0 64 64" fill="currentColor"${svgColorStyle(artColor)}`
+	return `<svg class="${escapeHtml(className)}" viewBox="0 0 64 64" fill="currentColor"${svgColorStyle(artColor)}`
 		+ ` aria-hidden="true" focusable="false" data-card-art="neutral">${inner}</svg>`;
 }
 
