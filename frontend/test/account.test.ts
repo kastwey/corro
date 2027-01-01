@@ -1,6 +1,6 @@
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -229,8 +229,13 @@ test('every marker the parser reads is one the lobby removes from the address', 
 test('the lobby reads the outcome through the parser and nowhere else', () => {
 	// The wiring this whole section depends on: one raw read of these markers in the lobby and the
 	// closed lists above protect nothing.
-	const lobby = readFileSync(
-		join(dirname(fileURLToPath(import.meta.url)), '../src/lobby/index.ts'), 'utf8');
+	// Every module of the lobby, not only the one that holds the account bar today: a raw read
+	// is just as wrong from any of them.
+	const lobbyDir = join(dirname(fileURLToPath(import.meta.url)), '../src/lobby');
+	const lobby = readdirSync(lobbyDir)
+		.filter(name => name.endsWith('.ts'))
+		.map(name => readFileSync(join(lobbyDir, name), 'utf8'))
+		.join('\n');
 	assert.match(lobby, /parseReturnOutcome\(new URLSearchParams\(window\.location\.search\)\)/);
 	for (const name of RETURN_OUTCOME_PARAMS) {
 		assert.ok(!lobby.includes(`'${name}'`), `the lobby reads ${name} by hand`);
