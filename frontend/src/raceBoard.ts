@@ -8,6 +8,7 @@
 // through the announcer, exactly like the property board. On a touch screen the squares are
 // buttons instead (boardSquares.ts) and the ring folds into fewer, larger columns.
 
+import { safeCssColor } from './safeColor.js';
 import type { GameState, RaceBoardDef } from './models.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
 import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
@@ -422,7 +423,7 @@ export class RaceBoard {
 			const seatIdx = board.seats.findIndex(s => s.startSquare === square);
 			if (seatIdx >= 0 && occupied.has(board.seats[seatIdx].id)) {
 				cell.classList.add('race-cell--start');
-				cell.style.setProperty('--seat-color', board.seats[seatIdx].color ?? '#888');
+				cell.style.setProperty('--seat-color', safeCssColor(board.seats[seatIdx].color));
 			}
 			this.element.appendChild(cell);
 		}
@@ -434,7 +435,7 @@ export class RaceBoard {
 			if (!occupied.has(seat.id)) return; // vacant squadron: no zone strip
 			const zone = document.createElement('div');
 			zone.className = 'race-zone';
-			zone.style.setProperty('--seat-color', seat.color ?? '#888');
+			zone.style.setProperty('--seat-color', safeCssColor(seat.color));
 			for (let c = HOME_CELL; c <= goalCell(board); c++) {
 				const part = c === HOME_CELL ? 'home' : c === goalCell(board) ? 'goal' : 'corridor';
 				const cell = createSquare(`race-zone-${seatIndex}-${c}`, `race-cell race-zone__${part}`, this.touch);
@@ -477,9 +478,9 @@ export class RaceBoard {
 	private renderDynamic(gs: GameState, board: RaceBoardDef): void {
 		this.element.querySelectorAll('.race-piece, .race-count').forEach(n => n.remove());
 
-		const seatColor = new Map(board.seats.map(s => [s.id, s.color ?? '#888']));
+		const seatColor = new Map(board.seats.map(s => [s.id, s.color]));
 		for (const seat of gs.race!.seats) {
-			const color = seatColor.get(seat.seatId) ?? '#888';
+			const color = safeCssColor(seatColor.get(seat.seatId));
 			const seatIndex = board.seats.findIndex(s => s.id === seat.seatId);
 
 			const circuitCounts = new Map<number, number>();

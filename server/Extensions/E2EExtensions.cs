@@ -41,6 +41,16 @@ public static class E2EExtensions
 	public static IServiceCollection AddE2ETestMode(this IServiceCollection services, string? packagesRoot = null)
 	{
 		services.AddSingleton<ScriptedRandomSource>();
+		// The suite drives hundreds of tables from one address in minutes, which is exactly the
+		// pattern the limits exist to stop. They are proven by their own unit tests instead.
+		services.Configure<CorroServer.Services.Security.RateLimitOptions>(limits => limits.Enabled = false);
+		// Likewise the stagings a caller may leave waiting: the suite abandons far more of them
+		// from one address than any player would (their caps have their own unit tests).
+		services.AddSingleton(new CorroServer.Services.Corro.PackageStagingLimits
+		{
+			MaxPendingUploads = 100_000, MaxPendingUploadsPerCaller = 100_000,
+			MaxPendingShipped = 100_000, MaxPendingShippedPerCaller = 100_000,
+		});
 		services.AddSingleton<IRandomSource>(sp => sp.GetRequiredService<ScriptedRandomSource>());
 		// Hermetic persistence: never touch Cosmos from an E2E run.
 		services.AddSingleton<IGameRepository, InMemoryGameRepository>();

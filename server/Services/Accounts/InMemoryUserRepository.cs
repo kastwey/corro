@@ -8,6 +8,11 @@ namespace CorroServer.Services.Accounts;
 /// clone-and-run or offline session gets when no Cosmos connection string is configured (accounts
 /// then last only as long as the process), and what the unit tests exercise the sign-in policy
 /// against without an emulator.
+///
+/// It models the store's two concurrency rules rather than being conveniently lax about them:
+/// create-if-absent hands back the first writer's document, and a conditional replace is refused
+/// when the version it was read at is no longer the stored one. A double that allowed what Cosmos
+/// refuses would let the tests for "two requests at once" pass for the wrong reason.
 /// </summary>
 public class InMemoryUserRepository : IUserRepository
 {
@@ -15,6 +20,10 @@ public class InMemoryUserRepository : IUserRepository
 	private readonly ConcurrentDictionary<string, IdentityLinkDocument> _identities = new();
 	private readonly ConcurrentDictionary<string, HandleClaimDocument> _handles = new();
 	private readonly ConcurrentDictionary<string, FriendshipDocument> _friendships = new();
+	private readonly ConcurrentDictionary<string, ErasureMarkerDocument> _markers = new();
+
+	/// <summary>A version no earlier write has had, as the real store stamps every write.</summary>
+	private static string NewETag() => Guid.NewGuid().ToString("N");
 
 	public Task<UserDocument?> GetUserAsync(string userId, CancellationToken ct = default) =>
 		Task.FromResult(_users.GetValueOrDefault(userId));
@@ -29,20 +38,41 @@ public class InMemoryUserRepository : IUserRepository
 		CancellationToken ct = default) =>
 		Task.FromResult(_identities.GetOrAdd(link.IdentityKey, link));
 
+	public Task<IdentityLinkDocument> ReplaceIdentityLinkAsync(
+		IdentityLinkDocument link, CancellationToken ct = default)
+	{
+		_identities[link.IdentityKey] = link;
+		return Task.FromResult(link);
+	}
+
 	public Task<IReadOnlyList<string>> OtherAccountProvidersForEmailAsync(
 		string email, string exceptUserId, CancellationToken ct = default)
 		=> Task.FromResult<IReadOnlyList<string>>(_users.Values
 			.Where(u => u.UserId != exceptUserId
-				&& !string.IsNullOrWhiteSpace(u.Email)
-				&& string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase))
+				&& u.Identities.Any(i => i.EmailVerified
+					&& string.Equals(i.Email, email, StringComparison.OrdinalIgnoreCase)))
 			.SelectMany(u => u.Identities.Select(i => i.Issuer))
 			.Distinct(StringComparer.OrdinalIgnoreCase)
 			.ToList());
 
 	public Task<UserDocument> UpsertUserAsync(UserDocument user, CancellationToken ct = default)
 	{
-		_users[user.UserId] = user;
-		return Task.FromResult(user);
+		var stored = user with { ETag = NewETag() };
+		_users[user.UserId] = stored;
+		return Task.FromResult(stored);
+	}
+
+	/// <summary>Compare-and-swap on the version: the swap only happens against the exact document
+	/// that was compared, so two writers holding the same version cannot both get through.</summary>
+	public Task<UserDocument?> TryReplaceUserAsync(UserDocument user, CancellationToken ct = default)
+	{
+		if (!_users.TryGetValue(user.UserId, out var current) || current.ETag != user.ETag)
+		{
+			return Task.FromResult<UserDocument?>(null);
+		}
+
+		var stored = user with { ETag = NewETag() };
+		return Task.FromResult(_users.TryUpdate(user.UserId, stored, current) ? stored : null);
 	}
 
 	public Task DeleteUserAsync(string userId, CancellationToken ct = default)
@@ -65,13 +95,43 @@ public class InMemoryUserRepository : IUserRepository
 	/// handed the stored claim, which is what tells them they lost.</summary>
 	public Task<HandleClaimDocument> CreateOrGetHandleClaimAsync(
 		HandleClaimDocument claim, CancellationToken ct = default) =>
-		Task.FromResult(_handles.GetOrAdd(claim.Handle, claim));
+		Task.FromResult(_handles.GetOrAdd(claim.Handle, claim with { ETag = NewETag() }));
 
-	public Task<HandleClaimDocument> ReplaceHandleClaimAsync(
+	public Task<HandleClaimDocument?> TryReplaceHandleClaimAsync(
 		HandleClaimDocument claim, CancellationToken ct = default)
 	{
-		_handles[claim.Handle] = claim;
-		return Task.FromResult(claim);
+		if (!_handles.TryGetValue(claim.Handle, out var current) || current.ETag != claim.ETag)
+		{
+			return Task.FromResult<HandleClaimDocument?>(null);
+		}
+
+		var stored = claim with { ETag = NewETag() };
+		return Task.FromResult(_handles.TryUpdate(claim.Handle, stored, current) ? stored : null);
+	}
+
+	public Task DeleteHandleClaimAsync(HandleClaimDocument claim, CancellationToken ct = default)
+	{
+		if (_handles.TryGetValue(claim.Handle, out var current) && current.ETag == claim.ETag)
+		{
+			_handles.TryRemove(new KeyValuePair<string, HandleClaimDocument>(claim.Handle, current));
+		}
+
+		return Task.CompletedTask;
+	}
+
+	public Task<ErasureMarkerDocument?> GetErasureMarkerAsync(string markerId, CancellationToken ct = default) =>
+		Task.FromResult(_markers.GetValueOrDefault(markerId));
+
+	public Task UpsertErasureMarkerAsync(ErasureMarkerDocument marker, CancellationToken ct = default)
+	{
+		_markers[marker.Id] = marker;
+		return Task.CompletedTask;
+	}
+
+	public Task DeleteErasureMarkerAsync(string markerId, CancellationToken ct = default)
+	{
+		_markers.TryRemove(markerId, out _);
+		return Task.CompletedTask;
 	}
 
 	public Task<FriendshipDocument?> GetFriendshipAsync(string pairId, CancellationToken ct = default) =>

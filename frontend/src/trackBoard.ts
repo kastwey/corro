@@ -13,6 +13,7 @@
 // drawn on an SVG overlay generated here from the cells' real geometry, so the board
 // itself remains plain CSS grid.
 
+import { safeCssColor } from './safeColor.js';
 import type { GameState, TrackBoardDef, TrackEffectDef } from './models.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare } from './boardSquares.js';
 import { prefersTouchInteraction, surfaceRole } from './browserCapabilities.js';
@@ -445,7 +446,7 @@ export class TrackBoard {
 			const piece = document.createElement('span');
 			piece.className = 'track-piece';
 			piece.dataset.playerId = pos.playerId;
-			piece.style.background = player?.color ?? '#888'; // the chip holds the player's colour…
+			piece.style.background = safeCssColor(player?.color); // the chip holds the player's colour…
 			piece.innerHTML = tokenIconHtml(player?.token ?? '', 'track-piece__icon'); // …and their token
 			const nth = counts.get(square) ?? 0;
 			counts.set(square, nth + 1);

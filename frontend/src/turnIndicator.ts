@@ -1,5 +1,6 @@
 // turnIndicator.ts - Visual turn indicator for the board
 
+import { safeCssColor } from './safeColor.js';
 import { tSync } from './i18nBinder.js';
 import { tokenIconHtml } from './tokenIcons.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -103,10 +104,7 @@ class TurnIndicator {
 		const tokenIcon = tokenIconHtml(currentPlayer.token);
 		// Player data comes from the server and may originate in an uploaded package. Keep the
 		// custom property to a single CSS colour token so it cannot break out of the style attribute.
-		const playerColor = currentPlayer.color
-			&& (/^#[0-9a-f]{3}$/i.test(currentPlayer.color) || /^#[0-9a-f]{6}$/i.test(currentPlayer.color))
-			? currentPlayer.color
-			: '#888';
+		const playerColor = safeCssColor(currentPlayer.color);
 		const playerForeground = contrastingTextColor(playerColor);
 
 		let statusClass = 'turn-indicator--other';

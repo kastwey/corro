@@ -60,7 +60,7 @@ class CardRevealClass {
 		// resolves against the merged package i18n). The text/labels go into innerHTML and a
 		// package can override them, so escape everything.
 		const isClassicDeck = card.deckType === 'chance' || card.deckType === 'community';
-		const deck = isClassicDeck ? card.deckType : 'community'; // CSS styling slot
+		const deck = card.deckType === 'chance' ? 'chance' : 'community'; // CSS styling slot
 		const deckLabel = escapeHtml(isClassicDeck ? tSync(`game.card_deck_${card.deckType}`) : tSync('game.card_deck_generic'));
 		const title = card.titleKey ? escapeHtml(tSync(card.titleKey, card.descriptionVars)) : '';
 		const description = escapeHtml(tSync(card.descriptionKey, card.descriptionVars));

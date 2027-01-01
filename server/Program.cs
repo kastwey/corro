@@ -1,6 +1,7 @@
 using CorroServer.Extensions;
 using CorroServer.Hubs;
 using CorroServer.Services;
+using CorroServer.Services.Security;
 using Microsoft.Extensions.FileProviders;
 
 internal class Program
@@ -33,10 +34,16 @@ internal class Program
 		// decks / join-order turns and in-memory persistence. Only in ASPNETCORE_ENVIRONMENT=E2E.
 		if (builder.Environment.IsEnvironment(E2EEnvName))
 		{
+			SecurityPipeline.RefuseE2EOnDeployedInstance(
+				Environment.GetEnvironmentVariable(SecurityPipeline.AppServiceMarker));
 			builder.Services.AddE2ETestMode(builder.Configuration["E2E:PackagesRoot"]);
 		}
 
 		var app = builder.Build();
+
+		// First, before anything answers: the real client address and scheme, the security
+		// headers on every response (static files included), the same-origin rule and the limits.
+		app.UseCorroSecurity();
 
 		// Which files the static middleware serves. Prod/E2E: the app's own web root (the packaged
 		// wwwroot, which ships in the publish artifact — Azure serves from there). Dev: frontend/dist

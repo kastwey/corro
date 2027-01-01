@@ -14,6 +14,7 @@
 // It also owns the victim picker for attacks with more than one legal target. A coup fourré has
 // no question of its own: the card is played from the hand, and noticing the chance is the game.
 
+import { safeCssColor } from './safeColor.js';
 import { contrastingTextColor } from './colorContrast.js';
 import type { BoardQuery } from './boardQueries.js';
 import { teamDisplayName } from './enginePalette.js';
@@ -485,8 +486,7 @@ export class JourneyBoard {
 		const catalog = journeyCatalog(gs);
 		const rows = (gs.journey?.seats ?? []).map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const rawColor = player?.color ?? '#888';
-			const color = escapeHtml(rawColor);
+			const color = safeCssColor(player?.color);
 			// One dashboard per SEAT: a lone player by name, a team by all its members'.
 			const names = seat.members
 				.map(m => gs.players.find(p => p.id === m.playerId)?.name ?? m.playerId)
@@ -494,10 +494,9 @@ export class JourneyBoard {
 			const cards = seat.members.reduce((n, m) => n + m.handCount, 0);
 			// The odometer: km as rolling-counter digits; dim while the car is stopped.
 			const digits = [...String(seat.km).padStart(4, '0')]
-				.map(d => `<span class="journey-dash__digit">${d}</span>`).join('');
+				.map(d => `<span class="journey-dash__digit">${escapeHtml(d)}</span>`).join('');
 			const hazardIcons = seat.hazards
-				.map(kind => hazardIconOf(kind, catalog))
-				.map(s => `<span class="journey-dash__icon">${s}</span>`).join('');
+				.map(kind => `<span class="journey-dash__icon">${hazardIconOf(kind, catalog)}</span>`).join('');
 			const immunityIcons = seat.immunities
 				.map(id => {
 					const card = catalog.get(id);
@@ -513,7 +512,7 @@ export class JourneyBoard {
 			const flag = journeyDashFlag(gs, seat, this.deps.tSync);
 			const flagChip = `<span class="journey-dash__flag journey-dash__flag--${flag.kind}">${escapeHtml(flag.label)}</span>`;
 			const stopped = isStopped(seat, catalog) ? ' journey-dash--stopped' : '';
-			return `<div class="journey-dash${stopped}" style="--seat-color:${color};--seat-ink:${contrastingTextColor(rawColor)}">`
+			return `<div class="journey-dash${stopped}" style="--seat-color:${color};--seat-ink:${contrastingTextColor(color)}">`
 				+ `<span class="journey-dash__name">${escapeHtml(names)}</span>`
 				+ `<span class="journey-dash__odo">${digits}<span class="journey-dash__odo-unit">km</span></span>`
 				+ flagChip
@@ -598,7 +597,8 @@ export class JourneyBoard {
 				car.innerHTML = `${tokenIconHtml(player?.token ?? '', 'journey-car__svg')}<span class="journey-car__badges"></span>`;
 				this.strip.appendChild(car);
 			}
-			if (player?.color) car.style.color = player.color;
+			const carColor = safeCssColor(player?.color, '');
+			if (carColor) car.style.color = carColor;
 			car.style.setProperty('--lane', String(seats.indexOf(seat))); // its own lane on the road
 			// The car wears its troubles: one mini-sign per active hazard, at a glance.
 			const badges = seat.hazards

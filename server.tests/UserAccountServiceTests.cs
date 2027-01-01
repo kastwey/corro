@@ -17,7 +17,7 @@ public class UserAccountServiceTests
 	private static (UserAccountService Service, InMemoryUserRepository Repo) NewService()
 	{
 		var repo = new InMemoryUserRepository();
-		return (new UserAccountService(repo, NullLogger<UserAccountService>.Instance), repo);
+		return (AccountTestSupport.Service(repo), repo);
 	}
 
 	private static ExternalIdentity Identity(
@@ -300,7 +300,7 @@ public class UserAccountServiceTests
 		var account = await service.SignInAsync(Identity(AuthProviders.Google, "g-1"), Now);
 		await service.LinkIdentityAsync(account.UserId, Identity(AuthProviders.Microsoft, "m-1"), Now);
 
-		var result = await service.UnlinkIdentityAsync(account.UserId, AuthProviders.Microsoft);
+		var result = await service.UnlinkIdentityAsync(account.UserId, AuthProviders.Microsoft, Now);
 
 		Assert.Equal(UnlinkOutcome.Unlinked, result.Outcome);
 		Assert.Equal(AuthProviders.Google, Assert.Single(result.User!.Identities).Issuer);
@@ -318,7 +318,7 @@ public class UserAccountServiceTests
 		var (service, _) = NewService();
 		var account = await service.SignInAsync(Identity(), Now);
 
-		var result = await service.UnlinkIdentityAsync(account.UserId, AuthProviders.Google);
+		var result = await service.UnlinkIdentityAsync(account.UserId, AuthProviders.Google, Now);
 
 		Assert.Equal(UnlinkOutcome.WouldLockAccountOut, result.Outcome);
 		Assert.Single(result.User!.Identities);
@@ -332,7 +332,7 @@ public class UserAccountServiceTests
 		var (service, _) = NewService();
 		var account = await service.SignInAsync(Identity(AuthProviders.Google, "g-1"), Now);
 
-		var result = await service.UnlinkIdentityAsync(account.UserId, AuthProviders.Microsoft);
+		var result = await service.UnlinkIdentityAsync(account.UserId, AuthProviders.Microsoft, Now);
 
 		Assert.Equal(UnlinkOutcome.NotLinked, result.Outcome);
 	}
@@ -342,7 +342,7 @@ public class UserAccountServiceTests
 	{
 		var (service, _) = NewService();
 
-		var result = await service.UnlinkIdentityAsync("erased", AuthProviders.Google);
+		var result = await service.UnlinkIdentityAsync("erased", AuthProviders.Google, Now);
 
 		Assert.Equal(UnlinkOutcome.AccountNotFound, result.Outcome);
 	}

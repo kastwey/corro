@@ -45,8 +45,12 @@ Signing in is optional. It creates an account that stores:
 - The email address reported by the provider, when one is available. It is shown in your account
   settings so you can distinguish sign-in methods; Corro does not use it to match accounts.
 - For each linked sign-in method, the provider name, the opaque identifier that provider assigns to
-  you, the email address it reported and the date it was linked.
+  you, the email address it reported, whether that provider says it verified the address, and the
+  date it was linked.
 - The dates on which the account was created and last used to sign in.
+- What is needed to end your sessions: a random value that every session of the account must carry,
+  and the random identifiers of sessions you signed out, kept only until those sessions would have
+  expired anyway. Neither says anything about you or your device.
 
 Corro never receives your provider password and does not retain the provider's access token. An
 account is matched only by the provider and its opaque identifier, never by email address. Two
@@ -252,8 +256,20 @@ their own records under their own policies.
 ## Erasing an account
 
 You can erase your account at any time from **Your account**. This deletes the account profile,
-email addresses and the mappings for every linked sign-in method, and signs the current browser out.
-A later sign-in with the same provider creates a new account.
+email addresses, friendships and the mappings for every linked sign-in method, and signs the account
+out on every device. A later sign-in with the same provider creates a new account.
+
+Two things outlive the account for a limited time, and neither identifies you:
+
+- **Your username stays reserved**, so that nobody can take it the next day and be mistaken for
+  you. The reservation holds the username and the date it was released, and no longer refers to any
+  account. It lasts thirty days; after that anybody may choose the name.
+- If you had changed your username in the thirty days before erasing, **a marker records the date of
+  that change**, so that erasing an account and signing in again is not a way to change username
+  more often than everybody else. The marker is stored under a one-way hash of your sign-in
+  provider's identifier for you, and holds that date and nothing else — no account identifier, no
+  address, no name. It is removed the next time you sign in, and is of no use once the thirty days
+  have passed. The same marker is left when you remove a single sign-in method from your account.
 
 Erasing an account does **not** erase shared table records. Your seat record, chosen player name,
 game actions and chat messages remain for the other players until the table itself is deleted. The

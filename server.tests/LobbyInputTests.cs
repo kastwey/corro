@@ -21,6 +21,37 @@ public class LobbyInputTests
 	public void Player_name_rejects_empty_and_control_character_values(string? input)
 		=> Assert.False(LobbyInput.TryNormalizePlayerName(input, out _));
 
+	/// <summary>Characters that are part of a name without showing in it are how two players end
+	/// up looking like one, and how a name reads backwards in somebody else's list.</summary>
+	[Theory]
+	[InlineData("Ana\u200B")]        // zero-width space
+	[InlineData("A\u200Dna")]        // zero-width joiner
+	[InlineData("\u202EanA")]        // right-to-left override
+	[InlineData("Ana\u2060Ruiz")]    // word joiner
+	[InlineData("Ana\u00A0Ruiz")]    // no-break space, indistinguishable from a space
+	[InlineData("Ana\u2028Ruiz")]    // line separator
+	[InlineData("Ana\uE000")]        // private use
+	[InlineData("\uFEFFAna")]        // byte-order mark
+	public void Player_name_rejects_characters_that_do_not_show(string input)
+		=> Assert.False(LobbyInput.TryNormalizePlayerName(input, out _));
+
+	[Theory]
+	[InlineData("Ana Ruiz")]
+	[InlineData("José")]
+	[InlineData("Ольга")]
+	[InlineData("李雷")]
+	[InlineData("Ana 🎲")]
+	public void Player_name_keeps_what_people_are_actually_called(string input)
+		=> Assert.True(LobbyInput.TryNormalizePlayerName(input, out _));
+
+	[Fact]
+	public void Player_name_has_one_spelling_however_it_was_typed()
+	{
+		Assert.True(LobbyInput.TryNormalizePlayerName("Jose\u0301", out var decomposed));
+		Assert.True(LobbyInput.TryNormalizePlayerName("Jos\u00E9", out var composed));
+		Assert.Equal(composed, decomposed);
+	}
+
 	[Fact]
 	public void Player_name_rejects_values_over_the_limit()
 		=> Assert.False(LobbyInput.TryNormalizePlayerName(

@@ -1,7 +1,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { I18nBinder } from '../src/i18nBinder.js';
+import { I18nBinder, languageCookie } from '../src/i18nBinder.js';
 
 // Regression guard: the language a player picks in the lobby is persisted in the
 // `corro_language` cookie. When they open a game, init() must honour that cookie instead
@@ -94,3 +94,44 @@ test('formatNumber follows the language in force, not a hardcoded locale', async
 	assert.equal(spanish.formatNumber(1234), (1234).toLocaleString('es'),
 		'the page it was loaded into decides, over the cookie');
 });
+
+// Regression: the language cookie was written with no SameSite and no Secure attribute, so it
+// rode along on cross-site subrequests and, on the https site, could be sent over plain http.
+
+test('the language cookie is SameSite=Lax, and Secure on an https page', () => {
+	const expires = new Date(Date.UTC(2030, 0, 1));
+
+	const secure = languageCookie('corro_language', 'es', expires, true);
+	assert.equal(secure, 'corro_language=es; expires=Tue, 01 Jan 2030 00:00:00 GMT; path=/; SameSite=Lax; Secure');
+
+	// A page served over http (local development) cannot set a Secure cookie at all: the browser
+	// would drop it and the choice would never be remembered.
+	const plain = languageCookie('corro_language', 'es', expires, false);
+	assert.match(plain, /; SameSite=Lax$/);
+	assert.doesNotMatch(plain, /Secure/);
+
+	// The value is encoded, so it can never add an attribute of its own.
+	assert.match(languageCookie('corro_language', 'es; Domain=evil.example', expires, true), /^corro_language=es%3B%20Domain%3Devil\.example; /);
+});
+
+for (const [url, secure] of [['https://corro.example/', true], ['http://localhost/', false]] as const) {
+	test(`remembering a language on ${url} writes a cookie the page can read back`, () => {
+		const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { url });
+		const g = globalThis as any;
+		g.window = dom.window;
+		g.document = dom.window.document;
+		let written = '';
+		const cookie = Object.getOwnPropertyDescriptor(dom.window.Document.prototype, 'cookie')!;
+		Object.defineProperty(dom.window.document, 'cookie', {
+			configurable: true,
+			get: () => cookie.get!.call(dom.window.document) as string,
+			set: (value: string) => { written = value; cookie.set!.call(dom.window.document, value); },
+		});
+
+		newBinder().rememberLanguage('es');
+
+		assert.match(written, /; SameSite=Lax/);
+		assert.equal(/; Secure$/.test(written), secure);
+		assert.match(dom.window.document.cookie, /(?:^|;\s*)corro_language=es/);
+	});
+}

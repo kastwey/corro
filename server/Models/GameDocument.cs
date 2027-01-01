@@ -207,6 +207,11 @@ public record GameDocument
 		// The deck memory is bookkeeping for the next shuffle: no client reads it, it grows with
 		// every match, and this document is broadcast on every lobby update. It stays on the server.
 		DealtCards = null,
+		// The conversation reaches a seat through ChatHistory, once, when that seat proves itself.
+		// This copy is broadcast on every lobby update, and was served to anybody who asked.
+		ChatMessages = new(),
+		// Where the package is stored is the server's business; a client loads it by its token.
+		PackageBlobKey = null,
 	};
 }
 

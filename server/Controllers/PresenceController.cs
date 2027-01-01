@@ -31,6 +31,7 @@ namespace CorroServer.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[RequestSizeLimit(AccountApiLimits.MaxBodyBytes)]
 public class PresenceController : ControllerBase
 {
 	private readonly PresenceRegistry _presence;
@@ -62,15 +63,13 @@ public class PresenceController : ControllerBase
 	/// reader's own setting — so the view can say who can currently see THEM rather than leaving
 	/// them to work it out from their own absence.
 	/// </summary>
+	// A member-only list, not a secret one: 401 rather than an empty array, so the client can offer
+	// to sign in instead of showing an empty room.
 	[HttpGet("online")]
+	[RequireAccount]
 	public async Task<ActionResult<object>> GetOnline(CancellationToken ct)
 	{
-		if (SessionPrincipal.UserId(User) is not { Length: > 0 } readerId)
-		{
-			// A member-only list, not a secret one: 401 rather than an empty array, so the client
-			// can offer to sign in instead of showing an empty room.
-			return Unauthorized();
-		}
+		var readerId = RequireAccountAttribute.AccountOf(this);
 
 		// One read of the reader's own relationships answers every row, rather than a lookup per
 		// person on screen.

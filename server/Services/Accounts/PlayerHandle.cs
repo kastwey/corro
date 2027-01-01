@@ -31,6 +31,10 @@ public static class PlayerHandle
 	/// nobody the wiser.</summary>
 	public static readonly TimeSpan ReleaseCooldown = TimeSpan.FromDays(30);
 
+	/// <summary>How long a claim is believed before the account is asked whether it really wears
+	/// the name. A claim is written BEFORE the account, so a fresh one has nothing to show yet.</summary>
+	public static readonly TimeSpan ClaimSettleTime = TimeSpan.FromMinutes(10);
+
 	private static readonly Regex Allowed = new("^[a-zA-Z][a-zA-Z0-9_]*$", RegexOptions.Compiled);
 
 	/// <summary>
@@ -91,9 +95,11 @@ public static class PlayerHandle
 	/// can; a released one only once its cooldown has passed — except by the person who released
 	/// it, because taking your own name back is not impersonating anybody.
 	/// </summary>
-	public static bool CanTakeOver(HandleClaim existing, string byUserId, DateTime utcNow)
+	public static bool CanTakeOver(HandleClaim existing, string? byUserId, DateTime utcNow)
 	{
-		if (existing.UserId == byUserId)
+		// A claim released by an erased account records no owner, and somebody without an account
+		// has no id: two blanks are not the same person.
+		if (existing.UserId.Length > 0 && existing.UserId == byUserId)
 		{
 			return true;
 		}

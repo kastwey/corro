@@ -65,7 +65,6 @@ public class CosmosGameRepository : IGameRepository
 	{
 		try
 		{
-			_logger.LogInformation("Searching game by invite code: {InviteCode}", inviteCode);
 
 			var query = new QueryDefinition(
 				"SELECT * FROM c WHERE c.inviteCode = @inviteCode"
@@ -84,12 +83,13 @@ public class CosmosGameRepository : IGameRepository
 				}
 			}
 
-			_logger.LogWarning("No game found with code: {InviteCode}", inviteCode);
+			// The code itself is never logged: it is what lets a stranger sit at the table.
+			_logger.LogDebug("No game found for an invite code");
 			return null;
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error searching game by code: {InviteCode}", inviteCode);
+			_logger.LogError(ex, "Error searching game by invite code");
 			throw;
 		}
 	}

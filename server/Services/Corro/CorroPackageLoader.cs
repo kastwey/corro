@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using CorroServer.Models.Corro;
 using CorroServer.Services.Corro.Families;
 
@@ -15,10 +13,10 @@ namespace CorroServer.Services.Corro;
 /// </summary>
 public sealed class CorroPackageLoader
 {
-	public const long MaxUploadBytes = 10L * 1024 * 1024;
-	public const int MaxZipEntries = 2_048;
-	public const long MaxEntryUncompressedBytes = 25L * 1024 * 1024;
-	public const long MaxTotalUncompressedBytes = 50L * 1024 * 1024;
+	public const long MaxUploadBytes = PackageLimits.MaxUploadBytes;
+	public const int MaxZipEntries = PackageLimits.MaxZipEntries;
+	public const long MaxEntryUncompressedBytes = PackageLimits.MaxEntryUncompressedBytes;
+	public const long MaxTotalUncompressedBytes = PackageLimits.MaxTotalUncompressedBytes;
 	/// <summary>Card illustrations ride in every persisted/broadcast catalog, so keep each
 	/// sanitised drawing and their package total well below Cosmos' document limit.</summary>
 	public const int MaxCardSvgChars = 48 * 1024;
@@ -40,15 +38,23 @@ public sealed class CorroPackageLoader
 
 		PackageLayout.RejectRootAssetDirectories(packageDir);
 		var manifest = await PackageJson.ReadAsync<Manifest>(packageDir, "manifest.json");
+		// A locale names files (i18n/<locale>.json, help.<locale>.md, questions.<locale>.json…), so
+		// the declared tags are checked before anything is read by one.
+		PackageLimits.RequireLocales(manifest.Locales);
+		if (manifest.Tokens.Count > PackageLimits.MaxTokens)
+		{
+			throw new InvalidOperationException(
+				$"manifest.tokens is {manifest.Tokens.Count}; the maximum is {PackageLimits.MaxTokens}.");
+		}
 		manifest = manifest with { Tokens = ResolveTokenSvgs(manifest.Tokens, packageDir) };
 		var i18n = await LoadI18nAsync(packageDir, manifest.Locales);
-		RejectInlineCardArt(packageDir);
+		RejectOversizedHelp(packageDir, manifest.Locales);
+		await RejectInlineCardArtAsync(packageDir);
 
 		// board.json's shape depends on the game family (an array of squares for "property", a
 		// circuit for "race", a linear track for "track"…): the family reads its own topology.
 		var definition = await GameFamilies.For(manifest.GameType).LoadDefinitionAsync(packageDir, manifest, i18n);
 		definition = ResolveCardArt(definition, packageDir);
-		ValidateCardArtColors(definition);
 		Validate(definition);
 		return definition;
 	}
@@ -180,13 +186,14 @@ public sealed class CorroPackageLoader
 	/// <summary>Read assets/tokens/&lt;id&gt;.svg and return its sanitised drawing, or null when absent.</summary>
 	private static string? ReadTokenSvgFile(string packageDir, string id)
 	{
-		var safeId = Regex.Replace(id, "[^A-Za-z0-9_-]", ""); // never let a token id escape the asset folder
-		var path = Path.Combine(PackageLayout.TokenArtDirectory(packageDir), safeId + ".svg");
-		if (safeId.Length == 0 || !File.Exists(path))
+		var safeId = PackagePaths.SafeSegment(id); // never let a token id escape the asset folder
+		if (safeId.Length == 0
+			|| PackagePaths.TryResolveInside(PackageLayout.TokenArtDirectory(packageDir), safeId + ".svg") is not { } path
+			|| !File.Exists(path))
 		{
 			return null;
 		}
-		return SvgArtSanitizer.SanitizeFile(path, SvgArtSanitizer.Profile.Token, $"assets/tokens/{safeId}.svg", MaxEntryUncompressedBytes);
+		return SvgArtSanitizer.SanitizeFile(path, SvgArtSanitizer.Profile.Token, $"assets/tokens/{safeId}.svg");
 	}
 
 	/// <summary>
@@ -231,7 +238,7 @@ public sealed class CorroPackageLoader
 				throw new InvalidOperationException(
 					$"card asset 'assets/cards/{Path.GetFileName(file)}' must be an .svg or .png file.");
 			}
-			if (!Regex.IsMatch(id, "^[A-Za-z0-9_-]+$") || !cardIds.Contains(id))
+			if (id.Length == 0 || PackagePaths.SafeSegment(id) != id || !cardIds.Contains(id))
 			{
 				throw new InvalidOperationException(
 					$"card illustration '{Path.GetFileName(file)}' has no matching card id in cards.json.");
@@ -262,7 +269,7 @@ public sealed class CorroPackageLoader
 				continue;
 			}
 
-			var svg = SvgArtSanitizer.SanitizeFile(file, SvgArtSanitizer.Profile.Card, $"assets/cards/{id}.svg", MaxEntryUncompressedBytes);
+			var svg = SvgArtSanitizer.SanitizeFile(file, SvgArtSanitizer.Profile.Card, $"assets/cards/{id}.svg");
 			if (svg.Length > MaxCardSvgChars)
 			{
 				throw new InvalidOperationException(
@@ -469,18 +476,13 @@ public sealed class CorroPackageLoader
 		return crc;
 	}
 
-	private static void RejectInlineCardArt(string packageDir)
+	private static async Task RejectInlineCardArtAsync(string packageDir)
 	{
-		var path = Path.Combine(packageDir, "cards.json");
-		if (!File.Exists(path))
+		if (await PackageJson.ReadBoundedAsync(packageDir, PackageLimits.MaxJsonFileBytes, "cards.json") is not { } json)
 		{
 			return;
 		}
-		using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
-		{
-			AllowTrailingCommas = true,
-			CommentHandling = JsonCommentHandling.Skip,
-		});
+		using var document = JsonDocument.Parse(json, JsonOptions);
 		if (document.RootElement.ValueKind != JsonValueKind.Array)
 		{
 			return;
@@ -505,26 +507,21 @@ public sealed class CorroPackageLoader
 			{
 				continue;
 			}
-			var id = card.TryGetProperty("id", out var cardId) ? cardId.GetString() : null;
+			var id = PackageLimits.Clip(card.TryGetProperty("id", out var cardId) && cardId.ValueKind == JsonValueKind.String
+				? cardId.GetString()
+				: "?");
 			throw new InvalidOperationException(
-				$"card '{id ?? "?"}' puts art in cards.json; remove the {inline.Value.Name} field and add "
-				+ $"assets/cards/{id ?? "<id>"}.svg or .png instead.");
+				$"card '{id}' puts art in cards.json; remove the {PackageLimits.Clip(inline.Value.Name)} field and add "
+				+ $"assets/cards/{id}.svg or .png instead.");
 		}
 	}
 
-	private static void ValidateCardArtColors(GameDefinition definition)
+	private static readonly JsonDocumentOptions JsonOptions = new()
 	{
-		var colors = definition.Cards.Select(card => (card.Id, card.ArtColor))
-			.Concat(definition.AllFamilyCards.Select(card => (card.Id, card.ArtColor)));
-		foreach (var (id, color) in colors)
-		{
-			if (color is not null && !Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$"))
-			{
-				throw new InvalidOperationException(
-					$"card '{id}' artColor must be a #RRGGBB hexadecimal colour.");
-			}
-		}
-	}
+		AllowTrailingCommas = true,
+		CommentHandling = JsonCommentHandling.Skip,
+		MaxDepth = PackageLimits.MaxJsonDepth,
+	};
 
 	/// <summary>
 	/// Loads the package's own translations (i18n/{lang}.json), flattened to dotted keys, for each
@@ -536,18 +533,33 @@ public sealed class CorroPackageLoader
 		var result = new Dictionary<string, Dictionary<string, string>>();
 		foreach (var lang in locales)
 		{
-			var path = Path.Combine(dir, "i18n", lang + ".json");
-			if (!File.Exists(path))
+			if (await PackageJson.ReadBoundedAsync(dir, PackageLimits.MaxI18nFileBytes, "i18n", lang + ".json") is not { } json)
 			{
 				continue;
 			}
 
-			using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+			using var doc = JsonDocument.Parse(json, JsonOptions);
 			var flat = new Dictionary<string, string>();
 			Flatten(doc.RootElement, "", flat);
 			result[lang] = flat;
 		}
 		return result;
+	}
+
+	/// <summary>The help document is served verbatim to every client of the table, so a declared
+	/// locale's <c>help.&lt;locale&gt;.md</c> is size-checked when the package loads.</summary>
+	private static void RejectOversizedHelp(string dir, List<string> locales)
+	{
+		foreach (var lang in locales)
+		{
+			var file = $"help.{lang}.md";
+			var path = PackagePaths.ResolveInside(dir, file);
+			if (File.Exists(path) && new FileInfo(path).Length > PackageLimits.MaxHelpFileBytes)
+			{
+				throw new InvalidOperationException(
+					$"{file} is larger than the {PackageLimits.MaxHelpFileBytes}-byte limit.");
+			}
+		}
 	}
 
 	/// <summary>Flattens nested JSON ({a:{b:"x"}}) into dotted keys ("a.b" -> "x").</summary>
@@ -574,6 +586,8 @@ public sealed class CorroPackageLoader
 		{
 			throw new InvalidOperationException("manifest.id is required.");
 		}
+
+		PackageLimits.Require(d);
 
 		GameFamilies.For(d.Manifest.GameType).ValidateDefinition(d);
 	}

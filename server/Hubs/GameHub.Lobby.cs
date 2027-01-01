@@ -246,7 +246,7 @@ public partial class GameHub
 				return;
 			}
 
-			var savedGame = await _gameRepository.UpdateGameAsync(game with { Language = selectedLanguage });
+			var savedGame = await _registry.SaveDocumentAsync(game with { Language = selectedLanguage });
 			var lobbyGroup = $"lobby_{game.GameId}";
 			await Clients.Group(lobbyGroup).SendAsync("LobbyUpdated", savedGame.Sanitized());
 			await Clients.Group(lobbyGroup).SendAsync("ContentLanguageChanged", new
@@ -317,6 +317,9 @@ public partial class GameHub
 			await RunCommandAsync(gameId!, service, new DeclareBankruptcyCommand { PlayerId = playerId! });
 		}
 
+		// Taken BEFORE the seat is given up: afterwards these connections belong to nobody at the
+		// table, and that is exactly why they must stop hearing it.
+		var leaving = _registry.ConnectionsForPlayer(playerId, gameId);
 		string? leaverName = null;
 		string? newHostId = null;
 		// Under the per-game lock: two people leaving at the same instant must not each save a
@@ -343,9 +346,22 @@ public partial class GameHub
 			};
 		});
 
-		if (saved is null)
+		// No table, or no such seat at it: the document comes back untouched in the second case,
+		// and announcing THAT told the table that nobody in particular had just left.
+		if (saved is null || leaverName is null)
 		{
 			return false;
+		}
+
+		// Whoever left is no longer at the table: their connections stop counting as seated there
+		// and leave its groups, or they would keep receiving its chat and its state for as long
+		// as the page stayed open.
+		foreach (var connectionId in leaving)
+		{
+			_registry.ForgetGameConnection(connectionId);
+			_registry.ForgetLobbyConnection(connectionId);
+			await Groups.RemoveFromGroupAsync(connectionId, gameId);
+			await Groups.RemoveFromGroupAsync(connectionId, $"lobby_{gameId}");
 		}
 
 		// Nobody human left: the table goes with them. A table of bots is not a table, and an
@@ -532,7 +548,7 @@ public partial class GameHub
 				? _packageStore.GetDefinition(packageToken) ?? await _packageRestorer.ReStageAsync(game)
 				: null;
 			var ruleValues = definition is null ? request.RuleValues : family.TableRuleValues(definition, request.RuleValues);
-			var savedGame = await _gameRepository.UpdateGameAsync(game with { RuleValues = ruleValues });
+			var savedGame = await _registry.SaveDocumentAsync(game with { RuleValues = ruleValues });
 			_registry.CacheDocument(game.GameId, savedGame);
 			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
@@ -601,77 +617,48 @@ public partial class GameHub
 
 			_logger?.LogDebug("JoinGameLobby: gameId={GameId}, playerName={PlayerName}, token={Token}", request.GameId, request.PlayerName, request.PlayerToken);
 
-			var game = await _gameRepository.LoadGameAsync(request.GameId);
-			if (game == null)
-			{
-				_logger?.LogWarning("JoinGameLobby: Game not found: {GameId}", request.GameId);
-				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
-				return;
-			}
-
-			_logger?.LogDebug("JoinGameLobby: Game found, status={Status}, players={PlayerCount}/{MaxPlayers}", game.Status, game.Players.Count, game.MaxPlayers);
-
-			if (game.Status != GameStatus.WaitingForPlayers)
-			{
-				_logger?.LogWarning("JoinGameLobby: Game already started");
-				await Clients.Caller.SendAsync("Error", "GAME_ALREADY_STARTED");
-				return;
-			}
-
-			if (game.Players.Count >= game.MaxPlayers)
-			{
-				_logger?.LogWarning("JoinGameLobby: Game full");
-				await Clients.Caller.SendAsync("Error", "GAME_FULL");
-				return;
-			}
-
-			var choosesToken = GameFamilies.For(game.GameType).PlayersChooseTokens;
-			if (choosesToken && request.PlayerToken is null)
-			{
-				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
-				return;
-			}
-
-			if (choosesToken && game.Players.Any(p => p.Token == request.PlayerToken))
-			{
-				_logger?.LogWarning("JoinGameLobby: Token in use: {Token}", request.PlayerToken);
-				await Clients.Caller.SendAsync("Error", "TOKEN_IN_USE");
-				return;
-			}
-
-			// A chosen race seat is exclusive, like the token: first come, first seated.
-			if (!string.IsNullOrEmpty(request.SeatId) && game.Players.Any(p => p.SeatId == request.SeatId))
-			{
-				_logger?.LogWarning("JoinGameLobby: Seat in use: {SeatId}", request.SeatId);
-				await Clients.Caller.SendAsync("Error", "SEAT_IN_USE");
-				return;
-			}
-
-			_logger?.LogDebug("JoinGameLobby: Creating new player...");
 			var playerId = IdGenerator.PlayerId();
 			var playerSecretId = IdGenerator.SecureId();
 			var playerRejoinCode = IdGenerator.RejoinCode();
-			var newPlayer = new LobbyPlayer
+			var callerUserId = SignedInUserId();
+			string? refusal = null;
+
+			// Checked and saved in ONE step under the table's own lock. Read, check and write used
+			// to be three separate awaits, so two people joining at the same instant each saw the
+			// same free seat: one of them was overwritten, or both kept the same token, or the
+			// table ended up with more players than it holds.
+			var updatedGame = await _registry.MutateDocumentAsync(request.GameId, game =>
 			{
-				Id = playerId,
-				Name = request.PlayerName,
-				Token = choosesToken ? request.PlayerToken! : string.Empty,
-				SeatId = request.SeatId,
-				IsHost = false,
-				IsReady = false,
-				PlayerSecretId = playerSecretId,
-				RejoinCode = playerRejoinCode,
-				UserId = SignedInUserId(),
-			};
+				refusal = JoinRefusal(game, request);
+				if (refusal is not null)
+				{
+					return null;
+				}
 
-			var updatedPlayers = game.Players.ToList();
-			updatedPlayers.Add(newPlayer);
+				var players = game.Players.ToList();
+				players.Add(new LobbyPlayer
+				{
+					Id = playerId,
+					Name = request.PlayerName,
+					Token = GameFamilies.For(game.GameType).PlayersChooseTokens ? request.PlayerToken! : string.Empty,
+					SeatId = request.SeatId,
+					IsHost = false,
+					IsReady = false,
+					PlayerSecretId = playerSecretId,
+					RejoinCode = playerRejoinCode,
+					UserId = callerUserId,
+				});
+				return game with { Players = players };
+			});
 
-			_logger?.LogDebug("JoinGameLobby: Updating game in DB...");
-			var updatedGame = game with { Players = updatedPlayers };
-			await _gameRepository.UpdateGameAsync(updatedGame);
-			_logger?.LogDebug("JoinGameLobby: Game updated in DB");
+			if (updatedGame is null || refusal is not null)
+			{
+				_logger?.LogDebug("JoinGameLobby refused for {GameId}: {Refusal}", request.GameId, refusal ?? "GAME_NOT_FOUND");
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
+				return;
+			}
 
+			var game = updatedGame;
 			await Groups.AddToGroupAsync(Context.ConnectionId, $"lobby_{game.GameId}");
 			_registry.MapConnectionToGame(Context.ConnectionId, game.GameId);
 			_registry.AuthenticateConnection(Context.ConnectionId, playerId);
@@ -697,6 +684,41 @@ public partial class GameHub
 			_logger?.LogError(ex, "Error in JoinGameLobby");
 			await Clients.Caller.SendAsync("Error", "GAME_JOIN_ERROR");
 		}
+	}
+
+	/// <summary>Why this player cannot take a seat at this table right now, as the error code the
+	/// client is told, or null when they can. Pure, so the join decides on the document it is
+	/// about to write and on nothing older.</summary>
+	internal static string? JoinRefusal(GameDocument game, JoinGameRequest request)
+	{
+		if (game.Status != GameStatus.WaitingForPlayers)
+		{
+			return "GAME_ALREADY_STARTED";
+		}
+
+		if (game.Players.Count >= game.MaxPlayers)
+		{
+			return "GAME_FULL";
+		}
+
+		var choosesToken = GameFamilies.For(game.GameType).PlayersChooseTokens;
+		if (choosesToken && request.PlayerToken is null)
+		{
+			return "INVALID_LOBBY_REQUEST";
+		}
+
+		if (choosesToken && game.Players.Any(p => p.Token == request.PlayerToken))
+		{
+			return "TOKEN_IN_USE";
+		}
+
+		// A chosen race seat is exclusive, like the token: first come, first seated.
+		if (!string.IsNullOrEmpty(request.SeatId) && game.Players.Any(p => p.SeatId == request.SeatId))
+		{
+			return "SEAT_IN_USE";
+		}
+
+		return null;
 	}
 
 	/// <summary>
@@ -983,6 +1005,11 @@ public partial class GameHub
 	{
 		try
 		{
+			if (!await CallerIsHostAsync(request.GameId, request.HostId))
+			{
+				return;
+			}
+
 			var game = await _gameRepository.LoadGameAsync(request.GameId);
 			if (game == null)
 			{
@@ -1096,6 +1123,11 @@ public partial class GameHub
 	{
 		try
 		{
+			if (!await CallerIsHostAsync(request.GameId, request.HostId))
+			{
+				return;
+			}
+
 			var game = await _gameRepository.LoadGameAsync(request.GameId);
 			if (game == null)
 			{
@@ -1119,7 +1151,7 @@ public partial class GameHub
 				return;
 			}
 			var updatedGame = game with { Players = game.Players.Where(p => p.Id != bot.Id).ToList() };
-			var savedGame = await _gameRepository.UpdateGameAsync(updatedGame);
+			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
 			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
 		catch (Exception ex)
@@ -1138,6 +1170,11 @@ public partial class GameHub
 	{
 		try
 		{
+			if (!await CallerIsHostAsync(request.GameId, request.HostId))
+			{
+				return;
+			}
+
 			var game = await _gameRepository.LoadGameAsync(request.GameId);
 			if (game == null)
 			{
@@ -1181,7 +1218,7 @@ public partial class GameHub
 					.Select(p => p.Id == player.Id ? p with { TeamIndex = request.TeamIndex } : p)
 					.ToList(),
 			};
-			var savedGame = await _gameRepository.UpdateGameAsync(updatedGame);
+			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
 
 			var lobbyGroup = $"lobby_{game.GameId}";
 			await Clients.Group(lobbyGroup).SendAsync("LobbyUpdated", savedGame.Sanitized());
@@ -1211,6 +1248,11 @@ public partial class GameHub
 	{
 		try
 		{
+			if (!await CallerIsHostAsync(request.GameId, request.HostId))
+			{
+				return;
+			}
+
 			var game = await _gameRepository.LoadGameAsync(request.GameId);
 			if (game == null)
 			{
@@ -1240,7 +1282,7 @@ public partial class GameHub
 					.Select(p => placements.TryGetValue(p.Id, out var team) ? p with { TeamIndex = team } : p)
 					.ToList(),
 			};
-			var savedGame = await _gameRepository.UpdateGameAsync(updatedGame);
+			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
 
 			var lobbyGroup = $"lobby_{game.GameId}";
 			await Clients.Group(lobbyGroup).SendAsync("LobbyUpdated", savedGame.Sanitized());
@@ -1258,8 +1300,24 @@ public partial class GameHub
 	/// </summary>
 	public async Task StartGameLobby(StartGameRequest request)
 	{
+		var starting = false;
 		try
 		{
+			if (!await CallerIsHostAsync(request.GameId, request.HostId))
+			{
+				return;
+			}
+
+			// One start at a time. Two presses arriving together both found the table waiting and
+			// each built a whole match for it: one of them was then overwritten, and its game
+			// service and bot driver stayed behind with nothing pointing at them.
+			starting = _registry.TryBeginStart(request.GameId);
+			if (!starting)
+			{
+				await Clients.Caller.SendAsync("Error", "GAME_ALREADY_STARTED");
+				return;
+			}
+
 			var game = await _gameRepository.LoadGameAsync(request.GameId);
 			if (game == null)
 			{
@@ -1391,7 +1449,7 @@ public partial class GameHub
 				Settings = settings
 			};
 
-			var savedGame = await _gameRepository.UpdateGameAsync(updatedGame);
+			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
 			// Seed the persistence cache so per-command writes reuse this document instead
 			// of re-reading it from Cosmos every turn.
 			_registry.CacheDocument(request.GameId, savedGame);
@@ -1422,11 +1480,22 @@ public partial class GameHub
 			_logger?.LogError(ex, "Error in StartGameLobby");
 			await Clients.Caller.SendAsync("Error", "GAME_START_ERROR");
 		}
+		finally
+		{
+			if (starting)
+			{
+				_registry.EndStart(request.GameId);
+			}
+		}
 	}
 
 	// ============================================
 	// SAVED GAMES ("your games" list)
 	// ============================================
+
+	/// <summary>How many table ids one <see cref="GetGamesInfo"/> call describes. A browser
+	/// remembers a week of tables; nobody sits at hundreds.</summary>
+	internal const int MaxSavedGamesPerCall = 60;
 
 	/// <summary>
 	/// Resolve live info for the games the caller has saved locally. Games that no longer
@@ -1440,7 +1509,12 @@ public partial class GameHub
 			return result;
 		}
 
-		foreach (var gameId in gameIds.Distinct())
+		// Only ids that could be a table's, and only as many as a browser could honestly remember:
+		// this call tells the caller which ids exist, so an open-ended list was a way to sweep them.
+		foreach (var gameId in gameIds
+			.Where(id => LobbyInput.IsIdentifier(id))
+			.Distinct()
+			.Take(MaxSavedGamesPerCall))
 		{
 			GameDocument? game;
 			try

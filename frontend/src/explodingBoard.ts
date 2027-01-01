@@ -6,6 +6,7 @@
 // pairs. Everything visual is an aria-hidden echo. S / Shift+S speak player status; D reads
 // the draw pile and discard top on demand.
 
+import { safeCssColor } from './safeColor.js';
 import type { BoardQuery } from './boardQueries.js';
 import { HandPanel, type HandCard, type HandSorting } from './handPanel.js';
 import {
@@ -542,9 +543,8 @@ export class ExplodingBoard {
 
 		const rivals = exploding.seats.map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const rawColor = player?.color ?? '#888';
-			const color = escapeHtml(rawColor);
-			const ink = contrastingTextColor(rawColor);
+			const color = safeCssColor(player?.color);
+			const ink = contrastingTextColor(color);
 			const name = escapeHtml(player?.name ?? seat.playerId);
 			// A buried miner does not hold the turn, whatever the last state left in currentTurn
 			// when the game ended. Painting them as if they did also stacked the turn colour under

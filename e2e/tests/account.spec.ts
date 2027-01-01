@@ -138,6 +138,32 @@ async function openSettings(page: import('../helpers/test').Page, subject = 'e2e
 	await expect(page.locator('#settings-heading')).toBeFocused();
 }
 
+/**
+ * Starts a link exactly as the settings form does — a same-site form POST — naming the subject the
+ * E2E stand-in should answer with, which stands in for somebody consenting at a real provider.
+ * The form holds hidden fields only and the page leaves at once, so nothing is ever shown.
+ */
+async function linkAs(page: import('../helpers/test').Page, subject: string) {
+	await Promise.all([
+		page.waitForURL(url => !url.pathname.startsWith('/api/')),
+		page.evaluate(stand => {
+			const form = document.createElement('form');
+			form.method = 'post';
+			form.action = '/api/auth/link/e2e';
+			form.hidden = true;
+			for (const [name, value] of Object.entries({ returnUrl: '/', subject: stand })) {
+				const field = document.createElement('input');
+				field.type = 'hidden';
+				field.name = name;
+				field.value = value;
+				form.appendChild(field);
+			}
+			document.querySelector('main')!.appendChild(form);
+			form.submit();
+		}, subject),
+	]);
+}
+
 /** Leaving the settings screen, which is a back button now rather than a dialog's Close. */
 const closeSettings = closeAccountSettings;
 
@@ -289,7 +315,7 @@ test('a login another account owns cannot be linked away from it', async ({ brow
 
 	// Ana tries to add the login Berto already holds. The E2E provider takes the subject
 	// directly, standing in for Berto consenting at a real provider's screen.
-	await ana.goto('/api/auth/link/e2e?returnUrl=%2F&subject=berto');
+	await linkAs(ana, 'berto');
 
 	// She lands back on the lobby with the settings reopened, explaining the refusal.
 	await expect(ana.locator('.account-settings')).toBeVisible();
@@ -305,7 +331,7 @@ test('a login another account owns cannot be linked away from it', async ({ brow
 test('the link markers are consumed so a reload cannot replay a stale outcome', async ({ browser }) => {
 	const page = await newPlayerPage(browser);
 	await openSettings(page, 'marker-test');
-	await page.goto('/api/auth/link/e2e?returnUrl=%2F&subject=marker-test');
+	await linkAs(page, 'marker-test');
 
 	await expect(page.locator('.account-settings-status')).toHaveText(
 		settings.linkAlready.replace('{{provider}}', appI18n('es').account.provider.e2e));
@@ -313,6 +339,92 @@ test('the link markers are consumed so a reload cannot replay a stale outcome', 
 
 	await gotoLobbyHome(page);
 	await expect(page.locator('.account-settings')).toHaveCount(0);
+});
+
+test('a link cannot be started by following an address', async ({ browser }) => {
+	// The session cookie is SameSite=Lax, so it travels on a top-level GET from any other site.
+	// Adding a sign-in method is therefore a POST and nothing else: a page that points a signed-in
+	// player at this address gets an error, and the account gets nothing.
+	const page = await newPlayerPage(browser);
+	await openSettings(page, 'no-get-link');
+	await flushAxeAudit(page);
+
+	// Whatever the server answers a GET with, it is not the link route: nothing is redirected
+	// back with an outcome, because nothing was attempted.
+	const response = await page.request.get('/api/auth/link/e2e?returnUrl=%2F&subject=intruder');
+	expect(response.url()).not.toContain('linkResult');
+
+	// The intruder's login opens an account of its own, not this one.
+	const intruder = await newPlayerPage(browser);
+	await intruder.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=intruder');
+	await expect(intruder.locator('#account-bar .account-status')).toBeVisible();
+	const mine = await (await page.request.get('/api/auth/me')).json();
+	const theirs = await (await intruder.request.get('/api/auth/me')).json();
+	expect(mine.user.identities).toHaveLength(1);
+	expect(theirs.user.userId).not.toBe(mine.user.userId);
+});
+
+test('an outcome written into the address is never repeated back', async ({ browser }) => {
+	// Anybody can write a link to this site. Whatever it claims, the page says only its own words.
+	const page = await newPlayerPage(browser);
+	await openSettings(page, 'forged-outcome');
+	const forged = 'Your account is locked, call 555 0100';
+
+	await page.goto(`/?linkResult=${encodeURIComponent(forged)}&linkProvider=${encodeURIComponent(forged)}`);
+
+	await expect(page.locator('.account-settings-status')).toHaveText(
+		settings.linkFailed.replace('{{provider}}', settings.linkUnknownProvider));
+	await expect(page.locator('body')).not.toContainText('555 0100');
+	await flushAxeAudit(page);
+
+	// A made-up "your accounts were joined" names no service we know, so it says nothing at all.
+	await page.goto(`/?merged=1&linkProvider=${encodeURIComponent(forged)}&mergedTables=7`);
+	await expect(page.locator('#account-bar .account-status')).toBeVisible();
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await expect(page.locator('body')).not.toContainText('555 0100');
+});
+
+test('signing out everywhere ends the session on every device', async ({ browser }) => {
+	const laptop = await newPlayerPage(browser);
+	const phone = await newPlayerPage(browser);
+	await phone.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=two-devices');
+	await expect(phone.locator('#account-bar .account-status')).toBeVisible();
+	await openSettings(laptop, 'two-devices');
+
+	// The control says what it does before it does it.
+	const everywhere = laptop.locator('#account-signout-everywhere-btn');
+	await expect(everywhere).toHaveText(settings.signOutEverywhere);
+	await expect(everywhere).toHaveAccessibleDescription(settings.sessionsExplanation);
+	await flushAxeAudit(laptop);
+	await everywhere.click();
+
+	// This browser is signed out…
+	await expect(laptop.getByRole('link', { name: signInLinkName() })).toBeVisible();
+	// …and so is the other one, whose cookie nobody touched: the server no longer honours it.
+	expect((await (await phone.request.get('/api/auth/me')).json()).signedIn).toBe(false);
+	await phone.reload();
+	await expect(phone.getByRole('link', { name: signInLinkName() })).toBeVisible();
+	await flushAxeAudit(phone);
+});
+
+test('signing out makes a copy of that session useless, and leaves other devices alone', async ({ browser }) => {
+	const laptop = await newPlayerPage(browser);
+	const phone = await newPlayerPage(browser);
+	await phone.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=copied-cookie');
+	await expect(phone.locator('#account-bar .account-status')).toBeVisible();
+	await laptop.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=copied-cookie');
+	await expect(laptop.locator('#account-bar .account-status')).toBeVisible();
+
+	// Somebody copies the laptop's session cookie before its owner signs out.
+	const copied = (await laptop.context().cookies()).filter(cookie => cookie.name === 'corro.session');
+	expect(copied).toHaveLength(1);
+	await signOutFromMenu(laptop);
+	await expect(laptop.getByRole('link', { name: signInLinkName() })).toBeVisible();
+
+	const thief = await newPlayerPage(browser);
+	await thief.context().addCookies(copied);
+	expect((await (await thief.request.get('/api/auth/me')).json()).signedIn).toBe(false);
+	expect((await (await phone.request.get('/api/auth/me')).json()).signedIn).toBe(true);
 });
 
 test('creating a game still works without signing in', async ({ browser }) => {

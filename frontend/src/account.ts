@@ -149,19 +149,112 @@ export function signInPath(provider: string, returnUrl: string): string {
 	return `/api/auth/signin/${encodeURIComponent(provider)}?returnUrl=${encodeURIComponent(returnUrl)}`;
 }
 
-/** Where adding a provider to the CURRENT account starts. Same navigation shape as signing in. */
-export function linkPath(provider: string, returnUrl: string): string {
-	return `/api/auth/link/${encodeURIComponent(provider)}?returnUrl=${encodeURIComponent(returnUrl)}`;
+/**
+ * Where adding a provider to the CURRENT account starts: the action of a FORM, posted.
+ *
+ * Not a link. The session cookie is SameSite=Lax, so it rides along on any top-level GET from any
+ * site, and a link that attaches a sign-in method to whoever follows it is an account takeover
+ * waiting for a page to point at it. A cross-site POST does not carry the cookie. The return
+ * address travels in the form body (see `renderAccountSettings`), not here.
+ */
+export function linkAction(provider: string): string {
+	return `/api/auth/link/${encodeURIComponent(provider)}`;
+}
+
+/** Whether a provider slug has a name of its own in the translations. */
+function hasProviderLabel(provider: string): boolean {
+	const key = `account.provider.${provider}`;
+	return tSync(key) !== key;
 }
 
 /** The provider's name as shown to players. Unknown slugs fall back to the slug itself so a newly
- *  configured provider is still usable before its label is translated. */
+ *  configured provider is still usable before its label is translated. That fallback is for slugs
+ *  the SERVER listed; one that arrived in the address bar goes through `parseReturnOutcome`. */
 export function providerName(provider: string): string {
 	// The key is built from the slug, so the parity scanner cannot see it. `accountProviderLabels`
 	// in the account tests pins the shipped slugs instead.
-	const key = `account.provider.${provider}`;
-	const label = tSync(key);
-	return label === key ? provider : label;
+	return hasProviderLabel(provider) ? tSync(`account.provider.${provider}`) : provider;
+}
+
+// ── what a provider round trip reports ──────────────────────────────────────────────────────
+//
+// A sign-in or a link is a full page navigation, so its outcome comes back in the address bar —
+// which means ANYBODY can write one: a link to this site can carry whatever it likes there. So
+// nothing from it is ever shown. Each value is matched against a closed list and only the match
+// is used; what does not match is dropped, never echoed. A made-up provider "name" must not end
+// up inside a sentence this site appears to be saying.
+
+/** What a provider redirect reported about the link the player just attempted. */
+export interface LinkReturn {
+	code: LinkResultCode;
+	/** A provider slug with a translated name, or '' when the address named none we know. */
+	provider: string;
+}
+
+/** Every outcome the server reports for a link. Anything else reads as `failed`. */
+export const LINK_RESULT_CODES = ['linked', 'already_linked', 'provider_in_use', 'claimed', 'failed'] as const;
+export type LinkResultCode = typeof LINK_RESULT_CODES[number];
+
+/** The address-bar markers of a round trip, removed once read so a reload cannot replay them. */
+export const RETURN_OUTCOME_PARAMS = [
+	'signInError', 'linkResult', 'linkProvider',
+	'secondAccount', 'newProvider', 'existingProviders',
+	'merged', 'mergedTables',
+] as const;
+
+/** More tables than anybody has: a ceiling on a number that is only ever read aloud. */
+const MAX_REPORTED_TABLES = 999;
+
+export interface ReturnOutcome {
+	signInFailed: boolean;
+	link: LinkReturn | null;
+	/** This sign-in made a second account; `existingProviders` open the one they already had. */
+	secondAccount: { newProvider: string; existingProviders: string[] } | null;
+	/** Two accounts were just joined. */
+	merged: { provider: string; existingProviders: string[]; tables: number } | null;
+}
+
+/** A slug from the address bar, kept only if it is one of ours. */
+function knownProvider(value: string | null): string {
+	return value && hasProviderLabel(value) ? value : '';
+}
+
+function knownProviders(value: string | null): string[] {
+	return [...new Set((value ?? '').split(',').map(knownProvider).filter(Boolean))];
+}
+
+/**
+ * Reads a round trip's outcome from the query string, keeping only what is recognised.
+ *
+ * A notice that names services is dropped whole when the service it is about is not one we know:
+ * a sentence with a hole in it helps nobody, and the only way to get here is a hand-made address.
+ */
+export function parseReturnOutcome(params: URLSearchParams): ReturnOutcome {
+	const code = params.get('linkResult');
+	const link: LinkReturn | null = code === null ? null : {
+		code: (LINK_RESULT_CODES as readonly string[]).includes(code) ? code as LinkResultCode : 'failed',
+		provider: knownProvider(params.get('linkProvider')),
+	};
+
+	const existingProviders = knownProviders(params.get('existingProviders'));
+	const newProvider = knownProvider(params.get('newProvider'));
+	const mergedProvider = knownProvider(params.get('linkProvider'));
+	const tables = Number(params.get('mergedTables') ?? '0');
+
+	return {
+		signInFailed: params.get('signInError') === '1',
+		link,
+		secondAccount: params.get('secondAccount') === '1' && newProvider && existingProviders.length
+			? { newProvider, existingProviders }
+			: null,
+		merged: params.get('merged') === '1' && mergedProvider
+			? {
+				provider: mergedProvider,
+				existingProviders,
+				tables: Number.isInteger(tables) && tables > 0 ? Math.min(tables, MAX_REPORTED_TABLES) : 0,
+			}
+			: null,
+	};
 }
 
 /**
@@ -216,10 +309,24 @@ export async function readSession(fetchImpl: typeof fetch): Promise<AccountSessi
 	}
 }
 
-/** Ends the session. A POST, so the Lax session cookie cannot be dropped by a cross-site link. */
+/** Ends THIS session, on the server as well as in the browser, so a copy of its cookie is dead
+ *  too. A POST, so the Lax session cookie cannot be dropped by a cross-site link. */
 export async function signOut(fetchImpl: typeof fetch): Promise<boolean> {
 	try {
 		const response = await fetchImpl('/api/auth/signout', { method: 'POST' });
+		return response.ok;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Ends EVERY session of the account, this one included: the answer to "I left it open somewhere"
+ * and to "somebody else may have my session". Plain sign-out ends only the browser it is used in.
+ */
+export async function signOutEverywhere(fetchImpl: typeof fetch): Promise<boolean> {
+	try {
+		const response = await fetchImpl('/api/auth/signout/everywhere', { method: 'POST' });
 		return response.ok;
 	} catch {
 		return false;

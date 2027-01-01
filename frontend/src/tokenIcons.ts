@@ -12,6 +12,7 @@
  */
 
 import type { TokenInfo } from './models.js';
+import { escapeHtml } from './escapeHtml.js';
 import { chessKingEmblem, type ChessSide } from './chessPieceArt.js';
 import { sanitizeSvgArt } from './svgArt.js';
 
@@ -51,5 +52,5 @@ export function tokenIconHtml(token: string, className = 'token-icon'): string {
 	if (engineToken && !packageTokens.has(token)) return chessKingEmblem(engineToken.side, className);
 	const inner = sanitizeSvgArt(packageTokens.get(token)?.svg)
 		?? '<circle cx="12" cy="12" r="7"/>'; // unknown id or rejected drawing: neutral disc
-	return `<svg class="${className}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${inner}</svg>`;
+	return `<svg class="${escapeHtml(className)}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${inner}</svg>`;
 }

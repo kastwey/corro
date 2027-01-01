@@ -5,6 +5,7 @@
 // through assemblyStatusText: the players-panel identity line per player, and the S key for
 // my own. Targeted cards walk short picker chains (victim → slot) through popupMenu.
 
+import { safeCssColor } from './safeColor.js';
 import type { BoardQuery } from './boardQueries.js';
 import { HandPanel, type HandCard, type HandSorting } from './handPanel.js';
 import { cardArtHtml, genericCardArtHtml, genericCardBackHtml } from './cardArt.js';
@@ -407,7 +408,7 @@ export class AssemblyBoard {
 		const goal = gs.assemblyRules?.slotsToWin ?? 4;
 		const rows = (gs.assembly?.seats ?? []).map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const color = escapeHtml(player?.color ?? '#888');
+			const color = safeCssColor(player?.color);
 			const name = escapeHtml(player?.name ?? seat.playerId);
 			// Each installed system is a MODULE card (system colour + name + a clear state); the
 			// remaining bays to the goal are dashed placeholders, so "assemble 4 systems" reads at

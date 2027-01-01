@@ -6,6 +6,7 @@
 // story a blind player needs speaks through draftStatusText: the players-panel identity
 // line per player, the S key for my own, Shift+S for the rivals.
 
+import { safeCssColor } from './safeColor.js';
 import type { BoardQuery } from './boardQueries.js';
 import { prefersTouchInteraction } from './browserCapabilities.js';
 import type { PopupMenuItem } from './popupMenu.js';
@@ -250,7 +251,7 @@ export class DraftBoard {
 		const handSize = draftHandSize(gs);
 		const rows = (gs.draft?.seats ?? []).map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const color = escapeHtml(player?.color ?? '#888');
+			const color = safeCssColor(player?.color);
 			const name = escapeHtml(player?.name ?? seat.playerId);
 			const dessert = seat.desserts[0] ? catalog.get(seat.desserts[0].cardId) : undefined;
 			const tiles = this.tableTiles(seat, catalog)
@@ -288,7 +289,7 @@ export class DraftBoard {
 			plain.set(slot.card.cardId, entry);
 		}
 		const tile = (def: DraftCardDef | undefined, count: number, badge: string, multiplier?: DraftCardDef): string => {
-			const type = (def?.type ?? 'unknown').replace(/[^a-z]/gi, '');
+			const type = escapeHtml((def?.type ?? 'unknown').replace(/[^a-z]/gi, ''));
 			const colour = DRAFT_TYPE_COLOR[type] ?? '#9e9e9e';
 			const nm = escapeHtml(def ? this.deps.tSync(def.nameKey) : '?');
 			return `<span class="draft-card draft-card--${type}" style="--type-color:${colour};--type-ink:${contrastingTextColor(colour)}">`

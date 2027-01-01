@@ -74,6 +74,9 @@ public class GameHubBotTests
 		}
 
 		var host = Connect("c1");
+		// The host's connection has proved its seat, as it has in a real waiting room.
+		registry.AuthenticateConnection("c1", "host");
+		registry.MapConnectionToGame("c1", "g1");
 		return new Lobby(host.Hub, host.Clients, repository, token) { Store = store, Registry = registry, Connect = Connect };
 	}
 

@@ -10,10 +10,29 @@ public static class LobbyInput
 
 	public static bool TryNormalizePlayerName(string? value, out string normalized)
 	{
-		normalized = value?.Trim() ?? string.Empty;
+		// One spelling per name (NFC), so two that look the same are the same string.
+		normalized = (value ?? string.Empty).Normalize(System.Text.NormalizationForm.FormC).Trim();
 		return normalized.Length is > 0 and <= MaxPlayerNameLength
-			&& !normalized.Any(char.IsControl);
+			&& !normalized.Any(IsInvisible);
 	}
+
+	/// <summary>Characters that take part in a name without showing in it: control and format
+	/// characters (zero-width joiners and spaces, direction overrides),
+	/// private-use and unassigned code points, and every separator but the plain space. They are
+	/// how "Ana" and "Ana" end up as two different players, and how a name can be made to read
+	/// backwards in somebody else's list.</summary>
+	private static bool IsInvisible(char c)
+		=> char.GetUnicodeCategory(c) switch
+		{
+			System.Globalization.UnicodeCategory.Control
+				or System.Globalization.UnicodeCategory.Format
+				or System.Globalization.UnicodeCategory.PrivateUse
+				or System.Globalization.UnicodeCategory.OtherNotAssigned
+				or System.Globalization.UnicodeCategory.LineSeparator
+				or System.Globalization.UnicodeCategory.ParagraphSeparator => true,
+			System.Globalization.UnicodeCategory.SpaceSeparator => c != ' ',
+			_ => false,
+		};
 
 	public static bool IsIdentifier(string? value, bool optional = false)
 	{

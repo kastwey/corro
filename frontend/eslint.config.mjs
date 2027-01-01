@@ -16,7 +16,7 @@ export default tseslint.config(
 	{
 		// Build output, vendored libraries and the CommonJS build scripts are not linted: the first
 		// two are generated or third-party, and the scripts are Node plumbing, not app code.
-		ignores: ['dist/**', 'node_modules/**', '*.js', 'websocket-test.html'],
+		ignores: ['dist/**', 'node_modules/**', '*.js'],
 	},
 	js.configs.recommended,
 	...tseslint.configs.recommendedTypeChecked,

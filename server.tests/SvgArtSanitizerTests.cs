@@ -157,8 +157,122 @@ public class SvgArtSanitizerTests
 		try
 		{
 			var error = Assert.Throws<InvalidOperationException>(
-				() => SvgArtSanitizer.SanitizeFile(file, SvgArtSanitizer.Profile.Card, "assets/cards/x.svg", 1024 * 1024));
+				() => SvgArtSanitizer.SanitizeFile(file, SvgArtSanitizer.Profile.Card, "assets/cards/x.svg"));
 			Assert.Contains("not well-formed", error.Message);
+		}
+		finally
+		{
+			File.Delete(file);
+		}
+	}
+	// ── Hostile input must be cheap to refuse ──────────────────────────────────
+
+	/// <summary>Run <paramref name="sanitise"/> and fail if refusing the input took long: every
+	/// case here used to be (or could become) super-linear in the size of one attribute.</summary>
+	private static InvalidOperationException RefusedQuickly(Action sanitise)
+	{
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		var error = Assert.Throws<InvalidOperationException>(sanitise);
+		watch.Stop();
+		Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"refusing the input took {watch.Elapsed.TotalSeconds:0.00} s");
+		return error;
+	}
+
+	[Theory]
+	[InlineData(2_000)]
+	[InlineData(20_000)]
+	[InlineData(40_000)]
+	public void A_transform_of_one_open_function_and_a_long_run_of_spaces_is_refused_in_linear_time(int spaces)
+	{
+		// The reported ReDoS: the transform regex had optional whitespace on both sides of a lazy
+		// argument group, and took cubic time on this input (3 s at 2 000 spaces, 25 s at 4 000).
+		var hostile = "translate(" + new string(' ', spaces) + "x";
+
+		var error = RefusedQuickly(() => Card($"<path d=\"M1 1h2v2z\" transform=\"{hostile}\"/>"));
+
+		Assert.Contains("transform", error.Message);
+	}
+
+	[Theory]
+	[InlineData("translate(1 2", 20_000, " ")]        // never closed, padded after the numbers
+	[InlineData("translate", 20_000, " ")]            // never opened
+	[InlineData("translate(1)", 20_000, " ,")]        // separators for ever, then garbage
+	[InlineData("scale(", 20_000, "1 ")]              // far too many arguments
+	public void Other_long_malformed_transforms_are_refused_in_linear_time(string head, int repeats, string filler)
+	{
+		var hostile = head + string.Concat(Enumerable.Repeat(filler, repeats)) + "x";
+
+		RefusedQuickly(() => Card($"<path d=\"M1 1h2v2z\" transform=\"{hostile}\"/>"));
+	}
+
+	[Fact]
+	public void A_number_made_of_a_long_run_of_digits_and_one_bad_character_is_refused_in_linear_time()
+	{
+		var digits = new string('1', 40_000) + "x";
+
+		RefusedQuickly(() => Card($"<rect width=\"{digits}\" height=\"1\"/>"));
+		RefusedQuickly(() => Card($"<circle r=\"1\" opacity=\"{digits}\"/>"));
+		RefusedQuickly(() => Card($"<polygon points=\"1,1 2,2 {digits},3\"/>"));
+		RefusedQuickly(() => Card($"<path d=\"M1 1h2v2z\" stroke-dasharray=\"{digits}\"/>"));
+		RefusedQuickly(() => Card("<circle r=\"1\"/>", $"0 0 {digits} 64"));
+	}
+
+	[Fact]
+	public void Transforms_keep_their_grammar_after_the_rewrite()
+	{
+		Assert.Equal(
+			"<path d=\"M1 1h2v2z\" transform=\"matrix(1 0 0 1 2 3) translate(-1.5 2e1) scale(2) rotate(45 32 32) skewX(3) skewY(-.5)\"/>",
+			Card("<path d=\"M1 1h2v2z\" transform=\"  matrix( 1,0 ,0, 1 2 3 ) ,translate(-1.5,2e1)scale ( 2 )\n rotate(45 32 32), skewX(3) skewY(-.5) , \"/>"));
+
+		foreach (var bad in new[]
+		{
+			"", " ", "translate", "translate(", "translate)", "translate()", "translate(1 2 3)", "rotate(1 2)",
+			"translate(1) junk", "Translate(1)", "translate(1;2)", "translate(1)(2)", "matrix(1 2 3 4 5 url(x))",
+			", translate(1)", "translate(1),, scale(2)", "scalex(2)", "translate(1) scale(a)",
+		})
+		{
+			Assert.Contains("transform",
+				Assert.Throws<InvalidOperationException>(() => Card($"<path d=\"M1 1h2v2z\" transform=\"{bad}\"/>")).Message);
+		}
+	}
+
+	[Theory]
+	[InlineData("<rect width=\"\u0661\u0662\" height=\"1\"/>")]                       // Arabic-Indic digits
+	[InlineData("<circle r=\"\uFF11\"/>")]                                               // full-width digit
+	[InlineData("<circle r=\"1\" opacity=\"\u0660.\u0665\"/>")]
+	[InlineData("<path d=\"M1 1h2v2z\" transform=\"translate(\u0663)\"/>")]
+	[InlineData("<polygon points=\"1,1 2,2 \u0663,3\"/>")]
+	public void Digits_of_other_scripts_are_not_numbers(string inner)
+		// \d matches them in .NET; the parse that followed then threw a FormatException instead of
+		// the sanitiser's own rejection.
+		=> Assert.Contains("invalid", Assert.Throws<InvalidOperationException>(() => Card(inner)).Message);
+
+	[Fact]
+	public void A_non_finite_viewBox_is_refused()
+		=> Assert.Contains("viewBox", Assert.Throws<InvalidOperationException>(() => Token("<circle r=\"1\"/>", "0 0 1e999 1e999")).Message);
+
+	[Fact]
+	public void An_attribute_value_has_a_length_cap()
+	{
+		var atTheCap = "M1 1" + string.Concat(Enumerable.Repeat(" h1", (PackageLimits.MaxSvgAttributeChars - 4) / 3));
+		Assert.True(atTheCap.Length <= PackageLimits.MaxSvgAttributeChars);
+		Assert.StartsWith("<path d=\"M1 1 h1", Card($"<path d=\"{atTheCap}\"/>"));
+
+		var over = atTheCap + new string(' ', PackageLimits.MaxSvgAttributeChars);
+		Assert.Contains("character limit", RefusedQuickly(() => Card($"<path d=\"{over}\"/>")).Message);
+		Assert.Contains("character limit", RefusedQuickly(() => Card($"<circle r=\"1\" style=\"{new string(';', PackageLimits.MaxSvgAttributeChars + 1)}\"/>")).Message);
+		Assert.Contains("character limit", RefusedQuickly(() => SvgArtSanitizer.FromPathData(over, "token 'ufo'")).Message);
+	}
+
+	[Fact]
+	public void SanitizeFile_refuses_a_file_over_the_size_cap_without_parsing_it()
+	{
+		var file = Path.Combine(Path.GetTempPath(), "corro_svg_" + Guid.NewGuid().ToString("N") + ".svg");
+		File.WriteAllText(file, "<svg viewBox=\"0 0 64 64\"><path d=\"M1 1h2v2z\"/>" + new string(' ', PackageLimits.MaxSvgFileBytes) + "</svg>");
+		try
+		{
+			var error = RefusedQuickly(() => SvgArtSanitizer.SanitizeFile(file, SvgArtSanitizer.Profile.Card, "assets/cards/x.svg"));
+			Assert.Contains("byte limit", error.Message);
 		}
 		finally
 		{

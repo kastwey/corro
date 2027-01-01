@@ -8,7 +8,6 @@
   },
   "scripts": {
     "build": "node build.js",
-    "dev": "npm run build && node serve.js",
     "compile": "npx tsc",
     "watch": "node watch.js",
     "watch:ts": "tsc --watch --preserveWatchOutput",

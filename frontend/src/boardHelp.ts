@@ -246,17 +246,12 @@ export async function loadBoardHelp(token: string, langs: string[]): Promise<voi
 	}
 }
 
-/** Whether the active board shipped a guide (used to decide if the Help button is offered). */
-export function hasBoardHelp(): boolean {
-	return helpHtml !== null;
-}
-
 /** Opens the board guide dialog (rendered Markdown), or a short note when the board ships none. */
 export function showBoardHelpDialog(): void {
 	const body = helpHtml ?? `<p>${escapeHtml(tSync('game.help_board_none'))}</p>`;
 	dialogManager.show({
 		title: tSync('game.help_board_title'),
-		content: `<div class="board-help">${body}</div>`,
+		contentHtml: `<div class="board-help">${body}</div>`,
 		className: 'dialog-help',
 		// Reading dialog: the guide reads like a normal page in browse mode (see helpDialog).
 		documentMode: true,

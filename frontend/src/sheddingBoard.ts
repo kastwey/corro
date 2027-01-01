@@ -13,6 +13,7 @@ import { popupMenu, type PopupMenuItem } from './popupMenu.js';
 import { prefersTouchInteraction, touchWording } from './browserCapabilities.js';
 import { escapeHtml } from './escapeHtml.js';
 import { contrastingTextColor } from './colorContrast.js';
+import { safeCssColor } from './safeColor.js';
 import {
 	canPlayCard, deckColors, sheddingCardHelp, sheddingCatalog, sheddingScoreText, sheddingSeat,
 	sheddingStatusText, sheddingWatchText, topDef, type SheddingPlayability,
@@ -639,9 +640,8 @@ export class SheddingBoard {
 
 		const rivals = shedding.seats.map(seat => {
 			const player = gs.players.find(p => p.id === seat.playerId);
-			const rawColor = player?.color ?? '#888';
-			const color = escapeHtml(rawColor);
-			const ink = contrastingTextColor(rawColor);
+			const color = safeCssColor(player?.color);
+			const ink = contrastingTextColor(color);
 			const name = escapeHtml(player?.name ?? seat.playerId);
 			const turn = gs.currentTurn === seat.playerId ? ' shedding-seat--turn' : '';
 			const retired = seat.retired ? ' shedding-seat--retired' : '';

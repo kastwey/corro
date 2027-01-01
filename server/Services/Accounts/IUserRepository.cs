@@ -3,10 +3,13 @@ using CorroServer.Models;
 namespace CorroServer.Services.Accounts;
 
 /// <summary>
-/// Durable storage for player accounts. Deliberately plain CRUD plus ONE concurrency primitive
-/// (<see cref="CreateOrGetIdentityLinkAsync"/>): the sign-in policy — create on first login, link a
-/// second provider, heal a half-written account — lives in <see cref="UserAccountService"/> so it can
-/// be unit tested against the in-memory implementation.
+/// Durable storage for player accounts. Deliberately plain CRUD plus TWO concurrency primitives:
+/// create-if-absent (<see cref="CreateOrGetIdentityLinkAsync"/> and its siblings), which settles who
+/// claimed something first, and the conditional replace (<see cref="TryReplaceUserAsync"/>,
+/// <see cref="TryReplaceHandleClaimAsync"/>), which refuses a change made from a stale copy. The
+/// policy built on them — create on first login, link a second provider, never remove the last way
+/// in — lives in <see cref="UserAccountService"/> so it can be unit tested against the in-memory
+/// implementation, which enforces both exactly as the real store does.
 /// </summary>
 public interface IUserRepository
 {
@@ -25,6 +28,13 @@ public interface IUserRepository
 	Task<IdentityLinkDocument> CreateOrGetIdentityLinkAsync(IdentityLinkDocument link, CancellationToken ct = default);
 
 	/// <summary>
+	/// Points an EXISTING login at another account. One caller only: joining two accounts whose
+	/// owner has just proved they hold both. Never a way to take a login from somebody — that
+	/// decision is the service's, and it is made before this is reached.
+	/// </summary>
+	Task<IdentityLinkDocument> ReplaceIdentityLinkAsync(IdentityLinkDocument link, CancellationToken ct = default);
+
+	/// <summary>
 	/// The providers some OTHER account with this address signs in with, or empty when there is no
 	/// such account. Used for one thing only: telling somebody who has just made a second account
 	/// that their first one exists — and WHICH service opens it, because "the one you used last
@@ -36,8 +46,20 @@ public interface IUserRepository
 	Task<IReadOnlyList<string>> OtherAccountProvidersForEmailAsync(
 		string email, string exceptUserId, CancellationToken ct = default);
 
-	/// <summary>Creates or replaces the account document.</summary>
+	/// <summary>
+	/// Writes the account whatever is stored: a NEW account, or healing one whose document went
+	/// missing. Never the write half of a read-modify-write — that is
+	/// <see cref="TryReplaceUserAsync"/>, through <see cref="UserRepositoryExtensions.MutateUserAsync"/>.
+	/// </summary>
 	Task<UserDocument> UpsertUserAsync(UserDocument user, CancellationToken ct = default);
+
+	/// <summary>
+	/// Replaces the account ONLY if it is still the version <paramref name="user"/> was read at
+	/// (its <see cref="UserDocument.ETag"/>). Null means it was changed or erased in between, and
+	/// nothing was written: the caller reads again and decides again, which is what stops two
+	/// requests that each saw "two sign-in methods" from removing one each.
+	/// </summary>
+	Task<UserDocument?> TryReplaceUserAsync(UserDocument user, CancellationToken ct = default);
 
 	/// <summary>Removes the account. Missing is success — deletion must be idempotent so the
 	/// erasure path can be retried.</summary>
@@ -60,11 +82,28 @@ public interface IUserRepository
 		HandleClaimDocument claim, CancellationToken ct = default);
 
 	/// <summary>
-	/// Overwrites a claim this caller already owns: taking a released handle back, or marking one
-	/// as released. Never used to take somebody else's — that decision belongs to the service.
+	/// Rewrites a claim ONLY if it is still the version it was read at: taking over a released
+	/// handle, or marking one as released. Null means somebody changed it first and nothing was
+	/// written — two players reaching for the same cooled-down name cannot both be handed it.
 	/// </summary>
-	Task<HandleClaimDocument> ReplaceHandleClaimAsync(
+	Task<HandleClaimDocument?> TryReplaceHandleClaimAsync(
 		HandleClaimDocument claim, CancellationToken ct = default);
+
+	/// <summary>
+	/// Removes a claim that was never worn — one made a moment ago for a change that then did not
+	/// happen — and only if it is still the version it was read at. A name nobody ever appeared
+	/// under has nobody to impersonate, so it needs no cooldown. Missing or changed is a no-op.
+	/// </summary>
+	Task DeleteHandleClaimAsync(HandleClaimDocument claim, CancellationToken ct = default);
+
+	/// <summary>The marker an erased login left, or null. See <see cref="ErasureMarkerDocument"/>.</summary>
+	Task<ErasureMarkerDocument?> GetErasureMarkerAsync(string markerId, CancellationToken ct = default);
+
+	/// <summary>Stores a marker, replacing one already there for the same login.</summary>
+	Task UpsertErasureMarkerAsync(ErasureMarkerDocument marker, CancellationToken ct = default);
+
+	/// <summary>Removes a marker. Missing is success.</summary>
+	Task DeleteErasureMarkerAsync(string markerId, CancellationToken ct = default);
 
 	/// <summary>What two accounts are to each other, or null when neither has ever asked.</summary>
 	Task<FriendshipDocument?> GetFriendshipAsync(string pairId, CancellationToken ct = default);
@@ -94,3 +133,54 @@ public interface IUserRepository
 	Task<IReadOnlyList<FriendshipDocument>> FriendshipsOfAsync(
 		string userId, CancellationToken ct = default);
 }
+
+/// <summary>The one way an account document is changed once it exists.</summary>
+public static class UserRepositoryExtensions
+{
+	/// <summary>How many times a change is re-decided before giving up. Each retry means another
+	/// request changed the same account in the few milliseconds between the read and the write, so
+	/// running out takes a deliberate flood against one's own account.</summary>
+	public const int MaxMutationAttempts = 6;
+
+	/// <summary>
+	/// Read, decide, write — and decide AGAIN from a fresh copy whenever the account changed in
+	/// between. <paramref name="change"/> therefore has to be a pure function of the copy it is
+	/// given: every guard it enforces is re-checked against what is really stored.
+	/// </summary>
+	/// <param name="change">The account as it should be, or NULL (or the same instance) to leave it
+	/// alone.</param>
+	/// <returns>The stored account afterwards; null when there is no such account.</returns>
+	public static async Task<UserDocument?> MutateUserAsync(
+		this IUserRepository repository,
+		string userId,
+		Func<UserDocument, UserDocument?> change,
+		CancellationToken ct = default)
+	{
+		for (var attempt = 0; attempt < MaxMutationAttempts; attempt++)
+		{
+			var current = await repository.GetUserAsync(userId, ct);
+			if (current is null)
+			{
+				return null;
+			}
+
+			var next = change(current);
+			if (next is null || ReferenceEquals(next, current))
+			{
+				return current;
+			}
+
+			var stored = await repository.TryReplaceUserAsync(next with { ETag = current.ETag }, ct);
+			if (stored is not null)
+			{
+				return stored;
+			}
+		}
+
+		throw new AccountConcurrencyException(userId);
+	}
+}
+
+/// <summary>An account kept changing under a write for every attempt made. Nothing was written.</summary>
+public sealed class AccountConcurrencyException(string userId)
+	: Exception($"Account '{userId}' changed under every attempt to update it; nothing was written.");

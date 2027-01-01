@@ -58,7 +58,7 @@ public class ShippedPackageProviderTests
 	[Fact]
 	public void A_hidden_package_is_absent_from_the_public_list()
 	{
-		var provider = WithPackages(("public-a", null), ("secret-x", "onlywithblinds"));
+		var provider = WithPackages(("public-a", null), ("secret-x", "example-code"));
 		Assert.Contains(provider.List(), p => p.Id == "public-a");
 		Assert.DoesNotContain(provider.List(), p => p.Id == "secret-x");
 	}
@@ -66,7 +66,7 @@ public class ShippedPackageProviderTests
 	[Fact]
 	public void A_hidden_package_is_revealed_by_its_code()
 	{
-		var listed = WithPackages(("public-a", null), ("secret-x", "onlywithblinds")).List(Codes("onlywithblinds"));
+		var listed = WithPackages(("public-a", null), ("secret-x", "example-code")).List(Codes("example-code"));
 		Assert.Contains(listed, p => p.Id == "public-a");
 		Assert.Contains(listed, p => p.Id == "secret-x");
 	}
@@ -74,8 +74,8 @@ public class ShippedPackageProviderTests
 	[Fact]
 	public void One_code_reveals_every_hidden_package_that_shares_it()
 	{
-		var listed = WithPackages(("secret-x", "onlywithblinds"), ("secret-y", "onlywithblinds"), ("secret-z", "other"))
-			.List(Codes("onlywithblinds"));
+		var listed = WithPackages(("secret-x", "example-code"), ("secret-y", "example-code"), ("secret-z", "other"))
+			.List(Codes("example-code"));
 		Assert.Contains(listed, p => p.Id == "secret-x");
 		Assert.Contains(listed, p => p.Id == "secret-y");
 		Assert.DoesNotContain(listed, p => p.Id == "secret-z"); // a different code stays hidden
@@ -84,11 +84,11 @@ public class ShippedPackageProviderTests
 	[Fact]
 	public void CanAccess_gates_a_hidden_package_but_never_a_public_one()
 	{
-		var provider = WithPackages(("public-a", null), ("secret-x", "onlywithblinds"));
+		var provider = WithPackages(("public-a", null), ("secret-x", "example-code"));
 		Assert.True(provider.CanAccess("public-a", Codes()));                  // public: always accessible
 		Assert.False(provider.CanAccess("secret-x", Codes()));                 // hidden, no code: no
-		Assert.True(provider.CanAccess("secret-x", Codes("onlywithblinds")));  // hidden, right code: yes
-		Assert.False(provider.CanAccess("no-such-board", Codes("onlywithblinds"))); // unknown id: no
+		Assert.True(provider.CanAccess("secret-x", Codes("example-code")));  // hidden, right code: yes
+		Assert.False(provider.CanAccess("no-such-board", Codes("example-code"))); // unknown id: no
 	}
 
 	[Fact]
@@ -96,7 +96,7 @@ public class ShippedPackageProviderTests
 	{
 		// A joiner/restore re-stages a board an existing game already uses BY ID, with no code — that
 		// path must keep working for a HIDDEN board too, or joining a hidden-board game would break.
-		var dir = WithPackages(("secret-x", "onlywithblinds")).ResolveDir("secret-x");
+		var dir = WithPackages(("secret-x", "example-code")).ResolveDir("secret-x");
 		Assert.NotNull(dir);
 		Assert.True(File.Exists(Path.Combine(dir!, "manifest.json")));
 	}
@@ -106,7 +106,7 @@ public class ShippedPackageProviderTests
 	{
 		// The provider normalizes the manifest code; the caller normalizes the presented codes the same
 		// way (as the controller does), so a differently-cased entry still matches.
-		Assert.True(WithPackages(("secret-x", "OnlyWithBlinds")).CanAccess("secret-x", Codes("onlywithblinds")));
+		Assert.True(WithPackages(("secret-x", "Example-Code")).CanAccess("secret-x", Codes("example-code")));
 	}
 
 	/// <summary>A provider over a throwaway packages root with the given (id, unlockCode) packages;

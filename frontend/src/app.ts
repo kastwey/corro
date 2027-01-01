@@ -1194,7 +1194,7 @@ async function initBoard() {
 	function confirmLeaveTable(tableId: string): void {
 	dialogManager.show({
 		title: tSync('table.abandonConfirmTitle'),
-		content: `<p>${tSync('table.abandonConfirmMessage')}</p>`,
+		message: tSync('table.abandonConfirmMessage'),
 		buttons: [
 		{
 			label: 'Leave', i18nKey: 'table.abandonConfirmYes', variant: 'danger',
@@ -1225,7 +1225,7 @@ async function initBoard() {
 	function confirmDeleteTable(tableId: string, session: { playerId: string; playerSecretId: string }): void {
 	dialogManager.show({
 		title: tSync('table.deleteConfirmTitle'),
-		content: `<p>${tSync('table.deleteConfirmMessage')}</p>`,
+		message: tSync('table.deleteConfirmMessage'),
 		buttons: [
 		{
 			label: 'Delete', i18nKey: 'table.deleteConfirmYes', variant: 'danger',
@@ -1936,7 +1936,7 @@ async function initBoard() {
 		dialogManager.show({
 		title: t('reconnect_modal_title'),
 		buttons: [],
-		content: message,
+		message,
 		});
 	} else if (data.state === 'failed') {
 		// Show error modal with retry/close options
@@ -1958,7 +1958,7 @@ async function initBoard() {
 			},
 			},
 		],
-		content: t('reconnect_modal_failed'),
+		message: t('reconnect_modal_failed'),
 		});
 	}
 	});

@@ -113,24 +113,7 @@ try {
 	process.exit(1);
 }
 
-// 6. Copy JSON configuration files.
-console.log('Copying configuration files...');
-// keymap.json now lives on the server (served at /api/config/keymap as the single source of truth).
-const configFiles = ['gameStatus.json'];
-configFiles.forEach(file => {
-	if (fs.existsSync(file)) {
-		try {
-			fs.copyFileSync(file, path.join('dist', file));
-			console.log(`   ${file} -> dist/${file}`);
-		} catch (error) {
-			console.log(`   Failed to copy ${file}:`, error.message);
-		}
-	} else {
-		console.log(`   ${file} not found; skipping.`);
-	}
-});
-
-// 7. Copy additional directories.
+// 6. Copy additional directories.
 const additionalDirs = ['i18n', 'css'];
 additionalDirs.forEach(dir => {
 	if (fs.existsSync(dir)) {
@@ -145,7 +128,7 @@ additionalDirs.forEach(dir => {
 	}
 });
 
-// 8. Copy browser dependencies from node_modules.
+// 7. Copy browser dependencies from node_modules.
 console.log('Copying browser dependencies...');
 const libsDir = path.join('dist', 'libs');
 if (!fs.existsSync(libsDir)) {
@@ -195,8 +178,7 @@ if (fs.existsSync(liveKitSrc)) {
 	console.log('   LiveKit not found in node_modules; skipping.');
 }
 
-// 9. Last, over everything above: the pages name their scripts and styles by version.
+// 8. Last, over everything above: the pages name their scripts and styles by version.
 console.log(`Assets version: ${require('./versionAssets.js').versionAssets('dist')}`);
 
 console.log('Build completed successfully.');
-console.log('Run "node serve.js" to try the application.');

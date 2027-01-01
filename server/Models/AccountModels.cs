@@ -43,7 +43,9 @@ public record UserDocument
 	/// <summary>
 	/// The ANSWER TO A YES/NO QUESTION this setting used to be: "appear in the list of who is
 	/// connected". Kept only so accounts written before <see cref="Visibility"/> existed still mean
-	/// what their owner chose — see <see cref="EffectiveVisibility"/>. Nothing writes it any more.
+	/// what their owner chose — see <see cref="EffectiveVisibility"/>. Still written next to
+	/// <see cref="Visibility"/>, so a rollback to a build that only knows this field reads "listed"
+	/// for nobody but those who chose everyone.
 	/// </summary>
 	[JsonPropertyName("listedPublicly")]
 	public bool ListedPublicly { get; init; }
@@ -124,6 +126,42 @@ public record UserDocument
 
 	[JsonPropertyName("lastSignInUtc")]
 	public DateTime LastSignInUtc { get; init; }
+
+	/// <summary>
+	/// What every session of this account must carry to be honoured. Replacing it ends ALL of them
+	/// at once: "sign out everywhere", removing a sign-in method, and joining two accounts do. NULL
+	/// on an account that has never had its sessions ended, which a session issued before this
+	/// field existed matches — so introducing it signed nobody out.
+	/// </summary>
+	[JsonPropertyName("sessionStamp")]
+	public string? SessionStamp { get; init; }
+
+	/// <summary>
+	/// The single sessions that were signed out one at a time and may not be used again. An entry
+	/// is only needed for as long as a copy of that cookie could still be alive, so they are pruned
+	/// after the session lifetime and the list stays short.
+	/// </summary>
+	[JsonPropertyName("endedSessions")]
+	public List<EndedSession> EndedSessions { get; init; } = new();
+
+	/// <summary>
+	/// The storage version this copy was read at, which a conditional write hands back so that a
+	/// change made from a stale copy is refused instead of silently undoing somebody else's. Set by
+	/// the store on every read and write; never by a caller.
+	/// </summary>
+	[JsonPropertyName("_etag")]
+	public string? ETag { get; init; }
+}
+
+/// <summary>One session that was signed out on its own. Holds no more than it takes to refuse it.</summary>
+public sealed record EndedSession
+{
+	/// <summary>The random id that session's cookie carries. Not a credential: it opens nothing.</summary>
+	[JsonPropertyName("id")]
+	public required string Id { get; init; }
+
+	[JsonPropertyName("endedAtUtc")]
+	public DateTime EndedAtUtc { get; init; }
 }
 
 /// <summary>
@@ -145,6 +183,15 @@ public record LinkedIdentity
 	/// account they linked. Display only.</summary>
 	[JsonPropertyName("email")]
 	public string? Email { get; init; }
+
+	/// <summary>
+	/// Whether the provider said it CHECKED that address the last time this login was used. Never
+	/// part of identity. It exists so the "you already have an account" notice only ever compares
+	/// addresses two providers each vouched for: an address nobody verified is one anybody could
+	/// have typed.
+	/// </summary>
+	[JsonPropertyName("emailVerified")]
+	public bool EmailVerified { get; init; }
 
 	[JsonPropertyName("linkedAtUtc")]
 	public DateTime LinkedAtUtc { get; init; }
@@ -194,7 +241,11 @@ public record HandleClaimDocument
 	[JsonPropertyName("handle")]
 	public required string Handle { get; init; }
 
-	/// <summary>The account holding it — or the one that last held it, once released.</summary>
+	/// <summary>
+	/// The account holding it. Once released it names the account that may take the name straight
+	/// back, and is EMPTY when there is none: an erased account leaves no id behind, only the
+	/// cooldown.
+	/// </summary>
 	[JsonPropertyName("userId")]
 	public required string UserId { get; init; }
 
@@ -205,6 +256,43 @@ public record HandleClaimDocument
 	/// it is actually in use.</summary>
 	[JsonPropertyName("releasedAtUtc")]
 	public DateTime? ReleasedAtUtc { get; init; }
+
+	/// <summary>The storage version this copy was read at; see <see cref="UserDocument.ETag"/>.</summary>
+	[JsonPropertyName("_etag")]
+	public string? ETag { get; init; }
+}
+
+/// <summary>
+/// What is left of an erased (or unlinked) sign-in for as long as the username change interval it
+/// was inside still runs, and not a day longer. Without it, erasing an account and signing straight
+/// back in would reset the thirty days, and one provider login could park a new username every
+/// afternoon.
+///
+/// It holds the minimum that can do that job: a one-way hash of the (issuer, subject) pair, so the
+/// same login is recognised without the login being stored, and the date of the last change. No
+/// account id, no username, no address. Kept in the <c>Identities</c> container under an id that
+/// cannot collide with an identity key (those always contain a colon).
+/// </summary>
+public record ErasureMarkerDocument
+{
+	[JsonPropertyName("id")]
+	public required string Id { get; init; } // Equals IdentityKey; also the partition key.
+
+	/// <summary>The marker id again, because that is the container's partition key path.</summary>
+	[JsonPropertyName("identityKey")]
+	public required string IdentityKey { get; init; }
+
+	[JsonPropertyName("handleChangedAtUtc")]
+	public DateTime HandleChangedAtUtc { get; init; }
+
+	/// <summary>When it stops meaning anything. Read as absent from then on, and removed.</summary>
+	[JsonPropertyName("expiresAtUtc")]
+	public DateTime ExpiresAtUtc { get; init; }
+
+	/// <summary>Seconds Cosmos may keep it, for a container with time-to-live switched on. Ignored
+	/// otherwise, which is why <see cref="ExpiresAtUtc"/> is what the code trusts.</summary>
+	[JsonPropertyName("ttl")]
+	public int Ttl { get; init; }
 }
 
 /// <summary>

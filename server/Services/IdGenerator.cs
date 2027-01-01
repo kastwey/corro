@@ -14,21 +14,25 @@ public static class IdGenerator
 	/// makes the byte-mod mapping bias-free.</summary>
 	private const string UnambiguousUppercase = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-	/// <summary>
-	/// Generates a 6-character game ID (uppercase alphanumeric).
-	/// Example: "A3X9K2"
-	/// </summary>
+	/// <summary>How long a table's id is. Twelve characters of 36 is about 4.7e18 ids: a table
+	/// can be joined by its id alone, so the id must not be something a caller can sweep. It was
+	/// six (2.2e9), and one connection walked the whole space in minutes.</summary>
+	public const int GameIdLength = 12;
+
+	/// <summary>How long an invite code is: short, because people read it out and type it. It is
+	/// guessable in principle, which is why looking one up is rate-limited per address.</summary>
+	public const int InviteCodeLength = 6;
+
+	/// <summary>A table's id (uppercase alphanumeric), e.g. "A3X9K2P07QHD".</summary>
 	public static string GameId()
 	{
-		return GenerateRandomString(AlphanumericUppercase, 6);
+		return GenerateRandomString(AlphanumericUppercase, GameIdLength);
 	}
 
-	/// <summary>
-	/// Generates an invite code (same format as GameId for simplicity).
-	/// </summary>
+	/// <summary>A table's invite code (uppercase alphanumeric), e.g. "A3X9K2".</summary>
 	public static string InviteCode()
 	{
-		return GameId();
+		return GenerateRandomString(AlphanumericUppercase, InviteCodeLength);
 	}
 
 	/// <summary>

@@ -22,6 +22,7 @@
 import { dialogManager } from './dialogManager.js';
 import { chessDrawReason, chessWinReason } from './chessRules.js';
 import { teamDisplayName } from './enginePalette.js';
+import { escapeHtml } from './escapeHtml.js';
 import { tSync } from './i18nBinder.js';
 import { joinList } from './listFormat.js';
 import type { GameState } from './models.js';
@@ -147,11 +148,6 @@ export function standingsRows(state: GameState, winnerIds?: Set<string>): Standi
 	});
 }
 
-function escapeHtml(s: string): string {
-	return s.replace(/[&<>"']/g, c =>
-		({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
-}
-
 let shown = false;
 
 /** Forget that a match's end screen was shown, so the NEXT match at this table can show its own. */
@@ -234,7 +230,7 @@ export function showEndScreen(
 
 	dialogManager.show({
 		title: t('end_title'),
-		content,
+		contentHtml: content,
 		className: 'dialog-end-screen',
 		// Reading dialog: the banner and the standings are a DOCUMENT to browse (no
 		// role="application" anywhere — NVDA builds no buffer inside one, so only the

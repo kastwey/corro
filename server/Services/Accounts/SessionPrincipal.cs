@@ -7,10 +7,12 @@ namespace CorroServer.Services.Accounts;
 /// carried. Today the carrier is a cookie; a native app will later carry a bearer token. Both need
 /// exactly this mapping, so it lives on its own rather than inside the cookie wiring.
 ///
-/// The principal holds ONLY the account id. Everything else a caller might want — username,
-/// address, linked providers — is read from the account document at request time, so a renamed
-/// account is correct immediately instead of after the session expires, and the credential stays
-/// small enough to be uninteresting if it ever leaks.
+/// The principal holds the account id and two values that only exist to END a session: the
+/// account's session stamp and this session's own random id (see <see cref="AccountSessions"/>).
+/// Everything a caller might want to KNOW — username, address, linked providers — is read from
+/// the account document at request time, so a renamed account is correct immediately instead of
+/// after the session expires, and the credential stays small enough to be uninteresting if it
+/// ever leaks.
 /// </summary>
 public static class SessionPrincipal
 {
@@ -18,12 +20,28 @@ public static class SessionPrincipal
 	/// distinguishable from one minted by a provider handler.</summary>
 	public const string AuthenticationType = "Corro";
 
-	public static ClaimsPrincipal For(string userId)
+	/// <summary>The account's session stamp at the moment this session was issued.</summary>
+	public const string StampClaim = "corro.stamp";
+
+	/// <summary>This one session's id, so it can be ended without ending the others.</summary>
+	public const string SessionIdClaim = "corro.sid";
+
+	/// <param name="stamp">Null for an account whose sessions were never ended.</param>
+	/// <param name="sessionId">Null only where no session is being issued (a test principal).</param>
+	public static ClaimsPrincipal For(string userId, string? stamp = null, string? sessionId = null)
 	{
-		var identity = new ClaimsIdentity(
-			new[] { new Claim(ClaimTypes.NameIdentifier, userId) },
-			AuthenticationType);
-		return new ClaimsPrincipal(identity);
+		var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId) };
+		if (!string.IsNullOrEmpty(stamp))
+		{
+			claims.Add(new Claim(StampClaim, stamp));
+		}
+
+		if (!string.IsNullOrEmpty(sessionId))
+		{
+			claims.Add(new Claim(SessionIdClaim, sessionId));
+		}
+
+		return new ClaimsPrincipal(new ClaimsIdentity(claims, AuthenticationType));
 	}
 
 	/// <summary>The signed-in account id, or null when the principal is anonymous. Anonymous is a
@@ -33,6 +51,15 @@ public static class SessionPrincipal
 		var value = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
 		return string.IsNullOrWhiteSpace(value) ? null : value;
 	}
+
+	/// <summary>The stamp the session was issued under; empty for one issued before stamps, which
+	/// is also what an account that never ended its sessions holds.</summary>
+	public static string Stamp(ClaimsPrincipal? principal) =>
+		principal?.FindFirstValue(StampClaim) ?? string.Empty;
+
+	/// <summary>This session's own id; empty for one issued before sessions had ids.</summary>
+	public static string SessionId(ClaimsPrincipal? principal) =>
+		principal?.FindFirstValue(SessionIdClaim) ?? string.Empty;
 }
 
 /// <summary>
@@ -63,8 +90,11 @@ public static class ExternalLogin
 			Subject: subject,
 			Email: principal.FindFirstValue(ClaimTypes.Email),
 			// OIDC's own flag for "we checked this address". Absent means no: an address nobody
-			// vouched for is not one to act on.
+			// vouched for is not one to act on. Which providers can ever say yes is decided where
+			// their claims are mapped (ExternalClaimMapping), not here.
 			EmailVerified: string.Equals(
-				principal.FindFirstValue("email_verified"), "true", StringComparison.OrdinalIgnoreCase));
+				principal.FindFirstValue(ExternalClaimMapping.EmailVerifiedClaim),
+				"true",
+				StringComparison.OrdinalIgnoreCase));
 	}
 }

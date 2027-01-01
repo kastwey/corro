@@ -27,7 +27,12 @@ export interface DialogOptions {
 	title: string;           // Dialog title
 	titleI18nKey?: string;   // i18n key for the title
 	titleI18nVars?: Record<string, any>;
-	content?: string;        // HTML content or text
+	/** A plain-text message, shown as one paragraph. Never parsed as markup: this is the option
+	 *  for anything a player, a package or a translation can influence. */
+	message?: string;
+	/** TRUSTED markup, assigned to innerHTML as it is. Every value interpolated into it (names,
+	 *  translations, package text) must already be escaped with `escapeHtml` by the caller. */
+	contentHtml?: string;
 	contentElement?: HTMLElement; // Or a DOM element
 	/** Set false when content is an interactive form, not a short explanatory message. */
 	describeContent?: boolean;
@@ -236,11 +241,15 @@ class DialogManagerClass {
 
 		// Content
 		const contentEl = dialog.querySelector('.dialog-content') as HTMLElement;
-		contentEl.innerHTML = '';
+		contentEl.replaceChildren();
 		if (options.contentElement) {
 			contentEl.appendChild(options.contentElement);
-		} else if (options.content) {
-			contentEl.innerHTML = options.content;
+		} else if (options.contentHtml) {
+			contentEl.innerHTML = options.contentHtml;
+		} else if (options.message) {
+			const paragraph = document.createElement('p');
+			paragraph.textContent = options.message;
+			contentEl.appendChild(paragraph);
 		}
 
 		// Buttons
@@ -437,7 +446,7 @@ class DialogManagerClass {
 			title: options.squareName,
 			titleI18nKey: 'game.buy_confirm_title',
 			titleI18nVars: { property: options.squareName },
-			content: `<p class="dialog-property-info">${escapeHtml(options.squareName)} - ${escapeHtml(money(options.price))}</p>${groupStatusHtml}`,
+			contentHtml: `<p class="dialog-property-info">${escapeHtml(options.squareName)} - ${escapeHtml(money(options.price))}</p>${groupStatusHtml}`,
 			className: 'dialog-purchase',
 			buttons: [
 				{
@@ -522,7 +531,7 @@ class DialogManagerClass {
 	}): void {
 		this.show({
 			title: tSync(options.titleKey),
-			content: `<p>${escapeHtml(tSync(options.messageKey))}</p>`,
+			message: tSync(options.messageKey),
 			buttons: [
 				{
 					label: 'Cancel',
@@ -632,7 +641,7 @@ class DialogManagerClass {
 		this.show({
 			title: options.title,
 			titleI18nKey: options.titleI18nKey,
-			content: `<p>${escapeHtml(message)}</p>`,
+			message,
 			className: 'dialog-info',
 			onClose: options.onClose,
 			buttons: [

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.SignalR;
+using CorroServer.Services.Security;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CorroServer.Services;
@@ -119,7 +121,11 @@ public static class ServiceCollectionExtensions
 			new CompositeSoundPackProvider(sp.GetRequiredService<DefaultSoundPackProvider>()));
 		services.AddSingleton<ISoundPackProvider>(sp => sp.GetRequiredService<CompositeSoundPackProvider>());
 		services.AddSingleton<CorroPackageStore>(sp =>
-			new CorroPackageStore(sp.GetRequiredService<CompositeSoundPackProvider>()));
+			new CorroPackageStore(
+				sp.GetRequiredService<CompositeSoundPackProvider>(),
+				limits: sp.GetService<PackageStagingLimits>()));
+		// Releases the stagings nobody turned into a game (see CorroPackageStore.SweepAsync).
+		services.AddHostedService<StagedPackageSweeper>();
 		// Approved boards shipped with the server (server/Packages/, copied to the build output).
 		services.AddSingleton<ShippedPackageProvider>(_ => new ShippedPackageProvider());
 		services.AddSingleton<IPackageValidator, PackageValidator>();
@@ -142,6 +148,7 @@ public static class ServiceCollectionExtensions
 		// The process-wide live-session registry (in-memory games, connection maps, persisters). A
 		// single injected singleton replacing GameHub's former static state.
 		services.AddSingleton<CorroServer.Hubs.GameSessionRegistry>();
+		services.AddHostedService<CorroServer.Hubs.GameStateFlushOnShutdown>();
 		// Who is here, by account. Separate from the registry above on purpose: that one knows
 		// about seats, this one about people (see PresenceRegistry).
 		services.AddSingleton<CorroServer.Hubs.PresenceRegistry>();
@@ -195,7 +202,12 @@ public static class ServiceCollectionExtensions
 
 		// ASP.NET Core transport services.
 		services.AddControllers();
-		services.AddSignalR(options => options.KeepAliveInterval = SignalRKeepAliveInterval)
+		services.AddCorroSecurity(configuration);
+		services.AddSignalR(options =>
+			{
+				options.KeepAliveInterval = SignalRKeepAliveInterval;
+				options.AddFilter<CorroServer.Hubs.HubRateLimitFilter>();
+			})
 			.AddJsonProtocol(options =>
 			{
 				options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;

@@ -46,9 +46,14 @@ public partial class GameHub : Hub
 	/// SignalR handshake. Deliberately not a parameter on any hub method: a client that could name
 	/// its account could name somebody else's, and every seat this stamps would become a claim
 	/// anybody could make.
+	///
+	/// A connection keeps the principal it was opened with, so a session ended since — signed
+	/// out, unlinked, merged, erased — is asked about here rather than trusted.
 	/// </summary>
 	private string? SignedInUserId()
-		=> Services.Accounts.SessionPrincipal.UserId(Context.User);
+		=> _sessions is null
+			? Services.Accounts.SessionPrincipal.UserId(Context.User)
+			: _sessions.ActiveUserId(Context.User);
 
 	/// <summary>
 	/// The name the caller sits under (see <see cref="Services.Accounts.SeatName"/>): their
@@ -70,6 +75,8 @@ public partial class GameHub : Hub
 				: "INVALID_PLAYER_NAME");
 		return null;
 	}
+
+	private readonly Services.Accounts.AccountSessions? _sessions;
 
 	public GameHub(
 		IGameRepository gameRepository,
@@ -94,8 +101,12 @@ public partial class GameHub : Hub
 		Services.Accounts.IUserRepository? users = null,
 		// Whether two people are friends, which is what a message policy of "only friends" means.
 		// Optional for the same slim-tests reason.
-		Services.Accounts.FriendshipService? friendships = null)
+		Services.Accounts.FriendshipService? friendships = null,
+		// Which sessions have been ended since a connection was opened. Optional for the same
+		// slim-tests reason.
+		Services.Accounts.AccountSessions? sessions = null)
 	{
+		_sessions = sessions;
 		_gameRepository = gameRepository;
 		_gameServiceFactory = gameServiceFactory;
 		_auctionTimerService = auctionTimerService;
@@ -169,7 +180,10 @@ public partial class GameHub : Hub
 
 		// Presence drops this connection; the person only leaves the list with their last one, so
 		// a second tab — or a navigation from the table to the board — never blinks them out.
-		if (SignedInUserId() is { Length: > 0 } presentUserId)
+		// Asked of the principal itself, not of SignedInUserId(): somebody who signed out and then
+		// closed the page was counted in under that account, and has to be counted out under it
+		// or they stay in the list for good.
+		if (Services.Accounts.SessionPrincipal.UserId(Context.User) is { Length: > 0 } presentUserId)
 		{
 			_presence?.Remove(presentUserId, Context.ConnectionId);
 			// And closing one tab is not leaving: only the last connection going means they are gone.
@@ -241,37 +255,30 @@ public partial class GameHub : Hub
 	private bool IsConnectionAuthenticated(out string? playerId, out string? gameId)
 		=> _registry.IsAuthenticated(Context.ConnectionId, out playerId, out gameId);
 
+	/// <summary>
+	/// Whether the caller is the host of this table — decided by the CONNECTION, which proved its
+	/// seat with the seat's secret, and never by the host id in the request. That id is public
+	/// (every player at the table is sent it), so a method that only compared it let anybody who
+	/// knew a table's id start it, fill it with bots or reshuffle its teams. Tells the caller
+	/// <c>HOST_ONLY</c> when it is not.
+	/// </summary>
+	private async Task<bool> CallerIsHostAsync(string? gameId, string? hostId)
+	{
+		if (IsConnectionAuthenticated(out var callerId, out var callerGameId)
+			&& callerId is { Length: > 0 }
+			&& callerId == hostId
+			&& callerGameId == gameId)
+		{
+			return true;
+		}
+
+		await Clients.Caller.SendAsync("Error", "HOST_ONLY");
+		return false;
+	}
+
 	// ============================================
 	// GAME CONNECTION METHODS
 	// ============================================
-
-	public async Task JoinGame(string gameId)
-	{
-		try
-		{
-			if (!_registry.TryGetService(gameId, out var gameService))
-			{
-				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
-				return;
-			}
-
-			_registry.MapConnectionToGame(Context.ConnectionId, gameId);
-			await Groups.AddToGroupAsync(Context.ConnectionId, gameId);
-
-			await Clients.Caller.SendAsync("GameJoined", new { GameId = gameId });
-			// An unauthenticated join gets the PUBLIC view: a hidden-information family must
-			// not hand a nameless connection anyone's hand (identity for the other families).
-			await Clients.Caller.SendAsync("GameStateChanged",
-				gameService.GameState is { } joinState
-					? GameFamilies.For(joinState.GameType).ProjectFor(joinState, null)
-					: gameService.GameState);
-		}
-		catch (Exception ex)
-		{
-			_logger?.LogError(ex, "Error in JoinGame");
-			await Clients.Caller.SendAsync("Error", "GAME_JOIN_ERROR");
-		}
-	}
 
 	public async Task JoinGameWithAuth(string gameId, string playerId, string playerSecretId)
 	{
@@ -315,7 +322,7 @@ public partial class GameHub : Hub
 						.Select(p => p.Id == playerId ? p with { RejoinCode = IdGenerator.RejoinCode() } : p)
 						.ToList(),
 				};
-				game = await _gameRepository.UpdateGameAsync(game);
+				game = await _registry.SaveDocumentAsync(game);
 				_registry.CacheDocument(gameId, game);
 				player = game.Players.First(p => p.Id == playerId);
 			}

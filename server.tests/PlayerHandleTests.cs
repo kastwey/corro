@@ -20,7 +20,7 @@ public class PlayerHandleTests
 	private static UserAccountService NewService(out InMemoryUserRepository repository)
 	{
 		repository = new InMemoryUserRepository();
-		return new UserAccountService(repository, NullLogger<UserAccountService>.Instance);
+		return AccountTestSupport.Service(repository);
 	}
 
 	private static async Task<UserDocument> NewAccountAsync(InMemoryUserRepository repository, string userId)
@@ -259,7 +259,8 @@ public class PlayerHandleTests
 		await service.AddUnlockCodesAsync("u1", new[] { "  SECRET  ", "other" });
 		var held = await service.AddUnlockCodesAsync("u1", new[] { "secret", "THIRD" });
 
-		Assert.Equal(new[] { "secret", "other", "third" }, held);
+		// Each once, and a code sent again counts as the newest: it is the last one the cap lets go.
+		Assert.Equal(new[] { "other", "secret", "third" }, held);
 	}
 
 	[Fact]
@@ -290,9 +291,10 @@ public class PlayerHandleTests
 	}
 
 	// It is a list a client can append to, so it needs a bound — far above any real use, and there
-	// so a loop cannot grow one account document without end.
+	// so a loop cannot grow one account document without end. What happens AT the bound is a rule,
+	// not an accident: the oldest codes make room, so a full list can always take a real code.
 	[Fact]
-	public async Task The_list_is_bounded()
+	public async Task The_list_is_bounded_and_keeps_the_newest()
 	{
 		var service = NewService(out var repository);
 		await NewAccountAsync(repository, "u1");
@@ -302,7 +304,58 @@ public class PlayerHandleTests
 			.ToArray();
 		var held = await service.AddUnlockCodesAsync("u1", many);
 
+		Assert.Equal(many.Skip(UserAccountService.MaxUnlockCodes), held);
+	}
+
+	[Fact]
+	public async Task A_full_list_still_takes_a_new_code_and_lets_the_oldest_go()
+	{
+		// The cap used to be a wall: a hundred strings — any strings, nothing checks them against a
+		// real board — and no real code could ever be added again, with nothing to remove one.
+		var service = NewService(out var repository);
+		await NewAccountAsync(repository, "u1");
+		var filler = Enumerable.Range(0, UserAccountService.MaxUnlockCodes).Select(i => $"junk{i}").ToArray();
+		await service.AddUnlockCodesAsync("u1", filler);
+
+		var held = await service.AddUnlockCodesAsync("u1", new[] { "real-code" });
+
 		Assert.Equal(UserAccountService.MaxUnlockCodes, held.Count);
+		Assert.Equal("real-code", held[^1]);
+		Assert.DoesNotContain("junk0", held);
+		Assert.Contains("junk1", held);
+	}
+
+	[Fact]
+	public async Task A_code_a_device_still_sends_outlives_ones_nobody_sends_any_more()
+	{
+		var service = NewService(out var repository);
+		await NewAccountAsync(repository, "u1");
+		await service.AddUnlockCodesAsync("u1", new[] { "still-used" });
+		await service.AddUnlockCodesAsync(
+			"u1", Enumerable.Range(0, UserAccountService.MaxUnlockCodes - 1).Select(i => $"old{i}"));
+
+		// The device signs in again with the one code it has, then a new one arrives.
+		await service.AddUnlockCodesAsync("u1", new[] { "still-used" });
+		var held = await service.AddUnlockCodesAsync("u1", new[] { "new" });
+
+		Assert.Contains("still-used", held);
+		Assert.DoesNotContain("old0", held);
+	}
+
+	[Fact]
+	public async Task Sending_the_same_codes_again_writes_nothing()
+	{
+		// What a browser does at every sign-in. Even one that holds more than the cap must settle
+		// on one answer rather than rewrite the account each time.
+		var service = NewService(out var repository);
+		await NewAccountAsync(repository, "u1");
+		var browser = Enumerable.Range(0, UserAccountService.MaxUnlockCodes + 20).Select(i => $"code{i}").ToArray();
+		await service.AddUnlockCodesAsync("u1", browser);
+		var version = (await repository.GetUserAsync("u1"))!.ETag;
+
+		await service.AddUnlockCodesAsync("u1", browser);
+
+		Assert.Equal(version, (await repository.GetUserAsync("u1"))!.ETag);
 	}
 
 	[Fact]

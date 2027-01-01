@@ -13,6 +13,7 @@
 // Node ids mirror the server: "C" = centre; "S{i}.{j}" = spoke i (0..5) interior square j
 // (1..spokeLength, from the centre out); "R{k}" = ring slot k.
 
+import { safeCssColor } from './safeColor.js';
 import type { GameState, TriviaBoardDef } from './models.js';
 import type { HelpShortcut } from './shortcuts.js';
 import { clearPropertyGrid, createSquare, installSquareMenus, nameSquare, offerSquare } from './boardSquares.js';
@@ -690,7 +691,7 @@ function buildPiece(pl: { playerId: string; color?: string; token: string; wedge
 
 	const chip = document.createElement('span');
 	chip.className = 'trivia-piece__chip';
-	chip.style.background = pl.color ?? '#607d8b';
+	chip.style.background = safeCssColor(pl.color, '#607d8b');
 	chip.innerHTML = tokenIconHtml(pl.token, 'trivia-piece__icon');
 
 	piece.append(holder, chip);

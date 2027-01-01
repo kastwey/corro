@@ -3,6 +3,7 @@ using CorroServer.Models;
 using CorroServer.Services.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace CorroServer.Controllers;
 
@@ -13,6 +14,7 @@ namespace CorroServer.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/auth")]
+[RequestSizeLimit(AccountApiLimits.MaxBodyBytes)]
 public class AuthController : ControllerBase
 {
 	/// <summary>Carries the provider through the redirect to <see cref="Complete"/>, so the callback
@@ -26,26 +28,61 @@ public class AuthController : ControllerBase
 	private const string ModeItemKey = "corro.mode";
 	private const string SignInMode = "signin";
 	private const string LinkMode = "link";
+	private const string ReturnUrlItemKey = "returnUrl";
+
+	/// <summary>The only environment the sign-in stand-in answers in.</summary>
+	private const string E2EEnvironment = "E2E";
 
 	private readonly AuthProviderCatalog _catalog;
 	private readonly UserAccountService _accounts;
+	private readonly AccountSessions _sessions;
+	private readonly Services.IGameRepository _games;
+	private readonly IHostEnvironment _environment;
 	private readonly ILogger<AuthController> _logger;
-	private readonly Services.IGameRepository? _games;
 
 	/// <summary>The games repository is needed for ONE thing: when two accounts turn out to be one
-	/// person, their table seats have to change hands. Optional so a test that only exercises
-	/// sign-in does not have to supply a game store.</summary>
+	/// person, their table seats have to change hands.</summary>
+	private readonly Hubs.GameSessionRegistry? _liveTables;
+
+	/// <summary>
+	/// Re-point the absorbed account's seats in the store AND in the copies of live tables this
+	/// process holds. The store alone was not enough: a live game writes its next snapshot on
+	/// top of its cached document, which still named the account that no longer exists, and put
+	/// it straight back.
+	/// </summary>
+	private async Task<int> ReassignSeatsEverywhereAsync(string fromUserId, string toUserId, CancellationToken ct)
+	{
+		var moved = await _games.ReassignSeatsAsync(fromUserId, toUserId, ct);
+		if (_liveTables is not null)
+		{
+			await _liveTables.ReloadCachedDocumentsSeatingAsync(fromUserId);
+		}
+
+		return moved;
+	}
+
 	public AuthController(
 		AuthProviderCatalog catalog,
 		UserAccountService accounts,
+		AccountSessions sessions,
+		Services.IGameRepository games,
+		IHostEnvironment environment,
 		ILogger<AuthController> logger,
-		Services.IGameRepository? games = null)
+		// The tables this process is hosting, whose cached documents a merge must refresh.
+		// Optional so the controller's own tests keep their slim construction.
+		Hubs.GameSessionRegistry? liveTables = null)
 	{
+		_liveTables = liveTables;
 		_catalog = catalog;
 		_accounts = accounts;
-		_logger = logger;
+		_sessions = sessions;
 		_games = games;
+		_environment = environment;
+		_logger = logger;
 	}
+
+	/// <summary>The signed-in account of an action marked <see cref="RequireAccountAttribute"/>.</summary>
+	private string AccountId => RequireAccountAttribute.AccountOf(this);
 
 	/// <summary>
 	/// The sign-in options to offer. An empty list means this deployment configured no provider, and
@@ -103,20 +140,22 @@ public class AuthController : ControllerBase
 	}
 
 	/// <summary>
-	/// Adds another provider to the account the caller is already signed into. A GET because, like
-	/// sign-in, it is a top-level navigation to the provider that changes nothing by itself — the
-	/// account is only touched in <see cref="Complete"/>, and only after the player has proved they
-	/// hold that login too.
+	/// Adds another provider to the account the caller is already signed into.
+	///
+	/// A POST, and that is the whole defence. The session cookie is SameSite=Lax, so it rides along
+	/// on any top-level GET — a link on another site, an image tag, a redirect. Starting a link
+	/// from a GET therefore let any page a signed-in player visited send them through a provider
+	/// they were already signed into and come back with that login attached to their account, or
+	/// with two of their accounts irreversibly joined, without one click inside Corro. A cross-site
+	/// POST does not carry the cookie, so this route only answers a form submitted by the app
+	/// itself. The redirect that FOLLOWS is a GET to the provider, which is fine: nothing on the
+	/// account changes until the provider comes back to <see cref="Complete"/>.
 	/// </summary>
-	[HttpGet("link/{provider}")]
-	public async Task<IActionResult> Link(string provider, [FromQuery] string? returnUrl, CancellationToken ct)
+	[HttpPost("link/{provider}")]
+	[RequireAccount]
+	[Consumes("application/x-www-form-urlencoded")]
+	public async Task<IActionResult> Link(string provider, [FromForm] string? returnUrl, CancellationToken ct)
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
 		var descriptor = _catalog.Find(provider);
 		if (descriptor is null)
 		{
@@ -127,42 +166,45 @@ public class AuthController : ControllerBase
 
 		if (descriptor.IsTestDouble)
 		{
-			var identity = E2ETestIdentity(Request.Query["subject"].FirstOrDefault());
-			var result = await _accounts.LinkIdentityAsync(userId, identity, DateTime.UtcNow, ct);
+			if (E2EStandInIdentity() is not { } identity)
+			{
+				return NotFound(new { Error = "PROVIDER_NOT_AVAILABLE" });
+			}
+
+			var result = await _accounts.LinkIdentityAsync(AccountId, identity, DateTime.UtcNow, ct);
 			return Redirect(LinkResultUrl(safeReturnUrl, provider, result.Outcome));
 		}
 
-		var properties = new AuthenticationProperties { RedirectUri = Url.Action(nameof(Complete)) };
-		properties.Items[ProviderItemKey] = provider;
-		properties.Items[ModeItemKey] = LinkMode;
-		properties.Items[nameof(returnUrl)] = safeReturnUrl;
-
-		return Challenge(properties, provider);
+		return Challenge(ChallengeProperties(provider, LinkMode, safeReturnUrl), provider);
 	}
 
 	/// <summary>
 	/// Removes a provider from the account. A POST: it changes account state, and the session cookie
 	/// is SameSite=Lax precisely so a cross-site request can never carry it on one.
+	///
+	/// Removing a way in ends every session of the account (see
+	/// <see cref="UserAccountService.UnlinkIdentityAsync"/>), so this browser is handed a new one:
+	/// the player who just did this on purpose stays signed in, and nobody else does.
 	/// </summary>
 	[HttpPost("unlink/{provider}")]
+	[RequireAccount]
 	public async Task<IActionResult> Unlink(string provider, CancellationToken ct)
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
+		var result = await _accounts.UnlinkIdentityAsync(AccountId, provider, DateTime.UtcNow, ct);
+		switch (result.Outcome)
 		{
-			return Unauthorized();
-		}
-
-		var result = await _accounts.UnlinkIdentityAsync(userId, provider, ct);
-		return result.Outcome switch
-		{
-			UnlinkOutcome.Unlinked => NoContent(),
-			UnlinkOutcome.NotLinked => NotFound(new { Error = "PROVIDER_NOT_LINKED" }),
+			case UnlinkOutcome.Unlinked:
+				await StartSessionAsync(result.User!);
+				return NoContent();
+			case UnlinkOutcome.NotLinked:
+				return NotFound(new { Error = "PROVIDER_NOT_LINKED" });
 			// Not a client mistake to retry: it is the guard against creating an account with no way
 			// back into it. The client explains it rather than offering the action at all.
-			UnlinkOutcome.WouldLockAccountOut => Conflict(new { Error = "LAST_SIGN_IN_METHOD" }),
-			_ => Unauthorized(),
-		};
+			case UnlinkOutcome.WouldLockAccountOut:
+				return Conflict(new { Error = "LAST_SIGN_IN_METHOD" });
+			default:
+				return Unauthorized();
+		}
 	}
 
 	/// <summary>
@@ -185,17 +227,16 @@ public class AuthController : ControllerBase
 		// cookie without an external dependency.
 		if (descriptor.IsTestDouble)
 		{
-			var identity = E2ETestIdentity(Request.Query["subject"].FirstOrDefault());
+			if (E2EStandInIdentity() is not { } identity)
+			{
+				return NotFound(new { Error = "PROVIDER_NOT_AVAILABLE" });
+			}
+
 			await IssueSessionAsync(identity, ct);
 			return Redirect(safeReturnUrl);
 		}
 
-		var properties = new AuthenticationProperties { RedirectUri = Url.Action(nameof(Complete)) };
-		properties.Items[ProviderItemKey] = provider;
-		properties.Items[ModeItemKey] = SignInMode;
-		properties.Items[nameof(returnUrl)] = safeReturnUrl;
-
-		return Challenge(properties, provider);
+		return Challenge(ChallengeProperties(provider, SignInMode, safeReturnUrl), provider);
 	}
 
 	/// <summary>
@@ -215,7 +256,7 @@ public class AuthController : ControllerBase
 
 		var items = result.Properties?.Items;
 		var provider = Item(items, ProviderItemKey);
-		var returnUrl = LocalReturnUrl(Item(items, "returnUrl"));
+		var returnUrl = LocalReturnUrl(Item(items, ReturnUrlItemKey));
 
 		// The provider must be one this deployment actually registered. Reading it from the signed
 		// properties already prevents tampering; re-checking it keeps an issuer that was switched
@@ -258,20 +299,16 @@ public class AuthController : ControllerBase
 				var merge = await _accounts.MergeAccountsAsync(
 					userId,
 					identity,
-					// No game store wired (a sign-in-only test host): the accounts still join, and
-					// there are no seats to move.
-					(from, to, token) => _games?.ReassignSeatsAsync(from, to, token) ?? Task.FromResult(0),
+					ReassignSeatsEverywhereAsync,
 					DateTime.UtcNow,
 					ct);
 
 				if (merge.Outcome == MergeOutcome.Merged)
 				{
-					// The session may have been issued for the account that just disappeared, so
-					// re-issue it for the one that survived.
-					await HttpContext.SignInAsync(
-						AuthenticationExtensions.SessionScheme,
-						SessionPrincipal.For(merge.User!.UserId),
-						new AuthenticationProperties { IsPersistent = true });
+					// The session may have been issued for the account that just disappeared, and
+					// the merge ended every session of the one that survived, so this browser is
+					// handed a new one for it.
+					await StartSessionAsync(merge.User!);
 
 					// Name both sides, as the second-account notice does: "these two now open the
 					// same account" is only reassuring if you can see WHICH two.
@@ -298,10 +335,28 @@ public class AuthController : ControllerBase
 	/// <summary>
 	/// Ends the session. A POST so the Lax session cookie cannot ride along on a cross-site
 	/// navigation and sign the player out behind their back.
+	///
+	/// The session is ended on the SERVER first, and only then is the browser told to drop its
+	/// cookie. Dropping the cookie alone ended nothing: a copy of it — from a shared computer, a
+	/// backup, a stolen profile — went on working, and renewing itself, indefinitely.
 	/// </summary>
 	[HttpPost("signout")]
-	public async Task<IActionResult> SignOutSession()
+	public async Task<IActionResult> SignOutSession(CancellationToken ct)
 	{
+		await _sessions.EndAsync(User, ct);
+		await HttpContext.SignOutAsync(AuthenticationExtensions.SessionScheme);
+		return NoContent();
+	}
+
+	/// <summary>
+	/// Ends EVERY session of the account, on every device, this one included: the remedy for "I
+	/// signed in somewhere I should not have" and for a cookie that may have been copied.
+	/// </summary>
+	[HttpPost("signout/everywhere")]
+	[RequireAccount]
+	public async Task<IActionResult> SignOutEverywhere(CancellationToken ct)
+	{
+		await _sessions.EndAllAsync(AccountId, ct);
 		await HttpContext.SignOutAsync(AuthenticationExtensions.SessionScheme);
 		return NoContent();
 	}
@@ -312,15 +367,10 @@ public class AuthController : ControllerBase
 	/// being attributed to an account.
 	/// </summary>
 	[HttpDelete("me")]
+	[RequireAccount]
 	public async Task<IActionResult> DeleteMe(CancellationToken ct)
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
-		await _accounts.DeleteAccountAsync(userId, DateTime.UtcNow, ct);
+		await _accounts.DeleteAccountAsync(AccountId, DateTime.UtcNow, ct);
 		await HttpContext.SignOutAsync(AuthenticationExtensions.SessionScheme);
 		return NoContent();
 	}
@@ -344,20 +394,15 @@ public class AuthController : ControllerBase
 	/// exactly what a member-only presence list is designed not to be.
 	/// </summary>
 	[HttpGet("handle/available")]
+	[RequireAccount]
 	public async Task<ActionResult<object>> HandleAvailable(
 		[FromQuery] string handle, CancellationToken ct)
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
 		var rejection = PlayerHandle.Validate(handle);
 		return new
 		{
 			Available = rejection == PlayerHandle.Rejection.None
-				&& await _accounts.IsHandleAvailableAsync(handle, userId, DateTime.UtcNow, ct),
+				&& await _accounts.IsHandleAvailableAsync(handle, AccountId, DateTime.UtcNow, ct),
 			Rejection = rejection.ToString(),
 		};
 	}
@@ -367,16 +412,11 @@ public class AuthController : ControllerBase
 	/// so a GET that changes account state is reachable from another site.
 	/// </summary>
 	[HttpPost("handle")]
+	[RequireAccount]
 	public async Task<ActionResult<object>> SetHandle(
 		[FromBody] HandleRequest request, CancellationToken ct)
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
-		var result = await _accounts.SetHandleAsync(userId, request.Handle ?? string.Empty, DateTime.UtcNow, ct);
+		var result = await _accounts.SetHandleAsync(AccountId, request.Handle ?? string.Empty, DateTime.UtcNow, ct);
 		return result.Outcome switch
 		{
 			UserAccountService.HandleOutcome.Ok =>
@@ -399,51 +439,31 @@ public class AuthController : ControllerBase
 	/// mistake to make on somebody's behalf.
 	/// </summary>
 	[HttpPatch("message-policy")]
-	public async Task<ActionResult<object>> SetMessagePolicy(
-		[FromBody] MessagePolicyRequest request, CancellationToken ct)
-	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
-		if (!Enum.TryParse<MessagePolicy>(request?.Policy, ignoreCase: true, out var policy)
-			|| !Enum.IsDefined(policy))
-		{
-			return BadRequest(new { code = "UNKNOWN_MESSAGE_POLICY" });
-		}
-
-		var user = await _accounts.SetMessagePolicyAsync(userId, policy, ct);
-		return user is null
-			? Unauthorized()
-			: Ok(new { policy = user.EffectiveMessagePolicy.ToString() });
-	}
+	[RequireAccount]
+	public Task<ActionResult<object>> SetMessagePolicy(
+		[FromBody] MessagePolicyRequest request, CancellationToken ct) =>
+		SetChoiceAsync<MessagePolicy>(
+			request?.Policy,
+			"UNKNOWN_MESSAGE_POLICY",
+			_accounts.SetMessagePolicyAsync,
+			user => new { policy = user.EffectiveMessagePolicy.ToString() },
+			ct);
 
 	/// <summary>
 	/// How the game is read to this player. An unrecognised value is refused, like the other
 	/// settings here.
 	/// </summary>
 	[HttpPatch("accessibility")]
-	public async Task<ActionResult<object>> SetAccessibility(
-		[FromBody] AccessibilityRequest request, CancellationToken ct)
-	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
-		if (!Enum.TryParse<SquareReading>(request?.SquareReading, ignoreCase: true, out var reading)
-			|| !Enum.IsDefined(reading))
-		{
-			return BadRequest(new { code = "UNKNOWN_SQUARE_READING" });
-		}
-
-		var user = await _accounts.SetAccessibilityAsync(
-			userId, new AccessibilitySettings { SquareReading = reading }, ct);
-		return user is null ? Unauthorized() : Ok(user.Accessibility);
-	}
+	[RequireAccount]
+	public Task<ActionResult<object>> SetAccessibility(
+		[FromBody] AccessibilityRequest request, CancellationToken ct) =>
+		SetChoiceAsync<SquareReading>(
+			request?.SquareReading,
+			"UNKNOWN_SQUARE_READING",
+			(userId, reading, token) => _accounts.SetAccessibilityAsync(
+				userId, new AccessibilitySettings { SquareReading = reading }, token),
+			user => user.Accessibility,
+			ct);
 
 	/// <summary>
 	/// Adds unlock codes to the account, so the hidden boards they reveal follow the player to
@@ -457,17 +477,12 @@ public class AuthController : ControllerBase
 	/// cookie is SameSite=Lax, so a GET could be fired by a link from anywhere.
 	/// </summary>
 	[HttpPost("unlock-codes")]
+	[RequireAccount]
 	public async Task<ActionResult<object>> AddUnlockCodes(
 		[FromBody] UnlockCodesRequest request, CancellationToken ct)
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
 		var codes = await _accounts.AddUnlockCodesAsync(
-			userId, request?.Codes ?? Array.Empty<string>(), ct);
+			AccountId, request?.Codes ?? Array.Empty<string>(), ct);
 		return Ok(new { unlockCodes = codes });
 	}
 
@@ -480,25 +495,38 @@ public class AuthController : ControllerBase
 	/// no way to pick the safer mistake.
 	/// </summary>
 	[HttpPatch("visibility")]
-	public async Task<ActionResult<object>> SetVisibility(
-		[FromBody] VisibilityRequest request, CancellationToken ct)
+	[RequireAccount]
+	public Task<ActionResult<object>> SetVisibility(
+		[FromBody] VisibilityRequest request, CancellationToken ct) =>
+		SetChoiceAsync<PresenceVisibility>(
+			request?.Visibility,
+			"UNKNOWN_VISIBILITY",
+			_accounts.SetVisibilityAsync,
+			user => new { visibility = user.EffectiveVisibility.ToString() },
+			ct);
+
+	/// <summary>
+	/// The one shape all three settings share: a choice sent BY NAME, stored on the account, and
+	/// echoed back as stored. Only one of the choice's own names is accepted — not a number that
+	/// happens to be one of its values, and never a default in place of something unrecognised.
+	/// </summary>
+	private async Task<ActionResult<object>> SetChoiceAsync<TChoice>(
+		string? sent,
+		string refusalCode,
+		Func<string, TChoice, CancellationToken, Task<UserDocument?>> save,
+		Func<UserDocument, object?> answer,
+		CancellationToken ct)
+		where TChoice : struct, Enum
 	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
+		var name = Enum.GetNames<TChoice>()
+			.FirstOrDefault(known => string.Equals(known, sent?.Trim(), StringComparison.OrdinalIgnoreCase));
+		if (name is null)
 		{
-			return Unauthorized();
+			return BadRequest(new { code = refusalCode });
 		}
 
-		if (!Enum.TryParse<PresenceVisibility>(request?.Visibility, ignoreCase: true, out var visibility)
-			|| !Enum.IsDefined(visibility))
-		{
-			return BadRequest(new { code = "UNKNOWN_VISIBILITY" });
-		}
-
-		var user = await _accounts.SetVisibilityAsync(userId, visibility, ct);
-		return user is null
-			? Unauthorized()
-			: Ok(new { visibility = user.EffectiveVisibility.ToString() });
+		var user = await save(AccountId, Enum.Parse<TChoice>(name), ct);
+		return user is null ? Unauthorized() : Ok(answer(user));
 	}
 
 	/// <summary>One value the challenge stashed in the authentication properties. Items is a plain
@@ -506,24 +534,40 @@ public class AuthController : ControllerBase
 	private static string? Item(IDictionary<string, string?>? items, string key) =>
 		items is not null && items.TryGetValue(key, out var value) ? value : null;
 
-	/// <summary>Resolves the account and issues this app's session, dropping the provider's
-	/// external cookie now that it has served its one purpose.</summary>
-	/// <summary>Returns the providers that open the account the player ALREADY had, when this
-	/// sign-in quietly made them a second one — empty otherwise. The destination names them, because
-	/// "the service you used last time" is exactly what somebody in that situation cannot
-	/// remember.</summary>
+	/// <summary>What a trip to a provider has to bring back, signed: which provider, whether it is
+	/// a sign-in or a link, and where the player was.</summary>
+	private AuthenticationProperties ChallengeProperties(string provider, string mode, string returnUrl)
+	{
+		var properties = new AuthenticationProperties { RedirectUri = Url.Action(nameof(Complete)) };
+		properties.Items[ProviderItemKey] = provider;
+		properties.Items[ModeItemKey] = mode;
+		properties.Items[ReturnUrlItemKey] = returnUrl;
+		return properties;
+	}
+
+	/// <summary>
+	/// Resolves the account and issues this app's session, dropping the provider's external cookie
+	/// now that it has served its one purpose. Returns the providers that open the account the
+	/// player ALREADY had, when this sign-in quietly made them a second one — empty otherwise. The
+	/// destination names them, because "the service you used last time" is exactly what somebody in
+	/// that situation cannot remember.
+	/// </summary>
 	private async Task<IReadOnlyList<string>> IssueSessionAsync(ExternalIdentity identity, CancellationToken ct)
 	{
 		var user = await _accounts.SignInAsync(identity, DateTime.UtcNow, ct);
 
-		await HttpContext.SignInAsync(
-			AuthenticationExtensions.SessionScheme,
-			SessionPrincipal.For(user.UserId),
-			new AuthenticationProperties { IsPersistent = true });
-
+		await StartSessionAsync(user);
 		await HttpContext.SignOutAsync(AuthenticationExtensions.ExternalScheme);
 		return await _accounts.ExistingAccountProvidersAsync(user, identity, ct);
 	}
+
+	/// <summary>Hands this browser a new session of the account: its current stamp, and an id of
+	/// its own so it can later be signed out without signing out the others.</summary>
+	private Task StartSessionAsync(UserDocument user) =>
+		HttpContext.SignInAsync(
+			AuthenticationExtensions.SessionScheme,
+			AccountSessions.Issue(user),
+			new AuthenticationProperties { IsPersistent = true });
 
 	/// <summary>
 	/// A destination that is definitely inside this site. An attacker-supplied absolute URL here
@@ -538,41 +582,44 @@ public class AuthController : ControllerBase
 	/// without an account.</summary>
 	private static string SignInFailureUrl() => "/?signInError=1";
 
-	/// <summary>
-	/// Back where the player started, flagged so the lobby can explain that this login made a NEW
-	/// account rather than opening the one they already had — and how to join the two. Carried in the
-	/// URL for the same reason the link outcome is: a provider round-trip is a full page navigation
-	/// and leaves no response to put it in.
-	/// </summary>
 	/// <summary>Back where they started, saying the two accounts are now one — and how many tables
 	/// came across, because "did my games survive?" is the question they will actually have.</summary>
 	private static string MergedUrl(
 		string returnUrl, int seatsMoved, string provider, IReadOnlyList<string> otherProviders) =>
-		returnUrl
-		+ (returnUrl.Contains('?') ? "&" : "?")
-		+ "merged=1&mergedTables=" + seatsMoved
-		+ "&linkProvider=" + Uri.EscapeDataString(provider)
-		+ "&existingProviders=" + Uri.EscapeDataString(string.Join(',', otherProviders));
-
-	private static string SecondAccountUrl(
-		string returnUrl, string provider, IReadOnlyList<string> existingProviders) =>
-		returnUrl
-		+ (returnUrl.Contains('?') ? "&" : "?")
-		+ "secondAccount=1"
-		+ "&newProvider=" + Uri.EscapeDataString(provider)
-		+ "&existingProviders=" + Uri.EscapeDataString(string.Join(',', existingProviders));
+		WithOutcome(
+			returnUrl,
+			("merged", "1"),
+			("mergedTables", seatsMoved.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+			("linkProvider", provider),
+			("existingProviders", string.Join(',', otherProviders)));
 
 	/// <summary>
-	/// Back where the player started, carrying what became of the link. A provider round-trip is a
-	/// full page navigation, so the outcome has to survive in the URL — there is no response left to
-	/// put it in. The client reports it and strips the markers.
+	/// Back where the player started, flagged so the lobby can explain that this login made a NEW
+	/// account rather than opening the one they already had — and how to join the two.
 	/// </summary>
-	private static string LinkResultUrl(string returnUrl, string provider, LinkOutcome outcome)
-	{
-		var separator = returnUrl.Contains('?') ? '&' : '?';
-		return $"{returnUrl}{separator}linkResult={LinkResultCode(outcome)}"
-			+ $"&linkProvider={Uri.EscapeDataString(provider)}";
-	}
+	private static string SecondAccountUrl(
+		string returnUrl, string provider, IReadOnlyList<string> existingProviders) =>
+		WithOutcome(
+			returnUrl,
+			("secondAccount", "1"),
+			("newProvider", provider),
+			("existingProviders", string.Join(',', existingProviders)));
+
+	/// <summary>Back where the player started, carrying what became of the link.</summary>
+	private static string LinkResultUrl(string returnUrl, string provider, LinkOutcome outcome) =>
+		WithOutcome(returnUrl, ("linkResult", LinkResultCode(outcome)), ("linkProvider", provider));
+
+	/// <summary>
+	/// The return destination with an outcome attached. A provider round-trip is a full page
+	/// navigation, so what happened has to survive in the URL — there is no response left to put it
+	/// in. Every value is a CODE from a fixed set (an outcome, a provider key, a count), never a
+	/// sentence: the client turns codes into words and ignores any it does not know, so a link
+	/// somebody crafted can at most show one of the app's own messages.
+	/// </summary>
+	private static string WithOutcome(string returnUrl, params (string Name, string Value)[] markers) =>
+		QueryHelpers.AddQueryString(
+			returnUrl,
+			markers.Select(marker => new KeyValuePair<string, string?>(marker.Name, marker.Value)));
 
 	/// <summary>The outcome as a stable code the client turns into a translated sentence. Codes
 	/// rather than messages: the server does not know the player's language here.</summary>
@@ -585,10 +632,26 @@ public class AuthController : ControllerBase
 		_ => "failed",
 	};
 
-	/// <summary>A deterministic identity for the E2E stand-in. The optional subject lets one browser
-	/// run sign in as several distinct accounts.</summary>
-	private static ExternalIdentity E2ETestIdentity(string? subject)
+	/// <summary>
+	/// The identity the E2E stand-in signs in as — and THE guard on it: null anywhere but under
+	/// <c>ASPNETCORE_ENVIRONMENT=E2E</c>, whatever the catalog says. The stand-in is only ever
+	/// registered there, so this is a second lock on a door that is already shut; it exists because
+	/// what is behind the door is "sign in as anybody by naming them".
+	///
+	/// Deterministic, and the optional subject (a query value on sign-in, a form field on link)
+	/// lets one browser run sign in as several distinct accounts.
+	/// </summary>
+	private ExternalIdentity? E2EStandInIdentity()
 	{
+		if (!_environment.IsEnvironment(E2EEnvironment))
+		{
+			_logger.LogError("The E2E sign-in stand-in was reached outside the E2E environment; refused.");
+			return null;
+		}
+
+		var subject = Request.HasFormContentType
+			? Request.Form["subject"].FirstOrDefault()
+			: Request.Query["subject"].FirstOrDefault();
 		var id = string.IsNullOrWhiteSpace(subject) ? "e2e-player" : subject.Trim();
 		return new ExternalIdentity(
 			Issuer: AuthProviders.E2E,

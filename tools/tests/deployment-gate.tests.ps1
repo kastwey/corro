@@ -76,6 +76,18 @@ Assert-True ($gate -match 'refusing to publish') `
 Assert-True ($workflow -match 'HIDDEN_PACKAGES_TOKEN is not configured') `
     'the deployment refuses to run without the private repository token'
 
+# ── Azure is signed in to only after every step that runs third-party code ─────
+# The deployment identity can read the application's settings: database, storage and sign-in
+# secrets. Signing in first left a ready CLI session in front of `npm ci`, the package CLI, the
+# tests, the publish and the engine download.
+$login = $workflow.IndexOf('- name: Log in to Azure with OIDC', [StringComparison]::Ordinal)
+$install = $workflow.IndexOf('- name: Install frontend dependencies', $restore, [StringComparison]::Ordinal)
+$firstAz = $workflow.IndexOf('az webapp', $restore, [StringComparison]::Ordinal)
+Assert-Ordered $install $login 'Azure is signed in to after the frontend dependencies are installed'
+Assert-Ordered $validate $login 'Azure is signed in to after the packages are validated'
+Assert-Ordered $publish $login 'Azure is signed in to after the application is published'
+Assert-Ordered $login $firstAz 'nothing talks to Azure before signing in'
+
 # ── The chess engine ships, and has answered, before the release is packed ─────
 $deploy = $workflow.IndexOf('- name: Deploy to Azure App Service', [StringComparison]::Ordinal)
 Assert-Ordered $publish $deploy 'the application is published before it is deployed'

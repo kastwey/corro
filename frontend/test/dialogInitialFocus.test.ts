@@ -68,7 +68,7 @@ test('omitting a form description does not remove the next question dialog descr
 	assert.equal(dialog.getAttribute('aria-labelledby'), 'game-dialog-title');
 	assert.equal(dialog.hasAttribute('aria-describedby'), false);
 	dialogManager.close();
-	dialogManager.show({ title: 'Continue?', content: '<p>A short explanation.</p>', buttons: [] });
+	dialogManager.show({ title: 'Continue?', contentHtml: '<p>A short explanation.</p>', buttons: [] });
 	assert.equal(dialog.getAttribute('aria-describedby'), 'game-dialog-content');
 });
 
@@ -78,7 +78,7 @@ test('for VoiceOver a question opens on its message, with no description to repe
 	window.matchMedia = (() => ({ matches: coarse })) as unknown as typeof window.matchMedia;
 	t.after(() => { window.matchMedia = original; });
 	const ask = (modal: boolean, content = '<p>Discard 25 km?</p><p>It is gone for good.</p>') => {
-		dialogManager.show({ title: 'Discard', modal, content, buttons: [
+		dialogManager.show({ title: 'Discard', modal, contentHtml: content, buttons: [
 			{ label: 'Cancel', action: () => {} }, { label: 'Discard', focus: true, action: () => {} },
 		] });
 		const dialog = document.getElementById(modal ? 'game-dialog' : 'game-dialog-nonmodal')!;
@@ -171,7 +171,7 @@ test('a dialog whose focus was taken away entirely still gets opened properly', 
 test('the same protection covers a question dialog and its default button', async () => {
 	dialogManager.show({
 		title: 'Sell?',
-		content: '<p><button id="inside-link">Details</button></p>',
+		contentHtml: '<p><button id="inside-link">Details</button></p>',
 		buttons: [
 			{ label: 'No', action: () => dialogManager.close() },
 			{ label: 'Yes', focus: true, action: () => dialogManager.close() },

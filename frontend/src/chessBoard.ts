@@ -781,7 +781,7 @@ export class ChessBoard implements BoardNavigator {
 		const heading = (key: string) => `<th scope="col">${escapeHtml(this.t(key))}</th>`;
 		dialogManager.show({
 			title: this.t('game.chess_move_list_title'),
-			content: `<table class="chess-move-list"><thead><tr>${heading('game.chess_move_number')}`
+			contentHtml: `<table class="chess-move-list"><thead><tr>${heading('game.chess_move_number')}`
 				+ `${heading('game.chess_side_white')}${heading('game.chess_side_black')}</tr></thead><tbody>${rows}</tbody></table>`,
 			// The help dialogs' scroll container, a keyboard stop of its own.
 			className: 'dialog-help',
@@ -796,7 +796,7 @@ export class ChessBoard implements BoardNavigator {
 		if (!position || this.whiteAtBottom === null) return;
 		dialogManager.show({
 			title: this.t('game.chess_overview_title'),
-			content: `<div class="chess-overview">${boardOverview(position, this.whiteAtBottom, this.t).map(({ heading, lines }) =>
+			contentHtml: `<div class="chess-overview">${boardOverview(position, this.whiteAtBottom, this.t).map(({ heading, lines }) =>
 				`<h3>${escapeHtml(heading)}</h3>${lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}`).join('')}</div>`,
 			className: 'dialog-help',
 			documentMode: true,

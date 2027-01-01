@@ -47,6 +47,15 @@ public static class IdentityKey
 
 	/// <summary>Lowercase letters, digits and '-', never starting with '-'. Keeping the issuer to
 	/// this alphabet is what guarantees the ':' delimiter is unambiguous.</summary>
+	/// <summary>
+	/// The id of the marker an erased login leaves behind (see <c>ErasureMarkerDocument</c>): a
+	/// one-way hash, so the same login is recognised again without the login itself being kept.
+	/// It contains no colon, which every identity key does, so the two can share a container
+	/// without ever being mistaken for each other.
+	/// </summary>
+	public static string ErasureMarkerFor(string issuer, string subject) =>
+		"erased~" + Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes("corro-erased|" + For(issuer, subject))));
+
 	public static bool IsSlug(string value) =>
 		value.Length > 0
 		&& value[0] != '-'

@@ -52,7 +52,7 @@ export function journeyCardArtHtml(def: JourneyCardDef, name: string): string {
 			face = type === 'remedy' ? wrenchIcon() : warningIcon();
 		}
 	}
-	return `<span class="jcard jcard--${type}"${cardArtStyle(def.artColor, '--jcard-accent')}>`
+	return `<span class="jcard jcard--${escapeHtml(type)}"${cardArtStyle(def.artColor, '--jcard-accent')}>`
 		+ `<span class="jcard__face">${face}</span>`
 		+ `<span class="jcard__name">${escapeHtml(name)}</span>`
 		+ `</span>`;

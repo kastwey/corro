@@ -71,18 +71,31 @@ public class PackagesControllerTests
 	}
 
 	[Fact]
-	public async Task Upload_with_validate_false_stages_a_board_that_would_otherwise_be_rejected()
+	public void Upload_offers_no_switch_that_skips_content_validation()
 	{
-		var store = NewStore();
-		var controller = NewController(store);
+		// The endpoint is anonymous: a "validate=false" query parameter let anybody stage a board the
+		// validator rejects. The only input the action binds is the archive itself.
+		var upload = typeof(PackagesController).GetMethod(nameof(PackagesController.Upload))!;
 
-		// The same invalid board (no i18n), but content validation skipped — a trusted/draft upload.
-		var result = await controller.Upload(ClassicBoardZip(includeI18n: false), validate: false);
+		var parameter = Assert.Single(upload.GetParameters());
+		Assert.Equal(typeof(IFormFile), parameter.ParameterType);
+	}
 
-		var ok = Assert.IsType<OkObjectResult>(result.Result);
-		var response = Assert.IsType<PackageUploadResponse>(ok.Value);
-		Assert.NotNull(store.GetDefinition(response.Token)); // staged despite the dangling keys
-		store.Release(response.Token);
+	[Fact]
+	public void Upload_states_its_own_request_size_limit()
+	{
+		// The documented archive maximum plus the multipart envelope, on the action itself: both the
+		// whole request and the multipart body, so neither depends on a server-wide default.
+		var upload = typeof(PackagesController).GetMethod(nameof(PackagesController.Upload))!;
+		var request = Assert.Single(upload.GetCustomAttributes(typeof(RequestSizeLimitAttribute), inherit: false));
+		var form = (RequestFormLimitsAttribute)Assert.Single(
+			upload.GetCustomAttributes(typeof(RequestFormLimitsAttribute), inherit: false));
+
+		var limit = (long)typeof(RequestSizeLimitAttribute)
+			.GetField("_bytes", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+			.GetValue(request)!;
+		Assert.InRange(limit, PackageLimits.MaxUploadBytes, PackageLimits.MaxUploadBytes + 1024 * 1024);
+		Assert.Equal(limit, form.MultipartBodyLengthLimit);
 	}
 
 	[Fact]

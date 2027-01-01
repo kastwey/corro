@@ -69,7 +69,11 @@ class CardFlightClass {
 		el.setAttribute('aria-hidden', 'true');
 		el.style.width = `${CARD_W}px`;
 		el.style.height = `${CARD_H}px`;
-		el.innerHTML = `<span class="card-flight__label">${tSync(`game.card_deck_${deck}`)}</span>`;
+		// A package can reword the deck names, so the label is written as text, never as markup.
+		const label = document.createElement('span');
+		label.className = 'card-flight__label';
+		label.textContent = tSync(`game.card_deck_${deck}`);
+		el.appendChild(label);
 		document.body.appendChild(el);
 
 		const start = flightStep(deckRect, CARD_W, CARD_H, 1);
