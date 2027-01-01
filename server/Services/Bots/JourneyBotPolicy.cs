@@ -28,15 +28,15 @@ public sealed class JourneyBotPolicy : IBotPolicy
 			return null;
 		}
 
-		// The coup fourré interrupt is the bot's decision even OUT of turn.
-		if (journey.PendingCoup is { } coup)
+		// An attack on the bot's seat is always answered, even OUT of turn.
+		var catalog = JourneyRulebook.Catalog(view.JourneyDeck ?? new List<JourneyCardDef>());
+		if (JourneyRulebook.AnswerOf(journey, botId, catalog) is { } answer)
 		{
-			return coup.VictimId == botId
-				? new JourneyCoupCommand { PlayerId = botId, Accept = true }
-				: null; // someone else's decision: wait
+			return new JourneyCoupCommand { PlayerId = botId, InstanceId = answer.InstanceId };
 		}
 
-		if (view.CurrentTurn != botId)
+		// While the turn is held, the bot that attacked has already played.
+		if (view.CurrentTurn != botId || journey.OpenAttack?.HeldSince != null)
 		{
 			return null;
 		}
@@ -47,7 +47,6 @@ public sealed class JourneyBotPolicy : IBotPolicy
 			return new JourneyDrawCommand { PlayerId = botId };
 		}
 
-		var catalog = JourneyRulebook.Catalog(view.JourneyDeck ?? new List<JourneyCardDef>());
 		var rules = view.JourneyRules ?? new JourneyRulesConfig();
 		var seat = JourneyRulebook.SeatOf(journey, botId);
 		var hand = JourneyRulebook.MemberOf(journey, botId).Hand;

@@ -10,7 +10,7 @@ namespace CorroServer.Tests;
 /// <summary>
 /// The journey family is the engine's first hidden-information family: these pin the
 /// projection contract (your hand stays, every other hand and the draw pile collapse to
-/// counts, the pending coup's card is the victim's secret) and the deck validation that
+/// counts, nothing says who could answer an attack) and the deck validation that
 /// keeps a package coherent (every remedy/immunity answers a hazard that exists, the initial
 /// hazard is curable, the deck covers the players).
 /// </summary>
@@ -173,6 +173,7 @@ public class JourneyFamilyTests
 				["journeyGoalKm"] = JsonSerializer.SerializeToElement(700),
 				["journeyStackHazards"] = JsonSerializer.SerializeToElement(true),
 				["journeyAllImmunitiesBonus"] = JsonSerializer.SerializeToElement(0),
+				["journeyExtraTurnOnImmunity"] = JsonSerializer.SerializeToElement(true),
 				["startingMoney"] = JsonSerializer.SerializeToElement(9999),        // property code: ignored
 			},
 		});
@@ -184,6 +185,7 @@ public class JourneyFamilyTests
 		Assert.Equal(700, effective.GoalKm);
 		Assert.True(effective.StackHazards);
 		Assert.Equal(0, effective.AllImmunitiesBonus);
+		Assert.True(effective.ExtraTurnOnImmunity);
 		Assert.Equal(6, effective.HandSize); // untouched fields keep the package defaults
 		Assert.Equal(effective, ((JourneyRuntime)game.Runtime!).Rules);
 	}
@@ -267,21 +269,16 @@ public class JourneyFamilyTests
 	}
 
 	[Fact]
-	public void The_pending_coup_card_is_only_the_victims_secret()
+	public void The_turn_held_after_an_attack_is_timed_by_the_shared_window()
 	{
-		var family = new JourneyFamily();
+		IGameFamily family = new JourneyFamily();
 		var state = StartedGame();
-		state.Journey!.PendingCoup = new PendingJourneyCoup
-		{
-			VictimId = "B",
-			AttackerId = "A",
-			HazardKind = "stop",
-			ImmunityInstanceId = "priority#0",
-		};
+		Assert.Null(family.ReactionWindow(state));
 
-		Assert.Equal("priority#0", family.ProjectFor(state, "B").Journey!.PendingCoup!.ImmunityInstanceId);
-		Assert.Equal(string.Empty, family.ProjectFor(state, "A").Journey!.PendingCoup!.ImmunityInstanceId);
-		Assert.Equal(string.Empty, family.ProjectFor(state, null).Journey!.PendingCoup!.ImmunityInstanceId);
+		var since = DateTime.UtcNow;
+		state.Journey!.OpenAttack = new OpenJourneyAttack { VictimId = "B", AttackerId = "A", HazardKind = "stop", HeldSince = since };
+		Assert.Equal(new ReactionWindow(since, 6000), family.ReactionWindow(state));
+		Assert.IsType<JourneyReleaseTurnCommand>(family.CloseReactionWindowCommand(state));
 	}
 
 	[Fact]

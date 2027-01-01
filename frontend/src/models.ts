@@ -419,12 +419,15 @@ export interface JourneySeatState {
   retired?: boolean;
 }
 
-/** The paused coup fourré decision (the immunity card id is the victim's secret). */
-export interface PendingJourneyCoup {
-  victimId: string;
+/** The last attack, while a coup fourré can still answer it. Public facts only: it opens
+ *  whether or not the victim holds the immunity. */
+export interface OpenJourneyAttack {
   attackerId: string;
+  /** The attacked seat's identity. */
+  victimId: string;
   hazardKind: string;
-  immunityInstanceId: string;
+  /** Set while the turn waits for an answer. */
+  heldSince?: string | null;
 }
 
 export interface JourneyHandScore {
@@ -456,6 +459,8 @@ export interface JourneyRulesConfig {
   immunityPoints?: number;
   allImmunitiesBonus?: number;
   coupFourreBonus?: number;
+  /** House rule: an immunity played in your own turn starts another turn of yours. */
+  extraTurnOnImmunity?: boolean;
 }
 
 export interface JourneyState {
@@ -467,7 +472,7 @@ export interface JourneyState {
   discardPile: JourneyCardInstance[];
   hasDrawn: boolean;
   round: number;
-  pendingCoup?: PendingJourneyCoup | null;
+  openAttack?: OpenJourneyAttack | null;
   lastHandScores: JourneyHandScore[];
 }
 
@@ -1381,7 +1386,7 @@ export type GameCommand =
   | { $type: 'JOURNEY_DRAW' }
   | { $type: 'JOURNEY_PLAY'; instanceId: string; targetId: string | null }
   | { $type: 'JOURNEY_DISCARD'; instanceId: string }
-  | { $type: 'JOURNEY_COUP'; accept: boolean }
+  | { $type: 'JOURNEY_COUP'; instanceId: string }
   // Assembly
   | {
       $type: 'ASSEMBLY_PLAY'; instanceId: string; targetPlayerId: string | null;

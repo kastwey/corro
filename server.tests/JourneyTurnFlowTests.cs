@@ -9,8 +9,8 @@ namespace CorroServer.Tests;
 
 /// <summary>
 /// The journey turn flow on top of the pure rulebook: draw-then-act discipline, the secrecy
-/// of the drawn card (identity ToPlayer only), the coup fourré pause (commands gated, silent
-/// decline, turn theft on accept), and the hand end → scoring → redeal → match end chain.
+/// of the drawn card (identity ToPlayer only), the coup fourré (out of turn, until the next
+/// draw, with a wait that gives nothing away), and the hand end → scoring → redeal → match end chain.
 /// </summary>
 public class JourneyTurnFlowTests
 {
@@ -272,82 +272,178 @@ public class JourneyTurnFlowTests
 
 	// ── Coup fourré ───────────────────────────────────────────────────────────
 
-	private static (GameState, GameContext) AttackIntoShield()
+	/// <summary>A attacks B, who holds the shield. C, when there is one, draws after A.</summary>
+	private static async Task<(GameState, GameContext)> AttackIntoShield(bool withThird, string held = "priority")
 	{
-		var (state, ctx) = Game(hands: new[]
-		{
-			("A", new[] { "stop" }),
-			("B", new[] { "priority", "go" }),
-		});
+		var hands = new List<(string, string[])> { ("A", new[] { "stop", "go" }), ("B", new[] { held, "go" }) };
+		if (withThird) hands.Insert(1, ("C", new[] { "go" }));
+		var (state, ctx) = Game(hands: hands.ToArray());
 		state.Journey!.HasDrawn = true;
-		state.Journey.Seats[1].Hazards.Clear(); // B is rolling (attackable)
+		state.Journey.DrawPile.AddRange(new[] { Inst("distance-25", 8), Inst("gas", 7) });
+		state.Journey.Seats.Single(s => s.PlayerId == "B").Hazards.Clear(); // B is rolling (attackable)
+		await new JourneyPlayHandler().HandleAsync(
+			new JourneyPlayCommand { PlayerId = "A", InstanceId = "stop#0", TargetId = "B" }, ctx);
 		return (state, ctx);
 	}
 
-	[Fact]
-	public async Task The_coup_window_pauses_the_game_and_gates_other_commands()
+	private static Task<ServerResponse> Coup(GameContext ctx, string player = "B", string card = "priority#0")
+		=> new JourneyCoupHandler().HandleAsync(new JourneyCoupCommand { PlayerId = player, InstanceId = card }, ctx);
+
+	private static Task<ServerResponse> Release(GameContext ctx)
+		=> new JourneyReleaseTurnHandler().HandleAsync(new JourneyReleaseTurnCommand { PlayerId = "A" }, ctx);
+
+	[Theory]
+	[InlineData("priority")]
+	[InlineData("go")]
+	public async Task The_turn_waits_when_somebody_else_draws_next_and_nobody_is_told_why(string held)
 	{
-		var (state, ctx) = AttackIntoShield();
+		var (state, ctx) = await AttackIntoShield(withThird: true, held);
 
-		var response = await new JourneyPlayHandler().HandleAsync(
-			new JourneyPlayCommand { PlayerId = "A", InstanceId = "stop#0", TargetId = "B" }, ctx);
+		Assert.Equal("A", state.CurrentTurn);
+		Assert.NotNull(state.Journey!.OpenAttack!.HeldSince);
+		Assert.DoesNotContain(TestFixtures.Announcer(ctx).Sent, a => a.Key.Contains("coup") || a.Key == "cards.priority");
+		var gated = await new JourneyDiscardHandler().HandleAsync(
+			new JourneyDiscardCommand { PlayerId = "A", InstanceId = "go#1" }, ctx);
+		Assert.Equal("ATTACK_CAN_BE_ANSWERED", Assert.IsType<ErrorResponse>(gated).Code);
 
-		var action = Assert.IsType<JourneyActionResponse>(response);
-		Assert.False(action.TurnEnded);
-		Assert.Equal("A", state.CurrentTurn); // paused, no turn advance
-		Assert.NotNull(state.Journey!.PendingCoup);
-		// The offer reaches ONLY the victim.
-		var offer = TestFixtures.Announcer(ctx).Sent.Single(d => d.Key == "game.journey_coup_offer");
-		Assert.Equal(AnnouncementAudience.Player, offer.Audience);
-		Assert.Equal("B", offer.PlayerId);
+		// A timer that fires too early passes nothing.
+		await Release(ctx);
+		Assert.Equal("A", state.CurrentTurn);
 
-		// Every journey action is gated until the victim answers.
-		var gated = await new JourneyDrawHandler().HandleAsync(new JourneyDrawCommand { PlayerId = "A" }, ctx);
-		Assert.Equal("RESOLVE_COUP_FIRST", Assert.IsType<ErrorResponse>(gated).Code);
+		state.Journey.OpenAttack.HeldSince = DateTime.UtcNow.AddSeconds(-7);
+		await Release(ctx);
+		Assert.Equal("C", state.CurrentTurn);
+		Assert.Contains("game.turn_of", Keys(ctx));
+		Assert.Null(state.Journey.OpenAttack!.HeldSince);
 	}
 
 	[Fact]
-	public async Task Accepting_the_coup_cancels_the_attack_and_steals_the_turn()
+	public async Task The_chance_lasts_until_the_next_player_draws()
 	{
-		var (state, ctx) = AttackIntoShield();
-		state.Journey!.DrawPile.Add(Inst("gas", 7));
-		await new JourneyPlayHandler().HandleAsync(
-			new JourneyPlayCommand { PlayerId = "A", InstanceId = "stop#0", TargetId = "B" }, ctx);
+		var (state, ctx) = await AttackIntoShield(withThird: true);
+		state.Journey!.OpenAttack!.HeldSince = DateTime.UtcNow.AddSeconds(-7);
+		await Release(ctx);
+		await new JourneyDrawHandler().HandleAsync(new JourneyDrawCommand { PlayerId = "C" }, ctx);
 
-		var response = await new JourneyCoupHandler().HandleAsync(
-			new JourneyCoupCommand { PlayerId = "B", Accept = true }, ctx);
+		Assert.Equal("JOURNEY_NO_COUP", Assert.IsType<ErrorResponse>(await Coup(ctx)).Code);
+		Assert.Equal("C", state.CurrentTurn);
+	}
 
-		Assert.IsType<JourneyActionResponse>(response);
-		Assert.Null(state.Journey!.PendingCoup);
-		Assert.Empty(state.Journey.Seats[1].Hazards);
-		Assert.Equal(new[] { "priority" }, state.Journey.Seats[1].Immunities);
+	[Theory]
+	[InlineData(false)] // while the turn is held
+	[InlineData(true)] // after it has passed to somebody who has not drawn yet
+	public async Task The_coup_works_out_of_turn_cancels_the_attack_and_takes_the_turn(bool released)
+	{
+		var (state, ctx) = await AttackIntoShield(withThird: true);
+		if (released)
+		{
+			state.Journey!.OpenAttack!.HeldSince = DateTime.UtcNow.AddSeconds(-7);
+			await Release(ctx);
+		}
+
+		Assert.IsType<JourneyActionResponse>(await Coup(ctx));
+
+		var seat = state.Journey!.Seats.Single(s => s.PlayerId == "B");
+		Assert.Null(state.Journey.OpenAttack);
+		Assert.Empty(seat.Hazards);
+		Assert.Equal(new[] { "priority" }, seat.Immunities);
 		Assert.Equal("B", state.CurrentTurn); // the classic reward: the turn is theirs
+		Assert.False(state.Journey.HasDrawn);
 		Assert.Contains("game.journey_coup", Keys(ctx));
-		// The card that replaces the immunity is named to its player alone, like any other draw.
-		var named = TestFixtures.Announcer(ctx).Sent.Single(a => a.Key == "cards.gas");
-		Assert.Equal((AnnouncementAudience.Player, "B"), (named.Audience, named.PlayerId));
+		// The card that replaces the immunity is named to its player alone, and called what it is.
+		var refill = TestFixtures.Announcer(ctx).Sent.Single(a => a.Key == "game.journey_coup_refill");
+		Assert.Equal((AnnouncementAudience.Player, "B"), (refill.Audience, refill.PlayerId));
+		Assert.Equal("cards.gas", refill.Vars["card"]);
+		// The timer that was about to fire finds nothing to pass.
+		await Release(ctx);
+		Assert.Equal("B", state.CurrentTurn);
 	}
 
 	[Fact]
-	public async Task Declining_the_coup_is_SILENT_and_the_turn_moves_on()
+	public async Task When_the_victim_is_next_the_turn_passes_at_once_and_the_coup_needs_no_hurry()
 	{
-		var (state, ctx) = AttackIntoShield();
+		var (state, ctx) = await AttackIntoShield(withThird: false);
+
+		Assert.Equal("B", state.CurrentTurn);
+		Assert.Null(state.Journey!.OpenAttack!.HeldSince);
+
+		await Coup(ctx);
+		Assert.Equal(1, state.Journey.Seats[1].CoupFourres);
+		Assert.Equal("B", state.CurrentTurn);
+	}
+
+	[Fact]
+	public async Task The_last_card_of_the_pile_replaces_the_immunity_without_asking_for_another_draw()
+	{
+		var (state, ctx) = await AttackIntoShield(withThird: false);
+		state.Journey!.DrawPile.RemoveAt(0);
+
+		await Coup(ctx);
+
+		Assert.Contains(TestFixtures.Announcer(ctx).Sent, a => a.Key == "game.journey_coup_refill_last");
+		Assert.DoesNotContain(TestFixtures.Announcer(ctx).Sent, a => a.Key == "game.journey_coup_refill");
+	}
+
+	[Fact]
+	public async Task A_coup_with_the_very_last_card_ends_the_hand()
+	{
+		var (state, ctx) = Game(hands: new[] { ("A", new[] { "stop" }), ("B", new[] { "priority" }) });
+		state.Journey!.Seats[1].Hazards.Clear();
 		await new JourneyPlayHandler().HandleAsync(
 			new JourneyPlayCommand { PlayerId = "A", InstanceId = "stop#0", TargetId = "B" }, ctx);
 
-		await new JourneyCoupHandler().HandleAsync(
-			new JourneyCoupCommand { PlayerId = "B", Accept = false }, ctx);
+		await Coup(ctx);
 
-		Assert.Null(state.Journey!.PendingCoup);
-		Assert.Contains("stop", state.Journey.Seats[1].Hazards); // the hazard sticks
-																 // Declining reveals nothing: no coup line, just the ordinary turn handover.
-		Assert.DoesNotContain("game.journey_coup", Keys(ctx));
+		Assert.Equal(2, state.Journey!.Round);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task A_partner_gets_the_same_wait_when_another_member_draws_next(bool partnerHasCards)
+	{
+		var (state, ctx) = Game(hands: new[] { ("A", new[] { "stop", "go" }), ("B", new[] { "go" }) });
+		state.Journey!.Seats[1].Hazards.Clear();
+		state.Journey.Seats[1].Members.Add(new JourneyMemberState { PlayerId = "D" });
+		if (partnerHasCards) state.Journey.Seats[1].Members[1].Hand.Add(Inst("priority"));
+		state.Players.Add(TestFixtures.NewPlayer("D"));
+		state.Journey.HasDrawn = true;
+		state.Journey.DrawPile.Add(Inst("gas", 7));
+
+		await new JourneyPlayHandler().HandleAsync(
+			new JourneyPlayCommand { PlayerId = "A", InstanceId = "stop#0", TargetId = "B" }, ctx);
+
+		Assert.Equal(partnerHasCards ? "A" : "B", state.CurrentTurn);
+	}
+
+	// ── An immunity in your own turn ──────────────────────────────────────────
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task An_immunity_gives_another_turn_only_with_the_house_rule(bool extraTurn)
+	{
+		var (state, ctx) = Game(new JourneyRulesConfig { ExtraTurnOnImmunity = extraTurn },
+			("A", new[] { "priority", "go" }), ("B", new[] { "go" }));
+		state.Journey!.HasDrawn = true;
+		state.Journey.DrawPile.Add(Inst("gas", 7));
+
+		await new JourneyPlayHandler().HandleAsync(new JourneyPlayCommand { PlayerId = "A", InstanceId = "priority#0" }, ctx);
+
+		Assert.Equal(extraTurn ? "A" : "B", state.CurrentTurn);
+		Assert.False(state.Journey.HasDrawn); // another turn starts from its draw
+		Assert.Equal(extraTurn, Keys(ctx).Contains("game.journey_extra_turn"));
+	}
+
+	[Fact]
+	public async Task There_is_no_extra_turn_with_nothing_left_to_draw_or_play()
+	{
+		var (state, ctx) = Game(new JourneyRulesConfig { ExtraTurnOnImmunity = true },
+			("A", new[] { "priority" }), ("B", new[] { "go" }));
+
+		await new JourneyPlayHandler().HandleAsync(new JourneyPlayCommand { PlayerId = "A", InstanceId = "priority#0" }, ctx);
+
 		Assert.Equal("B", state.CurrentTurn);
-
-		// Only the victim may have answered; a rival poking the window gets refused.
-		var poke = await new JourneyCoupHandler().HandleAsync(
-			new JourneyCoupCommand { PlayerId = "A", Accept = true }, ctx);
-		Assert.Equal("JOURNEY_NO_COUP", Assert.IsType<ErrorResponse>(poke).Code);
 	}
 
 	// ── Hand end → scoring → redeal / match end ───────────────────────────────
@@ -589,40 +685,42 @@ public class JourneyTurnFlowTests
 	[Theory]
 	[InlineData("a")] // the attacker
 	[InlineData("b")] // the victim
-	public async Task Leaving_during_the_coup_window_closes_it_and_the_turn_goes_on(string leaver)
+	public async Task Leaving_while_the_turn_is_held_passes_it(string leaver)
 	{
 		var (state, context) = Game(null,
 			("a", new[] { "stop", "go" }), ("b", new[] { "priority", "go" }), ("c", new[] { "go" }));
 		state.CurrentTurn = "a";
 		state.Journey!.DrawPile.Add(Inst("stop", 9));
 		state.Journey.HasDrawn = true;
-		state.Journey.PendingCoup = new PendingJourneyCoup
+		state.Journey.OpenAttack = new OpenJourneyAttack
 		{
-			AttackerId = "a", VictimId = "b", HazardKind = "stop", ImmunityInstanceId = "priority#0",
+			AttackerId = "a", VictimId = "b", HazardKind = "stop", HeldSince = DateTime.UtcNow,
 		};
 
 		await Leave(state, context, leaver);
 
-		Assert.Null(state.Journey.PendingCoup);
+		// Without its attacker the attack can still be answered; without its victim it cannot.
+		Assert.Equal(leaver == "a", state.Journey.OpenAttack != null);
+		Assert.Null(state.Journey.OpenAttack?.HeldSince);
 		Assert.False(state.Journey.HasDrawn);
 		// The attack already spent the attacker's turn, whoever goes.
 		Assert.Equal(leaver == "a" ? "b" : "c", state.CurrentTurn);
 	}
 
 	[Fact]
-	public async Task A_third_player_leaving_leaves_the_coup_window_open()
+	public async Task A_third_player_leaving_leaves_the_attack_open()
 	{
 		var (state, context) = Game(null,
 			("a", new[] { "go" }), ("b", new[] { "priority" }), ("c", new[] { "go" }));
 		state.CurrentTurn = "a";
-		state.Journey!.PendingCoup = new PendingJourneyCoup
+		state.Journey!.OpenAttack = new OpenJourneyAttack
 		{
-			AttackerId = "a", VictimId = "b", HazardKind = "stop", ImmunityInstanceId = "priority#0",
+			AttackerId = "a", VictimId = "b", HazardKind = "stop", HeldSince = DateTime.UtcNow,
 		};
 
 		await Leave(state, context, "c");
 
-		Assert.NotNull(state.Journey.PendingCoup);
+		Assert.NotNull(state.Journey.OpenAttack);
 		Assert.Equal("a", state.CurrentTurn);
 	}
 }

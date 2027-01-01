@@ -40,7 +40,7 @@ public sealed class GameSessionRegistry
 	private readonly IHubContext<GameHub> _hub;
 	private readonly IGameRepository _repository;
 	private readonly IAuctionTimerService _timers;
-	private readonly INopeWindowService? _nopeWindow;
+	private readonly IReactionWindowService? _reactionWindow;
 	private readonly IRoundClockService? _roundClock;
 	private readonly PackageRestorer _restorer;
 	private readonly ILogger<GameSessionRegistry>? _logger;
@@ -54,7 +54,7 @@ public sealed class GameSessionRegistry
 		ILogger<GameSessionRegistry>? logger = null,
 		// The exploding family's real-time Nope window. Optional so the slim test constructions
 		// keep working; DI injects the registered singleton in the running app.
-		INopeWindowService? nopeWindow = null,
+		IReactionWindowService? reactionWindow = null,
 		// The voice relay is optional for deployments and for slim tests.
 		ILiveKitVoiceService? voiceService = null,
 		// The authoritative round clock shared by the timed families. Optional for slim tests.
@@ -63,13 +63,13 @@ public sealed class GameSessionRegistry
 		_hub = hub;
 		_repository = repository;
 		_timers = timers;
-		_nopeWindow = nopeWindow;
+		_reactionWindow = reactionWindow;
 		_roundClock = roundClock;
 		_restorer = restorer;
 		_logger = logger;
 		_voiceService = voiceService;
 		SubscribeToAuctionTimerEvents();
-		SubscribeToNopeWindowEvents();
+		SubscribeToReactionWindowEvents();
 		SubscribeToRoundClockEvents();
 	}
 
@@ -143,6 +143,7 @@ public sealed class GameSessionRegistry
 		// authoritative timestamp immediately; a newly-created game is still preparing, so this
 		// is a no-op there.
 		ArmOrCancelRoundClock(gameId, service);
+		ArmOrCancelReactionWindow(gameId, service);
 	}
 
 	// ── Connection maps ───────────────────────────────────────────────────────
@@ -371,7 +372,7 @@ public sealed class GameSessionRegistry
 	private async Task<IGameService?> StopLiveMatchAsync(string gameId)
 	{
 		_timers.StopTimers(gameId);
-		_nopeWindow?.Cancel(gameId);
+		_reactionWindow?.Cancel(gameId);
 		_roundClock?.Cancel(gameId);
 		if (_gameServices.TryRemove(gameId, out var service))
 		{
@@ -618,15 +619,15 @@ public sealed class GameSessionRegistry
 		_logger?.LogInformation("Auction timer events subscribed");
 	}
 
-	private void SubscribeToNopeWindowEvents()
+	private void SubscribeToReactionWindowEvents()
 	{
-		if (_nopeWindow == null)
+		if (_reactionWindow == null)
 		{
 			return;
 		}
-		// When the suspense window elapses, resolve the pending action through the command
+		// When the window elapses, the family goes on through the command
 		// pipeline (business logic stays in the handler), then broadcast the new state.
-		_nopeWindow.OnWindowExpired += async (gameId) => await ResolveExplodingWindowViaCommand(gameId);
+		_reactionWindow.OnWindowExpired += async (gameId) => await CloseReactionWindowViaCommand(gameId);
 	}
 
 	private void SubscribeToRoundClockEvents()
@@ -645,28 +646,30 @@ public sealed class GameSessionRegistry
 		_roundClock.OnExpired += async gameId => await ExpireRoundViaCommand(gameId);
 	}
 
-	/// <summary>Arm the Nope window while an exploding action is pending, cancel it otherwise.
-	/// Called on every state change; the timer reads the live authoritative window start, so a
-	/// Nope (which advances that stamp) restarts the countdown with no extra bookkeeping here.</summary>
-	private void ArmOrCancelNopeWindow(string gameId, IGameService gameService)
+	/// <summary>Time the moment in which somebody may still react to the last play, for whichever
+	/// family is playing, and stop when it is over. Called on every state change; the timer reads
+	/// the live start, so a reaction that moves it (a Nope) starts the countdown again.</summary>
+	private void ArmOrCancelReactionWindow(string gameId, IGameService gameService)
 	{
-		if (_nopeWindow == null)
+		if (_reactionWindow == null)
 		{
 			return;
 		}
 
-		if (gameService.GameState?.Exploding?.PendingAction != null)
+		if (RunningReactionWindow(gameService.GameState) is { } window)
 		{
-			var millis = gameService.GameState?.ExplodingRules?.NopeWindowMillis ?? 2000;
-			_nopeWindow.Arm(gameId,
-				() => gameService.GameState?.Exploding?.PendingAction?.WindowStartedAt,
-				millis);
+			_reactionWindow.Arm(gameId,
+				() => RunningReactionWindow(gameService.GameState)?.StartedAt,
+				window.DurationMillis);
 		}
 		else
 		{
-			_nopeWindow.Cancel(gameId);
+			_reactionWindow.Cancel(gameId);
 		}
 	}
+
+	private static ReactionWindow? RunningReactionWindow(GameState? state)
+		=> state is null || state.IsGameOver ? null : GameFamilies.For(state.GameType).ReactionWindow(state);
 
 	/// <summary>Run the per-second bid timer while an auction is live, and retire it the moment
 	/// the auction resolves — however it resolved (the last rival passing, a bid winning it, the
@@ -738,7 +741,7 @@ public sealed class GameSessionRegistry
 	/// resolve command through the game service (so the effect-or-fizzle logic stays in the
 	/// handler), then broadcasting the response + full state to the group.
 	/// </summary>
-	private async Task ResolveExplodingWindowViaCommand(string gameId)
+	private async Task CloseReactionWindowViaCommand(string gameId)
 	{
 		try
 		{
@@ -747,14 +750,13 @@ public sealed class GameSessionRegistry
 				return;
 			}
 
-			var currentTurn = gameService.GameState?.CurrentTurn;
-			if (string.IsNullOrEmpty(currentTurn))
+			if (gameService.GameState is not { CurrentTurn.Length: > 0 } state
+				|| GameFamilies.For(state.GameType).CloseReactionWindowCommand(state) is not { } command)
 			{
 				return;
 			}
 
-			var response = await gameService.ExecuteCommandAsync(
-				new ExplodingResolveWindowCommand { PlayerId = currentTurn });
+			var response = await gameService.ExecuteCommandAsync(command);
 			await _hub.Clients.Group(gameId).SendAsync("CommandResponse", response);
 
 			// Broadcast the resolved state per player (the actor hears their _self lines); this
@@ -763,7 +765,7 @@ public sealed class GameSessionRegistry
 		}
 		catch (Exception ex)
 		{
-			_logger?.LogError(ex, "ResolveExplodingWindowViaCommand: error for {GameId}", gameId);
+			_logger?.LogError(ex, "CloseReactionWindowViaCommand: error for {GameId}", gameId);
 		}
 	}
 
@@ -908,10 +910,7 @@ public sealed class GameSessionRegistry
 		{
 			await SendStateToClientsAsync(gameId, gameState);
 
-			// Exploding family: arm the real-time Nope window whenever a played action is pending
-			// (and cancel it once it resolves). The timer reads the live PendingAction.WindowStartedAt,
-			// so a Nope — which moves that stamp and re-fires this event — restarts the countdown.
-			ArmOrCancelNopeWindow(gameId, gameService);
+			ArmOrCancelReactionWindow(gameId, gameService);
 			ArmOrCancelRoundClock(gameId, gameService);
 			ArmOrCancelAuctionTimer(gameId, gameService);
 

@@ -3,33 +3,31 @@ using System.Collections.Concurrent;
 namespace CorroServer.Services;
 
 /// <summary>
-/// The exploding family's real-time Nope window, modelled on <see cref="AuctionTimerService"/>:
-/// a played action does not resolve at once — it sits in a short suspense window (default 2s)
-/// during which anyone holding a Nope may cancel it. When the window elapses the service fires
-/// <see cref="OnWindowExpired"/> and the hub resolves the pending action (its effect if the Nope
-/// count is even, a fizzle if odd).
+/// The short moment in which somebody may still react to a play, for every family that has one
+/// (<c>IGameFamily.ReactionWindow</c>): a Nope against a played action, a coup fourré against an
+/// attack. Modelled on <see cref="AuctionTimerService"/>: when the window elapses the service fires
+/// <see cref="OnWindowExpired"/> and the hub runs the family's own command to go on.
 ///
-/// Like the auction timer, the countdown is read from an AUTHORITATIVE timestamp the flow moves
-/// forward the instant a Nope lands (PendingExplodingAction.WindowStartedAt) — never a private
-/// copy — so a last-instant Nope restarts the window with no race against persistence. The
-/// evaluation is a pure function (<see cref="Expired"/>) so the countdown logic is unit-tested
-/// without real timers.
+/// Like the auction timer, the countdown is read from an AUTHORITATIVE timestamp in the game state —
+/// never a private copy — so a last-instant Nope, which moves it, restarts the window with no race
+/// against persistence. The evaluation is a pure function (<see cref="Expired"/>) so the countdown
+/// logic is unit-tested without real timers.
 /// </summary>
-public interface INopeWindowService
+public interface IReactionWindowService
 {
 	/// <summary>Begin (or replace) the window for a game. <paramref name="windowStartedAtUtc"/> is
 	/// read on every tick so the flow can restart the countdown by moving the timestamp forward
-	/// (each Nope) or end it early by returning null (the action already resolved / was folded).</summary>
+	/// (each Nope) or end it early by returning null (somebody reacted, or the play already resolved).</summary>
 	void Arm(string gameId, Func<DateTime?> windowStartedAtUtc, int windowMillis);
 
-	/// <summary>Stop the window for a game (the pending action resolved, or the game ended).</summary>
+	/// <summary>Stop the window for a game (it was resolved, or the game ended).</summary>
 	void Cancel(string gameId);
 
-	/// <summary>Fired once, on the tick where the window has elapsed with no fresh Nope.</summary>
+	/// <summary>Fired once, on the tick where the window has elapsed with no fresh reaction.</summary>
 	event Func<string, Task>? OnWindowExpired;
 }
 
-public sealed class NopeWindowService : INopeWindowService, IDisposable
+public sealed class ReactionWindowService : IReactionWindowService, IDisposable
 {
 	// Fine enough that a 2s window resolves within ~200ms of its true deadline, cheap enough to
 	// run one per in-flight window.
@@ -38,9 +36,9 @@ public sealed class NopeWindowService : INopeWindowService, IDisposable
 	private sealed record Window(System.Timers.Timer Timer, Func<DateTime?> StartedAt, int WindowMillis);
 
 	private readonly ConcurrentDictionary<string, Window> _windows = new();
-	private readonly ILogger<NopeWindowService>? _logger;
+	private readonly ILogger<ReactionWindowService>? _logger;
 
-	public NopeWindowService(ILogger<NopeWindowService>? logger = null) => _logger = logger;
+	public ReactionWindowService(ILogger<ReactionWindowService>? logger = null) => _logger = logger;
 
 	public event Func<string, Task>? OnWindowExpired;
 
@@ -79,7 +77,7 @@ public sealed class NopeWindowService : INopeWindowService, IDisposable
 			var startedAt = window.StartedAt();
 			if (startedAt is null)
 			{
-				Cancel(gameId); // the pending action was resolved or folded elsewhere
+				Cancel(gameId); // it was resolved elsewhere
 				return;
 			}
 			if (Expired(startedAt.Value, window.WindowMillis, DateTime.UtcNow))
@@ -93,7 +91,7 @@ public sealed class NopeWindowService : INopeWindowService, IDisposable
 		}
 		catch (Exception ex)
 		{
-			_logger?.LogError(ex, "NopeWindowService: error ticking window for {GameId}", gameId);
+			_logger?.LogError(ex, "ReactionWindowService: error ticking window for {GameId}", gameId);
 		}
 	}
 

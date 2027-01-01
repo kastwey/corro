@@ -134,13 +134,12 @@ public class JourneyRulebookTests
 		var state = Game(me, them);
 		state.DrawPile.Add(Inst("distance-25", 9));
 
-		var played = JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
-		Assert.True(played.CoupOffered);
+		JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
 		Assert.Contains("stop", them.Hazards);
-		Assert.Equal("D", state.PendingCoup!.VictimId); // the HOLDER answers, whoever was aimed at
+		Assert.Equal("B", state.OpenAttack!.VictimId);
+		Assert.Null(JourneyRulebook.AnswerOf(state, "B", Cat));
 
-		var coup = JourneyRulebook.ResolveCoup(state, "D", accept: true, Cat);
-		Assert.True(coup.Accepted);
+		Assert.True(JourneyRulebook.Coup(state, "D", "priority#0", Cat).Ok); // the HOLDER answers, whoever was aimed at
 		Assert.DoesNotContain("stop", them.Hazards);
 		Assert.Equal(1, them.CoupFourres); // the SEAT banks the bonus
 		Assert.Equal("distance-25#9", them.Members[1].Hand.Single().InstanceId); // D drew the replacement
@@ -293,48 +292,77 @@ public class JourneyRulebookTests
 	}
 
 	[Fact]
-	public void An_attack_on_a_victim_holding_the_shield_pauses_on_the_coup_fourre()
+	public void The_immunity_answers_the_attack_and_is_replaced_from_the_pile()
 	{
 		var me = Seat("A");
 		me.Members[0].Hand.Add(Inst("stop"));
 		var victim = Seat("B");
 		victim.Members[0].Hand.Add(Inst("priority"));
+		victim.Members[0].Hand.Add(Inst("go"));
 		var state = Game(me, victim);
 		state.DrawPile.Add(Inst("distance-25", 9)); // the replacement the coup draws
 
-		var played = JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
-		Assert.True(played.CoupOffered);
+		JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
 		Assert.Contains("stop", victim.Hazards); // the hazard lands; the coup may cancel it
-		Assert.Equal("B", state.PendingCoup!.VictimId);
 
-		var coup = JourneyRulebook.ResolveCoup(state, "B", accept: true, Cat);
-		Assert.True(coup.Accepted);
-		Assert.Null(state.PendingCoup);
+		// Only that card, and only from the attacked seat.
+		Assert.False(JourneyRulebook.Coup(state, "B", "go#0", Cat).Ok);
+		Assert.False(JourneyRulebook.Coup(state, "A", "priority#0", Cat).Ok);
+
+		Assert.True(JourneyRulebook.Coup(state, "B", "priority#0", Cat).Ok);
+		Assert.Null(state.OpenAttack);
 		Assert.DoesNotContain("stop", victim.Hazards);
 		Assert.Equal(1, victim.CoupFourres);
 		Assert.Equal(new[] { "priority" }, victim.Immunities);
-		Assert.Single(victim.Members[0].Hand); // the replacement card
-		Assert.Equal("distance-25#9", victim.Members[0].Hand[0].InstanceId);
+		Assert.Equal(new[] { "go#0", "distance-25#9" }, victim.Members[0].Hand.Select(c => c.InstanceId));
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void An_attack_opens_the_same_whether_or_not_the_victim_holds_the_shield(bool holds)
+	{
+		var me = Seat("A");
+		me.Members[0].Hand.Add(Inst("stop"));
+		var victim = Seat("B");
+		victim.Members[0].Hand.Add(Inst(holds ? "priority" : "go"));
+		var state = Game(me, victim);
+
+		JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
+
+		Assert.Equal(new OpenJourneyAttack { AttackerId = "A", VictimId = "B", HazardKind = "stop" }, state.OpenAttack);
 	}
 
 	[Fact]
-	public void Declining_the_coup_keeps_the_hazard_and_the_card()
+	public void No_attack_opens_once_the_table_has_seen_its_only_shield()
+	{
+		var me = Seat("A");
+		me.Members[0].Hand.Add(Inst("stop"));
+		var state = Game(me, Seat("B"));
+		state.DiscardPile.Add(Inst("priority"));
+
+		JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
+
+		Assert.Null(state.OpenAttack);
+	}
+
+	[Fact]
+	public void The_next_draw_ends_the_chance_and_the_immunity_still_protects_without_the_bonus()
 	{
 		var me = Seat("A");
 		me.Members[0].Hand.Add(Inst("stop"));
 		var victim = Seat("B");
 		victim.Members[0].Hand.Add(Inst("priority"));
 		var state = Game(me, victim);
+		state.DrawPile.Add(Inst("distance-25", 9));
 
 		JourneyRulebook.Play(state, "A", "stop#0", "B", Rules(), Cat);
-		var coup = JourneyRulebook.ResolveCoup(state, "B", accept: false, Cat);
+		JourneyRulebook.Draw(state, "B");
 
-		Assert.True(coup.Ok);
-		Assert.False(coup.Accepted);
-		Assert.Null(state.PendingCoup);
-		Assert.Contains("stop", victim.Hazards);
-		Assert.Single(victim.Members[0].Hand);
-		Assert.Empty(victim.Immunities);
+		Assert.Equal("game.journey_no_coup", JourneyRulebook.Coup(state, "B", "priority#0", Cat).ReasonKey);
+		Assert.True(JourneyRulebook.Play(state, "B", "priority#0", null, Rules(), Cat).Ok);
+		Assert.DoesNotContain("stop", victim.Hazards);
+		Assert.Equal(0, victim.CoupFourres);
 	}
 
 	[Fact]

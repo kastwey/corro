@@ -691,10 +691,10 @@ export class GameManager {
 		await this.send({ $type: 'JOURNEY_DISCARD', instanceId }, { requireTurn: true });
 	}
 
-	/** Journey family: answer the coup fourré window — the VICTIM answers OUT of turn,
-	 *  so no turn gate here (the server validates they own the pending coup). */
-	async journeyCoup(accept: boolean): Promise<void> {
-		await this.send({ $type: 'JOURNEY_COUP', accept });
+	/** Journey family: answer the last attack with its immunity. It may be OUT of turn, so no
+	 *  turn gate here (the server checks that the attack is still open). */
+	async journeyCoup(instanceId: string): Promise<void> {
+		await this.send({ $type: 'JOURNEY_COUP', instanceId });
 	}
 
 	/** Assembly family: play a card (attacks/specials carry their targeting). */

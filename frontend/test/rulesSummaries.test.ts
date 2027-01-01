@@ -174,6 +174,8 @@ test('journey: goal, target (single when zero), caps and bonuses', () => {
 	assert.equal(lines[0], 'game.journey_rules_goal(700)');
 	assert.equal(lines[1], 'game.journey_rules_target_single');
 	assert.ok(lines.includes('game.journey_rules_stack(game.rules_on)'));
+	assert.ok(lines.includes('game.journey_rules_extra_turn(game.rules_off)'));
+	assert.ok(buildJourneyRulesLines({ ...r, extraTurnOnImmunity: true }, t).includes('game.journey_rules_extra_turn(game.rules_on)'));
 	assert.deepEqual(buildJourneyRulesLines(null, t), []);
 });
 

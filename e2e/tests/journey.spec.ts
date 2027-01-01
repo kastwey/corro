@@ -45,6 +45,7 @@ test('the lobby offers the journey deck with tokens and ITS OWN house rules (no 
 	await expect(page.locator('#package-rules [data-rule-id="journeyGoalKm"]')).toHaveValue('1000');
 	await expect(page.locator('#package-rules [data-rule-id="journeyStackHazards"]')).not.toBeChecked();
 	await expect(page.locator('#package-rules [data-rule-id="journeyAllImmunitiesBonus"]')).toHaveValue('300');
+	await expect(page.locator('#package-rules [data-rule-id="journeyExtraTurnOnImmunity"]')).not.toBeChecked();
 	await expect(page.locator('#package-rules')).toContainText('Puntos para ganar la partida');
 	await expect(page.locator('#seat-fieldset')).toBeHidden(); // still no race seats
 });

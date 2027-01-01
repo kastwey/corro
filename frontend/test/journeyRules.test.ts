@@ -91,7 +91,7 @@ test('remedies need their hazard; immunities always play', () => {
 	assert.equal(canPlayCard(cured, 'me', 'go').reasonKey, 'game.journey_nothing_to_cure');
 });
 
-test('the draw gate: turn, coup pause, once per turn, cards left', () => {
+test('the draw gate: turn, held turn, once per turn, cards left', () => {
 	const gs = game([seat('me'), seat('rival')]);
 	assert.equal(canDraw(gs, 'me').playable, true);
 	assert.equal(canDraw(gs, 'rival').reasonKey, 'game.journey_not_your_turn');
@@ -104,9 +104,9 @@ test('the draw gate: turn, coup pause, once per turn, cards left', () => {
 	assert.equal(canDraw(gs, 'me').reasonKey, 'game.journey_deck_empty');
 
 	gs.journey!.drawCount = 5;
-	gs.journey!.pendingCoup = { victimId: 'rival', attackerId: 'me', hazardKind: 'stop', immunityInstanceId: '' };
-	assert.equal(canDraw(gs, 'me').reasonKey, 'serverErrors.RESOLVE_COUP_FIRST');
-	assert.equal(canDraw(gs, 'rival').reasonKey, 'game.journey_coup_pending', 'the one who must answer is told so');
+	gs.journey!.openAttack = { victimId: 'rival', attackerId: 'me', hazardKind: 'stop', heldSince: '2027-01-01T00:00:00Z' };
+	assert.equal(canDraw(gs, 'me').reasonKey, 'serverErrors.ATTACK_CAN_BE_ANSWERED');
+	assert.equal(canDraw(gs, 'rival').reasonKey, 'game.journey_not_your_turn', 'and no hint that they could answer');
 });
 
 test('the discard gate: must draw first unless the deck is empty', () => {
@@ -124,12 +124,12 @@ test('the discard gate: must draw first unless the deck is empty', () => {
 	gs.journey!.drawCount = 0;
 	assert.equal(canDiscard(gs, 'me').playable, true);
 
-	// A pending coup pauses everything.
+	// A held turn has been played already.
 	gs.journey!.drawCount = 5;
 	gs.journey!.hasDrawn = true;
-	gs.journey!.pendingCoup = { victimId: 'rival', attackerId: 'me', hazardKind: 'stop', immunityInstanceId: '' };
-	assert.equal(canDiscard(gs, 'me').reasonKey, 'serverErrors.RESOLVE_COUP_FIRST');
-	assert.equal(canDiscard(gs, 'rival').reasonKey, 'game.journey_coup_pending');
+	gs.journey!.openAttack = { victimId: 'rival', attackerId: 'me', hazardKind: 'stop', heldSince: '2027-01-01T00:00:00Z' };
+	assert.equal(canDiscard(gs, 'me').reasonKey, 'serverErrors.ATTACK_CAN_BE_ANSWERED');
+	assert.equal(canDiscard(gs, 'rival').reasonKey, 'game.journey_not_your_turn');
 });
 
 test('team seats: any member resolves the SHARED seat; the partner is never a target', () => {

@@ -186,6 +186,7 @@ export function buildJourneyRulesLines(rules: JourneyRulesConfig | null | undefi
 		t('game.journey_rules_limit', { max: r.limitCap }),
 		t('game.journey_rules_stack', { state: onOff(t, r.stackHazards) }),
 		t('game.journey_rules_immunities_bonus', { points: r.allImmunitiesBonus ?? 0 }),
+		t('game.journey_rules_extra_turn', { state: onOff(t, r.extraTurnOnImmunity ?? false) }),
 	];
 }
 

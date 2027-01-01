@@ -71,6 +71,16 @@ public interface IGameFamily
 	GameCommand? ExpireRoundCommand(GameState state) => null;
 
 	/// <summary>
+	/// The moment in which somebody may still react to the last play, or null when nothing waits.
+	/// Like <see cref="RoundClock"/>, the session registry samples it on every state change and
+	/// times it with the one shared <see cref="IReactionWindowService"/>.
+	/// </summary>
+	ReactionWindow? ReactionWindow(GameState state) => null;
+
+	/// <summary>The server-issued command that goes on once that moment is over.</summary>
+	GameCommand? CloseReactionWindowCommand(GameState state) => null;
+
+	/// <summary>
 	/// A running match has just been loaded back after the server stopped holding it. A family whose
 	/// clock is a player's own budget (chess) gives back the time in which nobody could play.
 	/// No-op by default.
@@ -215,6 +225,9 @@ public interface IFamilyRuntime { }
 /// time is never stored — it is always recomputed from these two, so a reconnecting player, a
 /// restored game and every other client agree on the same deadline.</summary>
 public readonly record struct RoundClock(DateTime? StartedAt, int DurationSeconds);
+
+/// <summary>A short moment for reacting to a play: when it started, or started again, and how long it lasts.</summary>
+public readonly record struct ReactionWindow(DateTime StartedAt, int DurationMillis);
 
 /// <summary>Everything a family gets to build a new game.</summary>
 public sealed record FamilyStartContext

@@ -6,7 +6,8 @@
     "journeyTargetScore": "Puntos para ganar la partida (0: una sola ronda)",
     "journeyGoalKm": "Kilómetros de la meta",
     "journeyStackHazards": "Acumular problemas sobre un rival ya parado",
-    "journeyAllImmunitiesBonus": "Bonificación por jugar las cuatro inmunidades"
+    "journeyAllImmunitiesBonus": "Bonificación por jugar las cuatro inmunidades",
+    "journeyExtraTurnOnImmunity": "Jugar una inmunidad en tu turno te da otro turno"
   },
   "tokens": {
     "car": "Coche",

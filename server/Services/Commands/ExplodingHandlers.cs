@@ -7,7 +7,7 @@ namespace CorroServer.Services.Commands;
 /// <summary>
 /// Turn flow of the exploding family, on top of the pure
 /// <see cref="ExplodingRulebook"/>. On your turn you may play action cards — each opens a
-/// real-time Nope window (<see cref="NopeWindowService"/>) before it resolves — and then you
+/// real-time Nope window (<see cref="ReactionWindowService"/>) before it resolves — and then you
 /// MUST draw to end the turn; a bomb you cannot Defuse knocks you out, and the last player
 /// standing wins. The server owns the voice: an ACTION is public (the actor is always named,
 /// "X plays..."), a DRAWN card's identity and a Defuse's chosen depth go ToPlayer only.

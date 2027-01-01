@@ -136,7 +136,7 @@ public static class ServiceCollectionExtensions
 		// Re-stages a package (shipped or uploaded) when a package game is restored.
 		services.AddSingleton<PackageRestorer>();
 		services.AddSingleton<IAuctionTimerService, AuctionTimerService>();
-		services.AddSingleton<INopeWindowService, NopeWindowService>();
+		services.AddSingleton<IReactionWindowService, ReactionWindowService>();
 		services.AddSingleton<IRoundClockService, RoundClockService>();
 		services.AddSingleton<ILiveKitVoiceService, LiveKitVoiceService>();
 		// The process-wide live-session registry (in-memory games, connection maps, persisters). A

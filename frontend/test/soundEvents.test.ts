@@ -69,6 +69,7 @@ test('journey engine lines carry their earcons (variants inherit)', () => {
 	assert.equal(soundEventForAnnouncement('game.journey_now_rolling_self'), 'journey.rolling');
 	assert.equal(soundEventForAnnouncement('game.journey_played_immunity'), 'journey.immunity');
 	assert.equal(soundEventForAnnouncement('game.journey_coup_self'), 'journey.coup');
+	assert.equal(soundEventForAnnouncement('game.journey_coup_refill'), 'card.draw');
 });
 
 test('assembly pieces cue PER COLOUR (packs ship one sound per piece: heart, bone…)', () => {

@@ -61,20 +61,21 @@ public class BotPolicyTests
 	// ── Journey ───────────────────────────────────────────────────────────────
 
 	[Fact]
-	public void Accepts_its_own_coup_and_waits_out_everyone_elses()
+	public void Answers_an_attack_on_its_seat_even_out_of_turn_and_waits_out_the_rest()
 	{
 		var view = View("rival", Seat("bot"), Seat("rival"));
-		view.Journey!.PendingCoup = new PendingJourneyCoup
+		view.Journey!.Seats[0].Members[0].Hand.AddRange(new[] { "go", "priority" }
+			.Select(id => new JourneyCardInstance { InstanceId = $"{id}#0", CardId = id }));
+		view.Journey.OpenAttack = new OpenJourneyAttack
 		{
-			VictimId = "bot",
-			AttackerId = "rival",
-			HazardKind = "stop",
-			ImmunityInstanceId = "priority#0",
+			VictimId = "bot", AttackerId = "rival", HazardKind = "stop", HeldSince = DateTime.UtcNow,
 		};
 		var coup = Assert.IsType<JourneyCoupCommand>(Journey.Decide(view, "bot"));
-		Assert.True(coup.Accept);
+		Assert.Equal("priority#0", coup.InstanceId);
 
-		view.Journey.PendingCoup = view.Journey.PendingCoup with { VictimId = "rival" };
+		// Its own attack: it has played, and only waits for the turn to pass.
+		view.CurrentTurn = "bot";
+		view.Journey.OpenAttack = view.Journey.OpenAttack with { VictimId = "rival", AttackerId = "bot" };
 		Assert.Null(Journey.Decide(view, "bot"));
 	}
 

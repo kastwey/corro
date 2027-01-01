@@ -861,7 +861,8 @@ Card types (the engine implements the mechanics; a package cannot invent them):
 - `remedy` `{ kind }` — cure that hazard on yourself.
 - `immunity` `{ shieldsKinds }` — permanent shield against those kinds; cures them on
   play, blocks them for the rest of the hand, and enables the **coup fourré**: attacked
-  while holding it in HAND, the victim may flash it for a bonus and steal the turn.
+  while holding it in HAND, the victim may play it before the next draw, even out of turn,
+  for a bonus and the turn. Nothing tells them that they can.
 - `playedKey` (any type, optional) — a themed play line replacing the engine's generic
   sentence + card name. Vars: `{{player}}`, `{{token}}`, `{{target}}` on attacks,
   `{{km}}`/`{{total}}` on distances. Follow the `_self`/`_victim` convention.
@@ -878,6 +879,8 @@ Classic defaults; every field optional:
   "stackHazards": false,   // allow stacking DIFFERENT stoppers on an already-stopped victim
   "limitCap": 50,          // max distance value playable under a limiter
   "initialHazard": "stop", // every seat starts the hand under this hazard ("" = start free)
+  "extraTurnOnImmunity": false, // an immunity played in your own turn starts another turn of yours
+  "coupWindowMillis": 6000, // how long the turn waits after an attack when somebody else draws next
   // Scoring (official table; 0 disables a bonus):
   "pointsPerKm": 1, "immunityPoints": 100, "allImmunitiesBonus": 300,
   "coupFourreBonus": 300, "tripCompleteBonus": 400, "safeTripBonus": 300,
@@ -892,16 +895,17 @@ kilometre count and hand-scoring seat).
 
 Play lines: `journey_drew`, `journey_played_distance`, `journey_attacked`,
 `journey_played_remedy`, `journey_played_immunity`, `journey_discarded`, `journey_coup`,
-`journey_coup_offer`, `journey_now_rolling`, `journey_no_cards_skip` (each with `_self`
-where it applies). Hand flow: `journey_hand_won`, `journey_hand_exhausted`,
+`journey_now_rolling`, `journey_no_cards_skip`, `journey_extra_turn` (each with `_self`
+where it applies), and `journey_coup_refill`, `journey_coup_refill_last` for the card that
+replaces the immunity. Hand flow: `journey_hand_won`, `journey_hand_exhausted`,
 `journey_hand_score`, `journey_new_hand`, `journey_round`. Refusals:
 `journey_stopped`, `journey_over_limit`, `journey_overshoot`, `journey_card_limit`,
 `journey_needs_target`, `journey_target_immune`, `journey_target_already`,
 `journey_target_stopped`, `journey_nothing_to_cure`, `journey_deck_empty`,
 `journey_no_coup`, `journey_no_attackable`, `journey_not_your_turn`,
-`journey_already_drew`, `journey_coup_pending`, `journey_unknown_card`,
+`journey_already_drew`, `journey_unknown_card`,
 `journey_card_not_in_hand`. Status/surfaces: `journey_status_*`, shared `team_name`,
-`journey_deck_*`, `journey_pile_*`, `journey_discard_top`, `journey_coup_*` (dialog),
+`journey_deck_*`, `journey_pile_*`, `journey_discard_top`, `journey_turn_held`,
 `journey_pick_victim`. Per-card help: `journey_help_*` — or write your own with a
 `<nameKey>_help` key next to the card's name.
 

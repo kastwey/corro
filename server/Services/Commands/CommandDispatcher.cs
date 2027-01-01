@@ -29,6 +29,7 @@ public class CommandDispatcher
 		RegisterHandler(new JourneyPlayHandler());
 		RegisterHandler(new JourneyDiscardHandler());
 		RegisterHandler(new JourneyCoupHandler());
+		RegisterHandler(new JourneyReleaseTurnHandler());
 
 		// Assembly family handlers (play/discard).
 		RegisterHandler(new AssemblyPlayHandler());
