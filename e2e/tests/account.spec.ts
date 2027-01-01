@@ -11,7 +11,7 @@
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import {
-	appI18n, closeAccountSettings, createGame, gotoLobbyHome, joinGame, newPlayerPage,
+	appI18n, closeAccountSettings, createGame, gotoLobbyHome, joinGame, newPlayerPage, openJoinForm,
 	openAccountSettings, signOutFromMenu, switchTheme,
 } from '../helpers/game';
 
@@ -44,15 +44,17 @@ test('signed out, the lobby offers a sign-in link that navigates rather than a b
 	await expect(page.locator('#account-bar section, #account-bar [role="region"]')).toHaveCount(0);
 });
 
-test('signing in names the player and offers signing out again', async ({ browser }) => {
+test('signing in says so and offers signing out again', async ({ browser }) => {
 	const page = await newPlayerPage(browser);
 	await gotoLobbyHome(page);
 
 	await page.getByRole('link', { name: signInLinkName() }).click();
 
-	// Back on the lobby, now with a session. The status is one flowing sentence.
+	// Back on the lobby, now with a session. The status is one flowing sentence — and it names
+	// nobody, because nothing is taken from the provider's profile: an account has no name until
+	// its owner chooses a username.
 	const status = page.locator('#account-bar .account-status');
-	await expect(status).toHaveText(es.signedInAs.replace('{{name}}', 'E2E e2e-player'));
+	await expect(status).toHaveText(es.signedIn);
 	await expect(page.getByRole('link', { name: signInLinkName() })).toHaveCount(0);
 
 	// Signing in must not have disturbed the lobby itself.
@@ -77,7 +79,7 @@ test('a session survives a reload', async ({ browser }) => {
 	await gotoLobbyHome(page);
 
 	await expect(page.locator('#account-bar .account-status'))
-		.toHaveText(es.signedInAs.replace('{{name}}', 'E2E e2e-player'));
+		.toHaveText(es.signedIn);
 });
 
 test('two players signing in separately get their own accounts', async ({ browser }) => {
@@ -88,10 +90,13 @@ test('two players signing in separately get their own accounts', async ({ browse
 	await ana.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=ana');
 	await berto.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=berto');
 
-	await expect(ana.locator('#account-bar .account-status'))
-		.toHaveText(es.signedInAs.replace('{{name}}', 'E2E ana'));
-	await expect(berto.locator('#account-bar .account-status'))
-		.toHaveText(es.signedInAs.replace('{{name}}', 'E2E berto'));
+	// Told apart by the login each one holds, which the settings spell out.
+	for (const [page, subject] of [[ana, 'ana'], [berto, 'berto']] as const) {
+		await expect(page.locator('#account-bar .account-status')).toHaveText(es.signedIn);
+		await openAccountSettings(page);
+		await expect(page.locator('.account-method-line').first())
+			.toContainText(`${subject}@e2e.invalid`);
+	}
 });
 
 test('a failed sign-in is announced and says playing without an account still works', async ({ browser }) => {
@@ -140,10 +145,14 @@ test('the settings show the account, its sign-in methods and how to erase it', a
 	const page = await newPlayerPage(browser);
 	await openSettings(page);
 
-	// The name field starts from the current name and is capped at what the server accepts.
-	const name = page.locator('#account-name-input');
-	await expect(name).toHaveValue('E2E e2e-player');
-	await expect(name).toHaveAttribute('maxlength', '40');
+	// ONE name to fill in, the username. It starts empty — nothing is imported from the provider —
+	// and is capped at what the server accepts, which is also what a seat's name allows.
+	const fields = page.locator('.account-settings input[type="text"]');
+	await expect(fields).toHaveCount(1);
+	const name = page.locator('#account-handle-input');
+	await expect(name).toHaveValue('');
+	await expect(name).toHaveAttribute('maxlength', '20');
+	await expect(page.locator('label[for="account-handle-input"]')).toHaveText(settings.handleLabel);
 
 	// The one linked method reads as a single sentence.
 	await expect(page.locator('.account-method-line').first())
@@ -181,36 +190,24 @@ test('the only sign-in method is refused with a spoken reason, never a disabled 
 	await expect(page.locator('.account-settings-status')).toHaveText(settings.lastMethodHint);
 });
 
-test('renaming the account updates what the lobby says about you', async ({ browser }) => {
+test('choosing a username updates what the lobby says about you', async ({ browser }) => {
 	const page = await newPlayerPage(browser);
-	await openSettings(page);
+	await openSettings(page, 'username-chooser');
 
-	await page.locator('#account-name-input').fill('Ana la Roja');
-	await page.locator('#account-name-save').click();
+	await page.locator('#account-handle-input').fill('AnaLaRoja');
+	await page.locator('#account-handle-save').click();
 
-	await expect(page.locator('.account-settings-status')).toHaveText(settings.nameSaved);
+	await expect(page.locator('.account-settings-status')).toHaveText(settings.handleSaved);
 
 	// The account bar reflects it as soon as the screen is left.
 	await closeSettings(page);
 	await expect(page.locator('#account-bar .account-status'))
-		.toHaveText((appI18n('es').account.signedInAs as string).replace('{{name}}', 'Ana la Roja'));
+		.toHaveText((appI18n('es').account.signedInAs as string).replace('{{name}}', 'AnaLaRoja'));
 
-	// And it survives the next sign-in, where the provider sends its own version of the name.
-	await gotoLobbyHome(page);
+	// And it survives the next sign-in: the provider has no say in what somebody is called.
+	await page.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=username-chooser');
 	await expect(page.locator('#account-bar .account-status'))
-		.toHaveText((appI18n('es').account.signedInAs as string).replace('{{name}}', 'Ana la Roja'));
-});
-
-test('clearing the name falls back to the localized placeholder', async ({ browser }) => {
-	const page = await newPlayerPage(browser);
-	await openSettings(page);
-
-	await page.locator('#account-name-input').fill('');
-	await page.locator('#account-name-save').click();
-	await expect(page.locator('.account-settings-status')).toHaveText(settings.nameSaved);
-
-	await closeSettings(page);
-	await expect(page.locator('#account-bar .account-status')).toHaveText(appI18n('es').account.signedIn as string);
+		.toHaveText((appI18n('es').account.signedInAs as string).replace('{{name}}', 'AnaLaRoja'));
 });
 
 test('erasing asks first, defaults to keeping the account, and then really erases it', async ({ browser }) => {
@@ -239,11 +236,10 @@ test('erasing asks first, defaults to keeping the account, and then really erase
 	await expect(page.locator('#account-bar .account-status')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: signInLinkName() })).toBeVisible();
 
-	// Erasure is real: signing in with the same login starts a genuinely new account, so the
-	// name that was set before is gone.
+	// Erasure is real: signing in with the same login starts a genuinely new account.
 	await page.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=to-be-erased');
 	await expect(page.locator('#account-bar .account-status'))
-		.toHaveText((appI18n('es').account.signedInAs as string).replace('{{name}}', 'E2E to-be-erased'));
+		.toHaveText(appI18n('es').account.signedIn as string);
 });
 
 test('the settings and every refusal state are Axe-clean in the dark theme too', async ({ browser }) => {
@@ -272,9 +268,13 @@ test('the settings and every refusal state are Axe-clean in the dark theme too',
 	await page.locator('#account-delete-cancel').click();
 
 	// And a status message, which lands on the dialog's own surface.
-	await page.locator('#account-name-input').fill('Ana en oscuro');
-	await page.locator('#account-name-save').click();
-	await expect(page.locator('.account-settings-status')).toHaveText(settings.nameSaved);
+	await page.locator('#account-handle-input').fill('ana oscura');
+	await page.locator('#account-handle-save').click();
+	await expect(page.locator('.account-settings-status')).toHaveText(settings.handleBadCharacters);
+	await flushAxeAudit(page);
+	await page.locator('#account-handle-input').fill('AnaOscura');
+	await page.locator('#account-handle-save').click();
+	await expect(page.locator('.account-settings-status')).toHaveText(settings.handleSaved);
 	await flushAxeAudit(page);
 });
 
@@ -299,7 +299,7 @@ test('a login another account owns cannot be linked away from it', async ({ brow
 	// Berto still holds his own account.
 	await gotoLobbyHome(berto);
 	await expect(berto.locator('#account-bar .account-status'))
-		.toHaveText((appI18n('es').account.signedInAs as string).replace('{{name}}', 'E2E berto'));
+		.toHaveText(appI18n('es').account.signedIn as string);
 });
 
 test('the link markers are consumed so a reload cannot replay a stale outcome', async ({ browser }) => {
@@ -327,31 +327,77 @@ test('creating a game still works without signing in', async ({ browser }) => {
 	await expect(page.locator('#host-name')).toBeEditable();
 });
 
-// A seat's name allows twenty characters and an account's allows forty. Once the create form stopped
-// asking signed-in players for a name, anybody whose account name was merely LONG could not create a
-// table at all: the field they would have shortened is hidden, and the only sign was a validation
-// error about a name they were never shown.
-test('a long account name is cut to fit a seat instead of blocking the table', async ({ browser }) => {
+// An account has ONE name, its username, and the table uses it. There used to be two — a "name
+// other players see" imported from the provider and a "public name" — and the table sat a signed-in
+// player under the first, usually a real name, while everything else addressed them by the second.
+test('a player with a username is seated under it, and is not asked for a name', async ({ browser }) => {
+	const lobby = appI18n('es').lobby as Record<string, string>;
 	const page = await newPlayerPage(browser);
-	// The E2E provider names accounts after the subject, so this one is comfortably over twenty.
-	await page.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=a-very-long-account-subject');
-	await expect(page.locator('#account-bar .account-status')).toBeVisible();
+	await openSettings(page, 'seat-by-username');
+	await page.locator('#account-handle-input').fill('SeatAna');
+	await page.locator('#account-handle-save').click();
+	await expect(page.locator('.account-settings-status')).toHaveText(settings.handleSaved);
+	await closeSettings(page);
 
 	await gotoLobbyHome(page);
 	await page.locator('#go-create-btn').click();
 
-	// The form says which name will be used — the cut one, not the one on file.
+	// The form says which name will be used instead of asking for one, right where the field was.
 	const notice = page.locator('#host-name-known');
-	await expect(notice).toBeVisible();
-	const said = (await notice.textContent()) ?? '';
-	expect(said.length).toBeGreaterThan(0);
+	await expect(notice).toHaveText(lobby.playingAs.replace('{{name}}', 'SeatAna'));
 	await expect(page.locator('#host-name-group')).toBeHidden();
-	expect((await page.locator('#host-name').inputValue()).length).toBeLessThanOrEqual(20);
-
-	// And the table is actually created, which is the whole point.
-	const code = await createGame(page, 'ignored', 'snakes-and-ladders');
-	expect(code.length).toBeGreaterThan(0);
+	expect(await notice.evaluate(
+		element => element.previousElementSibling?.id)).toBe('host-name-group');
 	await flushAxeAudit(page);
+
+	// The seat carries the username and nothing beside it: one name, said once.
+	await createGame(page, 'ignored', 'snakes-and-ladders');
+	const seat = page.locator('#table-players .player-item').first();
+	await expect(seat).toHaveAttribute('aria-label', /^SeatAna, /);
+	expect(((await seat.getAttribute('aria-label')) ?? '').match(/seatana/gi)).toHaveLength(1);
+	expect(((await seat.textContent()) ?? '').match(/seatana/gi)).toHaveLength(1);
+	await flushAxeAudit(page);
+});
+
+test('signed in without a username, a table asks for a name like it asks anybody', async ({ browser }) => {
+	// Signing in must never make sitting down harder, and it must not seat somebody under a name
+	// they did not choose: nothing is taken from the provider's profile.
+	const page = await newPlayerPage(browser);
+	await page.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=seat-without-username');
+	await expect(page.locator('#account-bar .account-status')).toBeVisible();
+
+	await gotoLobbyHome(page);
+	await page.locator('#go-create-btn').click();
+	await expect(page.locator('#host-name')).toBeEditable();
+	await expect(page.locator('#host-name-known')).toBeHidden();
+
+	await createGame(page, 'Núria', 'snakes-and-ladders');
+	await expect(page.locator('#table-players .player-item').first())
+		.toHaveAttribute('aria-label', /^Núria, /);
+});
+
+test('nobody can sit at a table under somebody else\'s username', async ({ browser }) => {
+	// The table shows one name per seat, so a guest seated as "SeatOwner" would simply BE that
+	// player to everybody listening.
+	const owner = await newPlayerPage(browser);
+	await openSettings(owner, 'seat-owner');
+	await owner.locator('#account-handle-input').fill('SeatOwner');
+	await owner.locator('#account-handle-save').click();
+	await expect(owner.locator('.account-settings-status')).toHaveText(settings.handleSaved);
+	await closeSettings(owner);
+	const code = await createGame(owner, 'ignored', 'snakes-and-ladders');
+
+	const guest = await newPlayerPage(browser);
+	await openJoinForm(guest, code, 'seatowner');
+	await guest.locator('#join-token-list input.token-radio:not([data-taken])').first().dispatchEvent('click');
+	await guest.locator('#join-final-button').click();
+
+	// Refused with the reason, and the name is still in the form to fix.
+	await expect(guest.locator('#error-message'))
+		.toHaveText((appI18n('es').serverErrors as Record<string, string>).PLAYER_NAME_TAKEN);
+	await expect(guest.locator('#player-name-step2')).toHaveValue('seatowner');
+	await expect(owner.locator('#table-players .player-item')).toHaveCount(1);
+	await flushAxeAudit(guest);
 });
 
 // Reported from a real session: signed in, delete a table from the lobby, confirm — and the table
@@ -422,10 +468,8 @@ test('a signed-in guest leaves a table this browser has never stored', async ({ 
 	const guest = await newPlayerPage(browser);
 	await guest.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=leave-from-elsewhere');
 	await expect(guest.locator('#account-bar .account-status')).toBeVisible();
-	// Signed in, the seat takes its name from the account rather than from the form — so the
-	// roster is checked by the name it actually shows.
-	await joinGame(guest, code, 'ignored');
-	const seatName = /leave-from-elsew/;
+	await joinGame(guest, code, 'Berto');
+	const seatName = /Berto/;
 	await expect(host.locator('#table-players')).toContainText(seatName);
 
 	// A second browser: same person, same account, nothing in its storage.

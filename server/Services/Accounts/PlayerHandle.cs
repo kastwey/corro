@@ -3,16 +3,16 @@ using System.Text.RegularExpressions;
 namespace CorroServer.Services.Accounts;
 
 /// <summary>
-/// The public name a player chooses to be found by — "@kastwey" — as opposed to the display name,
-/// which is seeded from the provider profile and is usually somebody's real name.
+/// The username a player chooses — "@kastwey". It is the one name an account has: what they sit
+/// at a table as, and what they are found, written to and invited by.
 ///
 /// The character set is deliberately narrow: ASCII letters, digits and underscore, starting with a
 /// letter. That is not tidiness, it is the impersonation defence. A wider set means homoglyphs —
 /// "@kаstwey" with a Cyrillic а reads and looks identical — and in an app built for people who
 /// cannot SEE the difference, a name that can be forged visually is a name that cannot be trusted.
 /// Restricting the alphabet removes the whole class of attack without a confusables table to
-/// maintain, at the price of accents: Núria's tildes belong in her display name, which is where
-/// they are read properly anyway.
+/// maintain, at the price of accents: Núria is "Nuria" here. That price was weighed against a
+/// second, free-form name beside this one, and two names nobody could tell apart cost more.
 ///
 /// Stored as typed and compared in lower case, so "@Kastwey" shows as chosen while "kastwey" is
 /// the key nobody else can take.

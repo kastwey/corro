@@ -176,9 +176,37 @@ Settings that should follow a player live on the account document, each with a P
 `/visibility`, `/message-policy` and `/accessibility`. The last one is null until the player has
 chosen, which is what lets the browser's own choice be adopted (see `accessibilitySettings.ts`).
 
-The principal carries **only** the account id. Everything else — display name, address, linked
+The principal carries **only** the account id. Everything else — username, address, linked
 providers — is read from the account document per request, so a renamed account is correct
 immediately instead of after the session expires.
+
+## One name per account: the username
+
+An account has exactly **one** name, the username its owner chooses (`handle` in the code and the
+stored document: unique without regard to case, ASCII letters, digits and underscore, 3 to 20
+characters, changeable once every thirty days — see `PlayerHandle`). It is what they sit at a table
+as, and what they are found, written to and invited by.
+
+There used to be a second one: a free-form "display name" seeded from the provider profile, which
+the settings screen labelled "name other players see" right above a "public name". Nobody could tell
+the two apart, and the split did not even buy the privacy it was for — the lobby hid the name field
+for a signed-in player and sat them under the provider's name, which is usually a real one. So:
+
+- **The provider's profile name is not read and not stored.** `ExternalIdentity` has nowhere to
+  carry it. An account written before this loses its old `displayName` the next time it is saved.
+- **A username is never required.** Nothing asks for one at sign-in, and an account without one is
+  asked for a name at each table exactly like somebody with no account.
+- **The seat name is decided by the server** (`SeatName.ResolveAsync`, one rule for creating and for
+  joining): an account with a username sits under it whatever the request says; everybody else sits
+  under what they typed.
+- **Nobody sits under somebody else's username**, including one still in its release cooldown
+  (`PLAYER_NAME_TAKEN`). A table shows one name per seat and nothing beside it, so a guest seated as
+  `kastwey` would simply be kastwey to everybody listening. This does let anybody learn that a
+  username is in use, which choosing a username already tells every signed-in player.
+
+The price of one name is the username's narrow alphabet: no accents and no spaces at the table for
+somebody who has one. The alphabet is the impersonation defence (no homoglyphs to tell apart by
+ear), and it was weighed against two names that could not be told apart at all.
 
 ### The seam for a future mobile app
 
@@ -257,7 +285,7 @@ starts a genuinely new account.
 
 Running a public deployment makes the host a **data controller** even when accounts are disabled:
 tables contain chosen player names, seat credentials, game records and chat, and the hosting layer
-processes technical connection data. Signing in adds profile, email and provider identifiers.
+processes technical connection data. Signing in adds a username, email and provider identifiers.
 Naming the controller is a legal obligation rather than a nicety, and it is a fact about the host,
 not about Corro, so it cannot ship with the code — **you fill in your own**:
 
@@ -320,8 +348,9 @@ instead.
 | Unit | `server.tests/UserAccountServiceTests.cs` | The sign-in policy, including the two-providers-one-address rule and the concurrency guard. |
 | Unit | `server.tests/AuthenticationConfigurationTests.cs` | The principal seam, provider configuration, the catalog. |
 | Integration | `server.tests/CosmosUserRepositoryIntegrationTests.cs` | The real store: the duplicate-id race guard and awkward subjects. Skips without the emulator. |
-| Frontend | `frontend/test/account.test.ts` | Defensive parsing, the rendered states, links-not-buttons, language switching, and the name cap matching the server's. |
-| Frontend | `frontend/test/accountSettings.test.ts` | The settings dialog: the last-method refusal, renaming, the erase confirmation, the stable live region. |
+| Unit | `server.tests/SeatNameTests.cs` | The one name: a username decides the seat name, a typed name may not be somebody else's username, and the hub applies both. |
+| Frontend | `frontend/test/account.test.ts` | Defensive parsing, the rendered states, links-not-buttons, language switching, and the username cap matching the server's. |
+| Frontend | `frontend/test/accountSettings.test.ts` | The settings dialog: the single username field, the last-method refusal, the erase confirmation, the stable live region. |
 | E2E | `e2e/tests/account.spec.ts` | The real client flow and the Axe audit of every account state. |
 
 The E2E suite signs in through a **stand-in provider** registered only under

@@ -26,7 +26,7 @@ async function openMessages(page: Page): Promise<void> {
 	await expect(page.locator('#view-messages')).toBeVisible();
 }
 
-/** A signed-in player with a public name, visible to everyone and open to messages. */
+/** A signed-in player with a username, visible to everyone and open to messages. */
 async function chatter(
 	browser: import('@playwright/test').Browser, subject: string, handle: string,
 	options: { messages?: 'nobody' | 'friends' | 'anyone'; touch?: boolean } = {},
@@ -218,7 +218,7 @@ test('your own line reaching your other tab is not somebody writing to you', asy
 	const ana = await chatter(browser, 'lchat-echo', 'lchatecho');
 	await chatter(browser, 'lchat-echo-peer', 'lchatechopeer');
 
-	// The same person, signed in again in another tab. The account already has its public name, so
+	// The same person, signed in again in another tab. The account already has its username, so
 	// there is nothing to set up here: this is simply somebody with the lobby open twice.
 	const otherTab = await newPlayerPage(browser, 'es-ES');
 	await otherTab.goto('/api/auth/signin/e2e?returnUrl=%2F&subject=lchat-echo');

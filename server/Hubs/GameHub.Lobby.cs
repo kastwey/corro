@@ -25,17 +25,18 @@ public partial class GameHub
 		{
 			var requestedLanguage = request?.Language;
 			if (request is null
-				|| !LobbyInput.TryNormalizePlayerName(request.HostName, out var hostName)
 				|| !LobbyInput.IsIdentifier(request.HostToken, optional: true)
 				|| !LobbyInput.TryNormalizeDisplayName(request.Board, out var boardName)
 				|| !LobbyInput.IsIdentifier(request.PackageToken, optional: true)
 				|| !LobbyInput.IsIdentifier(request.HostSeatId, optional: true)
 				|| !LobbyInput.IsPlayerCount(request.MaxPlayers))
 			{
-				await Clients.Caller.SendAsync("Error",
-					request is not null && !LobbyInput.TryNormalizePlayerName(request.HostName, out _)
-						? "INVALID_PLAYER_NAME"
-						: "INVALID_LOBBY_REQUEST");
+				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
+				return;
+			}
+
+			if (await SeatNameOfCallerAsync(request.HostName) is not { } hostName)
+			{
 				return;
 			}
 			request = request with
@@ -163,7 +164,6 @@ public partial class GameHub
 						// Read from the caller's own session, never from the request: a client that
 						// could name its account could name somebody else's.
 						UserId = SignedInUserId(),
-						Handle = await HandleOfCallerAsync()
 					}
 				}
 			};
@@ -585,15 +585,16 @@ public partial class GameHub
 		try
 		{
 			if (request is null
-				|| !LobbyInput.TryNormalizePlayerName(request.PlayerName, out var playerName)
 				|| !LobbyInput.IsIdentifier(request.GameId)
 				|| !LobbyInput.IsIdentifier(request.PlayerToken, optional: true)
 				|| !LobbyInput.IsIdentifier(request.SeatId, optional: true))
 			{
-				await Clients.Caller.SendAsync("Error",
-					request is not null && !LobbyInput.TryNormalizePlayerName(request.PlayerName, out _)
-						? "INVALID_PLAYER_NAME"
-						: "INVALID_LOBBY_REQUEST");
+				await Clients.Caller.SendAsync("Error", "INVALID_LOBBY_REQUEST");
+				return;
+			}
+
+			if (await SeatNameOfCallerAsync(request.PlayerName) is not { } playerName)
+			{
 				return;
 			}
 			request = request with { PlayerName = playerName };
@@ -661,7 +662,6 @@ public partial class GameHub
 				PlayerSecretId = playerSecretId,
 				RejoinCode = playerRejoinCode,
 				UserId = SignedInUserId(),
-				Handle = await HandleOfCallerAsync()
 			};
 
 			var updatedPlayers = game.Players.ToList();

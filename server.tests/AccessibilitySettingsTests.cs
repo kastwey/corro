@@ -17,7 +17,7 @@ public class AccessibilitySettingsTests
 	private UserAccountService Service => new(_users, NullLogger<UserAccountService>.Instance);
 
 	private Task<UserDocument> SignInAsync(string issuer, int month = 1) => Service.SignInAsync(
-		new ExternalIdentity(issuer, "s-1", "Ana", "ana@example.test"), new DateTime(2026, month, 1));
+		new ExternalIdentity(issuer, "s-1", "ana@example.test"), new DateTime(2026, month, 1));
 
 	private AuthController ControllerFor(string? userId)
 	{
@@ -91,7 +91,7 @@ public class AccessibilitySettingsTests
 		await Service.SetAccessibilityAsync(absorbed.UserId, new() { SquareReading = newer });
 
 		var merged = await Service.MergeAccountsAsync(
-			survivor.UserId, new ExternalIdentity("microsoft", "s-1", "Ana", null),
+			survivor.UserId, new ExternalIdentity("microsoft", "s-1", null),
 			(_, _, _) => Task.FromResult(0), DateTime.UtcNow);
 
 		Assert.Equal(survivor.UserId, merged.User!.UserId);

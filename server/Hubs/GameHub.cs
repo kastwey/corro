@@ -51,19 +51,24 @@ public partial class GameHub : Hub
 		=> Services.Accounts.SessionPrincipal.UserId(Context.User);
 
 	/// <summary>
-	/// The caller's public name, for the seat they are about to take. Null for anybody playing
-	/// without an account or who has not chosen one — which is the ordinary case and always will
-	/// be, since nothing about sitting down requires either.
+	/// The name the caller sits under (see <see cref="Services.Accounts.SeatName"/>): their
+	/// username when their account has one, otherwise the name they typed. Null when that name
+	/// was refused — the caller has then already been told why, and the seat is not taken.
 	/// </summary>
-	private async Task<string?> HandleOfCallerAsync()
+	private async Task<string?> SeatNameOfCallerAsync(string? requested)
 	{
-		if (_users is null || SignedInUserId() is not { Length: > 0 } userId)
+		var seat = await Services.Accounts.SeatName.ResolveAsync(
+			_users, SignedInUserId(), requested, DateTime.UtcNow);
+		if (seat.Outcome == Services.Accounts.SeatName.Outcome.Ok)
 		{
-			return null;
+			return seat.Name;
 		}
 
-		var user = await _users.GetUserAsync(userId);
-		return user?.Handle is { Length: > 0 } handle ? handle : null;
+		await Clients.Caller.SendAsync("Error",
+			seat.Outcome == Services.Accounts.SeatName.Outcome.Taken
+				? "PLAYER_NAME_TAKEN"
+				: "INVALID_PLAYER_NAME");
+		return null;
 	}
 
 	public GameHub(
@@ -84,8 +89,8 @@ public partial class GameHub : Hub
 		ILiveKitVoiceService? voiceService = null,
 		// Who is here, by account. Optional for the same slim-tests reason.
 		PresenceRegistry? presence = null,
-		// Read once per seat taken, to record the public name a table shows. Optional for the same
-		// slim-tests reason.
+		// Read once per seat taken, to sit an account under its username and keep everybody else
+		// off it. Optional for the same slim-tests reason.
 		Services.Accounts.IUserRepository? users = null,
 		// Whether two people are friends, which is what a message policy of "only friends" means.
 		// Optional for the same slim-tests reason.

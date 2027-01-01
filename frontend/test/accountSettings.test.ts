@@ -31,8 +31,8 @@ beforeEach(() => {
 	installFakeI18next('en');
 });
 
-function sessionBody(identities: { issuer: string; email: string | null }[], displayName: string | null = 'Ana') {
-	return { signedIn: true, user: { userId: 'u1', displayName, email: 'ana@example.com', identities } };
+function sessionBody(identities: { issuer: string; email: string | null }[], handle: string | null = 'AnaRoja') {
+	return { signedIn: true, user: { userId: 'u1', handle, email: 'ana@example.com', identities } };
 }
 
 /** A fetch double with per-route status control, so each refusal can be exercised. */
@@ -191,43 +191,69 @@ test('a server refusal to remove the last method is reported in the player\'s la
 	assert.match(dialog.querySelector('.account-settings-status')!.textContent!, /only way to sign in/);
 });
 
-// ── the name ─────────────────────────────────────────────────────────────
+// ── the username ─────────────────────────────────────────────────────────────
 
-test('the name field starts from the current name and is capped', async () => {
+test('an account has ONE name to fill in: the username', async () => {
+	// There used to be two fields here, "name other players see" and "public name", and nobody
+	// could say which was which. One text field, and it is the username.
 	const { dialog } = await open();
 
-	const input = dialog.querySelector('#account-name-input') as HTMLInputElement;
-	assert.equal(input.value, 'Ana');
-	assert.equal(input.maxLength, 40);
-	// The hint explaining that clearing it restores the provider name is announced with the field.
-	assert.ok(dialog.querySelector(`#${input.getAttribute('aria-describedby')}`));
+	const fields = [...dialog.querySelectorAll<HTMLInputElement>('input[type="text"]')];
+	assert.deepEqual(fields.map(field => field.id), ['account-handle-input']);
+	assert.equal(dialog.querySelector('label[for="account-handle-input"]')?.textContent, 'Username');
 });
 
-test('saving the name confirms it and tells the host page to refresh', async () => {
+test('the username field starts from the current one and is capped like the server caps it', async () => {
+	const { dialog } = await open();
+
+	const input = dialog.querySelector('#account-handle-input') as HTMLInputElement;
+	assert.equal(input.value, 'AnaRoja');
+	// Twenty, like a seat's name: the username IS what a seat is called.
+	assert.equal(input.maxLength, 20);
+	// The hint saying what the name is FOR is announced with the field.
+	const hint = dialog.querySelector(`#${input.getAttribute('aria-describedby')}`);
+	assert.match(hint!.textContent!, /at the tables/);
+});
+
+test('somebody who has not chosen a username yet gets an empty field, not a provider name', async () => {
+	const { dialog } = await open({
+		routes: { '/api/auth/me': { body: sessionBody([{ issuer: 'google', email: 'a@b.c' }], null) } },
+	});
+
+	assert.equal((dialog.querySelector('#account-handle-input') as HTMLInputElement).value, '');
+});
+
+test('saving the username confirms it and tells the host page to refresh', async () => {
 	let changed = 0;
 	const { dialog, calls } = await open({
-		routes: { '/api/auth/me': { body: sessionBody([{ issuer: 'google', email: 'a@b.c' }]) } },
+		routes: { '/api/auth/handle': { body: { handle: 'AnaVerde' } } },
 		options: { onChanged: () => changed++ },
 	});
 
-	(dialog.querySelector('#account-name-input') as HTMLInputElement).value = 'Ana la Roja';
-	(dialog.querySelector('#account-name-save') as HTMLButtonElement).click();
+	(dialog.querySelector('#account-handle-input') as HTMLInputElement).value = 'AnaVerde';
+	(dialog.querySelector('#account-handle-save') as HTMLButtonElement).click();
 	await settle();
 
-	const patch = calls.find(c => c.method === 'PATCH')!;
-	assert.deepEqual(JSON.parse(patch.body!), { displayName: 'Ana la Roja' });
-	assert.match(dialog.querySelector('.account-settings-status')!.textContent!, /name is saved/);
+	const post = calls.find(c => c.url === '/api/auth/handle')!;
+	assert.equal(post.method, 'POST');
+	assert.deepEqual(JSON.parse(post.body!), { handle: 'AnaVerde' });
+	assert.equal(dialog.querySelector('.account-settings-status')!.textContent, 'Your username is saved.');
 	assert.equal(changed, 1);
 });
 
-test('an empty name is allowed, because it restores the provider name', async () => {
-	const { dialog, calls } = await open();
+test('a refused username says why, and nothing is reported as changed', async () => {
+	let changed = 0;
+	const { dialog } = await open({
+		routes: { '/api/auth/handle': { status: 409, body: { code: 'HANDLE_TAKEN' } } },
+		options: { onChanged: () => changed++ },
+	});
 
-	(dialog.querySelector('#account-name-input') as HTMLInputElement).value = '';
-	(dialog.querySelector('#account-name-save') as HTMLButtonElement).click();
+	(dialog.querySelector('#account-handle-input') as HTMLInputElement).value = 'Berto';
+	(dialog.querySelector('#account-handle-save') as HTMLButtonElement).click();
 	await settle();
 
-	assert.deepEqual(JSON.parse(calls.find(c => c.method === 'PATCH')!.body!), { displayName: '' });
+	assert.equal(dialog.querySelector('.account-settings-status')!.textContent, 'That username is taken.');
+	assert.equal(changed, 0);
 });
 
 // ── erasing ──────────────────────────────────────────────────────────────

@@ -1,9 +1,9 @@
-// presence.spec.ts — the public name, the switch that publishes it, and who is connected.
+// presence.spec.ts — the username, the switch that publishes it, and who is connected.
 //
 // The list is the first place in this app where one player is shown something ABOUT another
-// outside a game, so most of what is asserted here is what it refuses to say: never the account
-// display name (which usually comes from a sign-in provider and is a real name), never which
-// table, and nothing at all about somebody who opted out.
+// outside a game, so most of what is asserted here is what it refuses to say: never anything from
+// the sign-in provider (whose profile name is usually a real one), never which table, and nothing
+// at all about somebody who opted out.
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
@@ -26,7 +26,7 @@ async function openSettings(page: import('../helpers/test').Page) {
 }
 
 /**
- * Claim a public name and ask to be listed — the two steps that put somebody in the room.
+ * Claim a username and ask to be listed — the two steps that put somebody in the room.
  *
  * The value is asserted between filling and saving on purpose. Under the heaviest load this suite
  * runs (four shards WITH coverage instrumentation) this once saved an empty field and failed on
@@ -46,7 +46,7 @@ async function becomeListed(page: import('../helpers/test').Page, handle: string
 	await closeAccountSettings(page);
 }
 
-test('a public name is claimed, refused when taken, and the reasons are Axe-clean', async ({ browser }) => {
+test('a username is claimed, refused when taken, and the reasons are Axe-clean', async ({ browser }) => {
 	const ana = await newPlayerPage(browser, 'es-ES');
 	await signIn(ana, 'presence-ana');
 	await openSettings(ana);
@@ -114,9 +114,10 @@ test('the list is members-only, opt-in, and never names an account', async ({ br
 	await expect(rows.filter({ hasText: 'anaonline' }))
 		.toHaveAttribute('aria-label', `anaonline, ${online.activityInLobby}.`);
 
-	// The account display name — seeded from the provider, usually somebody's real name — is
-	// nowhere in this list, and neither is any table.
-	await expect(berto.locator('#online-list')).not.toContainText('E2E');
+	// Nothing from the sign-in provider is in this list — not the login's subject, not its
+	// address — and neither is any table.
+	await expect(berto.locator('#online-list')).not.toContainText('presence-');
+	await expect(berto.locator('#online-list')).not.toContainText('e2e.invalid');
 	// Berto has not asked to be listed, so he is not in it — and nothing hints that anybody is
 	// hidden either.
 	await expect(rows).toHaveCount(1);
@@ -342,7 +343,7 @@ test('Tab from a tab goes straight to the controls, not onto the panel itself', 
 	// From the selected tab, one Tab reaches the first control INSIDE the panel.
 	await ana.locator('#settings-tab-profile').focus();
 	await ana.keyboard.press('Tab');
-	await expect(ana.locator('#account-name-input')).toBeFocused();
+	await expect(ana.locator('#account-handle-input')).toBeFocused();
 
 	// And the same on the other tab, whose panel is a radio group.
 	await ana.locator('#settings-tab-profile').focus();

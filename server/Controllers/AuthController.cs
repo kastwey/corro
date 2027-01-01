@@ -83,10 +83,9 @@ public class AuthController : ControllerBase
 			User = new
 			{
 				user.UserId,
-				user.DisplayName,
 				user.Email,
-				// The public name and whether it is published. Both are this player's own settings,
-				// so they come back with their own account and nobody else's.
+				// The username and who may see it connected. Both are this player's own settings, so
+				// they come back with their own account and nobody else's.
 				user.Handle,
 				Visibility = user.EffectiveVisibility.ToString(),
 				MessagePolicy = user.EffectiveMessagePolicy.ToString(),
@@ -164,38 +163,6 @@ public class AuthController : ControllerBase
 			UnlinkOutcome.WouldLockAccountOut => Conflict(new { Error = "LAST_SIGN_IN_METHOD" }),
 			_ => Unauthorized(),
 		};
-	}
-
-	/// <summary>The name other players see.</summary>
-	public sealed record RenameRequest(string? DisplayName);
-
-	/// <summary>
-	/// Renames the account. A blank name is accepted and stored as absent, so the player can go back
-	/// to the client's localized placeholder rather than being stuck with a provider's version of
-	/// their name.
-	/// </summary>
-	[HttpPatch("me")]
-	public async Task<IActionResult> Rename([FromBody] RenameRequest request, CancellationToken ct)
-	{
-		var userId = SessionPrincipal.UserId(User);
-		if (userId is null)
-		{
-			return Unauthorized();
-		}
-
-		if (!UserAccountService.IsValidDisplayName(request.DisplayName))
-		{
-			return BadRequest(new { Error = "NAME_TOO_LONG", UserAccountService.MaxDisplayNameLength });
-		}
-
-		var user = await _accounts.RenameAsync(userId, request.DisplayName, ct);
-		if (user is null)
-		{
-			await HttpContext.SignOutAsync(AuthenticationExtensions.SessionScheme);
-			return Unauthorized();
-		}
-
-		return Ok(new { user.DisplayName });
 	}
 
 	/// <summary>
@@ -626,7 +593,6 @@ public class AuthController : ControllerBase
 		return new ExternalIdentity(
 			Issuer: AuthProviders.E2E,
 			Subject: id,
-			DisplayName: $"E2E {id}",
 			Email: $"{id}@e2e.invalid");
 	}
 }

@@ -147,13 +147,15 @@ not choose "anyone".
 
 - **The account id of a seat.** It is stored and stripped on the way to a client. Opaque, but
   STABLE: enough to note down and recognise the same person at every other table they ever sit at.
-- **The account display name.** It usually comes from a sign-in provider and is often somebody's
-  real name. A handle is chosen to be public; a name imported from Google was not.
+- **Anything from the sign-in provider.** The profile name is not even stored (see
+  [accounts](accounts.md#one-name-per-account-the-username)), and the address never leaves the
+  account's own settings. The only name that travels is the username its owner chose.
 - **Which table somebody is at.** With one narrow exception: a FRIEND at a table that still has
   room, which is the whole point of asking to join them.
 
-A table is the one place a public name IS shown to everybody present. That setting is about being
-found among strangers, and the people you dealt into a game are not strangers.
+A table is the one place a username IS shown to everybody present, whatever the presence setting
+says: it is the name its owner sits under. That setting is about being found among strangers, and
+the people you dealt into a game are not strangers.
 
 ## Where the code is
 

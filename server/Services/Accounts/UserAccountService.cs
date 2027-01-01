@@ -4,12 +4,12 @@ namespace CorroServer.Services.Accounts;
 
 /// <summary>
 /// What a provider asserted about the person who just signed in. The identity is
-/// (<see cref="Issuer"/>, <see cref="Subject"/>) and nothing else; the name and address are
-/// profile decoration.
+/// (<see cref="Issuer"/>, <see cref="Subject"/>) and nothing else; the address is profile
+/// decoration. The provider's profile NAME is deliberately not part of this: it is usually
+/// somebody's real name, nothing here needs it, and a value that is never read in cannot leak.
 /// </summary>
 /// <param name="Issuer">Provider key ("google", "microsoft").</param>
 /// <param name="Subject">The provider's immutable id for this person (OIDC <c>sub</c>).</param>
-/// <param name="DisplayName">Profile name, when the provider supplied one.</param>
 /// <param name="Email">Address the provider reported. Stored for display only.</param>
 /// <param name="EmailVerified">
 /// Whether the provider says it CHECKED that address, from the `email_verified` claim. Never used
@@ -22,7 +22,6 @@ namespace CorroServer.Services.Accounts;
 public sealed record ExternalIdentity(
 	string Issuer,
 	string Subject,
-	string? DisplayName,
 	string? Email,
 	bool EmailVerified = false);
 
@@ -135,7 +134,6 @@ public sealed class UserAccountService
 		{
 			Id = intendedUserId,
 			UserId = intendedUserId,
-			DisplayName = Clean(identity.DisplayName),
 			Email = Clean(identity.Email),
 			// Only friends, from the start. It shows them to NOBODY until they accept somebody, so
 			// the safe default and the useful one are the same choice — and the moment they make a
@@ -394,25 +392,6 @@ public sealed class UserAccountService
 
 		_logger.LogInformation("Unlinked {Issuer} from account {UserId}.", issuer, userId);
 		return new UnlinkResult(UnlinkOutcome.Unlinked, updated);
-	}
-
-	/// <summary>
-	/// Sets the name other players see. A blank name is stored as null rather than an empty string,
-	/// so the client falls back to its localized placeholder instead of rendering nothing.
-	/// Returns null when the account no longer exists.
-	/// </summary>
-	public async Task<UserDocument?> RenameAsync(
-		string userId,
-		string? displayName,
-		CancellationToken ct = default)
-	{
-		var user = await _repository.GetUserAsync(userId, ct);
-		if (user is null)
-		{
-			return null;
-		}
-
-		return await _repository.UpsertUserAsync(user with { DisplayName = Clean(displayName) }, ct);
 	}
 
 	/// <summary>
@@ -722,8 +701,7 @@ public sealed class UserAccountService
 				{
 					Id = userId,
 					UserId = userId,
-					DisplayName = Clean(identity.DisplayName),
-					Email = Clean(identity.Email),
+							Email = Clean(identity.Email),
 					Identities = { NewIdentity(identity, utcNow) },
 					CreatedAtUtc = utcNow,
 					LastSignInUtc = utcNow,
@@ -751,8 +729,6 @@ public sealed class UserAccountService
 			stored with
 			{
 				Identities = identities,
-				// Keep a name the player may have edited; only fill a blank one.
-				DisplayName = stored.DisplayName ?? Clean(identity.DisplayName),
 				Email = stored.Email ?? Clean(identity.Email),
 				LastSignInUtc = utcNow,
 			},
@@ -767,23 +743,11 @@ public sealed class UserAccountService
 		LinkedAtUtc = utcNow,
 	};
 
-	/// <summary>
-	/// Longest name other players will see. Generous enough for a real full name from a provider
-	/// profile, short enough that it cannot crowd out a player list.
-	/// </summary>
-	public const int MaxDisplayNameLength = 40;
+	/// <summary>Longest provider-supplied value kept. Truncated rather than refused: the player has
+	/// no way to correct what a provider sends, so refusing it would just block their sign-in.</summary>
+	private const int MaxProviderValueLength = 40;
 
-	/// <summary>
-	/// Whether a name a PLAYER typed is acceptable. Player input is rejected rather than truncated,
-	/// because they can fix it and silently shortening what they typed is surprising. A name a
-	/// PROVIDER supplied is truncated instead — the player has no way to correct that one, so
-	/// refusing it would just block their sign-in.
-	/// </summary>
-	public static bool IsValidDisplayName(string? displayName) =>
-		(displayName ?? string.Empty).Trim().Length <= MaxDisplayNameLength;
-
-	/// <summary>Blank-as-absent: a provider sending "" or "   " must not become a name that renders
-	/// as an empty label instead of the client's localized placeholder.</summary>
+	/// <summary>Blank-as-absent: a provider sending "" or "   " is the same as sending nothing.</summary>
 	private static string? Clean(string? value)
 	{
 		if (string.IsNullOrWhiteSpace(value))
@@ -792,6 +756,6 @@ public sealed class UserAccountService
 		}
 
 		var trimmed = value.Trim();
-		return trimmed.Length <= MaxDisplayNameLength ? trimmed : trimmed[..MaxDisplayNameLength];
+		return trimmed.Length <= MaxProviderValueLength ? trimmed : trimmed[..MaxProviderValueLength];
 	}
 }

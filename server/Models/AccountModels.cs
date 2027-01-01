@@ -21,18 +21,16 @@ public record UserDocument
 	[JsonPropertyName("userId")]
 	public required string UserId { get; init; }
 
-	/// <summary>Name shown to other players. Seeded from the provider profile on first sign-in
-	/// and editable afterwards, so it is never treated as a credential. NULL when the provider
-	/// supplied no name: the stored document stays neutral and the CLIENT renders a localized
-	/// placeholder, rather than freezing an English word into the database.</summary>
-	[JsonPropertyName("displayName")]
-	public string? DisplayName { get; init; }
-
 	/// <summary>
-	/// The public name this player chose to be found by ("kastwey"), stored as they typed it.
-	/// NULL until they pick one: a handle is needed to be FOUND, never to play, so nothing asks
-	/// for it at sign-in. Unique case-insensitively, which <see cref="HandleClaimDocument"/>
+	/// The username this player chose ("kastwey"), stored as they typed it — the ONE name an
+	/// account has: what they sit at a table as, and what they are found, written to and invited
+	/// by. NULL until they pick one: a username is needed to be FOUND, never to play, so nothing
+	/// asks for it at sign-in. Unique case-insensitively, which <see cref="HandleClaimDocument"/>
 	/// enforces — this field is the display copy, not the lock.
+	///
+	/// There is deliberately no second, free-form account name. The provider's profile name is
+	/// usually somebody's real name and is not even stored: an account written before this rule
+	/// loses its old <c>displayName</c> the next time the document is saved.
 	/// </summary>
 	[JsonPropertyName("handle")]
 	public string? Handle { get; init; }
@@ -54,9 +52,7 @@ public record UserDocument
 	/// Who may see this player in the list of who is connected. NULL on an account written before
 	/// the choice had three answers; read it through <see cref="EffectiveVisibility"/>.
 	///
-	/// Only the HANDLE is ever published there — never <see cref="DisplayName"/>, which is seeded
-	/// from the provider profile and is usually somebody's real name. A handle is chosen to be
-	/// public; a name imported from Google was not.
+	/// Only the username is ever published there, and somebody without one is never listed.
 	/// </summary>
 	[JsonPropertyName("visibility")]
 	public PresenceVisibility? Visibility { get; init; }

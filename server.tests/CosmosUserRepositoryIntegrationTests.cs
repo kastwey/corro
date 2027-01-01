@@ -25,7 +25,6 @@ public class CosmosUserRepositoryIntegrationTests
 	{
 		Id = userId,
 		UserId = userId,
-		DisplayName = "Ana",
 		Email = "ana@example.com",
 		CreatedAtUtc = Now,
 		LastSignInUtc = Now,
@@ -52,7 +51,6 @@ public class CosmosUserRepositoryIntegrationTests
 		var loaded = await repo.GetUserAsync(userId);
 
 		Assert.NotNull(loaded);
-		Assert.Equal("Ana", loaded.DisplayName);
 		Assert.Equal("ana@example.com", loaded.Email);
 		var identity = Assert.Single(loaded.Identities);
 		Assert.Equal(subject, identity.Subject);
@@ -108,7 +106,7 @@ public class CosmosUserRepositoryIntegrationTests
 		// repository, because that is the path a real double-submitted login takes.
 		var repo = await NewRepositoryAsync();
 		var service = new UserAccountService(repo, NullLogger<UserAccountService>.Instance);
-		var identity = new ExternalIdentity(AuthProviders.Google, UniqueSubject(), "Ana", "ana@example.com");
+		var identity = new ExternalIdentity(AuthProviders.Google, UniqueSubject(), "ana@example.com");
 
 		var results = await Task.WhenAll(
 			Enumerable.Range(0, 6).Select(_ => service.SignInAsync(identity, Now)));

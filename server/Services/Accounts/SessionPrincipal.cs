@@ -7,7 +7,7 @@ namespace CorroServer.Services.Accounts;
 /// carried. Today the carrier is a cookie; a native app will later carry a bearer token. Both need
 /// exactly this mapping, so it lives on its own rather than inside the cookie wiring.
 ///
-/// The principal holds ONLY the account id. Everything else a caller might want — display name,
+/// The principal holds ONLY the account id. Everything else a caller might want — username,
 /// address, linked providers — is read from the account document at request time, so a renamed
 /// account is correct immediately instead of after the session expires, and the credential stays
 /// small enough to be uninteresting if it ever leaks.
@@ -61,7 +61,6 @@ public static class ExternalLogin
 		return new ExternalIdentity(
 			Issuer: issuer,
 			Subject: subject,
-			DisplayName: principal.FindFirstValue(ClaimTypes.Name),
 			Email: principal.FindFirstValue(ClaimTypes.Email),
 			// OIDC's own flag for "we checked this address". Absent means no: an address nobody
 			// vouched for is not one to act on.

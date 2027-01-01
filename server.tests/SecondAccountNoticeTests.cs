@@ -23,7 +23,7 @@ public class SecondAccountNoticeTests
 
 	private static ExternalIdentity Identity(
 		string issuer, string subject, string? email, bool verified) =>
-		new(issuer, subject, DisplayName: subject, Email: email, EmailVerified: verified);
+		new(issuer, subject, Email: email, EmailVerified: verified);
 
 	/// <summary>Sign somebody in for the first time and return both halves of the outcome.</summary>
 	private static async Task<(UserAccountService Service, Models.UserDocument User)> SignInFirstAsync(

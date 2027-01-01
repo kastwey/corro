@@ -73,13 +73,10 @@ export function asAccessibilitySettings(value: unknown): AccessibilitySettings |
 
 export interface AccountUser {
 	userId: string;
-	/** Null when the provider supplied no name; the caller renders a localized placeholder. */
-	displayName: string | null;
 	email: string | null;
-	/** The public name they chose, or null while they have none. Only this is ever published in
-	 *  the list of who is connected — never the display name above. */
+	/** The username they chose, or null while they have none. It is the one name an account has:
+	 *  what they sit at a table as, and what they are found, written to and invited by. */
 	handle: string | null;
-	/** Whether they asked to appear in that list. Off unless they turned it on. */
 	/** Who may see this player in the list of who is connected. */
 	visibility: PresenceVisibility;
 	/** Unlock codes this account carries from device to device. */
@@ -118,7 +115,6 @@ export function parseSession(raw: unknown): AccountSession {
 		signedIn: true,
 		user: {
 			userId: user.userId,
-			displayName: typeof user.displayName === 'string' && user.displayName ? user.displayName : null,
 			email: typeof user.email === 'string' && user.email ? user.email : null,
 			handle: typeof user.handle === 'string' && user.handle ? user.handle : null,
 			visibility: asVisibility(user.visibility),
@@ -171,11 +167,11 @@ export function providerName(provider: string): string {
 /**
  * The signed-in line, which is ALSO the name of the button that opens the account menu — there is
  * one control here, not a sentence followed by a button repeating the name inside it. One flowing
- * sentence, because a screen reader speaks it as a single line, and it stays a sentence when the
- * provider gave us no name to put in it.
+ * sentence, because a screen reader speaks it as a single line, and it stays a sentence while the
+ * player has not chosen a username to put in it.
  */
 export function signedInText(session: AccountSession): string {
-	const name = session.user?.displayName;
+	const name = session.user?.handle;
 	return name ? tSync('account.signedInAs', { name }) : tSync('account.signedIn');
 }
 
@@ -230,8 +226,8 @@ export async function signOut(fetchImpl: typeof fetch): Promise<boolean> {
 	}
 }
 
-/** The longest name the server accepts. Mirrors `UserAccountService.MaxDisplayNameLength`. */
-export const MAX_DISPLAY_NAME_LENGTH = 40;
+/** The longest username the server accepts. Mirrors `PlayerHandle.MaxLength`. */
+export const MAX_USERNAME_LENGTH = 20;
 
 /**
  * Outcome codes shared with the server. `ok` means the operation applied; everything else names a
@@ -241,7 +237,6 @@ export type AccountOperationResult =
 	| 'ok'
 	| 'last_sign_in_method'
 	| 'not_linked'
-	| 'name_too_long'
 	| 'signed_out'
 	| 'failed';
 
@@ -264,26 +259,6 @@ export async function unlinkProvider(
 	}
 }
 
-/** Sets the name other players see. A blank name clears it back to the localized placeholder. */
-export async function renameAccount(
-	fetchImpl: typeof fetch,
-	displayName: string,
-): Promise<AccountOperationResult> {
-	try {
-		const response = await fetchImpl('/api/auth/me', {
-			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ displayName }),
-		});
-		if (response.ok) return 'ok';
-		if (response.status === 400) return 'name_too_long';
-		if (response.status === 401) return 'signed_out';
-		return 'failed';
-	} catch {
-		return 'failed';
-	}
-}
-
 /** What came of trying to set a handle: either it is yours, or the reason it is not. */
 export interface HandleSaveResult {
 	readonly ok: boolean;
@@ -293,7 +268,7 @@ export interface HandleSaveResult {
 }
 
 /**
- * Claim a public name, or change to another one. POST rather than PATCH-on-me because it is its
+ * Claim a username, or change to another one. POST rather than PATCH-on-me because it is its
  * own operation with its own refusals: taken, too soon, or not a usable name at all.
  */
 export async function saveHandle(

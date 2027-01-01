@@ -11,10 +11,8 @@ namespace CorroServer.Controllers;
 /// Three rules shape every answer, and all three are about what one player is allowed to learn
 /// about another.
 ///
-/// Only the HANDLE is published — never the display name, which is seeded from the provider
-/// profile and is usually somebody's real name. A handle is chosen to be public; a name imported
-/// from Google was not, and publishing it because somebody signed in would be publishing a
-/// decision they never made.
+/// Only a USERNAME is published, and somebody who has not chosen one is never named: a name is
+/// shown because its owner picked it to be shown, never because they happened to sign in.
 ///
 /// Who appears is the player's own choice, in three steps: nobody, only their friends, or everyone
 /// (<see cref="PresenceVisibility"/>). It is checked here, per reader, so "only friends" means only

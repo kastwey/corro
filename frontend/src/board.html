@@ -82,16 +82,16 @@
 		<strong id="table-code"></strong>
 		<button type="button" id="table-copy-code" class="secondary-button" data-i18n="table.copyCode" hidden>Copy code</button>
 	  </p>
-	  <!-- Asking somebody by public name, for when the code is not the point: a friend who is
+	  <!-- Asking somebody by username, for when the code is not the point: a friend who is
 		   already here somewhere should not have to be sent a string to type. Revealed only for a
 		   signed-in player, since an invitation needs an account at both ends. -->
 	  <p class="table-view__invite" id="table-invite-someone" hidden>
-		<label for="table-invite-handle" data-i18n="table.inviteWhoLabel">Public name of who you want to invite</label>
+		<label for="table-invite-handle" data-i18n="table.inviteWhoLabel">Username of who you want to invite</label>
 		<input type="text" id="table-invite-handle" maxlength="20" autocomplete="off">
 		<button type="button" id="table-invite-send" class="secondary-button" data-i18n="table.inviteSend">Invite</button>
 	  </p>
 	  <!-- Who could actually come: connected, visible to you, and willing to be invited. Nobody
-		   should have to know a public name by heart, and nobody should be offered somebody who
+		   should have to know a username by heart, and nobody should be offered somebody who
 		   would only refuse. Typing in the field above narrows this list rather than replacing it,
 		   so knowing the name and browsing who is about are the same control. It is a listbox for
 		   the same reason the chat's name list is one — loose buttons are announced with no idea

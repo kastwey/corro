@@ -20,7 +20,7 @@ namespace CorroServer.Tests;
 public class AccountMergeTests
 {
 	private static ExternalIdentity Id(string issuer, string subject) =>
-		new(issuer, subject, DisplayName: subject, Email: "juanjo@example.test", EmailVerified: true);
+		new(issuer, subject, Email: "juanjo@example.test", EmailVerified: true);
 
 	private static UserAccountService NewService(InMemoryUserRepository users) =>
 		new(users, NullLogger<UserAccountService>.Instance);

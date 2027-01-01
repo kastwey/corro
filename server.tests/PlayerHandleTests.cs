@@ -28,7 +28,6 @@ public class PlayerHandleTests
 		{
 			Id = userId,
 			UserId = userId,
-			DisplayName = "Juan José",
 			CreatedAtUtc = Now,
 		});
 
@@ -220,7 +219,7 @@ public class PlayerHandleTests
 	{
 		var service = NewService(out var repository);
 		var created = await service.SignInAsync(
-			new ExternalIdentity("google", "brand-new", "New", "new@example.com"), Now);
+			new ExternalIdentity("google", "brand-new", "new@example.com"), Now);
 
 		Assert.Equal(PresenceVisibility.Friends, created.EffectiveVisibility);
 		// Explicitly stored, not merely the fallback for a missing value.

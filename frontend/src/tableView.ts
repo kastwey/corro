@@ -573,12 +573,6 @@ export class TableView {
 			const botText = !player.isBot ? ''
 				: player.botElo == null ? ` ${t('lobby.playerBot')}`
 				: ` ${t(isApproximateElo(player.botElo) ? 'lobby.playerBotEloApproximate' : 'lobby.playerBotElo', { elo: player.botElo })}`;
-			// The public name of whoever holds this seat, shown to everybody at the table. It is a
-			// name chosen to be public, and the people they dealt into a game are not the strangers
-			// their presence setting is about. The account display name is still never shown.
-			const handleText = player.handle
-				? ` ${t('table.playerHandle', { handle: player.handle })}`
-				: '';
 
 			const item = document.createElement('li');
 			item.className = 'player-item';
@@ -588,13 +582,13 @@ export class TableView {
 			// The row speaks as ONE line, so the label is written as one rather than left to be
 			// assembled out of the visible parts a screen reader would otherwise glue together.
 			item.setAttribute('aria-label',
-				[player.name, handleText.trim(), tokenName, hostText.trim(), botText.trim()]
+				[player.name, tokenName, hostText.trim(), botText.trim()]
 					.filter(Boolean).join(', ') + '.');
 			// Same identity the waiting room builds, commas and all: the parts are laid out with a
 			// CSS gap, and without a real separator a screen reader reads them glued together.
 			item.appendChild(createPlayerIdentity({
 				tokenKey,
-				playerName: player.name + handleText,
+				playerName: player.name,
 				tokenName,
 				statusText: '',
 				hostText,
