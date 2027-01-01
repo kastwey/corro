@@ -709,6 +709,7 @@ async function initBoard() {
 	motionDisabled: () => isTokenMotionDisabled(),
 	openSquareMenu: (cell, opener) => openFamilySquareMenu(cell, opener),
 	openChessSquareMenu: (cell, opener) => openChessSquareMenu(cell, opener),
+	onChessCursorMoved: () => boardMenus.refresh(gameActionsButton),
 	openGameActions: opener => openGameActions(opener),
 	};
 	function ensureFamilyView(gameType: string | undefined): FamilyView | null {
@@ -1134,7 +1135,7 @@ async function initBoard() {
 	const anchor = document.getElementById(`property-square-${index}`);
 	const square = gameManager.getSquares()[index];
 	if (!anchor || !square) return;
-	const items = squareItems(index, opener);
+	const items = withKeys(squareItems(index, opener));
 	// Keep the existing primary activation: info for a square with no management actions.
 	if (!contextual && items.length === 3) { openPropertyInfo(index, opener); return; }
 	boardMenus.open(anchor, opener, t('actions_for', { name: square.name }), items);
@@ -1278,11 +1279,13 @@ async function initBoard() {
 		openGameActions();
 	});
 
+	let keyMap: Record<string, any> = {};
 	const boardMenus = new BoardActionMenus(
 		(anchor, opener) => {
-			if (chessMatchActive()) return anchor === gameActionsButton ? chessGameItems(opener) : chessSquareItems(anchor, opener);
-			if (!propertyMatchActive()) return anchor === gameActionsButton ? familyGameItems(opener) : familySquareItems(anchor, opener);
-			return anchor === gameActionsButton ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener);
+			const game = anchor === gameActionsButton;
+			if (chessMatchActive()) return withKeys(game ? chessGameItems(opener) : chessSquareItems(anchor, opener));
+			if (!propertyMatchActive()) return withKeys(game ? familyGameItems(opener) : familySquareItems(anchor, opener));
+			return withKeys(game ? gameActionItems(opener) : squareItems(Number(anchor.dataset.index), opener));
 		},
 		restoreActionFocus,
 		text => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
@@ -1346,6 +1349,27 @@ async function initBoard() {
 		else giveBack();
 	}
 
+	/** The key of a command; of its two directions, the forward one, which comes first. */
+	function keyOf(command: string): string | undefined {
+		return Object.keys(keyMap).find(key => (keyMap[key]?.cmd ?? keyMap[key]) === command);
+	}
+
+	/** The entries of these menus that a key of the keymap does as well. */
+	const ITEM_COMMANDS: Readonly<Record<string, string>> = {
+		turn: 'AnnounceTurn', players: 'FocusPlayers', identity: 'AnnounceMyStatus', money: 'AnnounceMyStatus',
+		releasePasses: 'AnnounceCurrentPlayerReleasePasses', auction: 'AnnounceAuction', pot: 'AnnounceFreeParkingPot',
+		bankBuildings: 'AnnounceBankBuildingInventory', focusMySquare: 'GoToMe', manageProperties: 'ManageProperties',
+		nextOwned: 'OwnedNext', nextUnowned: 'UnownedNext', nextOccupied: 'NextOccupied',
+		info: 'ShowPropertyInfo', buy: 'BuyProperty',
+	};
+
+	function withKeys(items: PopupMenuItem[]): PopupMenuItem[] {
+		for (const item of items) {
+			if (!item.shortcut && item.actionKey && ITEM_COMMANDS[item.actionKey]) item.shortcut = keyOf(ITEM_COMMANDS[item.actionKey]);
+		}
+		return items;
+	}
+
 	function closeActionsItem(): PopupMenuItem {
 		return { label: tSync('game.actions.close_menu'), onSelect: () => {} };
 	}
@@ -1365,6 +1389,7 @@ async function initBoard() {
 		return actions.map<PopupMenuItem>(action => ({
 			actionKey: action.id,
 			label: tSync(action.labelKey),
+			shortcut: action.shortcut?.toLowerCase().replace('control', 'ctrl'), // it is written for ARIA
 			disabled: !!action.disabledReasonKey,
 			reason: action.disabledReasonKey ? tSync(action.disabledReasonKey) : undefined,
 			onSelect: () => activateAction(action.id, opener),
@@ -1524,7 +1549,7 @@ async function initBoard() {
 		if (!chess) return [];
 		const actions = computeAvailableActions(buildActionContext());
 		return [
-			{ label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
+			{ actionKey: 'square', label: chess.squareTitle(), submenu: { items: chess.squareMenuItems() } },
 			...chess.queryMenuItems(),
 			...chess.pieceMenus(),
 			...actionItems(actions, opener),
@@ -2869,7 +2894,6 @@ async function initBoard() {
 	let groupMap = buildGroupSquareIndex(gameManager.getSquares());
 
 	// load keymap (served by the server as the single source of truth — see EngineKeymap)
-	let keyMap: Record<string, any> = {};
 	// A missing or unreachable keymap leaves the engine defaults in place; the board is
 	// still playable, so this must never block startup.
 	try { const kmResp = await fetch('/api/config/keymap'); if (kmResp.ok) keyMap = await kmResp.json(); }
@@ -2987,7 +3011,6 @@ async function initBoard() {
 
 	const appToolbar = document.getElementById('app-toolbar');
 	if (appToolbar) {
-		const keyOf = (command: string) => Object.keys(keyMap).find(key => keyMap[key] === command);
 		const sayAtOnce = (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
 		const toolbar = initHeaderToolbar(appToolbar, [
 			{

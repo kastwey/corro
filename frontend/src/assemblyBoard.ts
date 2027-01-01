@@ -152,10 +152,14 @@ export class AssemblyBoard {
 			sorting: ASSEMBLY_HAND_SORTING,
 			onPlay: card => this.playCard(card),
 			canDiscard: () => this.turnGate(),
-			onDiscard: card => {
+			onDiscard: (card, others) => {
 				if (!this.canActNow()) return false; // the turn may have gone while the question was open
-				return this.deps.commands.discard([card.id]);
+				return this.deps.commands.discard([card, ...others].map(c => c.id));
 			},
+			discardLimit: () => ({
+				count: this.deps.getGameState()?.assemblyRules?.maxDiscard ?? 1,
+				reason: this.deps.tSync('game.assembly_discard_too_many'),
+			}),
 			announce: text => this.deps.announce(text),
 			t: (key, vars) => this.deps.tSync(key, vars),
 			// Enter plays; Delete discards (no draw — the rack refills automatically).

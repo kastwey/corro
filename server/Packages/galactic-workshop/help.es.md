@@ -18,6 +18,7 @@ Con VoiceOver o TalkBack, toca dos veces donde aquí dice tocar.
 
 - **Toca una carta** para jugarla. Si no se puede jugar, el juego dice por qué y pregunta si quieres descartarla. Si hay más de un objetivo posible, un menú pregunta cuál; **Cerrar menú** deja la carta en tu mano.
 - **Mantén pulsada una carta** para abrir su menú, con **Descartar**, su ayuda y **Más acciones del juego**. Con lector de pantalla, toca dos veces y mantén el segundo toque.
+- Al descartar, la pregunta trae las otras cartas de tu mano como casillas: marca las que quieras tirar también antes de pulsar **Descartar**.
 - La mano se repone sola: no hay botón de robar y agitar el teléfono no hace nada.
 - **Más acciones del juego** tiene el estado de tu taller y el de los rivales, el mazo y los descartes, de quién es el turno y los últimos anuncios.
 
@@ -64,8 +65,8 @@ tuyo ya te lo da la S). Pulsa **Ctrl+F1** para ver la lista completa de atajos d
 
 ### Tu mano
 
-- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú y **Escape** vuelve a la mano.
-- **Shift+F1** abre la ayuda de la carta enfocada. **Enter** la juega y **Suprimir** propone descartarla; la mano se repone automáticamente al terminar el turno.
+- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú de la carta, que dice la tecla de cada acción e incluye **Más acciones del juego**, y **Escape** vuelve a la mano.
+- **Shift+F1** abre la ayuda de la carta enfocada. **Enter** la juega y **Suprimir** propone descartarla. Para tirar varias, márcalas en las casillas que hay antes de los botones (**Shift+Tab** llega a ellas). La mano se repone automáticamente al terminar el turno.
 - Si una carta necesita elegir sistema o rival, se abre un menú con las opciones legales.
 
 ### Consultar el taller

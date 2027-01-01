@@ -9,6 +9,8 @@ export interface BoardQuery {
 	/** Stable identity of the entry in the menu and in the actions rotor. */
 	actionKey: string;
 	labelKey: string;
+	/** The key that asks the same, as in keymap.json. */
+	shortcut?: string;
 	run: () => void;
 }
 
@@ -21,12 +23,12 @@ export interface SquareMenu {
 /** The squares a key cycles through (the pieces, the barriers…), as a list to go to any of them. No
  *  entry when there are none. */
 export function placeItems<T>(
-	label: string, places: readonly T[], describe: (place: T) => string, visit: (place: T) => void,
+	actionKey: string, label: string, places: readonly T[], describe: (place: T) => string, visit: (place: T) => void,
 ): PopupMenuItem[] {
 	if (places.length === 0) return [];
-	return [{ label, submenu: { items: places.map(place => ({ label: describe(place), onSelect: () => visit(place) })) } }];
+	return [{ actionKey, label, submenu: { items: places.map(place => ({ label: describe(place), onSelect: () => visit(place) })) } }];
 }
 
 export function queryItems(queries: readonly BoardQuery[], tSync: (key: string) => string): PopupMenuItem[] {
-	return queries.map(({ actionKey, labelKey, run }) => ({ actionKey, label: tSync(labelKey), onSelect: run }));
+	return queries.map(({ actionKey, labelKey, shortcut, run }) => ({ actionKey, label: tSync(labelKey), shortcut, onSelect: run }));
 }

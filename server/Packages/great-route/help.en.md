@@ -54,7 +54,7 @@ Your hand is the main play surface, and each card is a single focus stop contain
 
 - **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the first and last card.
 - **Right Arrow** enters the card's actions. **Escape** moves back one level and, from another panel, returns to the hand.
-- **Shift+F10** opens the card menu, where you can also play, discard, ask for help, sort the hand or show only playable cards.
+- **Shift+F10** opens the card menu, where you can also play, discard, ask for help, sort the hand, show only playable cards or open **More game actions**. Each action says its key.
 - **Space** draws, **Enter** plays the focused card and **Delete** offers to discard it. If an action needs a decision, a dialog opens with the available choices.
 
 ### Checking the game state

@@ -1,6 +1,7 @@
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers/dom.js';
+import { dialogManager } from '../src/dialogManager.js';
 import { AssemblyBoard, type AssemblyBoardDeps } from '../src/assemblyBoard.js';
 import type { AssemblyCardDef, AssemblySeatState, GameState } from '../src/models.js';
 
@@ -44,6 +45,8 @@ function seat(id: string, hand: string[], withPiece = false): AssemblySeatState 
 beforeEach(() => {
 	try { localStorage.removeItem('corro.handPreferences'); } catch { /* jsdom may ship no storage */ }
 	document.body.innerHTML = '<div id="board"></div>';
+	// The dialog singleton keeps elements that the reset above detached.
+	(dialogManager as any).dialog = null;
 	boardElement = document.getElementById('board')!;
 	announced = [];
 	discarded = [];
@@ -167,4 +170,50 @@ test('the hand is ordered by piece, by type or as it came, never by a value no c
 	assert.equal(announced.at(-1), 'game.assembly_sorted_piece');
 	tool('sort-type')!.click();
 	assert.deepEqual(cards(), ['attack-a#1', 'piece-b#0', 'piece-a#2']);
+});
+
+const discardQuestion = () => document.querySelector<HTMLElement>('.game-dialog.dialog-confirm')!;
+const discardBoxes = () => Array.from(discardQuestion().querySelectorAll<HTMLInputElement>('.hand-discard-more input'));
+
+test('the discard question offers the rest of the hand, and sends the marked cards together', () => {
+	state.assembly!.seats[0] = seat('me', ['piece-b', 'attack-a', 'piece-a']);
+	view.update(state);
+	const card = boardElement.querySelector<HTMLElement>('[data-focus-id="piece-b#0"]')!;
+	card.focus();
+	key(card, 'Delete');
+	assert.deepEqual(discardBoxes().map(box => box.value).sort(), ['attack-a#1', 'piece-a#2'], 'not the card already asked about');
+	assert.ok(discardBoxes().every(box => !box.checked));
+	const described = document.getElementById(discardQuestion().getAttribute('aria-describedby')!)!;
+	assert.match(described.textContent!, /hand_discard_question.*hand_discard_more\(2\)/);
+	assert.equal(described.querySelector('input'), null, 'opening it does not read every card');
+	discardBoxes().find(box => box.value === 'piece-a#2')!.click();
+	discardQuestion().querySelector<HTMLElement>('.btn-primary')!.click();
+	assert.deepEqual(discarded, [['piece-b#0', 'piece-a#2']]);
+
+	key(card, 'Delete');
+	assert.equal(announced.at(-1), 'game.hand_discard_travelling(cards.piece_b)');
+	const other = boardElement.querySelector<HTMLElement>('[data-focus-id="piece-a#2"]')!;
+	other.focus();
+	key(other, 'Delete');
+	assert.equal(announced.at(-1), 'game.hand_discard_travelling(cards.piece_a)', 'the added card is on its way too');
+});
+
+test('one card more than the rules allow is refused with the reason, and one alone gets no list', () => {
+	state.assembly!.seats[0] = seat('me', ['piece-b', 'attack-a', 'piece-a']);
+	state.assemblyRules!.maxDiscard = 2;
+	view.update(state);
+	const card = boardElement.querySelector<HTMLElement>('[data-focus-id="piece-b#0"]')!;
+	card.focus();
+	key(card, 'Delete');
+	discardBoxes()[0].click();
+	discardBoxes()[1].click();
+	assert.deepEqual(discardBoxes().map(box => box.checked), [true, false]);
+	assert.equal(announced.at(-1), 'game.assembly_discard_too_many');
+	discardQuestion().querySelector<HTMLElement>('.btn-secondary')!.click();
+	assert.deepEqual(discarded, []);
+
+	state.assemblyRules!.maxDiscard = 1;
+	view.update(state);
+	key(card, 'Delete');
+	assert.deepEqual(discardBoxes(), []);
 });

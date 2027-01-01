@@ -295,19 +295,19 @@ export class RaceBoard {
 		const gs = this.shown();
 		return [
 			...this.myPiecesItem(),
-			...this.places('actions.focus_pieces', this.piecesCursors()),
-			...this.places('actions.focus_barriers', gs ? barrierCursors(gs) : []),
-			...this.places('actions.focus_landmarks', this.landmarkCursors()),
+			...this.places('pieces', 'actions.focus_pieces', this.piecesCursors()),
+			...this.places('barriers', 'actions.focus_barriers', gs ? barrierCursors(gs) : []),
+			...this.places('landmarks', 'actions.focus_landmarks', this.landmarkCursors()),
 		];
 	}
 
 	private myPiecesItem(): PopupMenuItem[] {
 		const gs = this.shown();
-		return this.places('actions.focus_my_pieces', gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : []);
+		return this.places('myPieces', 'actions.focus_my_pieces', gs ? myPieceCursors(gs, this.deps.getMyPlayerId()) : []);
 	}
 
-	private places(labelKey: string, cursors: RaceCursor[]): PopupMenuItem[] {
-		return placeItems(t(this.deps, labelKey), cursors, cursor => this.describe(cursor), cursor => this.visit(cursor));
+	private places(actionKey: string, labelKey: string, cursors: RaceCursor[]): PopupMenuItem[] {
+		return placeItems(actionKey, t(this.deps, labelKey), cursors, cursor => this.describe(cursor), cursor => this.visit(cursor));
 	}
 
 	/** Go to a square on request: the reader's own focus on a touch screen, the cursor elsewhere. */

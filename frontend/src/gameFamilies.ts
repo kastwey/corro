@@ -71,6 +71,7 @@ export interface FamilyDeps {
 	/** Open the context menu of a square; the focus goes back to `opener`. */
 	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
 	openChessSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
+	onChessCursorMoved?: () => void;
 	/** Open "More game actions"; the focus goes back to `opener`. */
 	openGameActions: (opener: HTMLElement) => void;
 }
@@ -618,6 +619,7 @@ const chessFamily: GameFamily = {
 			motionDisabled: deps.motionDisabled,
 			squareFirst: () => accessibility.settings.squareReading === 'Square',
 			openSquareMenu: deps.openChessSquareMenu,
+			onCursorMoved: deps.onChessCursorMoved,
 			commands: { move: (uci, ply) => gameManager.chessMove(uci, ply) },
 		});
 		// On a touch screen the reading is the name of every square already drawn.

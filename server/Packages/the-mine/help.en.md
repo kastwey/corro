@@ -53,7 +53,7 @@ shortcut list.
 
 ### Your hand and turn
 
-- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu and **Escape** returns to the hand.
+- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu of the card, which says the key of each action and includes **More game actions**, and **Escape** returns to the hand.
 - **Shift+F1** opens the focused card's help. **Enter** plays that card and **Space** digs from the deck to end your turn.
 - When you cut a fuse, a menu opens to choose where to hide the firedamp. If you leave it, **Space** asks again.
 

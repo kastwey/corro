@@ -18,6 +18,7 @@ With VoiceOver or TalkBack, double-tap where this says tap.
 
 - **Tap a card** to play it. If it cannot be played, the game says why and asks whether to discard it. If there is more than one target, a menu asks which one; **Close menu** leaves the card in your hand.
 - **Press and hold a card** to open its menu, with **Discard**, its help and **More game actions**. With a screen reader, double-tap and keep the second tap down.
+- When you discard, the question lists the other cards in your hand as checkboxes: mark the ones you also want to throw before you press **Discard**.
 - Your hand refills by itself, so there is no draw button and a shake does nothing.
 - **More game actions** has the state of your workshop and of the rival ones, the deck and the discards, whose turn it is and the last announcements.
 
@@ -64,8 +65,8 @@ keyboard shortcuts.
 
 ### Your hand
 
-- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu and **Escape** returns to the hand.
-- **Shift+F1** opens the focused card's help. **Enter** plays it and **Delete** offers to discard it; the hand refills automatically when the turn ends.
+- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu of the card, which says the key of each action and includes **More game actions**, and **Escape** returns to the hand.
+- **Shift+F1** opens the focused card's help. **Enter** plays it and **Delete** offers to discard it. To throw several, mark them in the checkboxes before the buttons (**Shift+Tab** reaches them). The hand refills automatically when the turn ends.
 - If a card needs a system or rival, a menu opens with its legal targets.
 
 ### Checking the workshop

@@ -54,7 +54,7 @@ La mano es la superficie principal de juego y cada carta es una sola parada de f
 
 - **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a la primera y a la última.
 - **Flecha derecha** entra en las acciones de la carta. **Escape** retrocede un nivel y, desde otro panel, vuelve a la mano.
-- **Shift+F10** abre el menú de la carta, desde el que también puedes jugar, descartar, pedir ayuda, ordenar la mano o mostrar solo las cartas jugables.
+- **Shift+F10** abre el menú de la carta, desde el que también puedes jugar, descartar, pedir ayuda, ordenar la mano, mostrar solo las cartas jugables o abrir **Más acciones del juego**. Cada acción dice su tecla.
 - **Espacio** roba, **Enter** juega la carta enfocada y **Suprimir** propone descartarla. Si una acción necesita una decisión, se abrirá un diálogo con las opciones.
 
 ### Saber cómo va la partida

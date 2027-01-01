@@ -152,6 +152,36 @@
 	margin-bottom: 16px;
 }
 
+/* The other cards that can go with a discard: each row is its checkbox, wide enough for a finger. */
+.hand-discard-more {
+	margin: 0;
+	padding: 4px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	color: var(--text);
+}
+
+.hand-discard-more legend {
+	padding: 0 6px;
+	font-weight: 600;
+}
+
+.hand-discard-more label {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	margin: 0;
+	font-weight: 400;
+}
+
+.hand-discard-more input {
+	flex: 0 0 auto;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+}
+
 .game-dialog .dialog-buttons {
 	display: flex;
 	flex-wrap: wrap;

@@ -120,8 +120,8 @@ export function registerStatusKeys(element: HTMLElement, deps: StatusKeysDeps): 
 	whileAModalDialogHasTheKeyboard(answer);
 	const say = (text: string | null): void => { if (text) deps.announce(text); };
 	return [
-		{ actionKey: 'statusMine', labelKey: 'game.help_cmd_status_mine', run: () => say(statusOf('mine')) },
-		{ actionKey: 'statusRivals', labelKey: 'game.help_cmd_status_rivals', run: () => say(statusOf('rivals')) },
+		{ actionKey: 'statusMine', shortcut: 's', labelKey: 'game.help_cmd_status_mine', run: () => say(statusOf('mine')) },
+		{ actionKey: 'statusRivals', shortcut: 'shift+s', labelKey: 'game.help_cmd_status_rivals', run: () => say(statusOf('rivals')) },
 	];
 }
 
@@ -158,6 +158,7 @@ export function registerPileStatusKey(element: HTMLElement, deps: PileStatusKeyD
 	whileAModalDialogHasTheKeyboard(answer);
 	return {
 		actionKey: `pile-${letter}`,
+		shortcut: letter,
 		labelKey: deps.descKey,
 		run: () => {
 			const text = deps.read();

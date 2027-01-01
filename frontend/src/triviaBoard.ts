@@ -318,16 +318,17 @@ export class TriviaBoard {
 		const board = this.board();
 		const queries: BoardQuery[] = [
 			{ actionKey: 'question', labelKey: 'game.actions.trivia_question', run: () => this.announceQuestion() },
-			{ actionKey: 'statusMine', labelKey: 'game.help_cmd_trivia_wedges_mine', run: () => this.announceMyWedges() },
-			{ actionKey: 'statusRivals', labelKey: 'game.help_cmd_trivia_wedges_rivals', run: () => this.announceRivalWedges() },
+			{ actionKey: 'statusMine', shortcut: 's', labelKey: 'game.help_cmd_trivia_wedges_mine', run: () => this.announceMyWedges() },
+			{ actionKey: 'statusRivals', shortcut: 'shift+s', labelKey: 'game.help_cmd_trivia_wedges_rivals', run: () => this.announceRivalWedges() },
 		];
 		return [
 			...(board && this.moveOptions.length ? [{
+				actionKey: 'destinations',
 				label: t(this.deps, 'trivia_choose_destination'),
 				submenu: { items: this.moveOptions.map(node => ({ label: this.optionLabel(board, node), onSelect: () => { this.pickAt(node); } })) },
 			}] : []),
 			this.mySquareItem(),
-			...(board ? placeItems(t(this.deps, 'actions.focus_pieces'), this.occupiedNodes(),
+			...(board ? placeItems('pieces', t(this.deps, 'actions.focus_pieces'), this.occupiedNodes(),
 				node => this.squareName(board, node), node => this.visit(node)) : []),
 			...queryItems(queries, this.deps.tSync),
 		];

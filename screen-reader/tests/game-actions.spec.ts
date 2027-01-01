@@ -314,3 +314,65 @@ test('assembly hand: NVDA hears the order by system', async ({ page, nvda }) => 
 	await nvda.press('Enter');
 	expect(await heard(nvda)).toContain('sorted by system');
 });
+
+test('assembly discard: NVDA hears that more cards can go, marks one, and hears how many went', async ({ page, nvda }) => {
+	await startBotMatch(page, 'galactic-workshop');
+	await readerOn(page, nvda);
+	const card = page.locator('.hand-card').first();
+	await card.focus();
+	const question = page.locator('.dialog-confirm');
+	const confirm = question.getByRole('button', { name: 'Discard' });
+	const asked = await heardDuring(nvda, async () => {
+		await page.keyboard.press('Delete');
+		await expect(confirm).toBeFocused();
+	});
+	expect(asked).toMatch(/you can mark up to 2 more cards/);
+
+	const box = question.getByRole('checkbox').last();
+	expect(await heardDuring(nvda, () => box.focus())).toMatch(/check ?box.*not checked/);
+	await nvda.press('Space');
+	await expect(box).toBeChecked();
+
+	const discarded = await heardDuring(nvda, async () => {
+		await confirm.focus();
+		await page.keyboard.press('Enter');
+		await expect(question).toBeHidden();
+	});
+	expect(discarded).toContain('you discard 2 cards face-down');
+});
+
+test('card menu: NVDA hears the key of an entry, the way to the game and the return to the card', async ({ page, nvda }) => {
+	await startBotMatch(page, 'four-colours');
+	await readerOn(page, nvda);
+	const card = page.locator('.hand-card:not(.hand-card--info)').first();
+	const name = (await card.getAttribute('aria-label'))!.split('.')[0].toLowerCase();
+	await card.focus();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Shift+F10');
+	const play = page.locator('.hand-context-menu [role="menuitem"]', { hasText: 'Play' }).first();
+	await expect(play).toBeFocused();
+	expect(await heard(nvda)).toMatch(/play.*enter/);
+
+	const more = page.locator('.hand-context-menu [role="menuitem"]', { hasText: 'More game actions' });
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('End');
+	await expect(more).toBeFocused();
+	expect(await heard(nvda)).toContain('more game actions');
+	await nvda.press('Enter');
+	const status = page.locator('.popup-menu [role="menuitem"]', { hasText: 'Announce your status' });
+	await expect(status).toBeVisible();
+
+	// Escape goes back to the card, and from there the key of an entry answers with the menu open.
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('Escape');
+	await expect(card).toBeFocused();
+	expect(await heard(nvda)).toContain(name);
+	await nvda.press('Shift+F10');
+	await nvda.press('End');
+	await nvda.press('Enter');
+	await expect(status).toBeVisible();
+	await nvda.clearSpokenPhraseLog();
+	await nvda.press('s');
+	await expect(card).toBeFocused();
+	expect(await heard(nvda)).toMatch(/cards/);
+});

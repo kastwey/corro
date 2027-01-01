@@ -261,8 +261,8 @@ export class ExplodingBoard {
 
 		this.queries = [
 			...status, piles,
-			{ actionKey: 'nope', labelKey: 'game.help_cmd_exploding_nope', run: () => this.jumpToNope() },
-			{ actionKey: 'pair', labelKey: 'game.help_cmd_exploding_pair', run: () => this.jumpToPair() },
+			{ actionKey: 'nope', shortcut: 'n', labelKey: 'game.help_cmd_exploding_nope', run: () => this.jumpToNope() },
+			{ actionKey: 'pair', shortcut: 'p', labelKey: 'game.help_cmd_exploding_pair', run: () => this.jumpToPair() },
 		];
 		this.built = true;
 	}

@@ -63,7 +63,7 @@ When a round ends and the match goes on, a screen opens with everybody's points.
 ### Your hand
 
 - **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the first and last. **Right Arrow** enters a card's actions, and **Escape** moves back or returns to the hand.
-- **Shift+F10** opens the card menu to play it, ask for help, sort the hand or show only playable cards. **Shift+F1** opens the focused card's help directly.
+- **Shift+F10** opens the card menu to play it, ask for help, sort the hand, show only playable cards or open **More game actions**. Each action says its key. **Shift+F1** opens the focused card's help directly.
 - **Enter** plays the focused card. **Space** draws; after drawing a playable card, press it again to keep the card and pass.
 
 ### Finding cards and checking the table

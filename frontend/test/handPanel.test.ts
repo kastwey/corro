@@ -707,9 +707,9 @@ test('Shift+F10 menu: sorting and card display are separate radio submenus', () 
 	assert.ok(document.querySelector('.hand-context-menu'), 'context menu opened');
 	assert.equal(document.querySelector('.hand-context-menu')?.parentElement, items[0], 'in its own card');
 
-	// Root: play, discard, and one submenu for each independent radio choice.
+	// Root, each with its key: play, discard, and one submenu for each independent radio choice.
 	assert.deepEqual(entries().map(mi => mi.textContent), [
-		'game.hand_play', 'game.hand_discard', 'game.hand_sort_group',
+		'game.hand_playgame.key_enter', 'game.hand_discardgame.key_delete', 'game.hand_sort_group',
 		'game.hand_playability_group',
 	]);
 	const sortGroup = entries().find(mi => mi.textContent === 'game.hand_sort_group')!;
@@ -782,7 +782,7 @@ test('discarding via the menu goes through the SAME modal confirmation', () => {
 	items[0].focus();
 	key(items[0], 'F10', { shiftKey: true });
 	const discardItem = Array.from(document.querySelectorAll<HTMLElement>('.hand-context-menu [role="menuitem"]'))
-		.find(mi => mi.textContent === 'game.hand_discard')!;
+		.find(mi => mi.textContent!.startsWith('game.hand_discard'))!;
 	discardItem.click();
 	assert.deepEqual(discarded, []);
 	assert.ok(confirmDialog(), 'the yes/no dialog opened from the menu');
@@ -1011,13 +1011,63 @@ test('touch: where the browser has an actions rotor, the card points at its own 
 	const proto = (globalThis as any).window.HTMLElement.prototype;
 	Object.defineProperty(proto, 'ariaActionsElements', { configurable: true, get: () => [] });
 	try {
-		const { faces } = touchHand();
-		const linked = faces()[0].getAttribute('aria-actions')!.split(' ').map(id => document.getElementById(id)!);
-		assert.deepEqual(linked.map(b => b.dataset.focusId), ['play', 'discard']);
-		assert.ok(linked.every(b => rows()[0].contains(b)));
+		const opened: HTMLElement[] = [];
+		const { faces } = touchHand({
+			openGameActions: card => { opened.push(card); },
+			multiSelect: { validate: () => ({ ok: true }), submit: () => {} },
+		});
+		const linked = () => faces()[0].getAttribute('aria-actions')!.split(' ').map(id => document.getElementById(id)!);
+		const entries = () => {
+			faces()[0].dispatchEvent(new (globalThis as any).window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+			const labels = [...document.querySelectorAll('.hand-context-menu button')].map(b => b.textContent);
+			key(document.querySelector<HTMLElement>('.hand-context-menu button')!, 'Escape');
+			return labels;
+		};
+		// The rule: what the menu of a card has is in its rotor, and the other way round.
+		const expectSame = () => assert.deepEqual([...linked().map(b => b.textContent), 'game.actions.close_menu'], entries());
+		expectSame();
+		assert.deepEqual(linked().map(b => b.textContent),
+			['game.hand_play', 'game.hand_discard', 'game.hand_multi_toggle', 'game.actions.more']);
+		const more = linked().at(-1)!;
+		assert.equal(more.getAttribute('aria-hidden'), 'true');
+		assert.equal(more.tabIndex, -1);
+		more.click();
+		assert.deepEqual(opened, [faces()[0]], 'the focus can come back to this card');
+
+		linked().find(b => b.textContent === 'game.hand_multi_toggle')!.click();
+		assert.equal(linked().length, 5, 'sending the marked cards is there as well');
+		expectSame();
 	} finally {
 		delete proto.ariaActionsElements;
 	}
+});
+
+test('the menu of a card says the key of each entry, which works there too, and leads to the actions of the game', () => {
+	const opened: HTMLElement[] = [];
+	document.getElementById('mount')!.innerHTML = '';
+	panel = new HandPanel();
+	panel.init(document.getElementById('mount')!, {
+		getCards: () => cards, onPlay: c => { played.push(c.id); }, onDiscard: c => { discarded.push(c.id); },
+		announce: text => { announced.push(text); }, t: k => k, openGameActions: card => { opened.push(card); },
+		shortcutText: { play: 'p', discard: 'x' },
+	});
+	const menu = () => document.querySelector<HTMLElement>('.hand-context-menu');
+	const open = () => { rows()[0].focus(); key(rows()[0], 'F10', { shiftKey: true }); return [...menu()!.querySelectorAll<HTMLElement>('button')]; };
+	const entries = open();
+	assert.deepEqual(entries.slice(0, 2).map(b => b.getAttribute('aria-keyshortcuts')), ['Enter', 'Delete']);
+	assert.equal(entries.at(-1)!.textContent, 'game.actions.more', 'without "Close menu": there is an Escape key');
+	entries.at(-1)!.click();
+	assert.deepEqual(opened, [rows()[0]]);
+	assert.equal(menu(), null);
+
+	const again = open();
+	again.at(-1)!.focus();
+	key(again.at(-1)!, 'Enter'); // it belongs to the entry under the focus, not to "Play"
+	assert.deepEqual(played, []);
+	key(again.at(-1)!, 'Delete');
+	assert.ok(confirmDialog(), 'the key of the entry');
+	assert.equal(menu(), null);
+	dialogButton('common.cancel').click();
 });
 
 test('touch: every order and display of the hand is behind one button', () => {

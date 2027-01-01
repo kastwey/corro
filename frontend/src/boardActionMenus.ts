@@ -11,8 +11,10 @@ export function lastAnnouncementsItem(
 	history: readonly string[], say: (text: string) => void, t: Translate,
 ): PopupMenuItem {
 	const label = t('game.actions.last_announcements');
-	if (history.length === 0) return { label, disabled: true, reason: t('game.history_empty') };
+	const actionKey = 'lastAnnouncements';
+	if (history.length === 0) return { actionKey, label, disabled: true, reason: t('game.history_empty') };
 	return {
+		actionKey,
 		label,
 		submenu: {
 			items: history.slice(-LAST_ANNOUNCEMENTS).reverse().map(text => ({ label: text, onSelect: () => say(text) })),
@@ -23,7 +25,8 @@ export function lastAnnouncementsItem(
 /** The floating questions that were left open to look at the board. An auction has an action of its own. */
 export function openDialogItems(doc: Document, t: Translate): PopupMenuItem[] {
 	return Array.from(doc.querySelectorAll<HTMLElement>('dialog[open][data-modal="false"]:not(.auction-dialog)'))
-		.map(dialog => ({
+		.map((dialog, index) => ({
+			actionKey: `dialog-${index}`,
 			label: t('game.actions.back_to_dialog', { title: dialog.querySelector('.dialog-title')?.textContent?.trim() ?? '' }),
 			onSelect: () => { enterDialog(dialog); },
 		}));
@@ -76,16 +79,22 @@ export class BoardActionMenus {
 		}
 	}
 
-	open(anchor: HTMLElement, opener: HTMLElement, label: string, items = this.getItems(anchor, opener), onCancel?: () => void): void {
+	/** What an anchor offers has a new name: say it in its rotor as well. */
+	refresh(anchor: HTMLElement): void {
+		if (!popupMenu.isOpenFor(anchor)) this.links.get(anchor)?.sync(this.getItems(anchor, anchor));
+	}
+
+	/** `section` is one part of the menu, opened on its own: its entries answer for themselves. */
+	open(anchor: HTMLElement, opener: HTMLElement, label: string, items = this.getItems(anchor, opener), onCancel?: () => void, section = false): void {
 		if (popupMenu.isOpenFor(anchor)) return;
 		const linkedActions = this.links.get(anchor);
-		linkedActions?.sync(items);
+		linkedActions?.sync(this.getItems(anchor, opener));
 		const now = (key: string) => this.getItems(anchor, opener).find(item => item.actionKey === key);
 		popupMenu.open({
-			ariaLabel: label, anchor, linkedActions, announce: this.announce,
+			ariaLabel: label, anchor, linkedActions: section ? undefined : linkedActions, announce: this.announce,
 			onCancel,
 			reflectAnchorExpansion: anchor.hasAttribute('aria-expanded'),
-			items: items.map(item => item.actionKey
+			items: items.map(item => item.actionKey && !section
 				? {
 					...item,
 					get disabled() { return now(item.actionKey!)?.disabled; },
@@ -105,6 +114,9 @@ export class BoardActionMenus {
 		const item = this.getItems(anchor, opener).find(item => item.actionKey === key);
 		if (!item || item.disabled) {
 			if (item?.reason) this.announce(item.reason);
+		} else if (item.submenu) {
+			// The rotor has no levels: it opens this part of the menu.
+			this.open(anchor, opener, item.submenu.ariaLabel ?? item.label, item.submenu.items, undefined, true);
 		} else {
 			item.onSelect?.();
 		}

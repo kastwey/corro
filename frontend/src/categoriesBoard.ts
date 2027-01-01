@@ -233,7 +233,7 @@ export class CategoriesBoard {
 			toolbarButtonSelector: '.categories-verdict',
 			menuLabel: () => this.t('categories_answer_menu'),
 			closeLabel: () => this.deps.tSync('game.actions.close_menu'),
-			touchExit: deps.openGameActions && { label: () => this.deps.tSync('game.actions.more'), open: deps.openGameActions },
+			moreActions: deps.openGameActions && { label: () => this.deps.tSync('game.actions.more'), open: deps.openGameActions },
 			menuClass: 'categories-answer-context-menu',
 			menuItemClass: 'categories-answer-context-menu-item',
 			fallbackFocus: () => (visible(this.confirmButton) ? this.confirmButton : this.shell),
@@ -277,8 +277,8 @@ export class CategoriesBoard {
 			rivals: (gs, id) => categoriesRivalStatus(gs, id, deps.tSync),
 		});
 		this.queries = [
-			{ actionKey: 'letter', labelKey: 'game.help_cmd_categories_letter', run: () => this.sayLetter() },
-			{ actionKey: 'timer', labelKey: 'game.help_cmd_categories_timer', run: () => this.sayTimer() },
+			{ actionKey: 'letter', shortcut: 'l', labelKey: 'game.help_cmd_categories_letter', run: () => this.sayLetter() },
+			{ actionKey: 'timer', shortcut: 'r', labelKey: 'game.help_cmd_categories_timer', run: () => this.sayTimer() },
 			...status,
 		];
 	}
@@ -703,6 +703,7 @@ export class CategoriesBoard {
 		const items = this.reviewNav.getItems();
 		this.reviewNav.setRovingItem(items, Math.max(0,
 			items.findIndex(item => item.closest<HTMLElement>('.categories-answer')!.dataset.playerId === readingId)));
+		this.reviewNav.syncRotor();
 	}
 
 	/** Not a native button: its painted verdicts are beside it, and it takes its keys from here. */

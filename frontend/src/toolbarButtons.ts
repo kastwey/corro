@@ -25,6 +25,8 @@ export interface ToolbarAction {
 	/** Actions sharing a group label collapse into ONE submenu entry of the context menu,
 	 *  where they read as a radio set (aria-checked from `pressed`). */
 	group?: string;
+	/** The key that does the same from the row, which the context menu says ("shift+f1"). */
+	shortcut?: string;
 }
 
 export interface ToolbarButtonOptions {
@@ -64,6 +66,7 @@ export function reconcileToolbarButtons(
 			if (opts.labelAsAriaLabel) btn.setAttribute('aria-label', a.ariaLabel ?? a.label);
 			if (a.pressed !== undefined) btn.setAttribute('aria-pressed', String(a.pressed));
 			if (a.group) btn.dataset.menuGroup = a.group;
+			if (a.shortcut) btn.dataset.shortcut = a.shortcut;
 			btn.onclick = a.onClick;
 			return btn;
 		},
@@ -82,6 +85,8 @@ export function reconcileToolbarButtons(
 			}
 			if (a.group) btn.dataset.menuGroup = a.group;
 			else delete btn.dataset.menuGroup;
+			if (a.shortcut) btn.dataset.shortcut = a.shortcut;
+			else delete btn.dataset.shortcut;
 			// Rebind so a reused button always targets its row's current data.
 			(btn as HTMLButtonElement).onclick = a.onClick;
 		},

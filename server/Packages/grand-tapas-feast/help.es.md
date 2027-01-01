@@ -62,7 +62,7 @@ Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos d
 
 ### Tu bandeja
 
-- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú y **Escape** vuelve a la mano.
+- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú de la carta, que dice la tecla de cada acción e incluye **Más acciones del juego**, y **Escape** vuelve a la mano.
 - **Shift+F1** abre la ayuda de la tapa enfocada. **Enter** hace o cambia tu petición; mientras la elección es secreta, los demás solo oyen que ya has pedido.
 - Cuando tengas pinzas, **Ctrl+Espacio** activa la selección múltiple, **Espacio** marca dos cartas y **Enter** envía el conjunto en el orden marcado.
 
