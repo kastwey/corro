@@ -40,4 +40,49 @@ public class StaticFileCachingTests
 
 		Assert.Equal(StaticFileCaching.CacheControl, context.Response.Headers[HeaderNames.CacheControl].ToString());
 	}
+
+	[Theory]
+	[InlineData("/v/abc/lobby/index.js", "/lobby/index.js", StaticFileCaching.VersionedCacheControl)]
+	// A page left open across a deployment, or any invented version: the file, but never kept.
+	[InlineData("/v/old/lobby/index.js", "/lobby/index.js", StaticFileCaching.CacheControl)]
+	[InlineData("/lobby/index.js", "/lobby/index.js", StaticFileCaching.CacheControl)]
+	[InlineData("/v", "/v", StaticFileCaching.CacheControl)]
+	[InlineData("/v/abc", "/v/abc", StaticFileCaching.CacheControl)]
+	[InlineData("/voice/abc/x.js", "/voice/abc/x.js", StaticFileCaching.CacheControl)]
+	public void Only_what_is_asked_for_by_the_served_version_is_kept_for_good(string asked, string served, string caching)
+	{
+		var context = new DefaultHttpContext();
+		context.Request.Path = asked;
+
+		StaticFileCaching.ResolveVersionedPath(context, "abc");
+		StaticFileCaching.Prepare(context.Response);
+
+		Assert.Equal(served, context.Request.Path.Value);
+		Assert.Equal(caching, context.Response.Headers[HeaderNames.CacheControl].ToString());
+	}
+
+	[Fact]
+	public void Without_a_version_nothing_is_kept()
+	{
+		Assert.Null(StaticFileCaching.ReadVersion(new NullFileProvider()));
+		var context = new DefaultHttpContext();
+		context.Request.Path = "/v/abc/app.js";
+
+		StaticFileCaching.ResolveVersionedPath(context, null);
+		StaticFileCaching.Prepare(context.Response);
+
+		Assert.Equal("/app.js", context.Request.Path.Value);
+		Assert.Equal(StaticFileCaching.CacheControl, context.Response.Headers[HeaderNames.CacheControl].ToString());
+	}
+
+	[Theory]
+	[InlineData("/app.js", true)]
+	[InlineData("/", true)]
+	[InlineData("/api/packages/abc/i18n/es", true)]
+	[InlineData("/api/config/keymap", true)]
+	[InlineData("/api/auth/me", false)]
+	[InlineData("/api/game/ABC", false)]
+	[InlineData("/gamehub/negotiate", false)]
+	public void Nothing_personal_is_compressed(string path, bool compressed)
+		=> Assert.Equal(compressed, ResponseCompressionPolicy.Applies(path));
 }

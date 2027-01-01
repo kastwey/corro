@@ -162,7 +162,13 @@ runs a private copy when the application folder is read-only.
   certificates or connection strings.
 - Deployment is direct to the production slot. It restarts the worker and drops active
   SignalR connections. A staging-slot swap would not preserve process-local sessions.
-- Every frontend file is served with `Cache-Control: no-cache` (`StaticFileCaching`): the browser
+- The pages name their scripts, styles and locales by version, `v/<hash of the content>/app.js`
+  (`frontend/versionAssets.js`), and what is asked for by the version being served is kept by the
+  browser for good: a refresh asks for the page and the game, not for two hundred files. They also
+  list their modules with `modulepreload`, and the server compresses pages, scripts, styles and
+  public package files (`ResponseCompressionPolicy`), never the personal API nor the hub.
+- Every other frontend file, the pages first of all, is served with `Cache-Control: no-cache`
+  (`StaticFileCaching`): the browser
   keeps its copy but revalidates it on every load, and the ETag answers with a 304 when nothing
   changed. Without that header a browser applies its own heuristic lifetime — a tenth of the time
   since the file last changed — so a lobby script untouched for a month was held for days after a

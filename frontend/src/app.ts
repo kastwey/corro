@@ -226,7 +226,29 @@ function returnToBoard(): void {
 	quietly(() => board.focus());
 }
 
+async function voiceIsAvailable(): Promise<boolean> {
+	try {
+		const response = await fetch('/api/config/voice');
+		const config = response.ok ? await response.json() as { available?: boolean } : null;
+		return !!config?.available && await loadLiveKitClient();
+	} catch {
+		return false;
+	}
+}
+
+/** The engine's keymap, or null when it cannot be had: the built-in bindings stay. */
+async function loadKeymap(): Promise<Record<string, any> | null> {
+	try {
+		const response = await fetch('/api/config/keymap');
+		return response.ok ? await response.json() : null;
+	} catch {
+		return null;
+	}
+}
+
 async function initBoard() {
+	// Asked for now and read where they are needed, so that no one waits for another's round trip.
+	const keymapLoading = loadKeymap();
 	const gameActionsHeading = document.getElementById('game-actions-heading')!;
 	const gameSurfaceHeading = document.getElementById('game-surface-heading')!;
 	const touch = prefersTouchInteraction(document);
@@ -513,14 +535,9 @@ async function initBoard() {
 			onPresenceChanged: participants => playerPanel.setVoiceParticipants(participants),
 			beforeOpen: () => { if (chatPanel.isOpen()) chatPanel.closePanel(); },
 		});
-		try {
-			const response = await fetch('/api/config/voice');
-			const config = response.ok ? await response.json() as { available?: boolean } : null;
-			const available = !!config?.available && await loadLiveKitClient();
-			voicePanel.setDeploymentAvailable(available);
-		} catch {
-			voicePanel.setDeploymentAvailable(false);
-		}
+		// Never waited for: the voice library is larger than the rest of the page, and the game does
+		// not need it to start.
+		void voiceIsAvailable().then(available => voicePanel.setDeploymentAvailable(available));
 	}
 
 	/**
@@ -2896,8 +2913,7 @@ async function initBoard() {
 	// load keymap (served by the server as the single source of truth — see EngineKeymap)
 	// A missing or unreachable keymap leaves the engine defaults in place; the board is
 	// still playable, so this must never block startup.
-	try { const kmResp = await fetch('/api/config/keymap'); if (kmResp.ok) keyMap = await kmResp.json(); }
-	catch { /* keep the built-in bindings */ }
+	keyMap = await keymapLoading ?? keyMap;
 
 	// Rebuilt from every authoritative state, so the shortcuts exist as soon as the board does and
 	// survive a reconnect. `keyMap` is mutated in place because the key handler reads it live, and

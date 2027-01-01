@@ -27,6 +27,8 @@ internal class Program
 		// Register all the classic game services using our extension method
 		builder.Services.AddCorroServices(builder.Configuration);
 
+		builder.Services.AddResponseCompression(ResponseCompressionPolicy.Configure);
+
 		// Deterministic test mode for the Playwright E2E suite: scripted dice, unshuffled
 		// decks / join-order turns and in-memory persistence. Only in ASPNETCORE_ENVIRONMENT=E2E.
 		if (builder.Environment.IsEnvironment(E2EEnvName))
@@ -59,9 +61,17 @@ internal class Program
 			}
 		}
 
+		// Source files change under a development server without a new version, so nothing is kept there.
+		var assetsVersion = app.Environment.IsDevelopment() ? null : StaticFileCaching.ReadVersion(webRootFiles);
+		app.UseWhen(context => ResponseCompressionPolicy.Applies(context.Request.Path), branch => branch.UseResponseCompression());
+		app.Use((context, next) =>
+		{
+			StaticFileCaching.ResolveVersionedPath(context, assetsVersion);
+			return next(context);
+		});
 		app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = webRootFiles });
-		// Every file goes out told to revalidate (StaticFileCaching): a browser left to guess kept a
-		// deployed lobby stale for days.
+		// Every file goes out told to revalidate unless its address names its version
+		// (StaticFileCaching): a browser left to guess kept a deployed lobby stale for days.
 		app.UseStaticFiles(StaticFileCaching.Options(webRootFiles));
 
 		// UseRouting is called HERE, on purpose, and this is load-bearing.

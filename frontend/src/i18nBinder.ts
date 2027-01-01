@@ -78,7 +78,8 @@ export class I18nBinder {
 	constructor(private config: I18nConfig = {
 	defaultLanguage: 'en',
 	supportedLanguages: ['en', 'es'],
-	resourcesPath: 'i18n/locales'
+	// Beside this module, so the strings are of the same build and kept by the browser like it.
+	resourcesPath: new URL('./i18n/locales', import.meta.url).href
 	}) {}
 
 	/**
@@ -232,16 +233,16 @@ export class I18nBinder {
 	*/
 	async loadPackageResources(token: string): Promise<void> {
 	const i18next = await this.getI18next();
-	for (const lang of this.config.supportedLanguages) {
+	await Promise.all(this.config.supportedLanguages.map(async lang => {
 		try {
 		const response = await fetch(`/api/packages/${encodeURIComponent(token)}/i18n/${encodeURIComponent(lang)}`);
-		if (!response.ok) continue; // package ships no file for this language
+		if (!response.ok) return; // package ships no file for this language
 		const json = sanitizePackageTranslations(await response.json());
 		i18next.addResourceBundle(lang, 'translation', json, true /* deep merge */, true /* overwrite */);
 		} catch (error) {
 		console.debug('[i18n] package resources load failed for', lang, error);
 		}
-	}
+	}));
 	}
 
 	/**
