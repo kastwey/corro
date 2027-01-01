@@ -40,8 +40,8 @@ used to secure, operate and diagnose the service, not for advertising or profili
 
 Signing in is optional. It creates an account that stores:
 
-- An internal account identifier and an editable account display name, initially taken from the
-  profile supplied by your sign-in provider.
+- An internal account identifier. The name in your sign-in provider's profile is not stored: the
+  only name an account has is the username you choose yourself, described below.
 - The email address reported by the provider, when one is available. It is shown in your account
   settings so you can distinguish sign-in methods; Corro does not use it to match accounts.
 - For each linked sign-in method, the provider name, the opaque identifier that provider assigns to
@@ -58,12 +58,14 @@ When you take a seat while signed in, the table records your internal account id
 sign in after playing without an account, your browser can associate the seats whose credentials it
 already holds with that account. This is what lets those tables appear on another signed-in device.
 
-## Your public name, and being seen online
+## Your username, and being seen online
 
-An account can hold a **public name** — a handle such as `@kastwey` — that you choose yourself. It
-is optional: you do not need one to play, and nothing asks for one when you sign in. It is stored
-alongside your account, together with the date you last changed it, so a handle stays stable for
-thirty days at a time.
+An account can hold a **username**, such as `@kastwey`, that you choose yourself. It is the one name
+your account has: the name you sit at a table under, and the name other players find you, write to
+you and invite you by. It is optional: you do not need one to play, and nothing asks for one when
+you sign in — until you choose one, a table asks for a name exactly as it does without an account.
+It is stored alongside your account, together with the date you last changed it, so a username stays
+stable for thirty days at a time.
 
 Separately, you choose who may see you in the **list of players currently connected**:
 **nobody**, **only your friends** (the starting choice, which shows you to nobody until you accept
@@ -71,8 +73,7 @@ someone), or **everyone**. "Nobody" means nobody, your friends included.
 
 While somebody can see you, the server publishes to them:
 
-- Your **handle**. Never your account display name, which usually comes from your sign-in provider
-  and is often your real name — that is not published by this list at all.
+- Your **username**. Never your email address or anything else from your sign-in provider.
 - A coarse indication of what you are doing: in the lobby, at a table, or playing. It never names
   the table or the game you are in.
 
@@ -83,14 +84,15 @@ that reports nobody while it is full reads as broken, and this site already show
 players connected in its footer. If you would rather not be counted at all, the only way is not to
 be connected.
 
-Sitting at a table is separate from all of this. Everybody at a table sees the **public name** of
-anybody there who has one, whatever their setting above says: that setting decides who finds you
-among strangers, and the people you dealt into a game are not strangers. Your account display name
-is still not shown there either. If you would rather not be recognised at a table, do not set a
-public name — playing has never required one.
+Sitting at a table is separate from all of this. If you have a username you sit under it, and
+everybody at that table sees it whatever your setting above says: that setting decides who finds you
+among strangers, and the people you dealt into a game are not strangers. If you would rather not be
+recognised at a table, do not set a username — playing has never required one, and without one you
+type the name you want each time.
 
-A handle you stop using is not immediately given to somebody else, so nobody can take a name your
-friends know and appear as you.
+Nobody else can sit at a table under your username, and a username you stop using is not immediately
+given to somebody else, so nobody can take a name your friends know and appear as you. This means
+the server answers "that name is taken" to somebody who tries to sit under a username in use.
 
 An account also carries the **unlock codes** for hidden boards you have entered, so a board unlocked
 on one device is there on the next. They are stored as typed, normalized; they are not credentials —
@@ -108,7 +110,7 @@ From the list of players connected you can ask somebody to be friends. Asking st
 the relationship between the two accounts: which of you asked, whether it is waiting, agreed or
 refused, and when. Nothing else about you travels with it.
 
-You can only be asked by name if you have a public name AND asked to be listed, so being findable
+You can only be asked by name if you have a username AND asked to be listed, so being findable
 stays a decision you make. The server answers the same way to an unknown name and to somebody who
 chose not to be listed, so the request page cannot be used to test which names exist.
 
@@ -128,15 +130,15 @@ lists of people who were friends with you.
 
 ## Invitations to a table
 
-Anybody at a table with room can ask you to it by your public name, and you can ask to be let into a
+Anybody at a table with room can ask you to it by your username, and you can ask to be let into a
 table a friend of yours is sitting at. Who may ask YOU is the same setting that decides who may
 message you: an invitation is an interruption too, and two settings meaning nearly the same thing is
 a way to be quietly wrong about one of them.
 
-An invitation is stored ON that table, not in a mailbox: your public name, who asked, and when. That
+An invitation is stored ON that table, not in a mailbox: your username, who asked, and when. That
 is what lets it survive a reload and reach you if you were away. It also means it expires on its
 own — when the table fills, starts, or is deleted, it goes with it, and nothing has to remember to
-tidy up. The same is true of a request to join, which stores your public name on the table you
+tidy up. The same is true of a request to join, which stores your username on the table you
 knocked on.
 
 Everybody at that table can see who has been asked and who is asking. Nobody outside it can. Turning
@@ -144,7 +146,7 @@ an invitation down erases it and tells the table nothing beyond its disappearanc
 
 ## Private messages
 
-You can write to other players from the lobby by naming them with "@" and their public name. Who
+You can write to other players from the lobby by naming them with "@" and their username. Who
 may write to YOU is your own choice, in the same three steps: nobody, only your friends (the
 starting choice), or anyone.
 

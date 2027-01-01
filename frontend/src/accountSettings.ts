@@ -1,4 +1,4 @@
-// accountSettings.ts — the "your account" dialog: rename, add or remove a way to sign in, erase.
+// accountSettings.ts — the "your account" dialog: choose a username, add or remove a way to sign in, erase.
 //
 // Two accessibility decisions run through the whole file:
 //
@@ -13,9 +13,9 @@
 
 import { tSync } from './i18nBinder.js';
 import {
-	AccountSession, MAX_DISPLAY_NAME_LENGTH,
+	AccountSession, MAX_USERNAME_LENGTH,
 	deleteAccount, fetchProviders, fetchSession, linkPath, providerName,
-	renameAccount, readSession, saveHandle, saveVisibility, saveMessagePolicy, unlinkProvider,
+	readSession, saveHandle, saveVisibility, saveMessagePolicy, unlinkProvider,
 	type PresenceVisibility, type MessagePolicy,
 } from './account.js';
 
@@ -69,13 +69,9 @@ function operationMessage(result: string, provider?: string): string {
 	const key = {
 		last_sign_in_method: 'account.settings.unlinkLastRefused',
 		not_linked: 'account.settings.unlinkNotLinked',
-		name_too_long: 'account.settings.nameTooLong',
 		signed_out: 'account.settings.sessionEnded',
 	}[result] ?? 'account.settings.actionFailed';
-	return tSync(key, {
-		provider: provider ? providerName(provider) : '',
-		max: MAX_DISPLAY_NAME_LENGTH,
-	});
+	return tSync(key, { provider: provider ? providerName(provider) : '' });
 }
 
 /**
@@ -127,51 +123,11 @@ export async function renderAccountSettings(
 	content.appendChild(status);
 	const setStatus = (text: string) => { status.textContent = text; };
 
-	// ── the name other players see ───────────────────────────────────────────
-
-	const nameGroup = document.createElement('div');
-	nameGroup.className = 'form-group account-settings-name';
-
-	const nameLabel = document.createElement('label');
-	nameLabel.htmlFor = 'account-name-input';
-	nameLabel.textContent = tSync('account.settings.nameLabel');
-
-	const nameInput = document.createElement('input');
-	nameInput.type = 'text';
-	nameInput.id = 'account-name-input';
-	nameInput.maxLength = MAX_DISPLAY_NAME_LENGTH;
-	nameInput.value = session.user?.displayName ?? '';
-
-	const nameHint = document.createElement('p');
-	nameHint.className = 'account-settings-hint';
-	nameHint.id = 'account-name-hint';
-	nameHint.textContent = tSync('account.settings.nameHint');
-	nameInput.setAttribute('aria-describedby', nameHint.id);
-
-	const nameSave = document.createElement('button');
-	nameSave.type = 'button';
-	nameSave.id = 'account-name-save';
-	nameSave.className = 'secondary-button';
-	nameSave.textContent = tSync('account.settings.nameSave');
-	nameSave.addEventListener('click', async () => {
-		const result = await renameAccount(fetchImpl, nameInput.value);
-		if (result === 'ok') {
-			session = await fetchSession(fetchImpl);
-			setStatus(tSync('account.settings.nameSaved'));
-			options.onChanged?.();
-			return;
-		}
-		setStatus(operationMessage(result));
-		if (result === 'signed_out') options.onSignedOut?.();
-	});
-
-	nameGroup.append(nameLabel, nameInput, nameHint, nameSave);
-	content.appendChild(nameGroup);
-
-	// ── the public name, and whether it is published ─────────────────────────
+	// ── the username ─────────────────────────────────────────────────────────
 	//
-	// Two separate decisions on purpose. The handle is what strangers can see; the display name
-	// above is usually a real name imported from the provider and is NEVER published by the list.
+	// The ONE name an account has: what its owner sits at a table as, and what they are found,
+	// written to and invited by. There is deliberately no second, free-form name beside it — two
+	// fields both meaning "what other people call you" was a question nobody could answer.
 
 	const handleGroup = document.createElement('div');
 	handleGroup.className = 'form-group account-settings-handle';
@@ -184,7 +140,7 @@ export async function renderAccountSettings(
 	handleInput.type = 'text';
 	handleInput.id = 'account-handle-input';
 	handleInput.autocomplete = 'off';
-	handleInput.maxLength = 20;
+	handleInput.maxLength = MAX_USERNAME_LENGTH;
 	handleInput.value = session.user?.handle ?? '';
 
 	const handleHint = document.createElement('p');

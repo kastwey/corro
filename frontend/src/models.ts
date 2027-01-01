@@ -50,12 +50,6 @@ export interface LobbyPlayer {
    * be friends" only where the request could actually be accepted.
    */
   hasAccount?: boolean;
-  /**
-   * The public name of the account holding this seat, when there is one. Shown to everybody at the
-   * table: it is a name chosen to be public, and the people you dealt into a game are not the
-   * strangers the presence setting is about.
-   */
-  handle?: string | null;
   joinedAt: string;
 }
 

@@ -44,8 +44,8 @@ mantener y diagnosticar el servicio, no con fines publicitarios ni para elaborar
 
 Iniciar sesión es opcional. Al hacerlo se crea una cuenta que guarda:
 
-- Un identificador interno y un nombre de perfil editable, tomado inicialmente del perfil que
-  proporcione el proveedor de inicio de sesión.
+- Un identificador interno. El nombre que figura en el perfil de tu proveedor de inicio de sesión
+  no se guarda: el único nombre de una cuenta es el nombre de usuario que eliges tú, descrito abajo.
 - La dirección de correo comunicada por el proveedor, si está disponible. Se muestra en los ajustes
   de tu cuenta para que puedas distinguir los métodos de acceso; Corro no la utiliza para identificar
   una cuenta ni para vincular cuentas entre sí.
@@ -64,10 +64,12 @@ Si inicias sesión después de haber jugado sin cuenta, el navegador puede asoci
 plazas cuyas credenciales ya conserva. Así pueden aparecer esas mesas en otro dispositivo donde
 hayas iniciado sesión.
 
-## Tu nombre público y aparecer conectado
+## Tu nombre de usuario y aparecer conectado
 
-Una cuenta puede tener un **nombre público** — un identificador como `@kastwey` — que eliges tú. Es
-opcional: no hace falta para jugar y no se pide al iniciar sesión. Se guarda junto a tu cuenta, con
+Una cuenta puede tener un **nombre de usuario**, como `@kastwey`, que eliges tú. Es el único nombre
+de tu cuenta: con él te sientas en las mesas, y por él te encuentran, te escriben y te invitan otros
+jugadores. Es opcional: no hace falta para jugar y no se pide al iniciar sesión; mientras no elijas
+uno, cada mesa te pide un nombre igual que si no tuvieras cuenta. Se guarda junto a tu cuenta, con
 la fecha en que lo cambiaste por última vez, de modo que un nombre se mantiene estable durante
 treinta días seguidos.
 
@@ -77,8 +79,8 @@ mundo**. "Nadie" significa nadie, tus amigos incluidos.
 
 Mientras alguien pueda verte, el servidor le publica:
 
-- Tu **nombre público**. Nunca el nombre de tu cuenta, que suele venir de tu proveedor de acceso y a
-  menudo es tu nombre real: esa lista no lo publica en ningún caso.
+- Tu **nombre de usuario**. Nunca tu dirección de correo ni ningún otro dato de tu proveedor de
+  acceso.
 - Una indicación aproximada de qué estás haciendo: en el lobby, en una mesa o jugando. Nunca dice en
   qué mesa ni en qué partida.
 
@@ -89,14 +91,16 @@ posibilidades. Se publica igualmente porque una sala que dice que no hay nadie e
 estropeada, y este sitio ya muestra en el pie el número de jugadores conectados. Si prefieres no
 aparecer ni en el recuento, la única forma es no estar conectado.
 
-Sentarse a una mesa es aparte de todo esto. En una mesa, todos ven el **nombre público** de quien lo
-tenga, diga lo que diga el ajuste anterior: ese ajuste decide quién te encuentra entre desconocidos,
-y las personas con las que estás jugando no lo son. El nombre de tu cuenta tampoco se muestra allí.
-Si prefieres que no te reconozcan en una mesa, no pongas nombre público: jugar nunca lo ha
-requerido.
+Sentarse a una mesa es aparte de todo esto. Si tienes nombre de usuario te sientas con él, y todos
+los de esa mesa lo ven diga lo que diga el ajuste anterior: ese ajuste decide quién te encuentra
+entre desconocidos, y las personas con las que estás jugando no lo son. Si prefieres que no te
+reconozcan en una mesa, no pongas nombre de usuario: jugar nunca lo ha requerido, y sin él escribes
+cada vez el nombre que quieras.
 
-Un nombre público que dejas de usar no se entrega de inmediato a otra persona, para que nadie pueda
-tomar un nombre que tus amistades conocen y hacerse pasar por ti.
+Nadie más puede sentarse a una mesa con tu nombre de usuario, y un nombre de usuario que dejas de
+usar no se entrega de inmediato a otra persona, para que nadie pueda tomar un nombre que tus
+amistades conocen y hacerse pasar por ti. Esto implica que el servidor responde «ese nombre está
+cogido» a quien intente sentarse con un nombre de usuario en uso.
 
 La cuenta lleva también los **códigos de desbloqueo** de tableros ocultos que hayas introducido, de
 modo que un tablero desbloqueado en un dispositivo está en el siguiente. Se guardan tal cual se
@@ -115,7 +119,7 @@ Desde la lista de jugadores conectados puedes pedir amistad a alguien. Pedirla g
 registro de la relación entre las dos cuentas: quién la pidió, si está pendiente, aceptada o
 rechazada, y cuándo. No viaja contigo ningún otro dato.
 
-Solo pueden pedírtela por tu nombre si tienes un nombre público Y has pedido aparecer en la lista,
+Solo pueden pedírtela por tu nombre si tienes un nombre de usuario Y has pedido aparecer en la lista,
 de modo que ser localizable sigue siendo una decisión tuya. El servidor responde igual ante un
 nombre inexistente que ante alguien que eligió no aparecer, así que esa página no sirve para
 averiguar qué nombres existen.
@@ -136,15 +140,15 @@ estos registros, incluidos los que están en las listas de quienes eran amigos t
 
 ## Invitaciones a una mesa
 
-Cualquiera que esté en una mesa con sitio puede invitarte por tu nombre público, y tú puedes pedir
+Cualquiera que esté en una mesa con sitio puede invitarte por tu nombre de usuario, y tú puedes pedir
 entrar en la mesa donde esté sentado un amigo tuyo. Quién puede pedírtelo a TI lo decide el mismo
 ajuste que dice quién puede escribirte: una invitación también es una interrupción, y tener dos
 ajustes que significan casi lo mismo es la forma de equivocarse en uno sin enterarse.
 
-Una invitación se guarda EN esa mesa, no en un buzón: tu nombre público, quién la hizo y cuándo. Eso
+Una invitación se guarda EN esa mesa, no en un buzón: tu nombre de usuario, quién la hizo y cuándo. Eso
 es lo que le permite sobrevivir a una recarga y alcanzarte si estabas ausente. También hace que
 caduque sola: cuando la mesa se llena, empieza o se borra, la invitación se va con ella y nadie tiene
-que acordarse de limpiar. Lo mismo vale para una petición de entrada, que guarda tu nombre público en
+que acordarse de limpiar. Lo mismo vale para una petición de entrada, que guarda tu nombre de usuario en
 la mesa a cuya puerta llamaste.
 
 Todos los de esa mesa ven a quién se ha invitado y quién está pidiendo entrar. Nadie de fuera. Al
@@ -152,7 +156,7 @@ rechazar una invitación se borra, y a la mesa no se le dice nada más allá de 
 
 ## Mensajes privados
 
-Desde el lobby puedes escribir a otros jugadores nombrándolos con "@" y su nombre público. Quién
+Desde el lobby puedes escribir a otros jugadores nombrándolos con "@" y su nombre de usuario. Quién
 puede escribirte a TI lo eliges tú, en los mismos tres pasos: nadie, solo tus amigos (la opción de
 partida) o cualquiera.
 

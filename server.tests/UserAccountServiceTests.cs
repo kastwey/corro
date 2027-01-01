@@ -23,8 +23,7 @@ public class UserAccountServiceTests
 	private static ExternalIdentity Identity(
 		string issuer = AuthProviders.Google,
 		string subject = "1234567890",
-		string? displayName = "Ana",
-		string? email = "ana@example.com") => new(issuer, subject, displayName, email);
+		string? email = "ana@example.com") => new(issuer, subject, email);
 
 	// ── first sign-in ────────────────────────────────────────────────────────
 
@@ -36,7 +35,6 @@ public class UserAccountServiceTests
 		var user = await service.SignInAsync(Identity(), Now);
 
 		Assert.NotEmpty(user.UserId);
-		Assert.Equal("Ana", user.DisplayName);
 		Assert.Equal("ana@example.com", user.Email);
 		Assert.Equal(Now, user.CreatedAtUtc);
 		var identity = Assert.Single(user.Identities);
@@ -174,30 +172,17 @@ public class UserAccountServiceTests
 	// ── profile handling ─────────────────────────────────────────────────────
 
 	[Fact]
-	public async Task A_provider_name_the_player_has_since_edited_is_not_overwritten()
+	public async Task An_account_has_no_name_until_its_owner_chooses_a_username()
 	{
-		var (service, repo) = NewService();
-		var created = await service.SignInAsync(Identity(displayName: "Ana"), Now);
-		await repo.UpsertUserAsync(created with { DisplayName = "Ana la Roja" });
-
-		var user = await service.SignInAsync(Identity(displayName: "Ana"), Now.AddDays(1));
-
-		Assert.Equal("Ana la Roja", user.DisplayName);
-	}
-
-	[Theory]
-	[InlineData(null)]
-	[InlineData("")]
-	[InlineData("   ")]
-	public async Task A_provider_that_supplies_no_name_leaves_it_null_for_the_client_to_localize(string? name)
-	{
-		// Storing an English placeholder here would freeze it into the database and show it to
-		// Spanish players; the client renders the localized fallback instead.
+		// Nothing is taken from the provider profile: the only name an account ever has is the
+		// username its owner picks, so a fresh account has none and a table asks for one as usual.
 		var (service, _) = NewService();
 
-		var user = await service.SignInAsync(Identity(displayName: name), Now);
+		var user = await service.SignInAsync(Identity(), Now);
 
-		Assert.Null(user.DisplayName);
+		Assert.Null(user.Handle);
+		Assert.DoesNotContain(
+			typeof(UserDocument).GetProperties(), property => property.Name == "DisplayName");
 	}
 
 	[Fact]
@@ -205,9 +190,8 @@ public class UserAccountServiceTests
 	{
 		var (service, _) = NewService();
 
-		var user = await service.SignInAsync(Identity(displayName: "  Ana  ", email: " ana@example.com "), Now);
+		var user = await service.SignInAsync(Identity(email: " ana@example.com "), Now);
 
-		Assert.Equal("Ana", user.DisplayName);
 		Assert.Equal("ana@example.com", user.Email);
 	}
 
@@ -361,80 +345,6 @@ public class UserAccountServiceTests
 		var result = await service.UnlinkIdentityAsync("erased", AuthProviders.Google);
 
 		Assert.Equal(UnlinkOutcome.AccountNotFound, result.Outcome);
-	}
-
-	// ── renaming ─────────────────────────────────────────────────────────────
-
-	[Fact]
-	public async Task Renaming_sets_the_name_other_players_see()
-	{
-		var (service, _) = NewService();
-		var account = await service.SignInAsync(Identity(displayName: "Ana"), Now);
-
-		var renamed = await service.RenameAsync(account.UserId, "  Ana la Roja  ");
-
-		Assert.Equal("Ana la Roja", renamed!.DisplayName);
-	}
-
-	[Fact]
-	public async Task A_rename_survives_the_next_sign_in()
-	{
-		// The provider keeps sending its own version of the name; it must not win.
-		var (service, _) = NewService();
-		var account = await service.SignInAsync(Identity(displayName: "Ana"), Now);
-		await service.RenameAsync(account.UserId, "Ana la Roja");
-
-		var next = await service.SignInAsync(Identity(displayName: "Ana"), Now.AddDays(1));
-
-		Assert.Equal("Ana la Roja", next.DisplayName);
-	}
-
-	[Theory]
-	[InlineData(null)]
-	[InlineData("")]
-	[InlineData("   ")]
-	public async Task Clearing_the_name_returns_to_the_localized_placeholder(string? blank)
-	{
-		// Storing "" would render as an empty label; null is what makes the client fall back.
-		var (service, _) = NewService();
-		var account = await service.SignInAsync(Identity(displayName: "Ana"), Now);
-
-		var renamed = await service.RenameAsync(account.UserId, blank);
-
-		Assert.Null(renamed!.DisplayName);
-	}
-
-	[Fact]
-	public async Task Renaming_an_account_that_no_longer_exists_yields_nothing()
-	{
-		var (service, _) = NewService();
-
-		Assert.Null(await service.RenameAsync("erased", "Ana"));
-	}
-
-	[Fact]
-	public void A_name_a_player_typed_is_rejected_when_too_long_rather_than_truncated()
-	{
-		// They can fix it, and silently shortening what somebody typed is surprising.
-		var limit = UserAccountService.MaxDisplayNameLength;
-
-		Assert.True(UserAccountService.IsValidDisplayName(new string('a', limit)));
-		Assert.True(UserAccountService.IsValidDisplayName($"  {new string('a', limit)}  "));
-		Assert.True(UserAccountService.IsValidDisplayName(null));
-		Assert.False(UserAccountService.IsValidDisplayName(new string('a', limit + 1)));
-	}
-
-	[Fact]
-	public async Task A_name_a_provider_supplied_is_truncated_rather_than_rejected()
-	{
-		// The player cannot correct what the provider sent, so refusing it would just block their
-		// sign-in over a cosmetic field.
-		var (service, _) = NewService();
-		var overlong = new string('a', UserAccountService.MaxDisplayNameLength + 20);
-
-		var user = await service.SignInAsync(Identity(displayName: overlong), Now);
-
-		Assert.Equal(UserAccountService.MaxDisplayNameLength, user.DisplayName!.Length);
 	}
 
 	// ── erasure ──────────────────────────────────────────────────────────────

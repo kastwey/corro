@@ -233,7 +233,7 @@ class UnifiedLobbyUI {
 				this.listenForPeople();
 				void this.refreshInvitations();
 			}
-			this.useAccountName(session.user?.displayName ?? null);
+			this.useAccountName(session.user?.handle ?? null);
 			// One after the other: each may rewrite the whole account document.
 			void accessibility.sync(fetch, this.carryUnlockCodes(session).then(() => session));
 			// Read once on arrival so somebody who has been asked hears it from the home page,
@@ -1004,8 +1004,9 @@ class UnifiedLobbyUI {
 	}
 
 	/**
-	 * Somebody signed in has already told us their name, so the create and join forms stop asking
-	 * for it. The field is filled and hidden rather than removed, so every read, validation and
+	 * Somebody with a username has already told us their name, so the create and join forms stop
+	 * asking for it — the server seats them under it whatever is sent. Somebody signed in who has
+	 * not chosen one yet is asked like anybody else: signing in never makes sitting down harder. The field is filled and hidden rather than removed, so every read, validation and
 	 * submit path stays exactly as it was — and `required` comes off with it, or the browser would
 	 * refuse to submit a form containing a required field nobody can reach.
 	 *
@@ -1023,19 +1024,12 @@ class UnifiedLobbyUI {
 			const notice = getElement(noticeId);
 			if (!group || !input || !notice) continue;
 
-			// A seat's name is shorter than an account's — twenty against forty — so the account
-			// name has to be cut to fit. Without this a player whose name is merely long could not
-			// create a table AT ALL: the field they would have shortened is hidden, and the only
-			// sign was a validation error about a name they were never shown.
-			const seatName = known
-				? name!.trim().slice(0, input.maxLength > 0 ? input.maxLength : name!.length)
-				: '';
+			const seatName = known ? name!.trim() : '';
 
 			group.hidden = known;
 			input.required = !known;
 			if (known) input.value = seatName;
 			notice.hidden = !known;
-			// Says the name that will actually be used, cut and all, rather than the one on file.
 			notice.textContent = known
 				? i18nBinder.tSync('lobby.playingAs', { name: seatName })
 				: '';

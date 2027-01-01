@@ -8,7 +8,7 @@ import { setupDom, installFakeI18next } from './helpers/dom.js';
 import {
 	parseSession, parseProviders, signInPath, linkPath, providerName, signedInText,
 	fetchSession, fetchProviders, signOut, initAccountBar, SIGNED_OUT,
-	unlinkProvider, renameAccount, deleteAccount, MAX_DISPLAY_NAME_LENGTH,
+	unlinkProvider, deleteAccount, MAX_USERNAME_LENGTH,
 } from '../src/account.js';
 
 /**
@@ -46,7 +46,7 @@ const SIGNED_IN_BODY = {
 	signedIn: true,
 	user: {
 		userId: 'u1',
-		displayName: 'Ana',
+		handle: 'Ana',
 		email: 'ana@example.com',
 		identities: [{ issuer: 'google', email: 'ana@example.com' }],
 	},
@@ -58,7 +58,7 @@ test('parseSession reads a signed-in payload', () => {
 	const session = parseSession(SIGNED_IN_BODY);
 	assert.equal(session.signedIn, true);
 	assert.equal(session.user?.userId, 'u1');
-	assert.equal(session.user?.displayName, 'Ana');
+	assert.equal(session.user?.handle, 'Ana');
 	assert.deepEqual(session.user?.identities, [{ issuer: 'google', email: 'ana@example.com' }]);
 });
 
@@ -71,9 +71,14 @@ test('parseSession treats anything unexpected as signed out', () => {
 	}
 });
 
-test('parseSession normalizes a blank name to null so the client can localize it', () => {
-	const session = parseSession({ signedIn: true, user: { userId: 'u1', displayName: '', identities: [] } });
-	assert.equal(session.user?.displayName, null);
+test('parseSession normalizes a blank username to null, and carries no other name', () => {
+	// A provider profile name a stale server might still send is not read at all: the username is
+	// the one name an account has.
+	const session = parseSession({
+		signedIn: true, user: { userId: 'u1', handle: '', displayName: 'Ana García', identities: [] },
+	});
+	assert.equal(session.user?.handle, null);
+	assert.equal('displayName' in session.user!, false);
 });
 
 test('parseSession survives an identities field that is not a list', () => {
@@ -110,13 +115,11 @@ test('providerName falls back to the slug when it has no label yet', () => {
 });
 
 test('the signed-in line reads as one sentence, with or without a name', () => {
-	// A screen reader speaks this as a single line, so it has to stay a sentence when the provider
-	// gave us no name to put in it.
-	assert.equal(
-		signedInText({ signedIn: true, user: { userId: 'u1', displayName: 'Ana', email: null, providers: [] } }),
+	// A screen reader speaks this as a single line, so it has to stay a sentence while the player
+	// has not chosen a username to put in it.
+	assert.equal(signedInText(parseSession({ signedIn: true, user: { userId: 'u1', handle: 'Ana' } })),
 		'Signed in as Ana.');
-	assert.equal(
-		signedInText({ signedIn: true, user: { userId: 'u1', displayName: null, email: null, providers: [] } }),
+	assert.equal(signedInText(parseSession({ signedIn: true, user: { userId: 'u1', handle: null } })),
 		'Signed in.');
 });
 
@@ -164,18 +167,6 @@ test('unlink posts to the provider route', async () => {
 	assert.deepEqual(calls, [{ url: '/api/auth/unlink/microsoft', method: 'POST', body: undefined }]);
 });
 
-test('rename patches the account and maps its answers', async () => {
-	const { impl, calls } = respondWith(200);
-	assert.equal(await renameAccount(impl, 'Ana la Roja'), 'ok');
-	assert.equal(calls[0].method, 'PATCH');
-	assert.equal(calls[0].url, '/api/auth/me');
-	assert.deepEqual(JSON.parse(calls[0].body!), { displayName: 'Ana la Roja' });
-
-	assert.equal(await renameAccount(respondWith(400).impl, 'x'), 'name_too_long');
-	assert.equal(await renameAccount(respondWith(401).impl, 'x'), 'signed_out');
-	assert.equal(await renameAccount(respondWith(500).impl, 'x'), 'failed');
-});
-
 test('erasing the account deletes it', async () => {
 	const { impl, calls } = respondWith(204);
 	assert.equal(await deleteAccount(impl), 'ok');
@@ -186,7 +177,6 @@ test('erasing the account deletes it', async () => {
 test('every account operation survives the network failing outright', async () => {
 	const dead = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
 	assert.equal(await unlinkProvider(dead, 'google'), 'failed');
-	assert.equal(await renameAccount(dead, 'Ana'), 'failed');
 	assert.equal(await deleteAccount(dead), 'failed');
 });
 
@@ -397,16 +387,16 @@ test('accountProviderLabels: every shipped provider slug is named in both locale
 	}
 });
 
-test('the name length cap matches the one the server enforces', () => {
+test('the username length cap matches the one the server enforces', () => {
 	// The client uses it as the field's maxlength and the server rejects anything longer. If they
 	// drifted apart, a player could type a name the form accepted and the server refused.
 	const source = readFileSync(
-		join(repoRoot, '..', 'server', 'Services', 'Accounts', 'UserAccountService.cs'),
+		join(repoRoot, '..', 'server', 'Services', 'Accounts', 'PlayerHandle.cs'),
 		'utf8');
-	const declared = /MaxDisplayNameLength\s*=\s*(\d+)/.exec(source);
+	const declared = /MaxLength\s*=\s*(\d+)/.exec(source);
 
-	assert.ok(declared, 'the server declares a display-name cap');
-	assert.equal(Number(declared![1]), MAX_DISPLAY_NAME_LENGTH);
+	assert.ok(declared, 'the server declares a username cap');
+	assert.equal(Number(declared![1]), MAX_USERNAME_LENGTH);
 });
 
 test('the lobby page mounts the account control hidden, above the preferences', () => {

@@ -23,7 +23,7 @@ const online = appI18n('es').lobby.online as Record<string, string>;
 const withHandle = (template: string, handle: string) =>
 	template.replace('{{handle}}', handle);
 
-/** A signed-in player who has claimed a public name and asked to be listed. */
+/** A signed-in player who has claimed a username and asked to be listed. */
 async function listedPlayer(
 	browser: import('@playwright/test').Browser, subject: string, handle: string,
 	device?: Parameters<typeof newPlayerPage>[2],
@@ -240,21 +240,18 @@ test('somebody at your table can be asked, however they hide from the room', asy
 		.toHaveText(account.visibilitySavedNobody);
 	await closeAccountSettings(berto);
 
-	// Neither of them is asked for a name: signed in, the table uses the account's own. So the
-	// seats are named by the E2E provider's display names, not by anything typed here.
+	// Neither of them is asked for a name: each has a username, and that is what they sit under,
+	// whatever is typed here.
 	const code = await createGame(ana, 'Ana', 'snakes-and-ladders');
 	await joinGame(berto, code, 'Berto');
-	const bertoSeat = 'E2E friends-guest';
+	const bertoSeat = 'guestberto';
 
-	// Creating the table already put Ana on it, so this is the roster she is looking at. He can be
-	// asked from the seat he is sitting in, by the NAME at the table — never by the public name he
-	// keeps to himself.
+	// Creating the table already put Ana on it, so this is the roster she is looking at. His
+	// username is here even though he hides from the room: that setting is about being found among
+	// strangers, and the people he is playing with are not strangers.
 	await expect(ana.locator('#table-view')).toBeVisible();
 	const bertoRow = ana.locator('.player-item', { hasText: bertoSeat });
 	await expect(bertoRow).toBeVisible();
-	// His PUBLIC name is here, even though he hides from the room: a handle is chosen to be public,
-	// and the people he is playing with are not the strangers that setting is about.
-	await expect(bertoRow).toContainText('guestberto');
 	await bertoRow
 		.getByRole('button', { name: table.askToBeFriendsOf.replace('{{name}}', bertoSeat) })
 		.click();
@@ -266,7 +263,7 @@ test('somebody at your table can be asked, however they hide from the room', asy
 	await expect(waiting).toHaveAttribute('aria-label', `hostana. ${friends.stateReceived}`);
 
 	// Nobody is offered the chance to befriend themselves.
-	const anaSeat = 'E2E friends-host';
+	const anaSeat = 'hostana';
 	const anaRow = ana.locator('.player-item', { hasText: anaSeat });
 	await expect(anaRow.getByRole('button', {
 		name: table.askToBeFriendsOf.replace('{{name}}', anaSeat),

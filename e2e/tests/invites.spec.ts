@@ -15,7 +15,7 @@ const account = appI18n('es').account.settings as Record<string, string>;
 const table = appI18n('es').table as Record<string, string>;
 const invites = appI18n('es').lobby.invites as Record<string, string>;
 
-/** A signed-in player with a public name, open to being asked by anybody. */
+/** A signed-in player with a username, open to being asked by anybody. */
 async function member(
 	browser: import('@playwright/test').Browser, subject: string, handle: string,
 	touch = false,
@@ -114,7 +114,7 @@ test('a table you are already at never asks you to join it', async ({ browser })
 	await flushAxeAudit(ana);
 });
 
-// Nobody should have to know a public name by heart to ask somebody to play — and nobody should be
+// Nobody should have to know a username by heart to ask somebody to play — and nobody should be
 // offered a name that would only be refused. The list and the field are ONE control: it opens
 // showing who is available and narrows as a name is typed.
 test('anybody connected and open to invitations can be picked from a list, and typing narrows it',

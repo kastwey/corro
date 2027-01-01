@@ -44,7 +44,7 @@ public class ExternalLoginTests
 		new(new ClaimsIdentity(claims, "TestProvider"));
 
 	[Fact]
-	public void Reads_the_subject_name_and_email()
+	public void Reads_the_subject_and_email_and_leaves_the_profile_name_behind()
 	{
 		var principal = PrincipalWith(
 			new Claim(ClaimTypes.NameIdentifier, "1234567890"),
@@ -56,8 +56,11 @@ public class ExternalLoginTests
 		Assert.NotNull(identity);
 		Assert.Equal(AuthProviders.Google, identity.Issuer);
 		Assert.Equal("1234567890", identity.Subject);
-		Assert.Equal("Ana", identity.DisplayName);
 		Assert.Equal("ana@example.com", identity.Email);
+		// The profile name is usually a real name and nothing needs it, so it is not even read:
+		// the identity has nowhere to carry one.
+		Assert.DoesNotContain(
+			typeof(ExternalIdentity).GetProperties(), property => property.Name.Contains("Name"));
 	}
 
 	[Fact]
@@ -77,15 +80,14 @@ public class ExternalLoginTests
 	}
 
 	[Fact]
-	public void A_profile_without_a_name_or_email_still_signs_in()
+	public void A_profile_without_an_email_still_signs_in()
 	{
-		// Both are optional decoration; only the subject is required.
+		// It is optional decoration; only the subject is required.
 		var principal = PrincipalWith(new Claim(ClaimTypes.NameIdentifier, "1234567890"));
 
 		var identity = ExternalLogin.FromPrincipal(principal, AuthProviders.Microsoft);
 
 		Assert.NotNull(identity);
-		Assert.Null(identity.DisplayName);
 		Assert.Null(identity.Email);
 	}
 }
