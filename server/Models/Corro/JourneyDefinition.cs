@@ -89,6 +89,13 @@ public sealed record JourneyRulesConfig
 	/// green light to start rolling). Empty = seats start free.</summary>
 	public string InitialHazard { get; init; } = "stop";
 
+	/// <summary>House rule: playing an immunity in your own turn starts another turn of yours.</summary>
+	public bool ExtraTurnOnImmunity { get; init; }
+
+	/// <summary>How long the turn waits after an attack when the next to draw is not the only one
+	/// who could answer it: drawing ends the chance of a coup fourré.</summary>
+	public int CoupWindowMillis { get; init; } = 6000;
+
 	// ── Scoring (official table; a 0 disables a bonus) ────────────────────────
 	public int PointsPerKm { get; init; } = 1;
 	public int ImmunityPoints { get; init; } = 100;

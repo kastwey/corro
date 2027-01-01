@@ -14,7 +14,7 @@ A road-trip card game: be the first to complete **exactly 1,000 kilometres**. Se
 - **Tap a card** (double-tap with VoiceOver or TalkBack) to play it. If it cannot be played, the game says why and, once you have drawn, offers to discard it. An attack that could land on several rivals asks which one.
 - **Hold a card** (double-tap and hold) for its options: play, discard, help and **More game actions**.
 - **Draw a card** is a button above your hand. With **Shake to take the default action** turned on in Settings, a shake draws too, when it is time to draw.
-- **More game actions** also draws, says your status and your rivals', and counts the deck. While a coup fourré waits for your answer, it has the way back to the question.
+- **More game actions** also draws, says your status and your rivals', and counts the deck.
 
 ## Your turn
 
@@ -30,7 +30,14 @@ A road-trip card game: be the first to complete **exactly 1,000 kilometres**. Se
 
 ## The coup fourré
 
-If you are attacked while HOLDING the matching immunity, you may answer on the spot: the attack is cancelled, you bank a big bonus **and the turn becomes yours**.
+If you are attacked while HOLDING the matching immunity, play it right away like any other card, **even when it is not your turn**. The attack is cancelled, you bank a big bonus **and the turn becomes yours**. You receive a card that replaces the immunity, and then you draw as at the start of any turn.
+
+Nobody tells you that you can: noticing it is the game. The chance ends as soon as somebody draws:
+
+- If you are the next to play, take all the time you want, until you draw.
+- If somebody else is next, the turn takes a few seconds to pass. That wait does not mean that anybody holds the immunity.
+
+If you play it later, in your turn, it protects you just the same, but without the coup fourré bonus. When the host turns on **Playing an immunity in your turn gives you another turn**, you draw and play again after playing it.
 
 ## Scoring a round
 
@@ -40,7 +47,7 @@ You start each round **stopped**: you need a Green light (or Right of way) to ge
 
 ## Team play
 
-In a team game your team shares **one car**: kilometres, hazards, immunities and points are common. Each member draws and plays **their own cards** (your hand is secret even from your partner) and turns always alternate between teams. If your team is attacked and your PARTNER holds the shield, the coup fourré is theirs.
+In a team game your team shares **one car**: kilometres, hazards, immunities and points are common. Each member draws and plays **their own cards** (your hand is secret even from your partner) and turns always alternate between teams. If your team is attacked and your PARTNER holds the shield, only they can play the coup fourré.
 
 ## Between rounds
 

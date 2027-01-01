@@ -448,7 +448,7 @@ const journeyFamily = makeCardFamily('journey', journeyStatusText, deps =>
 		draw: () => { void gameManager.journeyDraw(); },
 		play: (instanceId, targetId) => { void gameManager.journeyPlay(instanceId, targetId ?? null); },
 		discard: instanceId => gameManager.journeyDiscard(instanceId),
-		coup: (accept) => { void gameManager.journeyCoup(accept); },
+		coup: instanceId => { void gameManager.journeyCoup(instanceId); },
 	},
 	}));
 

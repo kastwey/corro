@@ -221,8 +221,9 @@ The rest of the games follow the same pattern, from the same parts:
   card somebody was asked for, or the draws an attack left.
 - **No line names a key on a phone.** A line that tells which key to press has a second wording, `<key>_touch`,
   which `touchWording()` takes on a touch screen for whatever the server announces or refuses.
-- **Who has to wait is not told what for.** While a player decides about a coup fourré, the attacker hears only that
-  somebody else has to decide: the reason would say which card that player holds.
+- **A wait must not say what a hand holds.** After an attack in the journey games the turn waits a few seconds, so
+  that a screen reader can finish the sentence and the player can find the card. It waits the same with the immunity
+  in hand or without it, and no line, label or question tells the victim that they could answer.
 - **Shake to take the default action** also rolls the die in the race and track games, and draws a card in the
   hands that have a **Draw a card** button. A shake when there is nothing to draw does nothing and says
   nothing. It never answers a pending choice, nor gives a turn away: with a drawn card to decide on, it does

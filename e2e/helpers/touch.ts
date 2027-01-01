@@ -17,7 +17,7 @@ export async function startOnPhone(browser: Browser, board: string, options: {
 	/** Two teams, dealt at the table before the match starts. */
 	teams?: boolean;
 	prepare?: (page: Page) => Promise<void>;
-} = {}): Promise<Seats> {
+} = {}): Promise<Seats & { others: Page[] }> {
 	const ana = await newPlayerPage(browser, 'es-ES', { touch: true, viewport: PHONE });
 	await options.prepare?.(ana);
 	const rest: Page[] = [];
@@ -32,7 +32,7 @@ export async function startOnPhone(browser: Browser, board: string, options: {
 		await expect(ana.locator('#table-team-panel .team-box .team-member[data-player-id]')).toHaveCount(options.players!);
 	}
 	await startGame(ana, [ana, ...rest]);
-	return { ana, berto: rest[0] };
+	return { ana, berto: rest[0], others: rest.slice(1) };
 }
 
 /** Whole on screen sideways and big enough to hit, for every match at once. */

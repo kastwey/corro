@@ -228,30 +228,39 @@ test('bomb picker: NVDA hears that leaving it hides nothing, and the draw asks a
 	await expect(page.locator('.hand-panel__draw')).toHaveText('Draw a card');
 });
 
-test('coup fourré: NVDA hears who attacked, what comes first in the hand, and the answer', async ({ page, nvda }) => {
-	// A deck of the tests: Ana holds the immunity and the bot nothing better to play than the attack.
-	await startBotMatch(page, 'coup-at-once');
+test('coup fourré: NVDA hears the attack with no hint, and then what the answer from the hand does', async ({ page, nvda }) => {
+	// A deck of the tests: Ana holds the immunity and Berto the attack. Berto is a person here, who attacks
+	// once Ana is on the next card: a bot of the tests plays within the moment the focus takes to move.
+	const berto = await startRivalMatch(page, 'coup-at-once');
 	await readerOn(page, nvda);
-	const question = page.locator('dialog.dialog-journey-coup');
-	const accept = question.getByRole('button', { name: 'Coup fourré!' });
+	const turn = page.locator('#turn-indicator .turn-indicator__name');
+	const card = (name: string, of = page) => of.locator('.hand-card', { hasText: name });
 	await page.locator('.hand-panel__draw').dispatchEvent('click');
 	await expect(page.locator('.hand-card')).toHaveCount(3);
+	await card('50 kilometres').locator('[data-focus-id="play"]').dispatchEvent('click');
+	await expect(turn).toHaveText('Berto');
+	await expect(page.locator('.hand-card')).toHaveCount(2);
+	await expect(page.locator('.hand-card:focus')).toHaveCount(1);
+	await berto.locator('.hand-panel__draw').dispatchEvent('click');
+	await expect(berto.locator('.hand-card')).toHaveCount(3);
 	const attacked = await heardDuring(nvda, async () => {
-		await page.locator('.hand-card', { hasText: '50 kilometres' }).locator('[data-focus-id="play"]').dispatchEvent('click');
-		await expect(accept).toBeFocused();
+		await card('Flat tyre', berto).locator('[data-focus-id="play"]').dispatchEvent('click');
+		await expect(turn).toHaveText('Ana');
 	});
-	expect(attacked).toContain('berto attacked you with flat tyre');
+	expect(attacked).toContain('berto attacks ana');
+	expect(attacked).toContain('flat tyre');
+	expect(attacked).not.toMatch(/immunity|coup/);
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
 
-	const refused = await heardDuring(nvda, async () => {
-		await page.locator('.hand-panel__draw').dispatchEvent('click');
-	});
-	expect(refused).toContain('answer the attack first');
-
+	const answer = card('Solid wheel').first();
+	await answer.focus();
 	const answered = await heardDuring(nvda, async () => {
-		await accept.dispatchEvent('click');
-		await expect(question).toBeHidden();
+		await page.keyboard.press('Enter');
+		await expect(answer).toHaveCount(0);
 	});
 	expect(answered).toContain('you cancel berto');
+	expect(answered).toContain('you replace the immunity with');
+	expect(answered).toContain('now draw to start your turn');
 });
 
 test('drawn card: NVDA hears that it waits for an answer, and my status says so again', async ({ page, nvda }) => {

@@ -50,6 +50,7 @@ public static class HouseRuleCatalog
 		["journeyStackHazards"] = (r, v) => r with { StackHazards = v.GetBoolean() },
 		// 0 disables the bonus, like every scoring field.
 		["journeyAllImmunitiesBonus"] = (r, v) => r with { AllImmunitiesBonus = v.GetInt32() },
+		["journeyExtraTurnOnImmunity"] = (r, v) => r with { ExtraTurnOnImmunity = v.GetBoolean() },
 	};
 
 	/// <summary>Whether the engine knows this JOURNEY rule code.</summary>

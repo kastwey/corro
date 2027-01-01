@@ -7,7 +7,7 @@ namespace CorroServer.Services.Commands;
 
 /// <summary>
 /// Turn flow of the journey family, on top of the pure <see cref="JourneyRulebook"/>:
-/// draw → play or discard, the coup fourré interrupt, the hand-end scoring + redeal, and the
+/// draw → play or discard, the coup fourré out of turn, the hand-end scoring + redeal, and the
 /// match end. The SERVER owns the voice, with one secrecy rule: a PUBLIC card identity
 /// (played/discarded) is announced as its own NameKey line right after the action sentence —
 /// the two-line pattern of the property deck — while the PRIVATE draw identity goes ToPlayer
@@ -163,14 +163,6 @@ public static class JourneyTurnFlow
 			}
 		}
 
-		// The coup window is the VICTIM's secret: telling anyone else they hold the shield
-		// would leak their hand. (Outside the switch: themed attacks pause the game too.)
-		if (result.CoupOffered && journey.PendingCoup is { } coup)
-		{
-			await context.Announcer.ToPlayer(coup.VictimId, "game.journey_coup_offer",
-				VisualNarrativeVars.Add(new(), "milestone", targetPlayerId: coup.VictimId));
-		}
-
 		// The moment that matters at the table: a remedy/immunity that clears your LAST
 		// stopper puts you back on the road — say so ("Rolling!"), not just the card.
 		if (wasStopped && !JourneyRulebook.IsStopped(seat, runtime.Catalog))
@@ -187,9 +179,19 @@ public static class JourneyTurnFlow
 			await EndHandAsync(context, result.HandComplete ? player : null, random);
 			return new JourneyActionResponse { Action = "play", HandEnded = true, TurnEnded = true };
 		}
-		if (result.CoupOffered)
+		if (MustHoldTurn(context))
 		{
-			// The game pauses on the victim's decision; the turn advances when they answer.
+			journey.OpenAttack!.HeldSince = DateTime.UtcNow;
+			return new JourneyActionResponse { Action = "play", TurnEnded = false };
+		}
+		if (card.Type == "immunity" && runtime.Rules.ExtraTurnOnImmunity && CanAct(journey, player.Id))
+		{
+			journey.HasDrawn = false;
+			await context.Announce("game.journey_extra_turn", VisualNarrativeVars.Add(new()
+			{
+				["player"] = player.Name,
+				["actorId"] = player.Id,
+			}, "detail", targetPlayerId: player.Id, tone: "gain"));
 			return new JourneyActionResponse { Action = "play", TurnEnded = false };
 		}
 		await EndJourneyTurnAsync(context);
@@ -238,7 +240,7 @@ public static class JourneyTurnFlow
 		return new JourneyActionResponse { Action = "discard", TurnEnded = true };
 	}
 
-	public static async Task<ServerResponse> ResolveCoupAsync(JourneyCoupCommand command, Player player, GameContext context)
+	public static async Task<ServerResponse> CoupAsync(JourneyCoupCommand command, Player player, GameContext context)
 	{
 		var journey = context.GameState.Journey;
 		if (journey == null)
@@ -246,60 +248,59 @@ public static class JourneyTurnFlow
 			return new ErrorResponse { Message = "Not a journey game", Code = "WRONG_FAMILY" };
 		}
 
+		var attackerId = journey.OpenAttack?.AttackerId; // captured before the rulebook clears it
 		var runtime = context.Family<JourneyRuntime>();
-		var pending = journey.PendingCoup; // captured before the rulebook clears it
-		var result = JourneyRulebook.ResolveCoup(journey, player.Id, command.Accept, runtime.Catalog);
+		var result = JourneyRulebook.Coup(journey, player.Id, command.InstanceId, runtime.Catalog);
 		if (!result.Ok)
 		{
 			return new ErrorResponse { Message = result.ReasonKey ?? "no coup", Code = "JOURNEY_NO_COUP" };
 		}
 
-		if (result.Accepted && pending != null)
+		await context.Announce("game.journey_coup", VisualNarrativeVars.Add(new()
 		{
-			var attacker = context.GameState.Players.FirstOrDefault(p => p.Id == pending.AttackerId);
-			await context.Announce("game.journey_coup", VisualNarrativeVars.Add(new()
-			{
-				["player"] = player.Name,
-				["attacker"] = attacker?.Name ?? string.Empty,
-				["actorId"] = player.Id,
-			}, "milestone", player.Id, pending.AttackerId, tone: "gain"));
-			var immunity = JourneyRulebook.SeatOf(journey, player.Id).Immunities.LastOrDefault();
-			if (immunity != null && runtime.Catalog.GetValueOrDefault(immunity) is { } card)
-			{
-				await context.Announce(card.NameKey,
-					VisualNarrativeVars.Add(new() { ["actorId"] = player.Id }, "detail"));
-			}
+			["player"] = player.Name,
+			["attacker"] = context.GameState.Players.FirstOrDefault(p => p.Id == attackerId)?.Name ?? string.Empty,
+			["actorId"] = player.Id,
+		}, "milestone", player.Id, attackerId, tone: "gain"));
+		await context.Announce(result.Card!.NameKey,
+			VisualNarrativeVars.Add(new() { ["actorId"] = player.Id }, "detail"));
 
-			if (result.Replacement is { } replacement)
-			{
-				await WhisperDrawnAsync(player, replacement, context);
-			}
-
-			// The classic reward: the turn passes to the coup's author — unless the coup
-			// played their LAST card with a dry pile (no replacement): a cardless turn
-			// would deadlock, so the skip applies here too.
-			journey.HasDrawn = false;
-			context.GameState.CurrentTurn = player.Id;
-			await SkipCardlessPlayersAsync(context);
-			var current = context.Helper.GetCurrentPlayer();
-			if (current != null)
-			{
-				await context.Announce("game.turn_of", new() { ["player"] = current.Name, ["actorId"] = current.Id });
-			}
-
-			return new JourneyActionResponse { Action = "coup", TurnEnded = true };
+		// Two cards arrive one after the other, this one and the turn's own draw, so the line says
+		// which one this is. Its name is the player's alone, like any other draw.
+		if (result.Replacement is { } replacement)
+		{
+			var drawn = runtime.Catalog.GetValueOrDefault(replacement.CardId);
+			await context.Announcer.ToPlayer(player.Id,
+				journey.DrawPile.Count > 0 ? "game.journey_coup_refill" : "game.journey_coup_refill_last",
+				VisualNarrativeVars.Add(new()
+				{
+					["card"] = drawn?.NameKey ?? replacement.CardId,
+					["actorId"] = player.Id,
+				}, "card-draw", targetPlayerId: player.Id, cardId: replacement.CardId, cardType: drawn?.Type));
 		}
 
-		// Declined: silently (announcing it would reveal the shield they chose to keep).
-		// The attacker's paused turn now ends the ordinary way.
-		await EndJourneyTurnAsync(context);
+		// The coup may have played the last card of the hand, with a dry pile.
+		if (JourneyRulebook.HandOver(journey, runtime.Rules))
+		{
+			await EndHandAsync(context, completer: null, context.Random);
+			return new JourneyActionResponse { Action = "coup", HandEnded = true, TurnEnded = true };
+		}
+
+		// The classic reward: the turn passes to the coup's author, whose turn starts from its draw.
+		journey.HasDrawn = false;
+		context.GameState.CurrentTurn = player.Id;
+		await SkipCardlessPlayersAsync(context);
+		if (context.Helper.GetCurrentPlayer() is { } current)
+		{
+			await context.Announce("game.turn_of", new() { ["player"] = current.Name, ["actorId"] = current.Id });
+		}
+
 		return new JourneyActionResponse { Action = "coup", TurnEnded = true };
 	}
 
 	// ── Shared pieces ─────────────────────────────────────────────────────────
 
-	/// <summary>Family + interrupt gate: journey commands (except the coup answer) are
-	/// rejected while a coup decision is pending.</summary>
+	/// <summary>Family + wait gate: the attacker has already played while the turn is held.</summary>
 	private static ErrorResponse? Gate(GameContext context, out JourneyState journey)
 	{
 		journey = context.GameState.Journey!;
@@ -308,9 +309,9 @@ public static class JourneyTurnFlow
 			return new ErrorResponse { Message = "Not a journey game", Code = "WRONG_FAMILY" };
 		}
 
-		if (journey.PendingCoup != null)
+		if (journey.OpenAttack?.HeldSince != null)
 		{
-			return new ErrorResponse { Message = "A coup fourré is pending", Code = "RESOLVE_COUP_FIRST" };
+			return new ErrorResponse { Message = "The attack can still be answered", Code = "ATTACK_CAN_BE_ANSWERED" };
 		}
 
 		return null;
@@ -332,23 +333,24 @@ public static class JourneyTurnFlow
 
 	/// <summary>
 	/// Go on after <paramref name="leaver"/> left (their cards are already on the discards): close
-	/// the coup window that waited on them, end a hand that nobody can play any more, and pass the
-	/// turn when it was theirs or when the attack they had to answer was all that held it.
+	/// the attack nobody can answer any more, end a hand that nobody can play any more, and pass the
+	/// turn when it was theirs or when that attack was all that held it.
 	/// </summary>
 	public static async Task ContinueWithoutAsync(Player leaver, GameContext context)
 	{
 		var journey = context.GameState.Journey!;
 		var turnIsOver = context.GameState.CurrentTurn == leaver.Id;
-		if (journey.PendingCoup is { } coup)
+		if (journey.OpenAttack is { } attack)
 		{
-			if (coup.VictimId == leaver.Id || coup.AttackerId == leaver.Id)
+			var held = attack.HeldSince != null;
+			if (!Answerers(context, attack).Any())
 			{
-				journey.PendingCoup = null; // the silent decline: the hazard stays where it fell
-				turnIsOver = true;
+				journey.OpenAttack = null; // the hazard stays where it fell
+				turnIsOver |= held;
 			}
-			else
+			else if (held && !turnIsOver)
 			{
-				return; // somebody else still has to answer
+				return; // it can still be answered, and the timer passes the turn
 			}
 		}
 
@@ -362,9 +364,56 @@ public static class JourneyTurnFlow
 		}
 	}
 
+	/// <summary>Who could answer the attack, as far as the table knows: everybody in the attacked
+	/// seat who is still playing and has cards, whatever those cards are.</summary>
+	private static IEnumerable<string> Answerers(GameContext context, OpenJourneyAttack attack)
+		=> JourneyRulebook.SeatOf(context.GameState.Journey!, attack.VictimId).Members
+			.Where(m => m.Hand.Count > 0 && context.GameState.Players.Any(p => p.Id == m.PlayerId && p.Status == PlayerStatus.Active))
+			.Select(m => m.PlayerId);
+
+	/// <summary>
+	/// Whether the turn has to wait after the play just made. The chance to answer an attack ends
+	/// with the next draw, so somebody quick would take it away before a screen reader has finished
+	/// the sentence. There is no wait when the only one who could answer is also the next to draw.
+	/// </summary>
+	private static bool MustHoldTurn(GameContext context)
+		=> context.GameState.Journey!.OpenAttack is { } attack
+			&& Answerers(context, attack).Any(id => id != NextToAct(context));
+
+	/// <summary>Who takes the turn after the current player, without passing it.</summary>
+	private static string? NextToAct(GameContext context)
+	{
+		var players = context.GameState.Players;
+		var current = players.FindIndex(p => p.Id == context.GameState.CurrentTurn);
+		return Enumerable.Range(1, players.Count)
+			.Select(step => players[(current + step) % players.Count])
+			.FirstOrDefault(p => p.Status == PlayerStatus.Active && CanAct(context.GameState.Journey!, p.Id))?.Id;
+	}
+
+	/// <summary>Whether a turn of this player could do anything: a card to draw, or one to play.</summary>
+	private static bool CanAct(JourneyState journey, string playerId)
+		=> journey.DrawPile.Count > 0 || JourneyRulebook.MemberOf(journey, playerId).Hand.Count > 0;
+
+	/// <summary>The wait for an answer is over: the turn passes. The attack can still be answered
+	/// until whoever has the turn now draws. Fired by the window timer, and directly by tests.</summary>
+	public static async Task<ServerResponse> ReleaseTurnAsync(GameContext context)
+	{
+		if (context.GameState.Journey?.OpenAttack is { HeldSince: { } since } attack
+			&& ReactionWindowService.Expired(since, context.Family<JourneyRuntime>().Rules.CoupWindowMillis, DateTime.UtcNow))
+		{
+			attack.HeldSince = null;
+			await EndJourneyTurnAsync(context);
+		}
+		return new JourneyActionResponse { Action = "release", TurnEnded = true };
+	}
+
 	private static async Task EndJourneyTurnAsync(GameContext context)
 	{
 		context.GameState.Journey!.HasDrawn = false;
+		if (context.GameState.Journey.OpenAttack is { } attack)
+		{
+			attack.HeldSince = null;
+		}
 		context.Helper.NextTurn();
 		await SkipCardlessPlayersAsync(context);
 		var next = context.Helper.GetCurrentPlayer();
@@ -397,8 +446,7 @@ public static class JourneyTurnFlow
 				return;
 			}
 
-			var member = journey.Seats.SelectMany(s => s.Members).FirstOrDefault(m => m.PlayerId == current.Id);
-			if (member == null || member.Hand.Count > 0)
+			if (CanAct(journey, current.Id))
 			{
 				return;
 			}
@@ -531,9 +579,16 @@ public class JourneyDiscardHandler : PlayerCommandHandler<JourneyDiscardCommand>
 		=> JourneyTurnFlow.DiscardAsync(command, player, context, context.Random);
 }
 
-/// <summary>Journey: the victim's coup fourré answer (out of turn).</summary>
+/// <summary>Journey: an attack answered with its immunity, in turn or out of it.</summary>
 public class JourneyCoupHandler : PlayerCommandHandler<JourneyCoupCommand>
 {
 	protected override Task<ServerResponse> HandleAsync(JourneyCoupCommand command, Player player, GameContext context)
-		=> JourneyTurnFlow.ResolveCoupAsync(command, player, context);
+		=> JourneyTurnFlow.CoupAsync(command, player, context);
+}
+
+/// <summary>Journey: the turn held after an attack passes.</summary>
+public class JourneyReleaseTurnHandler : ICommandHandler<JourneyReleaseTurnCommand>
+{
+	public Task<ServerResponse> HandleAsync(JourneyReleaseTurnCommand command, GameContext context)
+		=> JourneyTurnFlow.ReleaseTurnAsync(context);
 }

@@ -320,12 +320,19 @@ public record JourneyDiscardCommand : GameCommand
 	public required string InstanceId { get; init; }
 }
 
-/// <summary>Journey family: answer the coup fourré window. NOT turn-bound — the VICTIM
-/// answers out of turn; the handler validates they are the pending coup's victim.</summary>
+/// <summary>Journey family: answer the last attack with the immunity against it (a coup fourré).
+/// NOT turn-bound: the handler checks that the attack is still open and hit the player's seat.</summary>
 public record JourneyCoupCommand : GameCommand
 {
 	public override string Type => "JOURNEY_COUP";
-	public required bool Accept { get; init; }
+	public required string InstanceId { get; init; }
+}
+
+/// <summary>Journey family: the wait for an answer to an attack is over, so the turn passes. Fired
+/// by the server's window timer (not a player), so it is never turn-bound.</summary>
+public record JourneyReleaseTurnCommand : GameCommand
+{
+	public override string Type => "JOURNEY_RELEASE_TURN";
 }
 
 /// <summary>Assembly family: play a card. Targeting depends on the card: attacks and the

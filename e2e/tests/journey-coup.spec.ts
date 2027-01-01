@@ -1,6 +1,7 @@
 // journey-coup.spec.ts — an attack with two rivals to choose from, and the coup fourré that answers
-// it, on the fixture deck "coup-at-once" (see fixtures/packages): Ana holds the immunity, Berto the
-// attack, and nobody has to wait for a green light.
+// it from the hand, on the fixture deck "coup-at-once" (see fixtures/packages): Ana holds the
+// immunity, Berto the attack, nobody has to wait for a green light, and an immunity played in one's
+// own turn gives another one.
 
 import { test, expect } from '../helpers/test';
 import type { Page } from '../helpers/test';
@@ -14,15 +15,15 @@ import {
 
 const BOARD = 'coup-at-once';
 const cards = packageI18n(BOARD, 'es').cards;
+const WAIT = 'Espera un momento: todavía se puede responder al ataque';
 
 test.beforeEach(async () => { await resetDice(); });
 
 const card = (page: Page, name: string) => page.locator('.hand-card', { hasText: name }).first();
-const question = (page: Page) => page.locator('dialog.dialog-journey-coup');
 const heard = (page: Page): Promise<string[]> => page.evaluate(() => (window as any).__announcements ?? []);
 
-test('on a phone: the victim is chosen by the card, and the coup can be left, found again and played', async ({ browser }, testInfo) => {
-	const { ana, berto } = await startOnPhone(browser, BOARD, { players: 3 });
+test('on a phone: the victim is chosen by the card, and the immunity answers out of turn, with no hint', async ({ browser }, testInfo) => {
+	const { ana, berto, others: [carla] } = await startOnPhone(browser, BOARD, { players: 3 });
 	await ana.locator('.hand-panel__draw').tap();
 	await expect(ana.locator('.hand-card')).toHaveCount(3);
 	await card(ana, cards.distance_25).locator('.hand-card__main').tap();
@@ -49,39 +50,28 @@ test('on a phone: the victim is chosen by the card, and the coup can be left, fo
 	await entry(berto, 'Ana').tap();
 	await expect(berto.locator('.hand-card')).toHaveCount(2);
 
-	// ── The question says who and with what, and is read from its first line. ──
-	await expect(question(ana)).toBeVisible();
-	const body = question(ana).locator('p');
-	await expect(body).toHaveText(spoken('es', 'journey_coup_body', { attacker: 'Berto', card: cards.flat_tyre }));
-	await expect(body).toBeFocused();
-	await expectAnnouncement(ana, /¡Berto ataca a Ana!/);
-	await expectTargets(question(ana).getByRole('button'), 44);
-	await reviewThemes(ana, testInfo, 'touch-journey-coup');
-
-	// The attacker is told to wait, and not what for.
-	await forgetAnnouncements(berto);
+	// The one who attacked has played, and hears that the table waits. It says nothing of a hand.
 	await card(berto, cards.distance_25).locator('.hand-card__main').tap();
-	await expectAnnouncement(berto, /Espera: antes tiene que decidir otra persona/);
-	expect((await heard(berto)).join(' ')).not.toMatch(/golpe bajo|inmunidad/i);
+	await expectSpoken(berto, WAIT);
 
-	// ── The question can be left to look at the hand, which says what comes first. ──
-	await card(ana, cards.solid_wheel).locator('.hand-card__main').press('Enter');
-	await expectSpoken(ana, labels.journey_coup_pending);
-	await expect(question(ana)).toBeVisible();
-	await moreActions(ana).tap();
+	// ── Ana hears the attack and nothing else: whether to answer is hers to notice. ──
+	await expectAnnouncement(ana, /¡Berto ataca a Ana!/);
+	await expect(ana.locator('dialog[open]')).toHaveCount(0);
+	for (const page of [ana, berto, carla]) expect((await heard(page)).join(' ')).not.toMatch(/golpe bajo|inmunidad/i);
 	await flushAxeAudit(ana);
-	await entry(ana, spoken('es', 'actions.back_to_dialog', { title: labels.journey_coup_title })).tap();
-	await expect(body).toBeFocused();
-
-	await question(ana).getByRole('button', { name: labels.journey_coup_accept }).tap();
-	await expect(question(ana)).toBeHidden();
+	// Carla is next and has not drawn, so the chance is still there.
+	await card(ana, cards.solid_wheel).locator('.hand-card__main').tap();
 	await expectAnnouncement(ana, /¡GOLPE BAJO! Anulas el ataque de Berto/);
 	await expectAnnouncement(berto, /¡GOLPE BAJO! Ana anula el ataque de Berto/);
 	await expect(ana.locator('.hand-card__main:focus')).toHaveCount(1);
 	// The immunity left the hand and another card took its place, named to its owner alone.
 	await expect(card(ana, cards.solid_wheel)).toHaveCount(0);
 	await expect(ana.locator('.hand-card')).toHaveCount(2);
-	await expectAnnouncement(ana, /Robas:/);
+	await expectAnnouncement(ana, /Repones la inmunidad con .+\. Ahora roba para empezar tu turno/);
+	expect((await heard(berto)).join(' ')).not.toMatch(/Repones/);
+	await expect(ana.locator('.hand-panel__draw')).toBeVisible();
+	await ana.locator('.hand-panel__draw').tap();
+	await expect(ana.locator('.hand-card')).toHaveCount(3);
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
 });
@@ -104,18 +94,55 @@ test('with a keyboard: letting the attack pass reveals nothing, and the turn goe
 	// One rival: there is nothing to choose.
 	await card(berto, cards.flat_tyre).press('Enter');
 
-	await expect(question(ana)).toBeVisible();
-	await expect(question(ana).getByRole('button', { name: labels.journey_coup_accept })).toBeFocused();
-	await flushAxeAudit(ana);
-	await forgetAnnouncements(ana);
-	await ana.keyboard.press('ArrowDown');
-	await ana.keyboard.press('Enter');
-	await expect(question(ana)).toBeHidden();
+	// Ana is next, so the turn is hers at once; drawing is what gives the chance away.
 	await expectAnnouncement(ana, /Es tu turno/);
-	await expect(ana.locator('.hand-card:focus')).toHaveCount(1);
 	await ana.keyboard.press('s');
 	await expectAnnouncement(ana, new RegExp(`parado por ${cards.flat_tyre}`));
-	expect((await heard(berto)).join(' ')).not.toMatch(/golpe bajo|inmunidad/i);
+	await ana.keyboard.press(' ');
+	await expect(ana.locator('.hand-card')).toHaveCount(3);
+	for (const page of [ana, berto]) expect((await heard(page)).join(' ')).not.toMatch(/golpe bajo|inmunidad/i);
+
+	// The immunity still protects, without the bonus, and here it gives another turn.
+	await card(ana, cards.solid_wheel).press('Enter');
+	await expectSpoken(ana, labels.journey_extra_turn_self);
+	await expectAnnouncement(berto, /La inmunidad le da otro turno a Ana/);
+	expect((await heard(ana)).join(' ')).not.toMatch(/golpe bajo/i);
+	await ana.keyboard.press(' ');
+	await expect(ana.locator('.hand-card')).toHaveCount(3);
 	await flushAxeAudit(ana);
 	await flushAxeAudit(berto);
+});
+
+test('with three at the table: the turn waits, then passes, and the next draw ends the chance', async ({ browser }) => {
+	const [ana, berto, carla] = [await newPlayerPage(browser), await newPlayerPage(browser), await newPlayerPage(browser)];
+	const code = await createGame(ana, 'Ana', BOARD);
+	await joinGame(berto, code, 'Berto');
+	await joinGame(carla, code, 'Carla');
+	await startGame(ana, [ana, berto, carla]);
+
+	await ana.locator('#board').focus();
+	await ana.keyboard.press(' ');
+	await expect(ana.locator('.hand-card')).toHaveCount(3);
+	await card(ana, cards.distance_25).press('Enter');
+	await expectAnnouncement(berto, /Es tu turno/);
+	await berto.locator('#board').focus();
+	await berto.keyboard.press(' ');
+	await expect(berto.locator('.hand-card')).toHaveCount(3);
+	await card(berto, cards.flat_tyre).press('Enter');
+	await menu(berto).getByRole('menuitem', { name: 'Ana' }).press('Enter');
+	await expect(berto.locator('.hand-card')).toHaveCount(2);
+
+	// T says what the table waits for.
+	await carla.locator('#board').focus();
+	await carla.keyboard.press('t');
+	await expectSpoken(carla, spoken('es', 'journey_turn_held', { player: 'Berto', target: 'Ana' }));
+	await expectAnnouncement(carla, /Es tu turno/);
+	await carla.keyboard.press(' ');
+	await expect(carla.locator('.hand-card')).toHaveCount(3);
+
+	await expectAnnouncement(ana, /Carla roba/);
+	await card(ana, cards.solid_wheel).press('Enter');
+	await expectSpoken(ana, labels.journey_not_your_turn);
+	await expect(card(ana, cards.solid_wheel)).toHaveCount(1);
+	for (const page of [ana, berto, carla]) await flushAxeAudit(page);
 });

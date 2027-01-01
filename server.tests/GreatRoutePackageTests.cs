@@ -63,13 +63,13 @@ public class GreatRoutePackageTests
 	}
 
 	[Fact]
-	public async Task The_lobby_house_rules_expose_the_four_journey_codes_with_official_defaults()
+	public async Task The_lobby_house_rules_expose_the_journey_codes_with_official_defaults()
 	{
 		var def = await Loaded;
 		var rules = def.Manifest.HouseRules;
 
 		Assert.Equal(
-			new[] { "journeyTargetScore", "journeyGoalKm", "journeyStackHazards", "journeyAllImmunitiesBonus" },
+			new[] { "journeyTargetScore", "journeyGoalKm", "journeyStackHazards", "journeyAllImmunitiesBonus", "journeyExtraTurnOnImmunity" },
 			rules.Select(r => r.Id));
 		Assert.All(rules, r => Assert.True(HouseRuleCatalog.IsKnownJourney(r.Id)));
 		Assert.All(rules, r => Assert.True(r.EditableByHost));
@@ -80,6 +80,7 @@ public class GreatRoutePackageTests
 		Assert.Equal(1000, rules.Single(r => r.Id == "journeyGoalKm").Default!.Value.GetInt32());
 		Assert.False(rules.Single(r => r.Id == "journeyStackHazards").Default!.Value.GetBoolean());
 		Assert.Equal(300, rules.Single(r => r.Id == "journeyAllImmunitiesBonus").Default!.Value.GetInt32());
+		Assert.False(rules.Single(r => r.Id == "journeyExtraTurnOnImmunity").Default!.Value.GetBoolean());
 		// 0 must stay a LEGAL choice for the target score: it means "a single hand".
 		Assert.Equal(0, rules.Single(r => r.Id == "journeyTargetScore").Min);
 	}

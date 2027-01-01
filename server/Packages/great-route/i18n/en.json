@@ -6,7 +6,8 @@
     "journeyTargetScore": "Points to win the match (0: a single round)",
     "journeyGoalKm": "Kilometres to the goal",
     "journeyStackHazards": "Stack hazards on an already stopped rival",
-    "journeyAllImmunitiesBonus": "Bonus for playing all four immunities"
+    "journeyAllImmunitiesBonus": "Bonus for playing all four immunities",
+    "journeyExtraTurnOnImmunity": "Playing an immunity in your turn gives you another turn"
   },
   "tokens": {
     "car": "Car",

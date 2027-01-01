@@ -169,6 +169,8 @@ const ANNOUNCEMENT_SOUND_MAP: Readonly<Record<string, string>> = {
 	'game.journey_now_rolling': 'journey.rolling',
 	'game.journey_played_immunity': 'journey.immunity',
 	'game.journey_coup': 'journey.coup',
+	'game.journey_coup_refill': 'card.draw',
+	'game.journey_coup_refill_last': 'card.draw',
 
 	// Assembly family: attacks/specials normally speak through the PACK's themed playedKey
 	// lines (mapped in the pack's `announcements`); these engine keys cover the remedy (no

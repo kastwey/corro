@@ -8,7 +8,7 @@ import type { GameState, JourneyCardInstance, JourneySeatState } from '../src/mo
 /**
  * The journey surface: the hand renders from MY projected seat with server-mirrored
  * playability, Enter routes attacks through the victim picker (auto-target with one rival),
- * the coup dialog is state-driven and only for the victim, S speaks the shared status line,
+ * an attack is answered from the hand without any hint, S speaks the shared status line,
  * and the progress-strip cars sit at their kilometre positions (snapping under reduced
  * motion). The visual region stays aria-hidden.
  */
@@ -72,7 +72,7 @@ let boardEl: HTMLElement;
 let view: JourneyBoard;
 let played: [string, string | null | undefined][];
 let drawn: number;
-let coups: boolean[];
+let coups: string[];
 let announced: string[];
 let motionOff: boolean;
 
@@ -110,7 +110,7 @@ beforeEach(() => {
 			draw: () => { drawn++; },
 			play: (instanceId, targetId) => { played.push([instanceId, targetId]); },
 			discard: () => {},
-			coup: accept => { coups.push(accept); },
+			coup: instanceId => { coups.push(instanceId); },
 		},
 	};
 	view = new JourneyBoard(boardEl, deps);
@@ -226,37 +226,51 @@ test('an attack with a single attackable rival auto-targets them', () => {
 	assert.equal(document.querySelector('[role="menu"]'), null);
 });
 
-test('the coup dialog is state-driven, victim-only, and answers the command', () => {
-	// I am the ATTACKER: no dialog for me.
-	gs.journey!.pendingCoup = { victimId: 'r1', attackerId: 'me', hazardKind: 'stop', immunityInstanceId: '' };
-	view.update(gs);
-	assert.equal(document.querySelector('.dialog-journey-coup[open]'), null);
-	// Nor may the refusal say what is being waited for: it would tell which card the victim holds.
-	key(rows()[0], 'Enter');
-	assert.deepEqual([played, announced], [[], ['serverErrors.RESOLVE_COUP_FIRST']]);
-	announced = [];
-
-	// I am the VICTIM: the non-modal decision opens and accepting sends coup(true).
-	gs.journey!.pendingCoup = { victimId: 'me', attackerId: 'r1', hazardKind: 'stop', immunityInstanceId: 'priority#0' };
-	view.update(gs);
-	const dialog = document.querySelector<HTMLDialogElement>('.dialog-journey-coup[open]');
-	assert.ok(dialog, 'coup dialog opened for the victim');
-	assert.equal(dialog!.dataset.modal, 'false');
-	assert.equal(dialog!.querySelector('p')!.textContent, 'game.journey_coup_body(N-r1|cards.stop)', 'it says who attacked');
-	// It is the attacker's turn, but what I have to do is answer.
+test('an attack on me is answered from the hand, out of turn, with that immunity and no other card', () => {
+	gs.journey!.seats[0].members[0].hand.push({ instanceId: 'priority#0', cardId: 'priority' });
 	gs.currentTurn = 'r1';
-	key(rows()[0], 'Enter');
-	assert.deepEqual(announced, ['game.journey_coup_pending']);
-	const accept = Array.from(dialog!.querySelectorAll('button'))
-		.find(b => b.textContent === 'game.journey_coup_accept')!;
-	accept.click();
-	assert.deepEqual(coups, [true]);
-	assert.ok(document.activeElement?.closest('.hand-card'), 'answering leaves me on a card');
-
-	// Resolved on the server → the pending coup clears → the dialog closes.
-	gs.journey!.pendingCoup = null;
+	const before = rows().map(r => r.outerHTML);
+	gs.journey!.openAttack = { victimId: 'me', attackerId: 'r1', hazardKind: 'stop', heldSince: '2027-01-01T00:00:00Z' };
 	view.update(gs);
-	assert.equal(document.querySelector('.dialog-journey-coup[open]'), null);
+	// Nothing tells me that I could answer: no question, no line, no mark on a card.
+	assert.equal(document.querySelector('dialog'), null);
+	assert.deepEqual(announced, []);
+	assert.deepEqual(rows().slice(0, 2).map(r => r.outerHTML), before);
+
+	key(rows()[0], 'Enter');
+	assert.deepEqual([coups, played, announced], [[], [], ['game.journey_not_your_turn']]);
+	key(rows()[2], 'Enter');
+	assert.deepEqual([coups, played], [['priority#0'], []]);
+
+	// Once somebody draws, it is a card like any other.
+	gs.journey!.openAttack = null;
+	view.update(gs);
+	announced = [];
+	key(rows()[2], 'Enter');
+	assert.deepEqual([coups.length, announced], [1, ['game.journey_not_your_turn']]);
+});
+
+test('while the turn is held, T says what the table waits for, and I hear why I cannot act', () => {
+	assert.equal(view.announceTurn(), false);
+	const attack = { victimId: 'r1', attackerId: 'me', hazardKind: 'stop', heldSince: '2027-01-01T00:00:00Z' };
+	gs.journey!.openAttack = attack;
+	key(rows()[0], 'Enter');
+	assert.deepEqual([played, announced], [[], ['serverErrors.ATTACK_CAN_BE_ANSWERED']]);
+
+	announced = [];
+	assert.equal(view.announceTurn(), true);
+	gs.journey!.openAttack = { ...attack, victimId: 'me', attackerId: 'r1' };
+	view.announceTurn();
+	gs.journey!.openAttack = { ...attack, victimId: 'r2', attackerId: 'r1' };
+	view.announceTurn();
+	assert.deepEqual(announced, [
+		'game.journey_turn_held_self(N-me|N-r1)',
+		'game.journey_turn_held_victim(N-r1|N-me)',
+		'game.journey_turn_held(N-r1|N-r2)',
+	]);
+	// The turn has passed, with the attack still open: it is an ordinary turn.
+	gs.journey!.openAttack.heldSince = null;
+	assert.equal(view.announceTurn(), false);
 });
 
 test('S speaks the shared status line: plain «parado», named breakdowns, LIVE points', () => {

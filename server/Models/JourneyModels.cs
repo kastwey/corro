@@ -73,19 +73,22 @@ public record JourneySeatState
 }
 
 /// <summary>
-/// An attack just landed on a victim who HOLDS the matching immunity: the game pauses for
-/// their coup fourré decision (play it out of turn for the bonus — and the turn passes to
-/// them — or keep it and suffer the hazard). Persisted so a reconnecting client can
-/// re-open the choice.
+/// The last attack that landed, while it can still be answered with a coup fourré: a member of the
+/// victim's seat plays the immunity from their hand, whoever's turn it is, until the next card is
+/// drawn. It opens for EVERY attack a shield still unseen could answer and holds public facts only,
+/// so neither the state nor the pause says whether the victim holds that shield.
 /// </summary>
-public record PendingJourneyCoup
+public record OpenJourneyAttack
 {
-	public required string VictimId { get; init; }
 	public required string AttackerId { get; init; }
+	/// <summary>The attacked SEAT, by its identity (<see cref="JourneySeatState.PlayerId"/>).</summary>
+	public required string VictimId { get; init; }
 	/// <summary>The hazard kind that just landed.</summary>
 	public required string HazardKind { get; init; }
-	/// <summary>The immunity card instance in the victim's hand that can answer it.</summary>
-	public required string ImmunityInstanceId { get; init; }
+	/// <summary>When the turn started to wait for an answer, so that the next player cannot draw
+	/// over it at once. Null when it is not waiting: nobody else's draw threatens the chance, or
+	/// the wait is over and the turn has passed.</summary>
+	public DateTime? HeldSince { get; set; }
 }
 
 /// <summary>One seat's scoring breakdown for a finished hand (spoken + shown between hands).</summary>
@@ -125,8 +128,8 @@ public record JourneyState
 	/// <summary>Hand number within the match (1-based).</summary>
 	public int Round { get; set; } = 1;
 
-	/// <summary>A coup fourré decision the game is paused on, when any.</summary>
-	public PendingJourneyCoup? PendingCoup { get; set; }
+	/// <summary>The attack that can still be answered with a coup fourré, when any.</summary>
+	public OpenJourneyAttack? OpenAttack { get; set; }
 
 	/// <summary>The last finished hand's scoring (kept for reconnects while the summary shows).</summary>
 	public List<JourneyHandScore> LastHandScores { get; init; } = new();

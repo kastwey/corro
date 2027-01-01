@@ -66,10 +66,15 @@ Some turns pause on a choice. In shedding, drawing a playable card:
 3. Your client shows the drawn card announcing itself ("just drawn"); Enter plays it, Space
    keeps it (`SheddingKeep`) and passes the turn.
 
-The same shape powers journey's **coup fourré** (an out-of-turn window: the victim may
-answer even though it isn't their turn — the command is not turn-bound and the handler
-validates they own the pending coup) and race's "which piece moves?" choice. A pause is
-just state (`Pending…`) the client re-opens, so a reconnect resumes it.
+The same shape powers race's "which piece moves?" choice. A pause is just state (`Pending…`)
+the client re-opens, so a reconnect resumes it.
+
+Journey's **coup fourré** is the opposite: nobody is asked. Every attack that an unseen immunity
+could answer leaves an `OpenAttack` in the state, with public facts only, until the next draw.
+`JourneyCoup` is not turn-bound, and the handler checks that the attack is still open and hit the
+player's seat. When the next to draw is not the only one who could answer, the turn is held for
+`coupWindowMillis` first. That is a family `ReactionWindow`, timed by the same service as the
+Nope of the exploding games, and equal whether or not anybody holds the immunity.
 
 ## 3. A simultaneous draft turn
 

@@ -11,9 +11,8 @@
 //   - per-seat DASHBOARDS (km, battle state, immunities) and the table CENTRE (deck count,
 //     top discard, hand number, match scores).
 //
-// It also owns the journey dialogs: the state-driven coup fourré decision (non-modal,
-// reconnect-safe — it re-opens from PendingCoup) and the victim picker for attacks with
-// more than one legal target.
+// It also owns the victim picker for attacks with more than one legal target. A coup fourré has
+// no question of its own: the card is played from the hand, and noticing the chance is the game.
 
 import { contrastingTextColor } from './colorContrast.js';
 import type { BoardQuery } from './boardQueries.js';
@@ -24,10 +23,9 @@ import {
 	journeyCardArtHtml, journeyCardBackHtml, journeyHazardIconHtml, journeyShieldIconHtml,
 } from './journeyCardArt.js';
 import { popupMenu, type PopupMenuItem } from './popupMenu.js';
-import { dialogManager } from './dialogManager.js';
 import { escapeHtml } from './escapeHtml.js';
 import {
-	attackableRivals, canDraw, canDiscard, canPlayCard, isLimited, isStopped, journeyCardHelp,
+	answersAttack, attackableRivals, canDraw, canDiscard, canPlayCard, isLimited, isStopped, journeyCardHelp,
 	journeyCatalog, journeyMember, journeySeat, turnBlocker,
 } from './journeyRules.js';
 import {
@@ -49,7 +47,8 @@ export interface JourneyBoardDeps {
 		draw: () => void;
 		play: (instanceId: string, targetId?: string | null) => void;
 		discard: (instanceId: string) => void | Promise<void>;
-		coup: (accept: boolean) => void;
+		/** Answer the last attack with the immunity against it, in turn or out of it. */
+		coup: (instanceId: string) => void;
 	};
 }
 
@@ -222,8 +221,6 @@ export class JourneyBoard {
 	/** Hazards per seat at the LAST paint — a growth means "just hit" (the shake). */
 	/** Each seat's hazards at the previous render, to spot the exact attack that landed. */
 	private readonly lastHazards = new Map<string, string[]>();
-	/** Which pending coup the open dialog belongs to (null = none shown). */
-	private coupShownFor: string | null = null;
 
 	constructor(
 		private readonly element: HTMLElement,
@@ -239,7 +236,6 @@ export class JourneyBoard {
 		this.syncCars(gs);
 		this.applyHitEffects(gs);
 		this.hand.update();
-		this.reconcileCoupDialog(gs);
 		// The page's initial focus may have landed on the container BEFORE this family
 		// built (announcing "Board"): dive into the hand now that it exists.
 		if (firstBuild && document.activeElement === this.element) this.hand.focus();
@@ -248,6 +244,22 @@ export class JourneyBoard {
 	/** The hand is this family's home surface: board focus lands here. */
 	focusHand(): void {
 		this.hand.focus();
+	}
+
+	/** T: while the turn waits after an attack, that is what the table waits for. */
+	announceTurn(): boolean {
+		const gs = this.deps.getGameState();
+		const attack = gs?.journey?.openAttack;
+		if (!gs || !attack?.heldSince) return false;
+		const myId = this.deps.getMyPlayerId();
+		const victim = gs.journey!.seats.find(seat => seat.playerId === attack.victimId);
+		const form = attack.attackerId === myId ? '_self'
+			: victim?.members.some(m => m.playerId === myId) ? '_victim' : '';
+		this.deps.announce(this.deps.tSync(`game.journey_turn_held${form}`, {
+			player: playerName(gs, attack.attackerId),
+			target: (victim && journeyTeamName(gs, victim, this.deps.tSync)) ?? playerName(gs, attack.victimId),
+		}));
+		return true;
 	}
 
 	/** The hand keys + shared player status and D pile query, for the help. */
@@ -418,8 +430,14 @@ export class JourneyBoard {
 	private playCard(card: HandCard): void {
 		const gs = this.deps.getGameState();
 		const myId = this.deps.getMyPlayerId();
-		if (!gs || !myId || !this.canActNow(gs, myId)) return;
+		if (!gs || !myId) return;
 		const instance = journeyMember(gs, myId)?.hand.find(c => c.instanceId === card.id);
+		if (instance && answersAttack(gs, myId, instance.cardId)) {
+			this.flyCardToCentre(card.id);
+			this.deps.commands.coup(card.id);
+			return;
+		}
+		if (!this.canActNow(gs, myId)) return;
 		const def = instance ? journeyCatalog(gs).get(instance.cardId) : null;
 		if (!def) return;
 
@@ -458,54 +476,6 @@ export class JourneyBoard {
 			onClose: () => this.hand.focus(),
 			// Escape/Tab aborts the attack (the card stays in hand): say so.
 			onCancel: () => this.deps.announce(this.deps.tSync('game.pick_cancelled')),
-		});
-	}
-
-	// ── The coup fourré decision (state-driven, reconnect-safe) ───────────────
-
-	private reconcileCoupDialog(gs: GameState): void {
-		const coup = gs.journey?.pendingCoup;
-		const myId = this.deps.getMyPlayerId();
-		const key = coup?.victimId === myId ? `${coup.attackerId}:${coup.hazardKind}` : null;
-		if (key === this.coupShownFor) return;
-
-		if (key === null) {
-			if (this.coupShownFor !== null) dialogManager.closeNonModal();
-			this.coupShownFor = null;
-			return;
-		}
-
-		this.coupShownFor = key;
-		const hazard = hazardCardOf(coup!.hazardKind, journeyCatalog(gs));
-		const hazardName = hazard ? this.deps.tSync(hazard.nameKey) : coup!.hazardKind;
-		const closeAnd = (accept: boolean) => () => {
-			this.coupShownFor = null;
-			dialogManager.closeNonModal();
-			// Not through the board: on a phone it keeps a focus that comes from inside it, as this one does.
-			this.hand.focus();
-			this.deps.commands.coup(accept);
-		};
-		dialogManager.show({
-			title: this.deps.tSync('game.journey_coup_title'),
-			content: `<p>${escapeHtml(this.deps.tSync('game.journey_coup_body', {
-				attacker: playerName(gs, coup!.attackerId), card: hazardName,
-			}))}</p>`,
-			className: 'dialog-journey-coup',
-			// Non-modal like the race choice: the decision is state-driven and must be
-			// answered, but the player may go check the table first and come back.
-			modal: false,
-			buttons: [
-				{
-					label: this.deps.tSync('game.journey_coup_accept'),
-					variant: 'primary',
-					action: closeAnd(true),
-				},
-				{
-					label: this.deps.tSync('game.journey_coup_decline'),
-					variant: 'secondary',
-					action: closeAnd(false),
-				},
-			],
 		});
 	}
 

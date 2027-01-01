@@ -130,16 +130,19 @@ export function canPlayCard(gs: GameState, myId: string, cardId: string): Journe
 	}
 }
 
-/**
- * Why I cannot act at all right now, whatever the card; null when I can. The victim of a coup fourré
- * hears that they are the one to answer. The attacker hears a neutral line, because the reason would
- * say which card the victim holds.
- */
+/** Why I cannot act at all right now, whatever the card; null when I can. */
 export function turnBlocker(gs: GameState, myId: string): string | null {
-	const coup = gs.journey?.pendingCoup;
-	if (coup?.victimId === myId) return 'game.journey_coup_pending';
 	if (gs.currentTurn !== myId) return 'game.journey_not_your_turn';
-	return coup ? 'serverErrors.RESOLVE_COUP_FIRST' : null;
+	return gs.journey?.openAttack?.heldSince ? 'serverErrors.ATTACK_CAN_BE_ANSWERED' : null;
+}
+
+/** Whether this card answers the last attack with a coup fourré: the attack hit my seat, nobody has
+ *  drawn since, and the card is the immunity against it. It needs no turn. */
+export function answersAttack(gs: GameState, myId: string, cardId: string): boolean {
+	const attack = gs.journey?.openAttack;
+	const card = journeyCatalog(gs).get(cardId);
+	return !!attack && card?.type === 'immunity' && shieldsOf(card).includes(attack.hazardKind)
+		&& journeySeat(gs, myId)?.playerId === attack.victimId;
 }
 
 /** May I draw right now? (My turn, not yet drawn, cards left — the panel's Space gate.) */

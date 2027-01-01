@@ -72,6 +72,14 @@
       "step": 100,
       "editableByHost": true,
       "nameKey": "rules.journeyAllImmunitiesBonus"
+    },
+    {
+      "id": "journeyExtraTurnOnImmunity",
+      "group": "journey",
+      "type": "toggle",
+      "default": false,
+      "editableByHost": true,
+      "nameKey": "rules.journeyExtraTurnOnImmunity"
     }
   ],
   "tokens": [

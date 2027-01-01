@@ -53,12 +53,12 @@ public class CardFamilyPersistenceTests
 				},
 				DrawPile = { new JourneyCardInstance { InstanceId = "go#0", CardId = "go" } },
 				DiscardPile = { new JourneyCardInstance { InstanceId = "distance-25#1", CardId = "distance-25" } },
-				PendingCoup = new PendingJourneyCoup
+				OpenAttack = new OpenJourneyAttack
 				{
 					VictimId = "a",
 					AttackerId = "b",
 					HazardKind = "stop",
-					ImmunityInstanceId = "priority#0",
+					HeldSince = new DateTime(2026, 7, 7, 12, 0, 0, DateTimeKind.Utc),
 				},
 			},
 		};
@@ -72,7 +72,7 @@ public class CardFamilyPersistenceTests
 		Assert.Equal(new[] { "stop" }, seat.Hazards);
 		Assert.Equal("distance-25#0", Assert.Single(Assert.Single(seat.Members).Hand).InstanceId);
 		Assert.Equal("go#0", Assert.Single(back.DrawPile).InstanceId);
-		Assert.Equal("priority#0", back.PendingCoup!.ImmunityInstanceId);
+		Assert.Equal(state.Journey.OpenAttack, back.OpenAttack);
 	}
 
 	[Fact]

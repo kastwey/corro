@@ -14,7 +14,7 @@ Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros 
 - **Toca una carta** (doble toque con VoiceOver o TalkBack) para jugarla. Si no se puede jugar, el juego dice por qué y, cuando ya has robado, propone descartarla. Un ataque que puede caer en varios rivales pregunta a cuál.
 - **Mantén pulsada una carta** (doble toque y mantener) para ver sus opciones: jugar, descartar, ayuda y **Más acciones del juego**.
 - **Robar carta** es un botón encima de la mano. Con **Agitar para ejecutar la acción principal** activado en Ajustes, agitar el móvil también roba cuando toca robar.
-- **Más acciones del juego** también roba, dice cómo vas y cómo van los rivales, y cuenta el mazo. Mientras un golpe bajo espera tu respuesta, ahí está la vuelta a la pregunta.
+- **Más acciones del juego** también roba, dice cómo vas y cómo van los rivales, y cuenta el mazo.
 
 ## Tu turno
 
@@ -30,7 +30,14 @@ Un juego de cartas de carretera: sé quien primero complete **1.000 kilómetros 
 
 ## El golpe bajo
 
-Si te atacan y tienes en la mano la inmunidad que cubre ese ataque, puedes responder al instante: el ataque se anula, sumas una bonificación grande **y el turno pasa a ser tuyo**.
+Si te atacan y tienes en la mano la inmunidad que cubre ese ataque, juégala enseguida como cualquier otra carta, **aunque no sea tu turno**. El ataque se anula, sumas una bonificación grande **y el turno pasa a ser tuyo**. Recibes una carta que repone la inmunidad y después robas, como al empezar cualquier turno.
+
+Nadie te avisa de que puedes hacerlo: hay que darse cuenta. La ocasión se acaba en cuanto alguien roba:
+
+- Si el siguiente turno es el tuyo, tienes todo el tiempo que quieras, hasta que robes.
+- Si le toca a otra persona, el turno tarda unos segundos en pasar. Esa espera no quiere decir que alguien tenga la inmunidad.
+
+Si la juegas más tarde, en tu turno, te protege igual, pero sin la bonificación del golpe bajo. Si al crear la partida se activa **Jugar una inmunidad en tu turno te da otro turno**, después de jugarla vuelves a robar y a jugar.
 
 ## Puntuación de la ronda
 
@@ -40,7 +47,7 @@ Empiezas la ronda **sin poder avanzar**: necesitas un Semáforo verde (o la Prio
 
 ## Por equipos
 
-Si la partida es por equipos, tu equipo comparte **un solo coche**: kilómetros, problemas, inmunidades y puntos son comunes. Cada miembro roba y juega **sus propias cartas** (tu mano es secreta incluso para tu pareja) y los turnos se alternan siempre entre equipos. Si atacan a tu equipo y tu pareja tiene la inmunidad en la mano, el golpe bajo es suyo.
+Si la partida es por equipos, tu equipo comparte **un solo coche**: kilómetros, problemas, inmunidades y puntos son comunes. Cada miembro roba y juega **sus propias cartas** (tu mano es secreta incluso para tu pareja) y los turnos se alternan siempre entre equipos. Si atacan a tu equipo y tu pareja tiene la inmunidad en la mano, solo tu pareja puede dar el golpe bajo.
 
 ## Entre rondas
 

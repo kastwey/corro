@@ -220,6 +220,15 @@ public sealed class ExplodingFamily : IGameFamily
 
 	// ── Hidden information ────────────────────────────────────────────────────
 
+	/// <summary>The suspense in which a played action can still be cancelled.</summary>
+	public ReactionWindow? ReactionWindow(GameState state)
+		=> state.Exploding?.PendingAction is { } pending
+			? new ReactionWindow(pending.WindowStartedAt, (state.ExplodingRules ?? new ExplodingRulesConfig()).NopeWindowMillis)
+			: null;
+
+	public GameCommand? CloseReactionWindowCommand(GameState state)
+		=> new ExplodingResolveWindowCommand { PlayerId = state.CurrentTurn ?? string.Empty };
+
 	public bool HasHiddenInformation => true;
 
 	/// <summary>

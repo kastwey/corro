@@ -250,6 +250,7 @@ public static class JourneyRulebook
 		state.DrawPile.RemoveAt(state.DrawPile.Count - 1);
 		member.Hand.Add(card);
 		state.HasDrawn = true;
+		state.OpenAttack = null;
 		SyncCounts(state);
 		return new DrawResult(true, Card: card);
 	}
@@ -258,9 +259,6 @@ public static class JourneyRulebook
 		bool Ok,
 		string? ReasonKey = null,
 		JourneyCardDef? Card = null,
-		/// <summary>The hazard landed on a victim holding the matching immunity: the game
-		/// pauses on their coup fourré decision (state.PendingCoup is set).</summary>
-		bool CoupOffered = false,
 		/// <summary>The seat reached the goal: the hand is over.</summary>
 		bool HandComplete = false);
 
@@ -304,7 +302,8 @@ public static class JourneyRulebook
 			seat.PremiumPlays++;
 		}
 
-		var coupOffered = false;
+		// The next move closes the last attack, for when the pile is empty and nobody draws.
+		state.OpenAttack = null;
 		var handComplete = false;
 		switch (card.Type)
 		{
@@ -317,27 +316,14 @@ public static class JourneyRulebook
 				{
 					var kind = card.Kind ?? string.Empty;
 					target!.Hazards.Add(kind);
-					// The coup fourré window: a member of the victim SEAT holds the immunity
-					// that shields this kind. The game pauses on THAT member's decision
-					// (accept = cancel + bonus + the turn passes to them).
-					var holder = target.Members
-						.Select(m => new
-						{
-							Member = m,
-							Shield = m.Hand.FirstOrDefault(c =>
-								catalog.GetValueOrDefault(c.CardId) is { Type: "immunity" } def && Shields(def, kind)),
-						})
-						.FirstOrDefault(x => x.Shield != null);
-					if (holder != null)
+					if (ShieldMayAnswer(state, kind, catalog))
 					{
-						state.PendingCoup = new PendingJourneyCoup
+						state.OpenAttack = new OpenJourneyAttack
 						{
-							VictimId = holder.Member.PlayerId,
 							AttackerId = playerId,
+							VictimId = target.PlayerId,
 							HazardKind = kind,
-							ImmunityInstanceId = holder.Shield!.InstanceId,
 						};
-						coupOffered = true;
 					}
 					break;
 				}
@@ -367,7 +353,7 @@ public static class JourneyRulebook
 		}
 
 		SyncCounts(state);
-		return new PlayResult(true, Card: card, CoupOffered: coupOffered, HandComplete: handComplete);
+		return new PlayResult(true, Card: card, HandComplete: handComplete);
 	}
 
 	public sealed record DiscardResult(bool Ok, string? ReasonKey = null, JourneyCardDef? Card = null);
@@ -385,48 +371,54 @@ public static class JourneyRulebook
 
 		member.Hand.Remove(instance);
 		state.DiscardPile.Add(instance);
+		state.OpenAttack = null;
 		SyncCounts(state);
 		return new DiscardResult(true, Card: catalog.GetValueOrDefault(instance.CardId));
 	}
 
+	/// <summary>
+	/// Whether a shield against this kind is still unseen: in somebody's hand or in the pile. Every
+	/// card on the table and on the discards is face-up, so the answer says nothing about a hand.
+	/// </summary>
+	private static bool ShieldMayAnswer(JourneyState state, string kind, IReadOnlyDictionary<string, JourneyCardDef> catalog)
+		=> catalog.Values.Where(def => def.Type == "immunity" && Shields(def, kind)).Any(def =>
+			state.Seats.Sum(s => s.Immunities.Count(id => id == def.Id))
+				+ state.DiscardPile.Count(c => c.CardId == def.Id) < Math.Max(1, def.Count));
+
+	/// <summary>Whether this card of the player answers the open attack: it hit their seat, and the
+	/// card is an immunity against it.</summary>
+	private static bool Answers(JourneyState state, string playerId, JourneyCardInstance instance,
+		IReadOnlyDictionary<string, JourneyCardDef> catalog)
+		=> state.OpenAttack is { } attack && SeatOf(state, playerId).PlayerId == attack.VictimId
+			&& catalog.GetValueOrDefault(instance.CardId) is { Type: "immunity" } def && Shields(def, attack.HazardKind);
+
+	/// <summary>A card of this player that answers the open attack, or null.</summary>
+	public static JourneyCardInstance? AnswerOf(JourneyState state, string playerId,
+		IReadOnlyDictionary<string, JourneyCardDef> catalog)
+		=> MemberOf(state, playerId).Hand.FirstOrDefault(c => Answers(state, playerId, c, catalog));
+
 	/// <summary><c>Replacement</c> is the card drawn for the immunity just played, when the pile had one.</summary>
-	public sealed record CoupResult(bool Ok, string? ReasonKey = null, bool Accepted = false,
+	public sealed record CoupResult(bool Ok, string? ReasonKey = null, JourneyCardDef? Card = null,
 		JourneyCardInstance? Replacement = null);
 
 	/// <summary>
-	/// Resolve the pending coup fourré. Accepting cancels the hazard, plays the immunity out
-	/// of turn, counts the bonus and (officially) hands the TURN to the victim — the flow
-	/// layer moves CurrentTurn when this returns accepted. Declining leaves the hazard.
+	/// Answer the open attack with the immunity against it: the hazard is cancelled, the bonus
+	/// counted, and the card replaced from the pile. The flow layer then gives the TURN to the
+	/// player. Any other card is refused, and so is an attack that is no longer open.
 	/// </summary>
-	public static CoupResult ResolveCoup(JourneyState state, string playerId, bool accept,
+	public static CoupResult Coup(JourneyState state, string playerId, string instanceId,
 		IReadOnlyDictionary<string, JourneyCardDef> catalog)
 	{
-		var pending = state.PendingCoup;
-		if (pending == null || pending.VictimId != playerId)
+		var member = MemberOf(state, playerId);
+		var instance = member.Hand.FirstOrDefault(c => c.InstanceId == instanceId);
+		if (instance == null || !Answers(state, playerId, instance, catalog))
 		{
 			return new CoupResult(false, "game.journey_no_coup");
 		}
 
-		state.PendingCoup = null;
-		if (!accept)
-		{
-			return new CoupResult(true, Accepted: false);
-		}
-
 		var seat = SeatOf(state, playerId);
-		var member = MemberOf(state, playerId);
-		var instance = member.Hand.FirstOrDefault(c => c.InstanceId == pending.ImmunityInstanceId);
-		if (instance == null)
-		{
-			return new CoupResult(false, "game.journey_card_not_in_hand");
-		}
-
-		var card = catalog.GetValueOrDefault(instance.CardId);
-		if (card == null)
-		{
-			return new CoupResult(false, "game.journey_unknown_card");
-		}
-
+		var card = catalog[instance.CardId];
+		state.OpenAttack = null;
 		member.Hand.Remove(instance);
 		ApplyImmunity(seat, card);
 		seat.CoupFourres++;
@@ -438,7 +430,7 @@ public static class JourneyRulebook
 			state.DrawPile.RemoveAt(state.DrawPile.Count - 1);
 		}
 		SyncCounts(state);
-		return new CoupResult(true, Accepted: true, Replacement: replacement);
+		return new CoupResult(true, Card: card, Replacement: replacement);
 	}
 
 	private static void ApplyImmunity(JourneySeatState seat, JourneyCardDef card)

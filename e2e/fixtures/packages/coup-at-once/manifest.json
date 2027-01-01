@@ -22,7 +22,8 @@
     "targetScore": 0,
     "handSize": 2,
     "limitCap": 50,
-    "initialHazard": ""
+    "initialHazard": "",
+    "extraTurnOnImmunity": true
   },
   "tokens": [
     {

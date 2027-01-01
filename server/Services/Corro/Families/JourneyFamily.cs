@@ -85,6 +85,11 @@ public sealed class JourneyFamily : IGameFamily
 			throw new InvalidOperationException("journeyRules.handSize must be positive.");
 		}
 		// The initial hazard must be curable, or nobody could ever start rolling.
+		if (rules.CoupWindowMillis < 1)
+		{
+			throw new InvalidOperationException("journeyRules.coupWindowMillis must be positive.");
+		}
+
 		if (!string.IsNullOrEmpty(rules.InitialHazard)
 			&& !deck.Any(c => c.Type == "remedy" && c.Kind == rules.InitialHazard)
 			&& !deck.Any(c => c.Type == "immunity" && (c.ShieldsKinds.Contains(rules.InitialHazard) || c.Kind == rules.InitialHazard)))
@@ -279,6 +284,15 @@ public sealed class JourneyFamily : IGameFamily
 		await JourneyTurnFlow.ContinueWithoutAsync(player, context);
 	}
 
+	/// <summary>The turn held after an attack, for whoever can still answer it.</summary>
+	public ReactionWindow? ReactionWindow(GameState state)
+		=> state.Journey?.OpenAttack?.HeldSince is { } since
+			? new ReactionWindow(since, (state.JourneyRules ?? new JourneyRulesConfig()).CoupWindowMillis)
+			: null;
+
+	public GameCommand? CloseReactionWindowCommand(GameState state)
+		=> new JourneyReleaseTurnCommand { PlayerId = state.CurrentTurn ?? string.Empty };
+
 	// ── Hidden information ────────────────────────────────────────────────────
 
 	public bool HasHiddenInformation => true;
@@ -306,10 +320,6 @@ public sealed class JourneyFamily : IGameFamily
 					? member
 					: member with { Hand = new List<JourneyCardInstance>() }).ToList(),
 			}).ToList(),
-			// The pending coup names the victim's own immunity card: only they may see which.
-			PendingCoup = journey.PendingCoup is { } coup && coup.VictimId != playerId
-				? coup with { ImmunityInstanceId = string.Empty }
-				: journey.PendingCoup,
 		};
 		return state with { Journey = projected };
 	}

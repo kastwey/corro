@@ -10,7 +10,7 @@ namespace CorroServer.Tests;
 /// The per-family LEAVE folds (OnPlayerRetiredAsync, run by the shared leave flow BEFORE
 /// the turn passes): assembly returns the leaver's hand and rack to the face-down
 /// discards and stops targeting them; journey discards the member's hand, keeps the team
-/// alive while anyone remains, silently declines a coup waiting on the leaver and
+/// alive while anyone remains, closes an attack only the leaver could answer and
 /// releases the draw flag; race sends the leaver's pieces home and clears the choices
 /// and bonus chains that would otherwise freeze the game on them. (The draft fold lives
 /// with its flow in DraftTurnFlowTests.)
@@ -161,7 +161,7 @@ public class FamilyRetirementTests
 	}
 
 	[Fact]
-	public async Task Journey_a_leaver_releases_the_draw_flag_and_their_coup_window()
+	public async Task Journey_a_leaver_releases_the_draw_flag_and_the_attack_on_them()
 	{
 		var seat = new JourneySeatState
 		{
@@ -175,12 +175,12 @@ public class FamilyRetirementTests
 		});
 		state.CurrentTurn = "A"; // the leaver holds the turn and has already drawn
 		state.Journey!.HasDrawn = true;
-		state.Journey!.PendingCoup = new PendingJourneyCoup
+		state.Journey!.OpenAttack = new OpenJourneyAttack
 		{
 			VictimId = "A",
 			AttackerId = "B",
 			HazardKind = "stop",
-			ImmunityInstanceId = "priority#0",
+			HeldSince = DateTime.UtcNow,
 		};
 		var context = TestFixtures.NewContext(state);
 
@@ -188,8 +188,8 @@ public class FamilyRetirementTests
 		await GameFamilies.For("journey").OnPlayerRetiredAsync(
 			state.Players.First(p => p.Id == "A"), context);
 
-		// The silent decline: the held hazard stays where it fell, play unblocks.
-		Assert.Null(state.Journey!.PendingCoup);
+		// Nobody can answer any more: the hazard stays where it fell, play unblocks.
+		Assert.Null(state.Journey!.OpenAttack);
 		// The draw belonged to the leaver: the next player starts their turn cleanly.
 		Assert.False(state.Journey!.HasDrawn);
 	}
