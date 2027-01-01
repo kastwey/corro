@@ -18,6 +18,16 @@ existing is to present the game to a screen reader, and that shapes every decisi
   requests go out together, and the voice library never holds the game back.
 - **One responsibility per module** under `frontend/src/`. Client-side response handlers
   live in `frontend/src/commands/`; the lobby in `frontend/src/lobby/`.
+- **The lobby is a coordinator and its parts.** `lobby/index.ts` builds the page, moves between
+  its views and wires the parts together; each part owns one job and its own state, and is handed
+  what it needs from the others as a small `deps` object rather than a reference to the lobby:
+  `savedGames.ts` ("Your games": resume, reconnect, delete, leave), `createGameForm.ts` (the
+  board picker, the staged package and every control that follows it), `joinFlow.ts` (the code
+  box, invitation links, re-entry codes, the join form), `social.ts` (the account bar and
+  settings, who is online, friends, messages, invitations, presence) and `boardUnlock.ts`
+  (unlock codes). No part imports the coordinator or another part. Anything pure sits in a
+  DOM-free module beside them (`tableSizes.ts`, `accountSeat.ts`, `unreadMessages.ts`) with its
+  own unit test.
 - **CSS is modular** under `frontend/css/` (plus `frontend/styles.css` for the property
   board). No preprocessor.
 
