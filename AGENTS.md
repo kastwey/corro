@@ -139,6 +139,12 @@ something genuinely can't be covered, say so explicitly.
   is about, never "at the end, positioned later". Never reorder with CSS (`order`, `*-reverse`,
   `direction`, a positive `tabindex`): `visualOrder.test.ts` refuses it. Along a board's path the
   path is the visual order. Assert the neighbours of anything new in the DOM, not only its looks.
+- **The menu of a thing IS its actions rotor. No exceptions.** Whatever the menu of a card, a square
+  or a row offers is in its actions rotor (`aria-actions`), and the other way round, in the same
+  order; only "Close menu" is left out, since a rotor has nothing to close. Build both from one list
+  (`RovingToolbarList`, `BoardActionMenus`), never add an entry to one of them by hand, and compare
+  the two in a test. An entry that a key does as well says that key (`shortcut`), and the key works
+  with the menu open; on a touch screen no key is shown.
 - Keep the landmark tree flat (no nested regions). Every page has one top-level `main`,
   all visible content belongs to a landmark, heading levels do not skip, and dialog title
   bars use a plain `div` rather than a nested `header`. Popup menus are hosted inside the

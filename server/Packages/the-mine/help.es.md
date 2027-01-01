@@ -54,7 +54,7 @@ los atajos.
 
 ### Tu mano y tu turno
 
-- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú y **Escape** vuelve a la mano.
+- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú de la carta, que dice la tecla de cada acción e incluye **Más acciones del juego**, y **Escape** vuelve a la mano.
 - **Shift+F1** abre la ayuda de la carta enfocada. **Enter** juega esa carta y **Espacio** pica del mazo para terminar el turno.
 - Si cortas una mecha, se abre un menú para elegir dónde esconder el grisú. Si sales de él, **Espacio** vuelve a preguntarlo.
 

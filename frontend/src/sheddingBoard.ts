@@ -69,12 +69,14 @@ const SHEDDING_HAND_SORTING: HandSorting = {
 			id: 'value',
 			labelKey: 'game.hand_sort_by_value',
 			announcementKey: 'game.hand_sorted_value',
+			shortcut: current => current === 'value' ? undefined : 'shift+n',
 			compare: (a, b) => byWeightThenColour(a, b, -1),
 		},
 		{
 			id: 'valueAsc',
 			labelKey: 'game.hand_sort_by_value_asc',
 			announcementKey: 'game.hand_sorted_valueAsc',
+			shortcut: current => current === 'value' ? 'shift+n' : undefined,
 			compare: (a, b) => byWeightThenColour(a, b, 1),
 		},
 		{
@@ -83,12 +85,14 @@ const SHEDDING_HAND_SORTING: HandSorting = {
 			id: 'colour',
 			labelKey: 'game.hand_sort_by_colour',
 			announcementKey: 'game.hand_sorted_colour',
+			shortcut: () => 'shift+c',
 			compare: (a, b) => colourRank(a) - colourRank(b) || sheddingWeight(a) - sheddingWeight(b),
 		},
 		{
 			id: 'hand',
 			labelKey: 'game.hand_sort_hand',
 			announcementKey: 'game.hand_sorted_hand',
+			shortcut: () => 'shift+o',
 			compare: () => 0,
 		},
 	],
@@ -189,9 +193,9 @@ export class SheddingBoard {
 		if (!this.deps.getGameState()?.sheddingRules?.lastCardCall) return [];
 		const { commands, tSync } = this.deps;
 		return [
-			{ actionKey: 'declareLastCard', label: tSync('game.shedding_last_card_button'), onSelect: () => commands.declareLastCard() },
-			{ actionKey: 'catchLastCard', label: tSync('game.shedding_catch_button'), onSelect: () => commands.catchLastCard() },
-			{ actionKey: 'watchList', label: tSync('game.shedding_watch_button'), onSelect: () => this.announceWatch() },
+			{ actionKey: 'declareLastCard', shortcut: 'u', label: tSync('game.shedding_last_card_button'), onSelect: () => commands.declareLastCard() },
+			{ actionKey: 'catchLastCard', shortcut: 'p', label: tSync('game.shedding_catch_button'), onSelect: () => commands.catchLastCard() },
+			{ actionKey: 'watchList', shortcut: 'v', label: tSync('game.shedding_watch_button'), onSelect: () => this.announceWatch() },
 		];
 	}
 

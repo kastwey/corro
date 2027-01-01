@@ -14,7 +14,10 @@
 
 import { prefersTouchInteraction } from './browserCapabilities.js';
 import { installContextMenuTouch } from './contextMenuTouch.js';
-import { placeMenu, typeaheadMatch } from './popupMenu.js';
+import { isEntryShortcut, placeMenu, showShortcut, typeaheadMatch } from './popupMenu.js';
+
+/** Names the buttons that an actions rotor points at, unique in the page. */
+let rotorTargets = 0;
 
 // ==========================================
 // KEYBOARD NAVIGATION (pure, testable)
@@ -184,8 +187,8 @@ export interface RovingToolbarListOptions {
 	/** Naming this makes the menu one for touch as well: a long press on an item opens it, and it
 	 *  ends with this entry, since there is no Escape key to leave it. */
 	closeLabel?: () => string;
-	/** An entry before that one, for a finger: the way from an item to another menu. */
-	touchExit?: { label: () => string; open: (item: HTMLElement) => void };
+	/** An entry of the menu of an item that no button paints: the way to another menu. */
+	moreActions?: { label: () => string; open: (item: HTMLElement) => void };
 	/** Class for the context-menu container (so each host can theme it). */
 	menuClass: string;
 	/** Class for each context-menu item. */
@@ -261,6 +264,39 @@ export class RovingToolbarList {
 		if (items.length === 0) return;
 		const activeIndex = items.findIndex(it => it.tabIndex === 0);
 		this.setRovingItem(items, activeIndex >= 0 ? activeIndex : 0);
+		this.syncRotor();
+	}
+
+	/** The menu of an item is also its actions rotor, where the browser has one: the same buttons in
+	 *  the same order, except "Close menu", which closes nothing there. */
+	syncRotor(): void {
+		for (const item of this.getItems()) {
+			if (!('ariaActionsElements' in item)) return;
+			const actions = this.actionsOf(item);
+			if (actions.length > 0 && this.opts.moreActions) actions.push(this.rotorExit(item, this.opts.moreActions));
+			for (const action of actions) action.id ||= `list-action-${++rotorTargets}`;
+			const references = actions.map(action => action.id).join(' ');
+			if (references === (item.getAttribute('aria-actions') ?? '')) continue;
+			if (references) item.setAttribute('aria-actions', references);
+			else item.removeAttribute('aria-actions');
+		}
+	}
+
+	/** The rotor presses real buttons, and this entry has none on the row: one that only it finds. */
+	private rotorExit(item: HTMLElement, { label, open }: NonNullable<RovingToolbarListOptions['moreActions']>): HTMLElement {
+		const row = this.opts.rowSelector ? item.closest<HTMLElement>(this.opts.rowSelector)! : item;
+		let button = row.querySelector<HTMLButtonElement>(':scope > .popup-menu__rotor-target');
+		if (!button) {
+			button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'sr-only popup-menu__rotor-target';
+			button.tabIndex = -1;
+			button.setAttribute('aria-hidden', 'true');
+			button.addEventListener('click', () => open(item));
+			row.append(button);
+		}
+		if (button.textContent !== label()) button.textContent = label();
+		return button;
 	}
 
 	/** Focus a specific item (default: the current tab stop, else the first). */
@@ -346,7 +382,11 @@ export class RovingToolbarList {
 		// A row's menu mirrors ITS toolbar plus the LIST-level actions (sort/filter):
 		// those are painted once for the whole list — not duplicated on every row — but
 		// must stay reachable from any row without leaving it.
-		this.openMenuFor(item, () => [...this.toolbarButtons(item), ...this.listActionButtons()]);
+		this.openMenuFor(item, () => this.actionsOf(item));
+	}
+
+	private actionsOf(item: HTMLElement): HTMLElement[] {
+		return [...this.toolbarButtons(item), ...this.listActionButtons()];
 	}
 
 	/** The menu for the LIST itself (its own sort/filter actions): the emptied-by-filter
@@ -440,6 +480,13 @@ export class RovingToolbarList {
 			}
 		};
 
+		const saysItsKey = (mi: HTMLElement, action: HTMLElement) => {
+			const { shortcut } = action.dataset;
+			if (!shortcut) return;
+			mi.dataset.shortcut = shortcut;
+			showShortcut(mi, shortcut);
+		};
+
 		if (group !== null) {
 			// One group's options: a radio set (which ordering/filter applies), checked from
 			// each toolbar button's aria-pressed.
@@ -449,8 +496,9 @@ export class RovingToolbarList {
 				mi.setAttribute('aria-checked', action.getAttribute('aria-pressed') ?? 'false');
 				mirrorsAvailability(mi, action);
 				activates(mi, action);
+				saysItsKey(mi, action);
 			}
-			this.addExits(newEntry);
+			this.addExits(newEntry, false);
 			return;
 		}
 
@@ -482,12 +530,12 @@ export class RovingToolbarList {
 			}
 			mirrorsAvailability(mi, action);
 			activates(mi, action);
+			saysItsKey(mi, action);
 		}
 		this.addExits(newEntry);
 	}
 
-	private addExits(newEntry: (label: string) => HTMLElement): void {
-		if (!this.touchMenu()) return;
+	private addExits(newEntry: (label: string) => HTMLElement, more = true): void {
 		const leave = (label: string, then?: (item: HTMLElement) => void) => {
 			const entry = newEntry(label);
 			entry.setAttribute('role', 'menuitem');
@@ -498,9 +546,9 @@ export class RovingToolbarList {
 				if (owner) then?.(owner);
 			});
 		};
-		const { touchExit } = this.opts;
-		if (touchExit) leave(touchExit.label(), touchExit.open);
-		leave(this.opts.closeLabel!());
+		const { moreActions } = this.opts;
+		if (more && moreActions) leave(moreActions.label(), moreActions.open);
+		if (this.touchMenu()) leave(this.opts.closeLabel!());
 	}
 
 	private focusFirstMenuItem(): void {
@@ -515,6 +563,14 @@ export class RovingToolbarList {
 		const items = Array.from(menu.querySelectorAll<HTMLElement>(
 			'[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'));
 		const idx = items.indexOf(document.activeElement as HTMLElement);
+
+		// The key an entry says is its own works here too.
+		const named = items.find(mi => isEntryShortcut(mi.dataset.shortcut, e));
+		if (named) {
+			e.preventDefault();
+			named.click();
+			return;
+		}
 
 		switch (e.key) {
 			case 'ArrowDown':

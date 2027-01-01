@@ -62,7 +62,7 @@ When a round ends and the match goes on, a screen opens with everybody's points.
 
 ### Your tray
 
-- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu and **Escape** returns to the hand.
+- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu of the card, which says the key of each action and includes **More game actions**, and **Escape** returns to the hand.
 - **Shift+F1** opens the focused tapa's help. **Enter** makes or changes your pick; while it remains secret, rivals hear only that you have ordered.
 - When you have serving tongs, **Ctrl+Space** enables multi-select, **Space** marks two cards and **Enter** sends the set in marked order.
 

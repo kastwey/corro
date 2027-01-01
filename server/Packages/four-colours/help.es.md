@@ -63,7 +63,7 @@ Al acabar cada ronda, si la partida sigue, se abre una pantalla con los puntos d
 ### Tu mano
 
 - **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a la primera y a la última. **Flecha derecha** entra en las acciones de la carta y **Escape** retrocede o vuelve a la mano.
-- **Shift+F10** abre el menú de la carta para jugarla, pedir ayuda, ordenar la mano o mostrar solo las jugables. **Shift+F1** abre directamente la ayuda de la carta enfocada.
+- **Shift+F10** abre el menú de la carta para jugarla, pedir ayuda, ordenar la mano, mostrar solo las jugables o abrir **Más acciones del juego**. Cada acción dice su tecla. **Shift+F1** abre directamente la ayuda de la carta enfocada.
 - **Enter** juega la carta enfocada. **Espacio** roba; si acabas de robar una carta jugable, vuelve a pulsarlo para quedártela y pasar.
 
 ### Encontrar cartas y consultar la mesa

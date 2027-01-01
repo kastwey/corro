@@ -95,6 +95,8 @@ export interface HandSortOption {
 	readonly id: string;
 	readonly labelKey: string;
 	readonly announcementKey: string;
+	/** The family's key for it while the hand is in the order `current`, which the menu says. */
+	shortcut?(current: string): string | undefined;
 	compare(a: HandCard, b: HandCard): number;
 }
 
@@ -293,7 +295,7 @@ export class HandPanel {
 			listActionsSelector: '.hand-panel__list-actions button:not([aria-haspopup])',
 			menuLabel: () => deps.t('game.hand_menu_label'),
 			closeLabel: () => deps.t('game.actions.close_menu'),
-			touchExit: deps.openGameActions && { label: () => deps.t('game.actions.more'), open: deps.openGameActions },
+			moreActions: deps.openGameActions && { label: () => deps.t('game.actions.more'), open: deps.openGameActions },
 			menuClass: 'hand-context-menu',
 			menuItemClass: 'hand-context-menu-item',
 		});
@@ -421,6 +423,7 @@ export class HandPanel {
 			});
 			this.viewButton()?.setAttribute('aria-haspopup', 'menu');
 			this.toolsNav?.refreshRovingTabindex();
+			this.nav?.syncRotor(); // the cards offer these tools too
 		}
 	}
 
@@ -769,13 +772,6 @@ export class HandPanel {
 			if (card.playable) playBtn.removeAttribute('aria-disabled');
 			else playBtn.setAttribute('aria-disabled', 'true');
 		}
-		// The actions rotor, where the browser has one: the same buttons, one flick from the card.
-		if ('ariaActionsElements' in named) {
-			const buttons = Array.from(actions.children) as HTMLElement[];
-			for (const button of buttons) button.id = `hand-${card.id}-${button.dataset.focusId}`.replace(/\s/g, '_');
-			const references = buttons.map(button => button.id).join(' ');
-			if (named.getAttribute('aria-actions') !== references) named.setAttribute('aria-actions', references);
-		}
 	}
 
 	/** Per-card actions ONLY (play/discard): the list-level ordering/display tools live once
@@ -783,13 +779,14 @@ export class HandPanel {
 	private actionSpecs(card: HandCard): ToolbarAction[] {
 		const t = this.deps!.t;
 		const specs: ToolbarAction[] = [
-			{ key: 'play', label: this.deps!.playLabel?.() ?? t('game.hand_play'), onClick: () => this.tryPlay(card) },
+			// While cards are being marked, Enter sends them.
+			{ key: 'play', shortcut: this.isMulti() ? undefined : HAND_KEY.play, label: this.deps!.playLabel?.() ?? t('game.hand_play'), onClick: () => this.tryPlay(card) },
 		];
 		if (this.deps!.onDiscard) {
-			specs.push({ key: 'discard', label: t('game.hand_discard'), onClick: () => this.tryDiscard(card) });
+			specs.push({ key: 'discard', shortcut: HAND_KEY.discard, label: t('game.hand_discard'), onClick: () => this.tryDiscard(card) });
 		}
 		if (card.help) {
-			specs.push({ key: 'help', label: t('game.hand_help'), onClick: () => this.showHelp(card) });
+			specs.push({ key: 'help', shortcut: HAND_KEY.help, label: t('game.hand_help'), onClick: () => this.showHelp(card) });
 		}
 		return specs;
 	}
@@ -856,8 +853,8 @@ export class HandPanel {
 		const t = this.deps!.t;
 		const sortGroup = t('game.hand_sort_group');
 		const playabilityGroup = t('game.hand_playability_group');
-		const sortAction = (key: string, mode: string, labelKey: string): ToolbarAction => ({
-			key, label: t(labelKey), group: sortGroup,
+		const sortAction = (key: string, mode: string, labelKey: string, shortcut?: string): ToolbarAction => ({
+			key, shortcut, label: t(labelKey), group: sortGroup,
 			pressed: this.sortMode === mode,
 			onClick: () => this.setSort(mode),
 		});
@@ -873,11 +870,13 @@ export class HandPanel {
 		const multiActions: ToolbarAction[] = !this.deps!.multiSelect ? [] : [
 			...(this.isMulti() ? [{
 				key: 'multi-send',
+				shortcut: HAND_KEY.play,
 				label: t('game.hand_multi_send', { count: this.markedOrder.length }),
 				onClick: () => this.sendMarked(),
 			}] : []),
 			{
 				key: 'multi-toggle',
+				shortcut: HAND_KEY.multiToggle,
 				label: t('game.hand_multi_toggle'),
 				pressed: this.isMulti(),
 				onClick: () => this.toggleModeByUser(),
@@ -887,7 +886,7 @@ export class HandPanel {
 		// when some card carries a colourOrder, so colourless families never see a dead option.
 		const hasColour = this.deps!.getCards().some(c => c.colourOrder !== undefined);
 		const customSortActions = this.customSorting()?.options.map(option =>
-			sortAction(`sort-${option.id}`, option.id, option.labelKey));
+			sortAction(`sort-${option.id}`, option.id, option.labelKey, option.shortcut?.(this.sortMode)));
 		return [
 			...multiActions,
 			...(customSortActions ?? [
@@ -1032,6 +1031,7 @@ export class HandPanel {
 		return {
 			actionKey: this.deps.drawLabel?.() == null ? 'draw' : 'resolveDraw', // a shake looks for 'draw'
 			label: this.drawLabel(),
+			shortcut: this.isMulti() ? undefined : HAND_KEY.draw, // where Space marks
 			disabled: !can.ok,
 			reason: can.ok ? undefined : can.reason,
 			onSelect: () => this.tryDraw(),

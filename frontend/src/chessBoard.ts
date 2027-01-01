@@ -48,6 +48,8 @@ export interface ChessBoardDeps {
 	squareFirst: () => boolean;
 	/** Open the menu of a square; `opener` is where the focus goes back to. */
 	openSquareMenu: (cell: HTMLElement, opener: HTMLElement) => void;
+	/** The game's menu names the square last visited. */
+	onCursorMoved?: () => void;
 	commands: {
 		/** Send a move chosen when `ply` moves had been played; settles once the state that answers
 		 *  it is in getGameState(), or once it is known that none will come. */
@@ -159,7 +161,7 @@ export class ChessBoard implements BoardNavigator {
 			},
 		});
 		this.queries = [
-			{ actionKey: 'lastMove', labelKey: 'game.help_cmd_chess_last_move', run: () => this.speakLastMove() },
+			{ actionKey: 'lastMove', shortcut: 'l', labelKey: 'game.help_cmd_chess_last_move', run: () => this.speakLastMove() },
 			{ ...mine, labelKey: 'game.help_cmd_chess_status_mine' },
 			{ ...rival, labelKey: 'game.help_cmd_chess_status_rival' },
 		];
@@ -248,6 +250,7 @@ export class ChessBoard implements BoardNavigator {
 		if (index < 0 || index > 63) return;
 		this.cursor = index;
 		this.paintCursor();
+		this.deps.onCursorMoved?.();
 		if (announceMove) this.speakCursor();
 	}
 
@@ -370,17 +373,17 @@ export class ChessBoard implements BoardNavigator {
 	squareMenuItems(square = this.cursor): PopupMenuItem[] {
 		const nothing = () => this.askedAbout(square) ? undefined : this.t('game.chess_no_piece_here', { square: squareName(square) });
 		// Asked again each time: a move may arrive while the menu is open.
-		const item = (actionKey: string, key: string, act: () => void, reason: () => string | undefined = () => undefined): PopupMenuItem => ({
-			actionKey, label: this.t(key), get disabled() { return !!reason(); }, get reason() { return reason(); },
+		const item = (actionKey: string, shortcut: string, key: string, act: () => void, reason: () => string | undefined = () => undefined): PopupMenuItem => ({
+			actionKey, shortcut, label: this.t(key), get disabled() { return !!reason(); }, get reason() { return reason(); },
 			onSelect: () => { this.setActiveIndex(square, false, false); act(); },
 		});
 		return [
-			item('attackers', 'game.chess_menu_attackers', () => this.speakAttackers()),
-			item('targets', 'game.chess_menu_targets', () => this.speakTargets(), nothing),
-			item('reach', 'game.chess_menu_reach', () => this.speakReach(), nothing),
-			item('mentioned', 'game.chess_menu_go_to_mentioned', () => this.goToMentioned(),
+			item('attackers', 'x', 'game.chess_menu_attackers', () => this.speakAttackers()),
+			item('targets', 'shift+x', 'game.chess_menu_targets', () => this.speakTargets(), nothing),
+			item('reach', 'a', 'game.chess_menu_reach', () => this.speakReach(), nothing),
+			item('mentioned', 'e', 'game.chess_menu_go_to_mentioned', () => this.goToMentioned(),
 				() => this.mentioned.length === 0 ? this.t('game.chess_nothing_mentioned') : undefined),
-			item('back', 'game.chess_menu_go_back', () => this.goBack(),
+			item('back', 'shift+e', 'game.chess_menu_go_back', () => this.goBack(),
 				() => this.wayBack() === null ? this.noWayBack() : undefined),
 		];
 	}
@@ -527,7 +530,8 @@ export class ChessBoard implements BoardNavigator {
 	pieceMenus(): PopupMenuItem[] {
 		const position = this.position();
 		if (!position) return [];
-		const menu = (key: string, white: boolean): PopupMenuItem => ({
+		const menu = (actionKey: string, key: string, white: boolean): PopupMenuItem => ({
+			actionKey,
 			label: this.t(key),
 			submenu: {
 				items: piecesOfSide(position, white).map(square => {
@@ -537,8 +541,8 @@ export class ChessBoard implements BoardNavigator {
 			},
 		});
 		return [
-			menu('game.chess_menu_my_pieces', this.playingWhite()),
-			menu('game.chess_menu_rival_pieces', !this.playingWhite()),
+			menu('myPieces', 'game.chess_menu_my_pieces', this.playingWhite()),
+			menu('rivalPieces', 'game.chess_menu_rival_pieces', !this.playingWhite()),
 		];
 	}
 

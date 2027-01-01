@@ -131,6 +131,20 @@ export const pretendRotor = (page: Page) => page.addInitScript(() => {
 	});
 });
 
+/** What the rotor of a card or a square offers, in order. */
+export async function rotorOf(thing: Locator): Promise<string[]> {
+	await expect(thing).toHaveAttribute('aria-actions', /./);
+	return thing.evaluate(el => el.getAttribute('aria-actions')!.split(' ').map(id => document.getElementById(id)!.textContent!));
+}
+
+/** Press an action as the rotor does: on its button, painted or not. */
+export async function pressInRotor(thing: Locator, name: string): Promise<void> {
+	await thing.evaluate((el, name) => {
+		const buttons = el.getAttribute('aria-actions')!.split(' ').map(id => document.getElementById(id)!);
+		buttons.find(button => button.textContent === name)!.click();
+	}, name);
+}
+
 const nextShake = new WeakMap<Page, { at: number; x: number }>();
 
 /** One shake of the phone, as its motion sensor reports it. */

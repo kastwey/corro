@@ -322,7 +322,7 @@ export class ForbiddenBoard {
 			rivals: (gs, id) => forbiddenRivalStatus(gs, id, deps.tSync),
 		});
 		this.queries = [
-			{ actionKey: 'timer', labelKey: 'game.help_cmd_forbidden_timer', run: () => this.announceTimer() },
+			{ actionKey: 'timer', shortcut: 'r', labelKey: 'game.help_cmd_forbidden_timer', run: () => this.announceTimer() },
 			...status,
 		];
 	}

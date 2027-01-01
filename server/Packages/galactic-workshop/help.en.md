@@ -65,7 +65,7 @@ keyboard shortcuts.
 
 ### Your hand
 
-- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu and **Escape** returns to the hand.
+- **Up Arrow** and **Down Arrow** move through the cards; **Home** and **End** go to the ends. **Right Arrow** enters the actions, **Shift+F10** opens the menu of the card, which says the key of each action and includes **More game actions**, and **Escape** returns to the hand.
 - **Shift+F1** opens the focused card's help. **Enter** plays it and **Delete** offers to discard it. To throw several, mark them in the checkboxes before the buttons (**Shift+Tab** reaches them). The hand refills automatically when the turn ends.
 - If a card needs a system or rival, a menu opens with its legal targets.
 

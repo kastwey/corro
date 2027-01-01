@@ -12,7 +12,7 @@ import {
 	actionButton, createGame, expectAnnouncement, gotoLobbyHome, joinGame, newPlayerPage, resetDice, scriptDice, startGame,
 } from '../helpers/game';
 import {
-	labels, PHONE, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, shake,
+	labels, PHONE, startOnPhone, expectTargets, expectApart, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, rotorOf, pretendRotor, shake,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -289,9 +289,24 @@ test('back from the background, the next tap gives the sounds a new audio contex
 	await flushAxeAudit(ana);
 });
 
-test('the actions rotor finds the options of a square and of the game', async ({ browser }) => {
-	const { ana } = await startOnPhone(browser, 'snakes-and-ladders', { prepare: pretendRotor });
-	await expect.poll(() => ana.locator('#track-square-3').getAttribute('aria-actions')).toMatch(/focusMySquare/);
-	await expect.poll(() => moreActions(ana).getAttribute('aria-actions')).toMatch(/turn/);
-	await flushAxeAudit(ana);
-});
+for (const [board, square] of [
+	['snakes-and-ladders', '#track-square-3'],
+	['galactic-race', '.race-cell.board-cell--touch'],
+	['wheel-of-wits', '.board-cell--touch'],
+	['classic-chess', '#chess-square-g1'],
+	['galactic-empire', '#property-square-1'],
+]) {
+	test(`${board}: the menus of a square and of the game are in the actions rotor`, async ({ browser }) => {
+		const { ana } = await startOnPhone(browser, board, { prepare: pretendRotor });
+		for (const thing of [ana.locator(square).first(), moreActions(ana)]) {
+			const offered = await rotorOf(thing);
+			await hold(thing);
+			await expect(menu(ana)).toBeVisible();
+			const entries = await menu(ana).locator('[role^="menuitem"]').allTextContents();
+			expect(offered).toEqual(entries.filter(name => name !== labels.actions.close_menu));
+			await flushAxeAudit(ana);
+			await entry(ana, labels.actions.close_menu).first().tap();
+			await expect(menu(ana)).toHaveCount(0);
+		}
+	});
+}

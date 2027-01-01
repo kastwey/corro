@@ -65,7 +65,7 @@ tuyo ya te lo da la S). Pulsa **Ctrl+F1** para ver la lista completa de atajos d
 
 ### Tu mano
 
-- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú y **Escape** vuelve a la mano.
+- **Flecha arriba** y **Flecha abajo** recorren las cartas; **Inicio** y **Fin** van a los extremos. **Flecha derecha** entra en las acciones, **Shift+F10** abre el menú de la carta, que dice la tecla de cada acción e incluye **Más acciones del juego**, y **Escape** vuelve a la mano.
 - **Shift+F1** abre la ayuda de la carta enfocada. **Enter** la juega y **Suprimir** propone descartarla. Para tirar varias, márcalas en las casillas que hay antes de los botones (**Shift+Tab** llega a ellas). La mano se repone automáticamente al terminar el turno.
 - Si una carta necesita elegir sistema o rival, se abre un menú con las opciones legales.
 

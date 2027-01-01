@@ -508,3 +508,33 @@ test('a key held down since before the menu opened chooses nothing', () => {
 	press(' ');
 	assert.deepEqual(log, ['closed', 'red']);
 });
+
+test('an item says its key and answers to it, but a bare Enter chooses the one under the focus', () => {
+	document.body.innerHTML = '<main><button id="opener">More</button></main>';
+	const chosen: string[] = [];
+	const items = ['enter', 'shift+s', 's'].map(shortcut => ({ label: `Item ${shortcut}`, shortcut, onSelect: () => { chosen.push(shortcut); } }));
+	const press = (key: string, shiftKey = false) => document.activeElement!.dispatchEvent(
+		new (globalThis as any).window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+	const open = () => popupMenu.open({ ariaLabel: 'Game', anchor: document.getElementById('opener'), items });
+	open();
+	assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map(b => b.getAttribute('aria-keyshortcuts')), ['Enter', 'Shift+S', 'S']);
+	press('S', true);
+	open();
+	press('s');
+	open();
+	press('End');
+	press('Enter');
+	assert.deepEqual(chosen, ['shift+s', 's', 's']);
+
+	const w = (globalThis as any).window;
+	const before = w.matchMedia;
+	w.matchMedia = (query: string) => ({ matches: query === '(pointer: coarse)' });
+	try {
+		open();
+		assert.equal(document.querySelector('.popup-menu__keys'), null, 'a phone has no keys to say');
+		assert.equal(document.querySelector('[aria-keyshortcuts]'), null);
+		popupMenu.close();
+	} finally {
+		w.matchMedia = before;
+	}
+});

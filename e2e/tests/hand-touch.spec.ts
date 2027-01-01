@@ -6,9 +6,9 @@
 
 import { test, expect } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
-import { expectAnnouncement, resetDice, watchAnnouncementAndHandUpdate } from '../helpers/game';
+import { createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, startGame, watchAnnouncementAndHandUpdate } from '../helpers/game';
 import {
-	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, shake,
+	PHONE, labels, startOnPhone, expectTargets, reviewThemes, menu, entry, moreActions, hold, expectPhoneReady, expectBesideOpener, pretendRotor, pressInRotor, rotorOf, shake,
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
@@ -309,18 +309,71 @@ for (const { board, name, players, teams, questions } of [
 	});
 }
 
-test('the actions rotor finds the buttons of a card', async ({ browser }) => {
-	const { ana } = await startOnPhone(browser, 'great-route', { prepare: pretendRotor });
-	const face = ana.locator('.hand-card__main').first();
-	const ids = (await face.getAttribute('aria-actions'))!.split(' ');
-	await expect(ana.locator(`[id="${ids[0]}"]`)).toHaveText(labels.hand_play);
-	const help = ana.locator(`[id="${ids.at(-1)}"]`);
-	await expect(help).toHaveText(labels.hand_help);
-	await help.evaluate(button => (button as HTMLElement).click()); // as the rotor presses it
-	const dialog = ana.locator('.dialog-card-help');
-	await expect(dialog).toBeVisible();
-	await flushAxeAudit(ana);
-	await dialog.locator('.dialog-buttons button').tap();
-	await expect(face).toBeFocused();
-	await flushAxeAudit(ana);
-});
+for (const board of ['great-route', 'galactic-workshop', 'grand-tapas-feast', 'four-colours', 'the-mine']) {
+	test(`${board}: what the menu of a card offers is in its actions rotor`, async ({ browser }) => {
+		const { ana } = await startOnPhone(browser, board, { prepare: pretendRotor });
+		const face = ana.locator('.hand-card__main').first();
+		const card = ana.locator('.hand-card').first();
+		await hold(card);
+		const offered = ana.locator('.hand-context-menu [role^="menuitem"]');
+		const entries = await offered.allTextContents();
+		expect(entries).toContain(labels.hand_play);
+		expect(entries).toContain(labels.actions.more);
+		expect(await rotorOf(face)).toEqual(entries.filter(name => name !== labels.actions.close_menu));
+		await flushAxeAudit(ana);
+		await offered.filter({ hasText: labels.actions.close_menu }).tap();
+
+		await pressInRotor(face, labels.actions.more);
+		await expect(entry(ana, labels.help_cmd_turn)).toBeVisible();
+		await flushAxeAudit(ana);
+		await entry(ana, labels.actions.close_menu).tap();
+		await expect(face).toBeFocused();
+
+		await pressInRotor(face, labels.hand_help);
+		const dialog = ana.locator('.dialog-card-help');
+		await expect(dialog).toBeVisible();
+		await flushAxeAudit(ana);
+		await dialog.locator('.dialog-buttons button').tap();
+		await expect(face).toBeFocused();
+		await flushAxeAudit(ana);
+	});
+
+	test(`${board}: with a keyboard the menu of a card says its keys and leads to the actions of the game`, async ({ browser }, testInfo) => {
+		const ana = await newPlayerPage(browser, 'es-ES');
+		const berto = await newPlayerPage(browser, 'es-ES');
+		const code = await createGame(ana, 'Ana', board);
+		await joinGame(berto, code, 'Berto');
+		await startGame(ana, [ana, berto]);
+		const card = ana.locator('.hand-card:not(.hand-card--info)').first();
+		const cardMenu = ana.locator('.hand-context-menu');
+		const more = cardMenu.getByRole('menuitem', { name: labels.actions.more, exact: true });
+		await card.focus();
+		await ana.keyboard.press('Shift+F10');
+		await expect(cardMenu.getByRole('menuitem', { name: labels.hand_play, exact: true })).toHaveAttribute('aria-keyshortcuts', 'Enter');
+		await expect(cardMenu.getByRole('menuitem', { name: labels.hand_help, exact: true })).toHaveAttribute('aria-keyshortcuts', 'Shift+F1');
+		await expect(cardMenu.getByRole('menuitem', { name: labels.actions.close_menu })).toHaveCount(0);
+		await reviewThemes(ana, testInfo, `keys-card-${board}`);
+		await ana.keyboard.press('End');
+		await expect(more).toBeFocused();
+		await ana.keyboard.press('Enter');
+
+		const mine = entry(ana, labels.help_cmd_status_mine);
+		await expect(mine).toHaveAttribute('aria-keyshortcuts', 'S');
+		await expect(entry(ana, labels.help_cmd_turn)).toHaveAttribute('aria-keyshortcuts', 'T');
+		await reviewThemes(ana, testInfo, `keys-game-${board}`);
+		await ana.keyboard.press('Escape');
+		await expect(menu(ana)).toHaveCount(0);
+		await expect(card).toBeFocused();
+
+		// The same way again, and now the key of an entry instead of walking to it.
+		await ana.keyboard.press('Shift+F10');
+		await ana.keyboard.press('End');
+		await ana.keyboard.press('Enter');
+		await expect(mine).toBeVisible();
+		await ana.keyboard.press('Control+p');
+		await expect(menu(ana)).toHaveCount(0);
+		await expect(ana.locator('#players-panel, .players-panel').locator(':focus')).toHaveCount(1);
+		await flushAxeAudit(ana);
+		await flushAxeAudit(berto);
+	});
+}

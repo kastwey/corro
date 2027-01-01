@@ -23,7 +23,7 @@ import { matchesShortcut } from './shortcuts.js';
 
 export interface PopupMenuItem {
 	label: string;
-	/** A stable identity for a leaf also exposed through the anchor's action rotor. */
+	/** A stable identity, which also puts the item in the anchor's actions rotor. */
 	actionKey?: string;
 	/** When true the item is shown aria-disabled and activating it voices `reason`. */
 	disabled?: boolean;
@@ -133,7 +133,8 @@ export class LinkedMenuActions {
 	park(button: HTMLButtonElement): void {
 		button.className = 'sr-only popup-menu__rotor-target';
 		button.tabIndex = -1;
-		for (const attr of ['role', 'aria-describedby', 'aria-disabled', 'aria-checked', 'aria-haspopup']) button.removeAttribute(attr);
+		for (const attr of ['role', 'aria-describedby', 'aria-disabled', 'aria-checked', 'aria-haspopup', 'aria-keyshortcuts']) button.removeAttribute(attr);
+		button.querySelector('.popup-menu__keys')?.remove();
 		button.setAttribute('aria-hidden', 'true');
 		this.host.append(button);
 	}
@@ -205,6 +206,23 @@ export function typeaheadMatch(labels: readonly string[], char: string, fromInde
 /** "ctrl+shift+f1" the way aria-keyshortcuts writes it: "Control+Shift+F1". */
 function ariaKeys(spec: string): string {
 	return spec.split('+').map(key => key === 'ctrl' ? 'Control' : key[0].toUpperCase() + key.slice(1)).join('+');
+}
+
+/** Whether this keystroke chooses the entry that says it. A bare Enter, Space or Escape is the menu's
+ *  own there, whatever it does in the game. */
+export function isEntryShortcut(spec: string | undefined, e: KeyboardEvent): boolean {
+	return !!spec && !['enter', 'space', 'escape'].includes(spec) && matchesShortcut(spec, e);
+}
+
+/** Say on a menu entry the keys that do the same. Not on a phone, which has none. */
+export function showShortcut(entry: HTMLElement, spec: string): void {
+	if (prefersTouchInteraction(document)) return;
+	entry.setAttribute('aria-keyshortcuts', ariaKeys(spec));
+	const keys = document.createElement('span');
+	keys.className = 'popup-menu__keys';
+	keys.setAttribute('aria-hidden', 'true'); // the attribute says it
+	keys.textContent = humanizeKey(spec);
+	entry.append(keys);
 }
 
 /**
@@ -395,14 +413,7 @@ class PopupMenu {
 		}
 		btn.tabIndex = idx === 0 ? 0 : -1;
 		btn.textContent = item.label;
-		if (item.shortcut) {
-			btn.setAttribute('aria-keyshortcuts', ariaKeys(item.shortcut));
-			const keys = document.createElement('span');
-			keys.className = 'popup-menu__keys';
-			keys.setAttribute('aria-hidden', 'true'); // the attribute says it
-			keys.textContent = humanizeKey(item.shortcut);
-			btn.append(keys);
-		}
+		if (item.shortcut) showShortcut(btn, item.shortcut);
 		if (!linked) btn.addEventListener('click', () => this.activate(idx));
 		menu.appendChild(btn);
 
@@ -508,7 +519,7 @@ class PopupMenu {
 		}
 
 		// The key an item says is its own works here too, where the page does not hear it.
-		const named = this.items.findIndex(item => item.shortcut && matchesShortcut(item.shortcut, e));
+		const named = this.items.findIndex(item => isEntryShortcut(item.shortcut, e));
 		if (named >= 0) {
 			e.preventDefault();
 			this.activate(named);

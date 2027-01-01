@@ -168,7 +168,9 @@ The rest of the games follow the same pattern, from the same parts:
   the actions of the toolbar, whose turn it is, and whatever that family's keys can do or answer: the draw,
   the status of each player, the piles, the clock, the letter. `gameMenuItems()` in each board builds that
   part, and each question is declared once beside its key (`boardQueries.ts`), so the menu and the key
-  always say the same line.
+  always say the same line. The entry says that key too (`shortcut`), except on a touch screen, and the key
+  works with the menu open. A bare Enter or Space there chooses the entry under the focus.
+  An entry of the rotor that has parts (the pieces, the last announcements) opens the menu of that part.
   In every game it also has **Last announcements** (the last ten, newest first; choosing one says it again)
   and, while a floating question is open, **Go back to** it. While the game waits for a choice, an answer
   or a verdict (`pendingChoice`), nothing offers to roll or end the turn.
@@ -197,8 +199,8 @@ The rest of the games follow the same pattern, from the same parts:
   beside the card are hidden from the screen reader. Activating the card plays it; if it cannot be played,
   the game says why and offers to discard it where that is allowed. A long press opens all its options, in
   a menu that ends with **More game actions** (the turn, the scores, the piles) and **Close menu**, because
-  a phone has no Escape key, and the actions rotor has them too
-  where the browser supports it. The orders and displays of the hand, one Tab stop on a keyboard, are one
+  a phone has no Escape key. Where the browser has an actions rotor, it offers the same as the menu, except
+  **Close menu**: both come from one list (`RovingToolbarList`). The orders and displays of the hand, one Tab stop on a keyboard, are one
   button too, **Sort and show cards**: its menu says what is chosen in each group.
 - **The answers a judge rules on** in the categories game are one button each as well. Activating one, or a long press,
   opens its three verdicts, and the name of the answer says the one in force. The ones painted beside it are for the
@@ -355,7 +357,8 @@ accessible list:
 - A **roving list**: arrow keys move between cards, each card is one focus stop that reads
   its name; the currently-focused card is the only tab stop. The list contains only cards
   the player holds — shared deck/discard counts never appear as a trailing fake card.
-- Per-card actions (play, discard, help) reachable via a toolbar / `Shift+F10` menu; and
+- Per-card actions (play, discard, help) reachable via a toolbar / `Shift+F10` menu, which says the key
+  of each and also leads to **More game actions**, from where Escape returns to the same card; and
   list-level tools (sort by value/type, "only what I can play") painted once.
 - Enter plays, Space draws (when the family draws), Delete discards behind a **modal
   yes/no** because it is irreversible. Refusals are spoken with the reason.

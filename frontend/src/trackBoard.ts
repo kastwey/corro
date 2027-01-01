@@ -105,7 +105,7 @@ export class TrackBoard {
 	gameMenuItems(): PopupMenuItem[] {
 		return [
 			this.mySquareItem(),
-			...placeItems(t(this.deps, 'actions.focus_pieces'), this.occupiedSquares(),
+			...placeItems('pieces', t(this.deps, 'actions.focus_pieces'), this.occupiedSquares(),
 				square => this.describe(square), square => this.visit(square)),
 		];
 	}
