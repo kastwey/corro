@@ -538,3 +538,20 @@ test('an item says its key and answers to it, but a bare Enter chooses the one u
 		w.matchMedia = before;
 	}
 });
+
+test('the actions of a square are linked again after its menu, which borrows their buttons', () => {
+	document.body.innerHTML = '<main><button id="square">Square</button></main>';
+	const anchor = document.getElementById('square')!;
+	const links = new LinkedMenuActions(anchor, () => {});
+	const items = [{ actionKey: 'info', label: 'Info', onSelect: () => {} }];
+	links.sync(items);
+	const written: string[] = [];
+	const setAttribute = anchor.setAttribute.bind(anchor);
+	anchor.setAttribute = (name: string, value: string) => { if (name === 'aria-actions') written.push(value); setAttribute(name, value); };
+	links.sync(items);
+	assert.deepEqual(written, [], 'nothing moved, nothing to say');
+	popupMenu.open({ ariaLabel: 'Square actions', anchor, items, linkedActions: links, onClose: () => links.sync(items) });
+	popupMenu.close();
+	assert.deepEqual(written, [links.get('info')!.id]);
+	links.dispose();
+});

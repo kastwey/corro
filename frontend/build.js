@@ -195,5 +195,8 @@ if (fs.existsSync(liveKitSrc)) {
 	console.log('   LiveKit not found in node_modules; skipping.');
 }
 
+// 9. Last, over everything above: the pages name their scripts and styles by version.
+console.log(`Assets version: ${require('./versionAssets.js').versionAssets('dist')}`);
+
 console.log('Build completed successfully.');
 console.log('Run "node serve.js" to try the application.');

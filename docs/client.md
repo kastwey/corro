@@ -13,6 +13,9 @@ existing is to present the game to a screen reader, and that shapes every decisi
   `tsc` and assembled by `frontend/build.js`, which also copies assets and the i18n/sound
   files into `dist/`. There is no React/Vue/framework: the DOM is built and updated by
   hand, which keeps the accessibility semantics under our direct control.
+- **A page waits for nothing it can do without.** Its files are named by version and announced in
+  advance (`frontend/versionAssets.js`, see [deployment.md](deployment.md)). At startup, independent
+  requests go out together, and the voice library never holds the game back.
 - **One responsibility per module** under `frontend/src/`. Client-side response handlers
   live in `frontend/src/commands/`; the lobby in `frontend/src/lobby/`.
 - **CSS is modular** under `frontend/css/` (plus `frontend/styles.css` for the property

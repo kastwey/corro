@@ -112,6 +112,8 @@ export function sourceFileFor(url: string): string | null {
 		return null;
 	}
 	if (!pathname.endsWith('.js')) return null;
+	// The built pages name their modules by version (frontend/versionAssets.js).
+	pathname = pathname.replace(/^\/v\/[^/]+\//, '/');
 	// Bundled third-party code is served from /libs/ and has no source of ours behind it.
 	if (pathname.startsWith('/libs/')) return null;
 	// Localized pages are served from /es/…; the module paths under them are the same files.

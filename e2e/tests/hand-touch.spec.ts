@@ -4,7 +4,7 @@
 // The page never scrolls sideways, every card is one button to a screen reader, and More game
 // actions reaches everything the keyboard does.
 
-import { test, expect } from '../helpers/test';
+import { test, expect, type Locator } from '../helpers/test';
 import { flushAxeAudit } from '../helpers/axeAudit';
 import { createGame, expectAnnouncement, joinGame, newPlayerPage, resetDice, startGame, watchAnnouncementAndHandUpdate } from '../helpers/game';
 import {
@@ -12,6 +12,14 @@ import {
 } from '../helpers/touch';
 
 test.beforeEach(async () => { await resetDice(); });
+
+/** Every card of the hand offers the same, and no card was left with nothing. */
+async function expectSameActions(faces: Locator): Promise<void> {
+	for (const face of await faces.all()) {
+		expect(await rotorOf(face), await face.getAttribute('aria-label') ?? '').toEqual(
+			expect.arrayContaining([labels.hand_play, labels.hand_help, labels.actions.more]));
+	}
+}
 
 for (const { board, name, draws } of [
 	{ board: 'great-route', name: 'journey', draws: true },
@@ -308,6 +316,56 @@ for (const { board, name, players, teams, questions } of [
 		await flushAxeAudit(seats.berto);
 	});
 }
+
+test('a card that is drawn has its actions in the rotor, and one that goes moves no other', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'great-route', { prepare: pretendRotor });
+	const faces = ana.locator('.hand-card__main');
+	const dealt = await faces.count();
+	// A row that arrives is detached and attached again a moment later, for VoiceOver to find it.
+	const cameBack = ana.evaluate(() => new Promise<void>(resolve => {
+		const seen = new Set<Node>();
+		new MutationObserver((records, observer) => {
+			for (const { addedNodes } of records) for (const row of addedNodes) {
+				if (seen.has(row)) { observer.disconnect(); resolve(); }
+				seen.add(row);
+			}
+		}).observe(document.querySelector('.hand-card')!.parentElement!, { childList: true });
+	}));
+	await ana.locator('.hand-panel__draw').tap();
+	await expect(faces).toHaveCount(dealt + 1);
+	await cameBack;
+	await expectSameActions(faces);
+
+	// Regression: without the first card all the others were put in the page again, and VoiceOver
+	// skips what arrives in the list it is in.
+	const ids = () => ana.locator('.hand-card').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.focusId));
+	const [first, ...others] = await ids();
+	await ana.evaluate(() => {
+		const arrived: string[] = (window as any).__arrived = [];
+		new MutationObserver(records => {
+			for (const { addedNodes } of records) for (const row of addedNodes) arrived.push((row as HTMLElement).dataset.focusId!);
+		}).observe(document.querySelector('.hand-card')!.parentElement!, { childList: true });
+	});
+	await ana.locator(`.hand-card[data-focus-id="${first}"] [data-focus-id="discard"]`).tap();
+	await ana.locator('.game-dialog.dialog-confirm').getByRole('button', { name: labels.hand_discard }).tap();
+	await expect.poll(ids).toEqual(others);
+	await ana.waitForTimeout(1000); // longer than the wait before a row is attached again
+	expect(await ana.evaluate(() => (window as any).__arrived)).toEqual([]);
+	await flushAxeAudit(ana);
+});
+
+test('every card has its actions in the rotor after the hand is sorted', async ({ browser }) => {
+	const { ana } = await startOnPhone(browser, 'four-colours', { prepare: pretendRotor });
+	const faces = ana.locator('.hand-card__main');
+	const order = () => faces.evaluateAll(all => all.map(face => face.closest<HTMLElement>('.hand-card')!.dataset.focusId).join());
+	const before = await order();
+	await ana.getByRole('button', { name: labels.hand_tools_label }).tap();
+	await menu(ana).getByRole('menuitem', { name: labels.hand_sort_group }).tap();
+	await ana.getByRole('menuitemradio', { name: labels.hand_sort_by_value_asc }).tap();
+	await expect.poll(order).not.toBe(before);
+	await expectSameActions(faces);
+	await flushAxeAudit(ana);
+});
 
 for (const board of ['great-route', 'galactic-workshop', 'grand-tapas-feast', 'four-colours', 'the-mine']) {
 	test(`${board}: what the menu of a card offers is in its actions rotor`, async ({ browser }) => {

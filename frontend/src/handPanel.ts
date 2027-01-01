@@ -184,8 +184,8 @@ const PREFS_KEY = 'corro.handPreferences';
 
 /**
  * VoiceOver on iOS skips a list item that arrives while it is in the list, for as long as the player
- * stays there (WebKit 222613, fixed for a later iOS than today's). Detached and attached again it is
- * taken for new. After the arrival has been drawn, which attaching again would restart.
+ * stays there (WebKit 222613, fixed for a later iOS than today's); one that changes place arrives too.
+ * Detached and attached again it is taken for new. After the arrival has been drawn, which attaching again would restart.
  */
 const REATTACH_DELAY_MS = 700;
 
@@ -376,13 +376,14 @@ export class HandPanel {
 		const activeCardId = (document.activeElement as HTMLElement | null)
 			?.closest?.<HTMLElement>('.hand-card')?.dataset.focusId ?? null;
 
-		const listed = new Set(Array.from(this.listEl.children));
+		const placed: HTMLElement[] = [];
 		reconcileChildren(this.listEl, {
 			items: visible,
 			key: card => card.id,
 			keyOf: el => (el as HTMLElement).dataset.focusId,
 			create: card => this.createRow(card),
 			update: (li, card) => this.updateRow(li as HTMLElement, card),
+			onPlaced: row => placed.push(row),
 			// Focus never lands on <body>: the owning card if it survived, else the first
 			// remaining card, else the empty list (filtered) or the empty message.
 			rescueFocus: () => {
@@ -396,9 +397,8 @@ export class HandPanel {
 		this.nav?.refreshRovingTabindex();
 		if (leavesEmpty) this.focus();
 		// In a hand that is new from end to end no card was skipped for the one beside it.
-		const added = this.touch ? Array.from(this.listEl.children).filter(row => !listed.has(row)) as HTMLElement[] : [];
-		if (added.length < visible.length) {
-			for (const row of added) window.setTimeout(() => this.reattach(row), REATTACH_DELAY_MS);
+		if (this.touch && placed.length < visible.length) {
+			for (const row of placed) window.setTimeout(() => this.reattach(row), REATTACH_DELAY_MS);
 		}
 		for (const id of arrivingIds) {
 			const row = Array.from(this.listEl.children).find(item => (item as HTMLElement).dataset.focusId === id) as HTMLElement | undefined;

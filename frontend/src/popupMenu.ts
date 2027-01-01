@@ -90,11 +90,25 @@ interface MenuEntry extends PopupMenuItem {
 	leave?: () => void;
 }
 
+/**
+ * Put these buttons in the actions rotor of `owner`. WebKit forgets the link when either end leaves
+ * the page, even if it comes back at once, and the same attribute does not link them again: after a
+ * move it has to be written anew (`moved`).
+ */
+export function linkActions(owner: HTMLElement, buttons: readonly HTMLElement[], moved = false): void {
+	const references = buttons.map(button => button.id).join(' ');
+	if (!moved && references === (owner.getAttribute('aria-actions') ?? '')) return;
+	owner.removeAttribute('aria-actions');
+	if (references) owner.setAttribute('aria-actions', references);
+}
+
 /** Keep the actual menu buttons addressable while the popup is closed, as required by
  * the experimental aria-actions mapping. The closed buttons are not Tab or browse stops. */
 export class LinkedMenuActions {
 	private readonly host: HTMLElement;
 	private readonly buttons = new Map<string, HTMLButtonElement>();
+	/** Since they were linked, the buttons have been in the open menu and back. */
+	private moved = false;
 
 	constructor(private readonly anchor: HTMLElement, private readonly activate: (key: string) => void) {
 		this.host = anchor.ownerDocument.createElement('div');
@@ -122,8 +136,8 @@ export class LinkedMenuActions {
 		for (const [key, button] of this.buttons) {
 			if (!keys.has(key)) { button.remove(); this.buttons.delete(key); }
 		}
-		const references = [...keys].map(key => this.buttons.get(key)!.id).join(' ');
-		if (this.anchor.getAttribute('aria-actions') !== references) this.anchor.setAttribute('aria-actions', references);
+		linkActions(this.anchor, [...keys].map(key => this.buttons.get(key)!), this.moved);
+		this.moved = false;
 	}
 
 	get(key: string | undefined): HTMLButtonElement | undefined {
@@ -137,6 +151,7 @@ export class LinkedMenuActions {
 		button.querySelector('.popup-menu__keys')?.remove();
 		button.setAttribute('aria-hidden', 'true');
 		this.host.append(button);
+		this.moved = true;
 	}
 
 	dispose(): void {

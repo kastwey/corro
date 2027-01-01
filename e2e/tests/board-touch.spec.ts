@@ -307,6 +307,7 @@ for (const [board, square] of [
 			await flushAxeAudit(ana);
 			await entry(ana, labels.actions.close_menu).first().tap();
 			await expect(menu(ana)).toHaveCount(0);
+			expect(await rotorOf(thing), 'and still there once the menu is closed').toEqual(offered);
 		}
 	});
 }

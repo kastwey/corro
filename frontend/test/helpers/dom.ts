@@ -30,6 +30,7 @@ export function setupDom(): JSDOM {
 	g.HTMLDialogElement = dom.window.HTMLDialogElement;
 	g.HTMLInputElement = dom.window.HTMLInputElement;
 	g.KeyboardEvent = dom.window.KeyboardEvent;
+	g.MutationObserver = dom.window.MutationObserver;
 	// Modules reference the bare `localStorage` global (persisted preferences); map jsdom's
 	// so those paths behave like the platform instead of silently no-opping in tests.
 	// Needs the explicit url above: opaque origins (about:blank) have no localStorage.

@@ -127,3 +127,38 @@ test('does not rescue focus when focus was outside the parent', () => {
 	assert.equal(rescued, false);
 	assert.equal(document.activeElement, outside);
 });
+
+// A row that is moved is, for a screen reader, one that left and another that arrived: VoiceOver on
+// iOS skips it. So nothing moves that does not have to.
+const order = (ids: string) => [...ids].map(id => ({ id, label: id }));
+async function rowsPlaced(from: string, to: string): Promise<string> {
+	parent.replaceChildren();
+	reconcile(order(from));
+	const placed: string[] = [];
+	const observer = new window.MutationObserver(() => {});
+	observer.observe(parent, { childList: true });
+	const reported: string[] = [];
+	reconcile(order(to), { onPlaced: el => reported.push(el.dataset.key!) });
+	for (const { addedNodes } of observer.takeRecords()) {
+		for (const node of addedNodes) placed.push((node as HTMLElement).dataset.key!);
+	}
+	observer.disconnect();
+	assert.equal(Array.from(parent.children).map(el => (el as HTMLElement).dataset.key).join(''), to);
+	assert.deepEqual(reported, placed, 'the caller is told of each');
+	return placed.join('');
+}
+
+test('only what arrives or changes place is put in the page', async () => {
+	assert.equal(await rowsPlaced('abcdefg', 'bcdefg'), '', 'the first goes and the rest stay');
+	assert.equal(await rowsPlaced('abcdefg', 'abcefg'), '');
+	assert.equal(await rowsPlaced('abcdef', 'abcxdef'), 'x', 'one arrives in the middle');
+	assert.equal(await rowsPlaced('abcdef', 'bcxdef'), 'x', 'one goes and another arrives');
+	assert.equal(await rowsPlaced('abcdef', 'bcdefa'), 'a', 'the first goes to the end');
+	assert.equal(await rowsPlaced('abcdef', 'fabcde'), 'f', 'the last comes to the front');
+	assert.equal(await rowsPlaced('abcdef', 'acdbef'), 'b');
+});
+
+test('any order is reached from any other', async () => {
+	const all = ['', 'a', 'ab', 'ba', 'abc', 'acb', 'bac', 'bca', 'cab', 'cba', 'dxacb', 'bdxca', 'xdcba'];
+	for (const from of all) for (const to of all) await rowsPlaced(from, to);
+});

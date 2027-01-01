@@ -13,7 +13,7 @@ export function loadLiveKitClient(): Promise<boolean> {
 	if (loading) return loading;
 	loading = new Promise(resolve => {
 		const script = document.createElement('script');
-		script.src = 'libs/livekit-client.umd.js';
+		script.src = new URL('./libs/livekit-client.umd.js', import.meta.url).href;
 		script.async = true;
 		script.addEventListener('load', () => resolve(!!window.LivekitClient), { once: true });
 		script.addEventListener('error', () => resolve(false), { once: true });

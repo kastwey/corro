@@ -124,6 +124,27 @@ export async function expectPhoneReady({ ana, berto }: Seats, name: string): Pro
  *  handed; it says nothing about VoiceOver itself. */
 export const pretendRotor = (page: Page) => page.addInitScript(() => {
 	const linked = new WeakMap<Element, Element[]>();
+	// WebKit forgets the actions of what leaves the page, and every link to it, even if it comes back
+	// at once: only writing the attribute again links them (AXObjectCache::removeAllRelations).
+	const known = new Map<Element, string[]>();
+	(window as any).__rotor = known;
+	new MutationObserver(records => {
+		for (const { type, target, removedNodes } of records) {
+			if (type === 'attributes') {
+				const ids = (target as Element).getAttribute('aria-actions');
+				if (ids) known.set(target as Element, ids.split(' ')); else known.delete(target as Element);
+			}
+			for (const gone of removedNodes) {
+				for (const [owner, ids] of known) {
+					if (gone.contains(owner)) known.delete(owner);
+					else known.set(owner, ids.filter(id => {
+						const button = document.getElementById(id);
+						return button && !gone.contains(button);
+					}));
+				}
+			}
+		}
+	}).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-actions'] });
 	Object.defineProperty(HTMLElement.prototype, 'ariaActionsElements', {
 		configurable: true,
 		get(this: Element) { return linked.get(this) ?? []; },
@@ -134,7 +155,7 @@ export const pretendRotor = (page: Page) => page.addInitScript(() => {
 /** What the rotor of a card or a square offers, in order. */
 export async function rotorOf(thing: Locator): Promise<string[]> {
 	await expect(thing).toHaveAttribute('aria-actions', /./);
-	return thing.evaluate(el => el.getAttribute('aria-actions')!.split(' ').map(id => document.getElementById(id)!.textContent!));
+	return thing.evaluate(el => ((window as any).__rotor.get(el) ?? []).map((id: string) => document.getElementById(id)!.textContent!));
 }
 
 /** Press an action as the rotor does: on its button, painted or not. */

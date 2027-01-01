@@ -105,6 +105,29 @@ test('disconnect is seen and heard, "t" voices the absence, rejoin announces the
 // new connection as a stranger: no announcements, no state updates, commands bounced
 // with NOT_AUTHENTICATED. A player rolled and heard NOTHING of what the engine did.
 // The client must re-run JoinGameWithAuth on 'reconnected' so play resumes audibly.
+test('refreshing the board asks for the page and the game, not for every file again', async ({ browser }) => {
+	// Regression: each of some two hundred files was asked about on every refresh, seconds on a phone.
+	const ana = await newPlayerPage(browser, 'es-ES');
+	const berto = await newPlayerPage(browser, 'es-ES');
+	await joinGame(berto, await createGame(ana, 'Ana', BOARD), 'Berto');
+	await startGame(ana, [ana, berto]);
+	await expect(ana.locator('#board [data-index]').first()).toBeVisible();
+	const network = await ana.context().newCDPSession(ana);
+	await network.send('Network.enable');
+	const asked = new Map<string, string>();
+	const fromNetwork: string[] = [];
+	network.on('Network.requestWillBeSent', event => asked.set(event.requestId, new URL(event.request.url).pathname));
+	network.on('Network.loadingFinished', event => {
+		if (event.encodedDataLength > 0) fromNetwork.push(asked.get(event.requestId) ?? '');
+	});
+	await ana.reload();
+	await expect(ana.locator('#board [data-index]').first()).toBeVisible();
+	expect([...asked.values()].filter(path => path.endsWith('.js')).length, 'the page runs its modules').toBeGreaterThan(50);
+	expect(fromNetwork, 'and the page itself is always asked for').toContain('/board.html');
+	expect(fromNetwork.filter(path => /\.(js|css|json)$/.test(path))).toEqual([]);
+	await flushAxeAudit(ana);
+});
+
 test('a transport blip auto-rejoins: the game stays audible after the reconnection', async ({ browser }) => {
 	const app = appI18n('es');
 
