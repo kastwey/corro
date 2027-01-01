@@ -66,10 +66,12 @@ contradict. One authoritative voice keeps every player hearing the same, correct
   goes to the game. The countdown is text to consult, outside any live region: it is spoken once, at
   five seconds. A new family with rounds calls `RoundBreaks.BeginAsync` instead of announcing them itself.
 
-- **A card that arrives on a touch screen is attached twice.** VoiceOver on iOS can skip an item added
+- **A card that arrives or changes place on a touch screen is attached twice.** VoiceOver on iOS can skip an item added
   to the list its cursor is in ([WebKit 222613](https://bugs.webkit.org/show_bug.cgi?id=222613), fixed
-  for a later iOS). `handPanel.ts` detaches the new card and puts it back 700 ms later. Not confirmed
-  on an iPhone yet: remove it if it does not help, or once that iOS is the oldest one supported.
+  for a later iOS). `handPanel.ts` detaches the card and puts it back 700 ms later. For
+  the same reason `reconcileChildren` moves as few elements as it can: playing the first card used to
+  put all the others in the page again, and VoiceOver skipped some or said a wrong position. Not
+  confirmed on an iPhone yet: remove the second attachment if it does not help, or once that iOS is the oldest one supported.
 
 - **Nothing else may speak when the state repaints.** VoiceOver on iOS reads a change of `aria-current`
   aloud wherever its cursor is, and it silenced the opponent's move when the players panel marked the

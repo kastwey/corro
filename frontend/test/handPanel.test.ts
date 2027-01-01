@@ -1042,6 +1042,47 @@ test('touch: where the browser has an actions rotor, the card points at its own 
 	}
 });
 
+/** The rows put in the page while `change` happens, and then until the second attachment is over. */
+async function arrivals(change: () => void): Promise<{ atOnce: string[]; later: string[] }> {
+	const w = (globalThis as any).window;
+	const names: string[] = [];
+	const read = (records: MutationRecord[]) => {
+		for (const { addedNodes } of records) {
+			for (const node of addedNodes) names.push((node as HTMLElement).dataset.focusId!);
+		}
+	};
+	const watch = new w.MutationObserver(read);
+	watch.observe(rows()[0].parentElement!, { childList: true });
+	change();
+	read(watch.takeRecords());
+	const atOnce = names.splice(0);
+	await new Promise(resolve => setTimeout(resolve, 800));
+	watch.disconnect();
+	return { atOnce, later: names };
+}
+
+test('touch: playing a card moves none of the others, and what arrives or moves is attached again', async () => {
+	// Regression: playing the first card put all the others in the page again. VoiceOver on iOS skips
+	// what arrives in the list it is in, so it offered six cards of seven and said "4 of 7" on the first.
+	touchHand();
+	const names = () => rows().map(row => row.dataset.focusId);
+	const [first, second, third] = names();
+	const all = cards;
+	assert.deepEqual(await arrivals(() => { cards = all.filter(c => c.id !== first); panel.update(); }), { atOnce: [], later: [] });
+	assert.deepEqual(names(), [second, third]);
+
+	// Back in its place, it is the only one that arrives.
+	assert.deepEqual(await arrivals(() => { cards = all; panel.update(); }), { atOnce: [first], later: [first] });
+	assert.deepEqual(names(), [first, second, third]);
+
+	// A change of value that takes one card elsewhere: that one, already known, has to be found too.
+	assert.deepEqual(await arrivals(() => {
+		cards = all.map(c => c.id === first ? { ...c, value: -1 } : c);
+		panel.update();
+	}), { atOnce: [first], later: [first] });
+	assert.deepEqual(names(), [second, third, first]);
+});
+
 test('touch: a row that is moved or attached again has its actions linked again', async () => {
 	// Regression: WebKit forgets the actions of a row that leaves the page, so a drawn card, which is
 	// detached and attached again for VoiceOver to find it, had none in the rotor.

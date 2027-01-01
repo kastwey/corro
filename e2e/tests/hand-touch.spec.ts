@@ -317,7 +317,7 @@ for (const { board, name, players, teams, questions } of [
 	});
 }
 
-test('a card that is drawn has its actions in the rotor', async ({ browser }) => {
+test('a card that is drawn has its actions in the rotor, and one that goes moves no other', async ({ browser }) => {
 	const { ana } = await startOnPhone(browser, 'great-route', { prepare: pretendRotor });
 	const faces = ana.locator('.hand-card__main');
 	const dealt = await faces.count();
@@ -335,6 +335,22 @@ test('a card that is drawn has its actions in the rotor', async ({ browser }) =>
 	await expect(faces).toHaveCount(dealt + 1);
 	await cameBack;
 	await expectSameActions(faces);
+
+	// Regression: without the first card all the others were put in the page again, and VoiceOver
+	// skips what arrives in the list it is in.
+	const ids = () => ana.locator('.hand-card').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.focusId));
+	const [first, ...others] = await ids();
+	await ana.evaluate(() => {
+		const arrived: string[] = (window as any).__arrived = [];
+		new MutationObserver(records => {
+			for (const { addedNodes } of records) for (const row of addedNodes) arrived.push((row as HTMLElement).dataset.focusId!);
+		}).observe(document.querySelector('.hand-card')!.parentElement!, { childList: true });
+	});
+	await ana.locator(`.hand-card[data-focus-id="${first}"] [data-focus-id="discard"]`).tap();
+	await ana.locator('.game-dialog.dialog-confirm').getByRole('button', { name: labels.hand_discard }).tap();
+	await expect.poll(ids).toEqual(others);
+	await ana.waitForTimeout(1000); // longer than the wait before a row is attached again
+	expect(await ana.evaluate(() => (window as any).__arrived)).toEqual([]);
 	await flushAxeAudit(ana);
 });
 
