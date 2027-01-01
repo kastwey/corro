@@ -14,7 +14,12 @@ namespace CorroServer.Hubs;
 /// - GameHub.cs (this file): Core, constructor, connection management
 /// - GameHub.Events.cs: Event subscription logic
 /// - GameHub.Commands.cs: Game command methods
-/// - GameHub.Lobby.cs: Lobby management methods
+/// - GameHub.Lobby.cs: Creating a table and what its host changes before a match
+/// - GameHub.Joining.cs: Taking a seat and coming back to one
+/// - GameHub.Seating.cs: Bots and teams
+/// - GameHub.Start.cs: Starting a match
+/// - GameHub.SavedTables.cs: The tables a player can come back to
+/// - GameHub.Leaving.cs: Leaving a table and closing one
 /// </summary>
 public partial class GameHub : Hub
 {
