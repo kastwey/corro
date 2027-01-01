@@ -1042,6 +1042,36 @@ test('touch: where the browser has an actions rotor, the card points at its own 
 	}
 });
 
+test('touch: a row that is moved or attached again has its actions linked again', async () => {
+	// Regression: WebKit forgets the actions of a row that leaves the page, so a drawn card, which is
+	// detached and attached again for VoiceOver to find it, had none in the rotor.
+	const w = (globalThis as any).window;
+	Object.defineProperty(w.HTMLElement.prototype, 'ariaActionsElements', { configurable: true, get: () => [] });
+	try {
+		const { faces } = touchHand();
+		await settled(); // the rows have just arrived
+		const list = rows()[0].parentElement!;
+		const linked: string[] = [];
+		const watch = new w.MutationObserver((records: MutationRecord[]) => {
+			for (const { target } of records) {
+				const face = target as HTMLElement;
+				if (face.hasAttribute('aria-actions')) linked.push(face.getAttribute('aria-label')!);
+			}
+		});
+		watch.observe(list, { subtree: true, attributes: true, attributeFilter: ['aria-actions'] });
+		const [first, second] = faces();
+		const actions = first.getAttribute('aria-actions');
+		list.insertBefore(rows()[0], null);
+		await settled();
+		watch.disconnect();
+		assert.ok(linked.includes('100 km'), 'written again, which is what links them');
+		assert.equal(first.getAttribute('aria-actions'), actions, 'and they are the same');
+		assert.ok(!linked.includes(second.getAttribute('aria-label')!), 'a row that stayed is left alone');
+	} finally {
+		delete w.HTMLElement.prototype.ariaActionsElements;
+	}
+});
+
 test('the menu of a card says the key of each entry, which works there too, and leads to the actions of the game', () => {
 	const opened: HTMLElement[] = [];
 	document.getElementById('mount')!.innerHTML = '';

@@ -200,7 +200,8 @@ The rest of the games follow the same pattern, from the same parts:
   the game says why and offers to discard it where that is allowed. A long press opens all its options, in
   a menu that ends with **More game actions** (the turn, the scores, the piles) and **Close menu**, because
   a phone has no Escape key. Where the browser has an actions rotor, it offers the same as the menu, except
-  **Close menu**: both come from one list (`RovingToolbarList`). The orders and displays of the hand, one Tab stop on a keyboard, are one
+  **Close menu**: both come from one list (`RovingToolbarList`). WebKit forgets the actions of an element
+  that leaves the page, even if it comes back at once, so `linkActions()` writes them again after any move. The orders and displays of the hand, one Tab stop on a keyboard, are one
   button too, **Sort and show cards**: its menu says what is chosen in each group.
 - **The answers a judge rules on** in the categories game are one button each as well. Activating one, or a long press,
   opens its three verdicts, and the name of the answer says the one in force. The ones painted beside it are for the

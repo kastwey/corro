@@ -14,7 +14,7 @@
 
 import { prefersTouchInteraction } from './browserCapabilities.js';
 import { installContextMenuTouch } from './contextMenuTouch.js';
-import { isEntryShortcut, placeMenu, showShortcut, typeaheadMatch } from './popupMenu.js';
+import { isEntryShortcut, linkActions, placeMenu, showShortcut, typeaheadMatch } from './popupMenu.js';
 
 /** Names the buttons that an actions rotor points at, unique in the page. */
 let rotorTargets = 0;
@@ -221,6 +221,9 @@ export class RovingToolbarList {
 
 	constructor(private readonly opts: RovingToolbarListOptions) {
 		opts.list.addEventListener('keydown', this.keydownHandler);
+		if ('ariaActionsElements' in opts.list) {
+			new MutationObserver(records => this.relinkMovedRows(records)).observe(opts.list, { childList: true });
+		}
 		// Suppress the browser's native context menu inside the list (Shift+F10 /
 		// Applications key / right-click) and offer our own accessible menu instead.
 		opts.list.addEventListener('contextmenu', this.contextMenuHandler);
@@ -275,10 +278,17 @@ export class RovingToolbarList {
 			const actions = this.actionsOf(item);
 			if (actions.length > 0 && this.opts.moreActions) actions.push(this.rotorExit(item, this.opts.moreActions));
 			for (const action of actions) action.id ||= `list-action-${++rotorTargets}`;
-			const references = actions.map(action => action.id).join(' ');
-			if (references === (item.getAttribute('aria-actions') ?? '')) continue;
-			if (references) item.setAttribute('aria-actions', references);
-			else item.removeAttribute('aria-actions');
+			linkActions(item, actions);
+		}
+	}
+
+	/** A row that is sorted, or detached and attached again, comes back without its actions. */
+	private relinkMovedRows(records: MutationRecord[]): void {
+		const added = new Set(records.flatMap(record => Array.from(record.addedNodes)));
+		for (const item of this.getItems()) {
+			const ids = item.getAttribute('aria-actions');
+			if (!ids || ![...added].some(node => node.contains(item))) continue;
+			linkActions(item, ids.split(' ').map(id => document.getElementById(id)).filter(button => button !== null), true);
 		}
 	}
 
