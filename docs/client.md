@@ -28,6 +28,21 @@ existing is to present the game to a screen reader, and that shapes every decisi
   (unlock codes). No part imports the coordinator or another part. Anything pure sits in a
   DOM-free module beside them (`tableSizes.ts`, `accountSeat.ts`, `unreadMessages.ts`) with its
   own unit test.
+- **The game page is a coordinator and its parts too.** `app.ts` builds the board page: it owns
+  the order in which things start, the handler of every authoritative state, the active-board
+  facade, the board's menus and the key bindings, because each of those reaches into every
+  feature. What can be read on its own is a part beside it, built once by `app.ts` with a small
+  `deps` object and started (mounted, subscribed) from the place in that order where it always
+  ran: `tableRoom.ts` (the table between matches: its view, teams, invitations, who hosts),
+  `tableExit.ts` (leaving or deleting the table), `boardModals.ts` (the dialogs the state asks
+  for: auction, trade review, the choice after a roll, trivia), `propertyDialogs.ts` (the dialogs
+  a property player opens: manage, trade builder, player and square details, buy), `turnCommands.ts`
+  (roll, end turn and buy behind their guards), `boardAudio.ts` (unlocking and loading sound,
+  mute, the cursor and token-hop cues), `boardConnection.ts` (connection state and the
+  reconnection dialog) and `boardPanels.ts` (the regions Ctrl+F6 walks). State shared by several
+  parts has one owner and the others are given an accessor. The pure pieces have their own unit
+  tests (`propertySquareLabel.ts`, `boardShortcuts.ts`), and `boardParts.test.ts` refuses a part
+  that imports `app.ts` or another part.
 - **CSS is modular** under `frontend/css/` (plus `frontend/styles.css` for the property
   board). No preprocessor.
 

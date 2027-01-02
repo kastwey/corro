@@ -187,7 +187,7 @@ The rest of the games follow the same pattern, from the same parts:
   keyboard they stay silent cells under one cursor, and the menu key opens the menu of the square under it.
   A piece that is still walking is said where it is painted, and the square with the focus keeps its name
   until the piece arrives, so that the screen reader does not read a new name over the roll.
-- **A choice after a roll opens when its story has been told** (`openWhenTold()` in `app.ts`): the piece has
+- **A choice after a roll opens when its story has been told** (`openWhenTold()` in `boardModals.ts`): the piece has
   arrived, its landing is announced, and the choice is still the one the state asks for. The squares it marks
   and its dialog always go away together. Where speech yields to focus, the dialog also says why it opened
   (the roll, the bonus, what the question is worth), because opening it may have cut that line; JAWS and NVDA

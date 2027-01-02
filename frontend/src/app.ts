@@ -1,11 +1,6 @@
 // app.ts — frontend (server mode only)
 
 import { createAnnouncer } from './announcer.js';
-import { requestFriendAtTable } from './friends.js';
-import {
-	asInviteResult, asSendInviteResult, parsePendingInvitations,
-	resultText as inviteResultText, sendResultText,
-} from './tableInvites.js';
 import type { AnnounceFn } from './announcer.js';
 import {
 	announceHistoryPrev,
@@ -14,21 +9,21 @@ import {
 	announceHistoryLast,
 	announcementHistory, recordAnnouncementHistory,
 } from './announcer.js';
-import { attachKeyHandlers, hasNumberedSquares, hiddenHelpCommands } from './keys.js';
+import { attachKeyHandlers } from './keys.js';
+import { boardShortcutOptions, keyOfCommand, withCommandKeys } from './boardShortcuts.js';
 import { attachCommandPrefix, type CommandPrefixCue } from './commandPrefix.js';
 import { buildGroupKeyMap, buildGroupSquareIndex } from './groupKeys.js';
-import { AUDIO_UNLOCK_EVENTS, audioRepair, shouldResumeAudioContext, tokenHopCue } from './audioGating.js';
 import { Board } from './board.js';
 import { TokenAnimator } from './tokenAnimator.js';
-import { makeSettleGuard } from './settleGuard.js';
-import { makeInFlightGuard } from './inFlightGuard.js';
+import { createTurnCommands } from './turnCommands.js';
 import { holdingTeleports } from './holdingMovement.js';
 import { isTokenMotionDisabled } from './motion.js';
 import { AnnouncementGate } from './announcementGate.js';
-import { GameCommands, bankBuildingInventory, nextOwnedSquare, nextUnownedSquare, ownsWholeColorGroup } from './gameCommands.js';
+import { GameCommands, bankBuildingInventory, nextOwnedSquare, nextUnownedSquare } from './gameCommands.js';
 import { i18nBinder, tSync, localizeColor, money } from './i18nBinder.js';
-import { soundManager, playSound } from './sound.js';
+import { soundManager } from './sound.js';
 import { soundEvents } from './soundEvents.js';
+import { createBoardAudio, type BoardAudio } from './boardAudio.js';
 import { boardToast } from './boardToast.js';
 import { visualNarrative } from './visualNarrative.js';
 import { dialogManager } from './dialogManager.js';
@@ -37,18 +32,17 @@ import { createKeyboardHelp, describeCommonKeys } from './keyboardHelp.js';
 import { showGameRulesDialog } from './gameRulesDialog.js';
 import { buildPropertyRulesLines } from './rulesSummaries.js';
 import { loadBoardHelp, showBoardHelpDialog } from './boardHelp.js';
-import { resetEndScreen, showEndScreen } from './endScreen.js';
+import { showEndScreen } from './endScreen.js';
 import { RoundBreakScreen } from './roundBreak.js';
 import { tableView } from './tableView.js';
-import { teamPanel } from './teamPanel.js';
-import { promptForBotName } from './lobby/botNameForm.js';
-import { TableBotSetup } from './lobby/botSetup.js';
-import { randomBotName } from './botNames.js';
-import { teamDisplayName } from './enginePalette.js';
-import { contentLanguageName } from './lobby/contentLanguage.js';
+import { createTableExit } from './tableExit.js';
+import { createTableRoom } from './tableRoom.js';
+import { createBoardModals } from './boardModals.js';
+import { createPropertyDialogs } from './propertyDialogs.js';
 import { turnIndicator } from './turnIndicator.js';
 import { cardReveal } from './cardReveal.js';
 import { squareGroupLabel } from './localizeSquare.js';
+import { propertySquareLabel } from './propertySquareLabel.js';
 import { boardPageTitle } from './boardTitle.js';
 import { initializeSiteBranding } from './siteBranding.js';
 import { updateGameSurfaceHeading, updateGameSurfaceIntro } from './gameSurfaceIntro.js';
@@ -57,12 +51,13 @@ import { setPackageTokens } from './tokenIcons.js';
 import { setBoardVocabulary } from './boardVocabulary.js';
 import { cardFlight } from './cardFlight.js';
 import { setCardArtPackageToken } from './cardArt.js';
-import { auctionDialog, minimumBid } from './auctionDialog.js';
+import { auctionDialog } from './auctionDialog.js';
 import { tradeDialog } from './tradeDialog.js';
-import { nextAuctionWarning } from './auctionCountdown.js';
 import { diceControl } from './diceControl.js';
 import { playerPanel } from './playerPanel.js';
 import { connectionPanel } from './connectionPanel.js';
+import { watchConnection } from './boardConnection.js';
+import { registerBoardPanels } from './boardPanels.js';
 import { initHeaderToolbar } from './headerToolbar.js';
 import { HELP_ICON } from './menuButton.js';
 import { settingsMenu } from './settingsMenu.js';
@@ -70,18 +65,8 @@ import { fetchSession } from './account.js';
 import { gameAccessibilityItem } from './accessibilityDialog.js';
 import { accessibility } from './accessibilitySettings.js';
 import { initSoundUnlock } from './soundUnlockButton.js';
-import { groupStatusMessage } from './groupStatus.js';
-import {
-	auctionInState, busChoiceKey as busChoiceKeyOf, desiredModal, desiredTriviaDialog,
-	raceChoiceKey as raceChoiceKeyOf, triviaDialogKey as triviaDialogKeyOf,
-} from './modalReconcile.js';
-import type {
-	AuctionModalData,
-	BusChoiceModalData,
-	TradeReviewModalData,
-	TradeWaitingModalData,
-} from './modalReconcile.js';
-import type { GameInfo, GameState, CardDrawnNotification } from './models.js';
+import { auctionInState } from './modalReconcile.js';
+import type { GameState, CardDrawnNotification } from './models.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { gameManager } from './gameManager.js';
 import { gameClient } from './gameClient.js';
@@ -90,33 +75,23 @@ import { voicePanel } from './voicePanel.js';
 import { loadLiveKitClient } from './liveKitLoader.js';
 import { GameSessionStore } from './sessionUtils.js';
 import { actionBar } from './actions/actionBar.js';
-import { computeAvailableActions, deriveActionContext, rollForfeitGuard, endTurnForfeitGuard, shakeTurnAction } from './actions/availableActions.js';
+import { computeAvailableActions, deriveActionContext, shakeTurnAction } from './actions/availableActions.js';
 import type { ActionContext, ActionDescriptor, ActionId } from './actions/availableActions.js';
-import { decideBuyConfirm } from './actions/buyConfirm.js';
-import { getTokenName } from './lobby/tokens.js';
 import { panelNavigator } from './panelNavigator.js';
-import { managePropertiesDialog, buildManageableProperties as projectManageableProperties } from './managePropertiesDialog.js';
-import type { ManageablePropertyItem } from './managePropertiesDialog.js';
-import { playerDetailDialog, projectPlayerProperties } from './playerDetailDialog.js';
-import { propertyInfoDialog, projectPropertyInfo } from './propertyInfoDialog.js';
+import { managePropertiesDialog } from './managePropertiesDialog.js';
 import { squareMenuActions } from './squareMenu.js';
 import type { SquareMenuAction } from './squareMenu.js';
 import { popupMenu } from './popupMenu.js';
 import type { PopupMenuItem } from './popupMenu.js';
-import { BoardActionMenus, enterDialog, lastAnnouncementsItem, openDialogItems } from './boardActionMenus.js';
+import { BoardActionMenus, lastAnnouncementsItem, openDialogItems } from './boardActionMenus.js';
 import { ShakeRoll } from './shakeRoll.js';
 import { motionUnavailable, refreshShakeSetting, shakeSettingItems } from './shakeSetting.js';
 import { FocusTrap } from './focusTrap.js';
-import { copyToClipboard, parseHubErrorCode, translateServerError } from './lobby/ui.js';
+import { copyToClipboard } from './lobby/ui.js';
 import type { RaceBoard } from './raceBoard.js';
-import { familyFor, playerDetailLines, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
-import { clockwise } from './triviaBoard.js';
-import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionContext, triviaQuestionTitle } from './triviaDialogText.js';
-import { familyBotsHaveStrength, familyHasTrades, familySideRule, isRollOnlyFamily, isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
-import { describeChoiceReason, describeMoveOption, describePieceOrigin, partnerWords, seatDisplayName, type RaceCursor } from './raceGeometry.js';
-import { busDestinationLabel } from './busChoice.js';
+import { familyFor, type ChessFamilyView, type FamilyDeps, type FamilyView, type RaceFamilyView, type TriviaFamilyView } from './gameFamilies.js';
+import { familyHasTrades, isRollOnlyFamily, isSimultaneousFamily, isToolbarlessFamily } from './familyTraits.js';
 import type { BoardNavigator } from './keys.js';
-import type { PendingRaceMove, TriviaPendingQuestion } from './models.js';
 
 const GRID_SIZE = 11;
 
@@ -148,9 +123,9 @@ let globalAnnounce: AnnounceFn;
 // token hop: assigned once the announcer + sound + toast funnel exists (see below).
 let announcementGate: AnnouncementGate | undefined;
 
-// Plays the "move token" earcon as a travelling token lands on each square. Wired to the
-// real sound once audio is initialised (see initBoard); a no-op until then.
-let playTokenHopSound: () => void = () => {};
+// The page's sound: it plays the "move token" earcon as a travelling token lands on each square.
+// Created in initBoard; until then a hop is silent.
+let boardAudio: BoardAudio | undefined;
 
 // Walks tokens square by square toward their authoritative position so long moves and
 // card teleports are visible rather than a jump.
@@ -165,7 +140,7 @@ const tokenAnimator = new TokenAnimator({
 	firstStepDelayMs: 1100,
 	// Each visible hop plays the "move token" earcon, so the token sounds like it is being
 	// walked square by square rather than teleporting silently.
-	onStep: () => playTokenHopSound(),
+	onStep: () => boardAudio?.playTokenHop(),
 	// When the hop finishes, release any consequence announcements held back during it, then
 	// advance the turn sequencer so the next segment of a compound card move plays only
 	// after this landing's consequences were spoken.
@@ -306,140 +281,68 @@ async function initBoard() {
 	return;
 	}
 
-	/**
-	 * Whether I am the host RIGHT NOW. The saved session only records who created the table, and
-	 * the sceptre moves: a host who leaves passes it on, and a host can hand it over on purpose.
-	 * Read from the authoritative table whenever one arrives, so the controls that belong to the
-	 * host follow the table rather than a stale note this browser wrote when it first sat down.
-	 */
-	let hostId: string | null = playerSession.isHost ? playerSession.playerId : null;
-	const amHost = (): boolean => hostId === playerSession.playerId;
+	// The two standing forms of a line said at once, after what the player has just done: a text
+	// that is already translated, and a key of the game.
+	const say = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
+	const announceNow = (key: string) => globalAnnounce(createAnnouncement(key, {}), { instant: true, afterInteraction: true });
+
+	// === The parts of the page ===
+	// Each owns its own state and is handed what it needs from the rest. Building one does nothing
+	// yet: what a part mounts or listens to starts where it is called below, in the order the
+	// page always had.
+	const tableExit = createTableExit({ say });
+
+	const tableRoom = createTableRoom({
+		gameId,
+		session: playerSession,
+		touch,
+		announce: (event, options) => globalAnnounce(event, options),
+		tableExit,
+		packageClaimed: () => packageI18nLoaded,
+		claimPackage: () => { packageI18nLoaded = true; },
+		loadPackageAssets: packageToken => loadPackageAssets(packageToken),
+		setTableGame: gameType => { tableGame = gameType; },
+		setFocusGameOnNextState: focus => { focusGameOnNextState = focus; },
+		gate: () => announcementGate,
+	});
+
+	const { openManageProperties, openTradeBuilder, openPlayerDetail, openPropertyInfo, openBuyConfirm } = createPropertyDialogs({
+		board,
+		isMyTurn,
+		restoreActionFocus,
+		say,
+		announce: announceNow,
+	});
+
+	const modals = createBoardModals({
+		say,
+		announceQueued: (key, vars) => globalAnnounce(createAnnouncement(key, vars)),
+		quietly,
+		returnToBoard,
+		gate: () => announcementGate,
+		packageWords: () => packageWords,
+		ensureRaceBoard: () => ensureRaceBoard(),
+		builtRaceBoard: () => (familyViews.get('race') as RaceFamilyView | undefined)?.raceBoard,
+		builtTriviaBoard: () => (familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard,
+	});
 
 	// === Visual controls: dice, the header bar, players panel ===
 	// Load the persisted sound preference up front, before anything shows it.
 	soundEvents.init();
-	// Single source of truth for muting: the settings menu, the button of a silent phone and the
-	// keyboard shortcut all call this, so what is shown and what is said stay in sync.
-	let showSoundUnlock: (needed: boolean) => void = () => {};
-	// Audio is "blocked" until the AudioContext is actually running, which browsers refuse before
-	// a DIRECT user interaction.
-	const audioBlocked = () => soundManager.isSupported() && !soundManager.isUnlocked();
-	const refreshSoundUnlock = () => showSoundUnlock(touch && audioBlocked() && !soundEvents.isMuted());
-	/** Never mutes: any touch may have unlocked the audio by the time the button's click arrives. */
-	function unlockSound(): void {
-	// THIS click is the direct gesture browsers require: unlock synchronously and load
-	// the sounds, without flipping the mute preference. The AudioContext state-change
-	// listener takes the button away once it actually starts running.
-	soundManager.unlock();
-	void initSoundOnFirstInteraction();
-	userInteractionDetected = true;
-	globalAnnounce(createAnnouncement('game.sound_unmuted', {}), { instant: true, afterInteraction: true });
-	refreshSoundUnlock();
-	}
-	function toggleSound(): void {
-	// Still blocked, and the player hasn't muted on purpose: they are asking to hear it.
-	if (audioBlocked() && !soundEvents.isMuted()) {
-		unlockSound();
-		return;
-	}
-	const muted = soundEvents.toggleMute();
-	refreshSoundUnlock();
-	// Speak the new state instantly (assertive) so the player gets immediate
-	// feedback even mid-utterance.
-	globalAnnounce(createAnnouncement(muted ? 'game.sound_muted' : 'game.sound_unmuted', {}), { instant: true, afterInteraction: true });
-	}
-	// Turn-flow commands wait for the story to catch up: while this client is still playing
-	// out the current action (token walking, queued segments), acting on the NEXT thing —
-	// buying a square you haven't heard yourself land on — would run ahead of the narration.
-	// The action bar already withholds these (movementSettling); the guard covers their
-	// direct entry points (keyboard shortcuts, the dice button, action-bar activation) with
-	// a spoken reason instead of a silent no-op. Ambient management commands (manage
-	// properties, trades) are deliberately not guarded — they are not consequences of the
-	// move being told.
-	const guardSettled = makeSettleGuard(
-	presentationSettling,
-	() => globalAnnounce(createAnnouncement('game.actions.wait_settling', {}), { instant: true, afterInteraction: true }),
-	);
-	// Standing on a buyable property you haven't bought? The turn-ADVANCING key forfeits it (auction or
-	// plain discard, per the house rule) — players do it by mistake and lose the property, so confirm
-	// first. The dialog opens focused on Cancel, so an accidental keypress never forfeits.
-	//
-	// One question at a time. The confirmation closes BEFORE its answer goes out (see
-	// dialogManager), which hands focus back to the control that asked while the command is
-	// still travelling — and the client's state still shows the pending purchase that made us
-	// ask. A second activation in that window (Enter's key auto-repeat is enough) would be
-	// decided against that stale state and ask the SAME question again, this time on top of
-	// the auction the first answer just started: the page goes inert and the player is
-	// stranded outside the auction, which is the very failure closing first exists to prevent.
-	const forfeitCommands = makeInFlightGuard();
-	const confirmForfeitBuyable = (onConfirm: () => Promise<void>) => {
-	const gs = gameManager.getCurrentGameState();
-	const pp = gs?.pendingPurchase ?? null;
-	if (!pp) { void onConfirm(); return; }
-	// Keyed by the square under the hammer: the same forfeit is never asked twice, while a
-	// later one (the next turn, the next square) is never swallowed by a stale key.
-	const key = `forfeit:${pp.squareIndex}`;
-	if (forfeitCommands.busy(key)) return;
-	const auctions = !!gs?.settings?.auctionOnDecline;
-	dialogManager.showConfirm({
-		title: tSync('game.actions.confirm_pass_title'),
-		titleI18nKey: 'game.actions.confirm_pass_title',
-		message: tSync(auctions ? 'game.actions.confirm_pass_auction' : 'game.actions.confirm_pass_discard',
-		{ property: pp.squareName }),
-		confirmI18nKey: 'game.actions.confirm_pass_yes',
-		onConfirm: () => forfeitCommands.run(key, onConfirm),
+	const audio = createBoardAudio({
+		touch,
+		announce: announceNow,
 	});
-	};
-
-	// Roll and end turn both advance play. Keep a gesture from choosing a second action
-	// while the previous command and its state update are still travelling.
-	const turnCommands = makeInFlightGuard();
-	const sendRoll = () => turnCommands.run('advance', () => gameManager.rollDice());
-	const sendEndTurn = () => turnCommands.run('advance', () => gameManager.endTurn());
-	const rollDiceSettled = guardSettled(() => {
-	const myId = gameManager.getMyPlayerId();
-	if (!myId || turnCommands.busy('advance')) return;
-	const gs = gameManager.getCurrentGameState();
-	const pp = gs?.pendingPurchase ?? null;
-	const mine = !!pp && pp.playerId === myId;
-	// A doubles re-roll while standing on a property I haven't bought forfeits it — in the doubles
-	// case ROLLING AGAIN (Space) is what advances the turn, so the confirm lives here, not on Enter.
-	if (rollForfeitGuard(mine, !!gs?.mustRollAgain) === 'confirm') {
-		confirmForfeitBuyable(sendRoll);
-		return;
-	}
-	void sendRoll();
+	boardAudio = audio;
+	const { toggleSound } = audio;
+	const {
+		guardSettled, rollDiceSettled, endTurnSettled, buyPropertySettled, payReleaseCostSettled, useReleasePassSettled,
+		advancing: turnAdvancing,
+	} = createTurnCommands({
+		presentationSettling,
+		openBuyConfirm,
+		announce: announceNow,
 	});
-	const endTurnSettled = guardSettled(() => {
-	const myId = gameManager.getMyPlayerId();
-	if (!myId || turnCommands.busy('advance')) return;
-	const gs = gameManager.getCurrentGameState();
-	const pp = gs?.pendingPurchase ?? null;
-	const mine = !!pp && pp.playerId === myId;
-	const guard = endTurnForfeitGuard(mine, !!gs?.mustRollAgain);
-	// A doubles re-roll is owed: Enter can't end the turn — the buy is forfeited by rolling again
-	// (Space), which carries the confirm. Speak the same reason the disabled "End turn" action gives.
-	if (guard === 'blocked') {
-		globalAnnounce(createAnnouncement('game.actions.cannot_end_must_roll', {}), { instant: true, afterInteraction: true });
-		return;
-	}
-	// The turn really will end and I'm standing on a buyable property: confirm so an accidental
-	// Enter never forfeits it.
-	if (guard === 'confirm') {
-		confirmForfeitBuyable(sendEndTurn);
-		return;
-	}
-	void sendEndTurn();
-	});
-	const buyPropertySettled = guardSettled(() => openBuyConfirm());
-	const payReleaseCostSettled = guardSettled(() => gameManager.payReleaseCost());
-	const useReleasePassSettled = guardSettled(() => gameManager.useReleasePass());
-
-	/**
-	 * What this table's package says about its bots: the board's own names for them, and the
-	 * strengths they can play at. Filled when the package arrives.
-	 */
-	const tableBots = new TableBotSetup(() => gameClient.getTablePackage());
 
 	/** The game of this table, before its match starts too. */
 	let tableGame: string | undefined;
@@ -498,7 +401,7 @@ async function initBoard() {
 		onLeaveGame: confirmLeaveGame,
 		// Two sizes of goodbye: forfeiting THIS match leaves you at the table for the next one,
 		// while leaving the table gives the seat up for good.
-		onLeaveTable: () => confirmLeaveTable(gameId),
+		onLeaveTable: () => tableExit.confirmLeaveTable(gameId),
 		// Disconnecting drops the connection AND returns to the lobby, rather than leaving the
 		// player staring at a frozen board with no way out (live-play report).
 		onDisconnect: () => { void gameManager.disconnect().then(() => { window.location.href = '/'; }); },
@@ -526,7 +429,7 @@ async function initBoard() {
 			t: (key, vars) => tSync(key, vars),
 			gameId,
 			getMyPlayerId: () => playerSession.playerId,
-			isHost: () => amHost(),
+			isHost: () => tableRoom.amHost(),
 			requestToken: () => gameClient.requestVoiceToken(),
 			setEnabled: enabled => gameClient.setVoiceChatEnabled(enabled),
 			muteParticipant: playerId => gameClient.muteVoiceParticipant(playerId),
@@ -540,156 +443,7 @@ async function initBoard() {
 		void voiceIsAvailable().then(available => voicePanel.setDeploymentAvailable(available));
 	}
 
-	/**
-	 * Tables asking for this player while they sit at another one. Read when the page starts and
-	 * whenever one lands, never polled — an invitation is addressed to them personally, so it is
-	 * worth saying once, and the room changing around them is not.
-	 */
-	const refreshMyInvitations = async (): Promise<void> => {
-		const pending = parsePendingInvitations(await gameClient.getMyTableInvitations())
-			// Not the table they are already sitting at, and not doors they knocked on: there is
-			// nothing to answer about either.
-			.filter(invitation => invitation.gameId !== gameId && !invitation.asked);
-		tableView.showMyInvitations(
-			pending.map(invitation => ({ gameId: invitation.gameId, from: invitation.invitedBy })));
-	};
-
-	// The table this page belongs to (docs/tables.md). It is shown whenever no match is running —
-	// between two games, or on arriving at a table that has not started one — and the board takes
-	// the page back when one starts. Deliberately NOT a separate page: chat and voice are mounted
-	// here, and a navigation would drop the LiveKit connection and cut the conversation in half.
-	tableView.init({
-		t: (key, vars) => tSync(key, vars as Record<string, any> | undefined),
-		isHost: () => amHost(),
-		start: () => gameClient.startGame({ gameId, hostId: playerSession.playerId }),
-		setContentLanguage: language => gameClient.setContentLanguage({
-			gameId, hostId: playerSession.playerId, language,
-		}),
-		loadRules: () => gameClient.getTablePackage(),
-		translateDom: element => void i18nBinder.applyI18n(element),
-		saveRules: ruleValues => gameClient.setTableRules({
-			gameId, hostId: playerSession.playerId, ruleValues,
-		}),
-		addBot: () => void tableBots.open({
-			needsStrength: familyBotsHaveStrength(currentTable?.gameType),
-			stillOffered: () => {
-				const chair = document.getElementById('table-add-bot');
-				return !!chair && !chair.closest('[hidden]') && !document.querySelector('dialog[open]');
-			},
-			onSlow: () => globalAnnounce(createAnnouncement('lobby.botOptionsLoading', {}), { instant: true }),
-			onFailed: () => globalAnnounce(createAnnouncement('lobby.botOptionsFailed', {}), { instant: true }),
-			show: strength => promptForBotName({
-				t: (key, vars) => tSync(key, vars),
-				// This board's own names when it declares any; the engine's theme-less list otherwise.
-				rollName: current => randomBotName(key => tSync(key), current, tableBots.nameKeys),
-				strength,
-				initialStrength: tableBots.initialStrength,
-				returnFocusTo: 'table-add-bot',
-				show: options => dialogManager.show(options),
-				close: () => dialogManager.close(),
-				onSubmit: (name, elo) => {
-					tableBots.rememberStrength(elo);
-					void gameClient.addBot({ gameId, hostId: playerSession.playerId, name, elo });
-				},
-			}),
-		}),
-		removeBot: botId => gameClient.removeBot({
-			gameId, hostId: playerSession.playerId, playerId: botId,
-		}),
-		backToLobby: () => { window.location.href = '/'; },
-		abandon: () => confirmLeaveTable(gameId),
-		deleteTable: () => confirmDeleteTable(gameId, playerSession),
-		makeHost: id => gameClient.transferHost(id),
-		// The same end screen the match raised, on demand. The once-guard is cleared first: it
-		// exists to stop repeated state pushes re-opening a dismissed screen, not to stop a
-		// player from asking to see the result again.
-		showStandings: match => {
-			resetEndScreen();
-			showEndScreen(match, playerSession.playerId, {
-				onDismissed: () => tableView.show({ focus: true }),
-			});
-		},
-		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
-		// A refused hub call carries its reason as a code; the table speaks the reason.
-		explainError: error => {
-			const code = parseHubErrorCode(error);
-			return code ? translateServerError(code) : null;
-		},
-		copy: (text, buttonId) => copyToClipboard(text, buttonId),
-		// Read at render time, not captured: the code is minted on the first authenticated join,
-		// so the session may gain one after this page started.
-		rejoinCode: () => GameSessionStore.getGame(gameId)?.rejoinCode ?? null,
-		// Asking somebody at this table, by seat. The list of who is online is opt-in, so without
-		// this a player who keeps to themselves there could never be asked by the people they
-		// actually play with. The outcome is spoken through the game's own announcer rather than a
-		// second live region.
-		selfPlayerId: () => playerSession.playerId,
-		// Friends who are connected and not already playing. The friends list says which of them
-		// is at a joinable table; anybody NOT deep in a game is somebody who could come here.
-		// Who is connected, visible to this player and open to an invitation — the server's answer,
-		// not a filter applied here. It used to be "my accepted friends", which listed people who
-		// were asleep and hid people who would gladly have come.
-		invitablePlayers: () => gameClient.getInvitablePlayers(gameId),
-		inviteMatchCount: count => tSync(touch ? 'table.inviteMatchesTouch' : 'table.inviteMatches', { count }),
-		// An invitation to another table, answered from this one. Accepting LEAVES this table: the
-		// lobby takes it from there with the code the server hands back, so there is one way into a
-		// table rather than a second that would have to be kept in step with it.
-		answerInvitation: async (inviteGameId: string, accept: boolean) => {
-			const { outcome, inviteCode } = await gameClient.answerTableInvitation(inviteGameId, accept);
-			const result = asInviteResult(outcome);
-			announce(createAnnouncement('_raw', { text: inviteResultText(result, tSync) }),
-				{ instant: true, afterInteraction: true });
-			if (result === 'joining' && inviteCode) {
-				// Leaving is a navigation, not a command: the lobby is where joining lives.
-				// The lobby's own invite-link parameter, so this walks the join everybody else
-				// walks rather than a second way in.
-				window.location.href = `/?code=${encodeURIComponent(inviteCode)}`;
-				return;
-			}
-			await refreshMyInvitations();
-		},
-		// Asking somebody to this table by public name, and answering whoever asks to be let in.
-		// Both spoken through the game's own announcer rather than a second live region.
-		invite: async (handle: string) => {
-			const { outcome } = await gameClient.inviteToTable(gameId, handle);
-			announce(createAnnouncement('_raw', {
-				text: sendResultText(asSendInviteResult(outcome), handle, tSync),
-			}), { instant: true, afterInteraction: true });
-		},
-		answerJoinRequest: async (handle: string, accept: boolean) => {
-			const { outcome } = await gameClient.answerJoinRequest(gameId, handle, accept);
-			announce(createAnnouncement('_raw', {
-				text: tSync(outcome === 'ADMITTED'
-					? 'table.joinRequestAdmitted'
-					: outcome === 'DECLINED' ? 'table.joinRequestRefused' : 'table.inviteRefused',
-					{ handle }),
-			}), { instant: true, afterInteraction: true });
-		},
-		askToBeFriends: async (playerId: string) => {
-			const result = await requestFriendAtTable(fetch, gameId, playerId);
-			// tSync, not the local t: that one prefixes `game.` for the board's own strings, and
-			// these belong to the table.
-			announce(
-				createAnnouncement('_raw', { text: tSync(`table.befriend_${result}`) }),
-				{ instant: true, afterInteraction: true });
-		},
-	});
-
-	// Team boards arrange themselves at the table too — the host places everyone before there is
-	// a game to play. Its own module because the keyboard contract (roving members, per-person
-	// action toolbars, focus put back where the player left it after every authoritative repaint)
-	// is the hard part, not the markup.
-	teamPanel.init(document.getElementById('table-team-panel'), {
-		t: key => tSync(key),
-		isHost: () => amHost(),
-		teamName: index => teamDisplayName(index, (key, vars) => tSync(key, vars)),
-		assign: (playerId, teamIndex) => gameClient.assignTeam({
-			gameId, hostId: playerSession.playerId, playerId, teamIndex,
-		}),
-		fillAtRandom: () => gameClient.fillTeamsAtRandom({ gameId, hostId: playerSession.playerId }),
-		announce: text => announce(createAnnouncement('_raw', { text }), { instant: true }),
-		error: text => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
-	});
+	tableRoom.init();
 
 	announce(createAnnouncement('game.loading_board', {}));
 
@@ -716,7 +470,7 @@ async function initBoard() {
 	announce: (text: string) => announce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
 	announceLater: (text: string) => announce(createAnnouncement('_raw', { text })),
 	tSync: (key, vars) => i18nBinder.tSync(key, vars),
-	onStep: () => playTokenHopSound(),
+	onStep: () => audio.playTokenHop(),
 	onModeCue: playModeCue,
 	onIdle: () => {
 		// Release pending announcements once animation finishes
@@ -763,167 +517,26 @@ async function initBoard() {
 	}
 
 	// aria-labels builder — now uses gameManager for players
-	const labelBuilder = (i: number) => {
-	const s = gameBoard.getSquare(i);
-	const labelParts: string[] = [s.name || `${t('square')} ${i + 1}`];
-	// Purchase price (ownable squares) vs the tax to pay (non-ownable tax squares) are distinct
-	// fields, so a tax is never announced as a price.
-	if (s.price) labelParts.push(`${t('price')}: ${money(s.price)}`);
-	else if (s.amount) labelParts.push(`${t('tax')}: ${money(s.amount)}`);
-	// Prefer the group's name ("Bro System") for screen readers; else a real colour word; a raw
-	// hex value (e.g. "#8a5a2b") is meaningless read aloud, so it is skipped entirely.
-	// Pass the raw full-key translator (NOT the game.-prefixing `t`): the group name key is already
-	// a full key (e.g. "groups.g1"); squareGroupLabel prefixes its own fixed labels.
-	const groupLabel = squareGroupLabel(s, tSync, localizeColor);
-	if (groupLabel) labelParts.push(groupLabel);
-	if (s.ownerId) {
-		const myId = gameManager.getMyPlayerId();
-		if (s.ownerId === myId) {
-		// This is my property. Owning the WHOLE colour group is what unlocks building
-		// houses and doubles the bare rent, so surface it distinctly from owning a
-		// single square in the group.
-		if (ownsWholeColorGroup(gameManager.getSquares(), s.color, myId)) {
-			labelParts.push(t('you_own_whole_group'));
-		} else {
-			labelParts.push(t('you_own_property'));
-		}
-		} else {
-		// Property belongs to another player
-		const owner = gameManager.getAllPlayers().find(p => p.id === s.ownerId);
-		const ownerName = owner ? owner.name : String(s.ownerId);
-		labelParts.push(t('property_of', { owner: ownerName }));
-		}
-		// Buildings and mortgage state (so screen-reader users hear them too).
-		const hotels = s.bigBuildings ?? 0;
-		const houses = s.smallBuildings ?? 0;
-		if (hotels > 0) labelParts.push(t('hotel_label'));
-		else if (houses > 0) labelParts.push(t('houses_count', { count: houses }));
-		if (s.mortgaged) labelParts.push(t('mortgaged_label'));
-	}
-	let label = labelParts.join('. ') + `. ${t('square')} ${i + 1}.`;
-	if (s.key === 'free_parking') {
-		// Surface the accumulated Free Parking pot right on the corner square so a
-		// screen-reader user hears it while arrow-navigating (it is otherwise only shown
-		// in the board centre). Stays silent when empty / the house rule is off (pot 0).
-		const pot = gameManager.getFreeParkingPot();
-		if (pot > 0) label += ` ${t('free_parking_pot_label', { amount: i18nBinder.formatNumber(pot) })}`;
-	}
-	const playersHere = tokenAnimator.visiblePlayers(gameManager.getAllPlayers()).filter(p => p.position === i);
-	if (playersHere.length > 0) {
-		const playersList = playersHere.map(p => p.name).join(', ');
-		label += ` ${t('players_label')}: ${playersList}.`;
-	}
-	return label;
-	};
+	const labelBuilder = (i: number) => propertySquareLabel(i, {
+		square: index => gameBoard.getSquare(index),
+		squares: () => gameManager.getSquares(),
+		players: () => gameManager.getAllPlayers(),
+		visiblePlayers: () => tokenAnimator.visiblePlayers(gameManager.getAllPlayers()),
+		myId: () => gameManager.getMyPlayerId(),
+		freeParkingPot: () => gameManager.getFreeParkingPot(),
+		t,
+		tSync,
+		money,
+		localizeColor,
+		formatNumber: value => i18nBinder.formatNumber(value),
+	});
 
 	// We don't render immediately - we wait for server data
 	// Initial render happens in the gameStateUpdated handler
 
-	// sound (same logic)
-	let soundEnabled = false;
-	let soundInitialized = false;
-	let userInteractionDetected = false;
+	audio.attach();
 
-	const initSoundOnFirstInteraction = async () => {
-	if (soundInitialized) return;
-	soundInitialized = true;
-	try {
-		if (!soundManager.isSupported()) {
-		console.debug('[sound] initSound: Web Audio API not supported');
-		return;
-		}
-		console.debug('[sound] initSound: loading finger sound…');
-		const loaded = await soundManager.loadSound('finger', 'assets/sounds/finger.ogg');
-		if (loaded) {
-		soundEnabled = true;
-		// The travelling-token hop: a package MAY ship a themed `token.hop` cue (a car "vroom",
-		// a die tap…); when it doesn't, we fall back to the client's built-in navigation
-		// "finger" earcon so the hop is never silent. Honour the game-sound mute toggle and the
-		// chosen volume, softened a touch since a hop fires repeatedly across a multi-square move.
-		playTokenHopSound = () => {
-			// Which cue (or none) is decided in audioGating; overlap keeps each hop
-			// fire-and-forget so consecutive taps don't cut each other off — otherwise a fast
-			// multi-square move blurs into fewer audible hops.
-			switch (tokenHopCue({
-			loaded: soundEnabled,
-			muted: soundEvents.isMuted(),
-			hasPackageCue: soundEvents.hasEvent('token.hop'),
-			})) {
-			case 'package':
-				soundEvents.playEventOverlap('token.hop', 0.5);
-				break;
-			case 'fallback':
-				playSound('finger', { volume: soundEvents.getVolume() * 0.5, overlap: true }).catch(() => {});
-				break;
-			case 'silent':
-				break;
-			}
-		};
-		}
-		console.debug('[sound] initSound: finger loaded =', loaded, '| AudioContext =', soundManager.getAudioContextState());
-		// Preload the game-event earcon pack from the server (decoding needs an
-		// AudioContext, which browsers only unlock after this first gesture).
-		console.debug('[sound] initSound: preloading earcon pack…');
-		// In a package game, preload that game's bundled sounds (its token is the pack id);
-		// otherwise the default pack. Known once the game state has arrived.
-		await soundEvents.preload(gameManager.getCurrentGameState()?.packageToken ?? undefined);
-		console.debug('[sound] initSound: earcon pack preloaded | AudioContext =', soundManager.getAudioContextState());
-	} catch (e) { console.debug('[sound] initSound: error initializing sound', e); }
-	};
-
-	// The very FIRST user gesture (anywhere on the page) unlocks the AudioContext and must
-	// preload the earcon pack — otherwise a player who rolls the dice with Enter without ever
-	// arrow-navigating a square would never hear any game sound (the buffers stay unloaded).
-	let audioWasInBackground = false;
-	const keepAudioAwake = (e: Event) => {
-	if (userInteractionDetected) {
-		const repair = audioRepair(soundManager.getAudioContextState(), touch, audioWasInBackground);
-		audioWasInBackground = false;
-		if (repair === 'renew') soundManager.renew();
-		else if (repair === 'resume') soundManager.unlock();
-		return;
-	}
-	userInteractionDetected = true;
-	console.debug('[sound] first interaction detected via', e.type);
-	// Resume the AudioContext SYNCHRONOUSLY inside the gesture so browsers actually
-	// unlock it (a deferred resume() after an await can be ignored, which delayed sound).
-	soundManager.unlock();
-	void initSoundOnFirstInteraction();
-	};
-	// Cover the gesture types iPadOS/iOS Safari may deliver first: a tap can surface as
-	// pointerdown / touchstart / touchend / click depending on context, and keyboard players
-	// get keydown. Any one of them unlocks, and later ones repair what the background broke.
-	// Captured, because menus and dialogs keep some of these events to themselves.
-	AUDIO_UNLOCK_EVENTS.forEach(event =>
-	document.addEventListener(event, keepAudioAwake, { capture: true, passive: true }));
-
-	// Browsers suspend a tab's AudioContext when it goes to the background. When a second
-	// (in-private) window is open to simulate another player, only the focused tab keeps
-	// audio "running" — the backgrounded one falls to "suspended" and its earcons go silent
-	// until it regains focus, which looks like sound playing unpredictably in one window or
-	// the other. Proactively resume the context whenever this page becomes visible/focused
-	// again so earcons stay reliable across windows.
-	const resumeAudioOnForeground = (reason: string) => {
-	const state = soundManager.getAudioContextState();
-	if (shouldResumeAudioContext(state)) {
-		console.debug(`[sound] ${reason}: resuming AudioContext (was "${state}")`);
-		soundManager.unlock();
-	}
-	};
-	document.addEventListener('visibilitychange', () => {
-	if (document.hidden) audioWasInBackground = true;
-	else resumeAudioOnForeground('page visible');
-	});
-	window.addEventListener('focus', () => resumeAudioOnForeground('window focus'));
-
-	gameBoard.onSquareSelected(async (_squareIndex, square) => {
-	if (!soundInitialized && userInteractionDetected) await initSoundOnFirstInteraction();
-	if (soundEnabled) {
-		const panValue = (square.x / (GRID_SIZE - 1)) * 2 - 1;
-		const pitchValue = 1.8 - (square.y / (GRID_SIZE - 1)) * 0.8;
-		playSound('finger', { volume: 0.3, pan: panValue, pitch: pitchValue }).catch(() => {});
-	}
-	});
+	gameBoard.onSquareSelected((_squareIndex, square) => audio.playSquareCue(square, GRID_SIZE));
 
 	// Clicking / tapping a square (or activating it with a touch screen reader) opens its
 	// contextual menu (info plus build/sell/mortgage/buy when applicable).
@@ -992,115 +605,10 @@ async function initBoard() {
 	if (managePropertiesDialog.isOpen()) managePropertiesDialog.refresh();
 	}
 
-	// Build the list of my properties for the manage-properties dialog. A property
-	// can be built on only when I own the full color group; the server enforces
-	// the rest (even-build, building shortage, mortgaged neighbours, turn).
-	function buildManageableProperties(): ManageablePropertyItem[] {
-	const me = gameManager.getMyPlayer();
-	if (!me) return [];
-	return projectManageableProperties(gameManager.getSquares(), new Set(me.properties));
-	}
-
-	function openManageProperties(opener = board): void {
-	if (managePropertiesDialog.isOpen()) return;
-	managePropertiesDialog.open({
-		getProperties: buildManageableProperties,
-		onBuild: (i) => gameManager.build(i, 1),
-		onSell: (i) => gameManager.sellBuildings(i, 1),
-		onMortgage: (i) => gameManager.mortgageProperty(i),
-		onUnmortgage: (i) => gameManager.unmortgageProperty(i),
-		onClose: () => restoreActionFocus(opener),
-		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
-	});
-	}
-
-	function openTradeBuilder(preselectedTargetId?: string): void {
-	// Proposing a trade is turn-bound (server rule), so this is a no-op off-turn. The action
-	// bar and players panel already hide the affordance; this also guards the global Ctrl+T
-	// shortcut — speak a brief reason instead of opening a dialog the server would reject.
-	if (!isMyTurn()) {
-		globalAnnounce(createAnnouncement('game.not_your_turn', {}), { instant: true, afterInteraction: true });
-		return;
-	}
-	const me = gameManager.getMyPlayer();
-	if (!me) return;
-	const others = gameManager.getAllPlayers().filter(p => p.id !== me.id);
-	tradeDialog.openBuilder({
-		myPlayer: me,
-		others,
-		squares: gameManager.getSquares(),
-		preselectedTargetId,
-		// Live reads so the builder's caps track the game while it's open (a partner who mortgages
-		// to raise cash mid-build now shows the higher "request money" cap).
-		getPlayers: () => gameManager.getAllPlayers(),
-		getSquares: () => gameManager.getSquares(),
-		onPropose: async (targetId, offered, requested) => {
-		await gameManager.proposeTrade(targetId, offered, requested);
-		}
-	});
-	}
-
 	// True when it is the local player's turn (gates trade actions in the players panel).
 	function isMyTurn(): boolean {
 	const myId = gameManager.getMyPlayerId();
 	return !!myId && gameManager.getCurrentGameState()?.currentTurn === myId;
-	}
-
-	// Open the read-only player-detail modal (money, position, holding, properties).
-	function openPlayerDetail(playerId: string): void {
-	const player = gameManager.getPlayer(playerId);
-	if (!player) return;
-	const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-		? document.activeElement : board;
-	playerDetailDialog.open({
-		getData: () => {
-		const p = gameManager.getPlayer(playerId)!;
-		const squares = gameManager.getSquares();
-		return {
-			name: p.name,
-			// Resolve the board's own token name (its package nameKey, a full key) with a fallback, not
-			// the removed game.token_* keys. Uses tSync (full keys), not the game-prefixed t.
-			// Where the token IS the side played, the family's own lines already say it.
-			tokenName: familySideRule(gameManager.getCurrentGameState()?.gameType) ? null
-				: getTokenName(p.token, (key, fallback) => {
-			const v = tSync(key);
-			return v && v !== key ? v : (fallback ?? key);
-			}),
-			money: p.money,
-			positionName: squares[p.position]?.name ?? '',
-			held: !!p.isHeld,
-			releasePasses: p.releasePasses ?? 0,
-			isBankrupt: !!p.isBankrupt,
-			properties: projectPlayerProperties(squares, p.properties),
-			// A family that is not the property economy describes its own players: money,
-			// board position and owned squares mean nothing in a game that has none of them.
-			familyLines: playerDetailLines(gameManager.getCurrentGameState(), playerId, id => gameManager.getPlayer(id)),
-		};
-		},
-		canProposeTrade: isMyTurn() && playerId !== gameManager.getMyPlayerId()
-			&& familyHasTrades(gameManager.getCurrentGameState()?.gameType),
-		onProposeTrade: () => openTradeBuilder(playerId),
-		onClose: () => restoreActionFocus(opener),
-		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
-	});
-	}
-
-	// Open the read-only property-info modal for a board square (colour, price, owner,
-	// buildings, mortgage and rent table). Triggered by clicking a square or Shift+I.
-	function openPropertyInfo(index: number, opener: HTMLElement): void {
-	if (index < 0) return;
-	const squares = gameManager.getSquares();
-	if (!squares[index]) return;
-	propertyInfoDialog.open({
-		getData: () => projectPropertyInfo(
-		gameManager.getSquares(),
-		index,
-		gameManager.getAllPlayers(),
-		gameManager.getMyPlayerId() ?? undefined,
-		)!,
-		onClose: () => restoreActionFocus(opener),
-		announce: (text) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true }),
-	});
 	}
 
 	function squareItems(index: number, opener: HTMLElement): PopupMenuItem[] {
@@ -1183,73 +691,6 @@ async function initBoard() {
 	});
 	}
 
-	/** This page asked to leave or to end its table, and goes home by itself. */
-	let leavingTable = false;
-
-	/**
-	 * Giving up the seat for good — not the same as forfeiting a match (which leaves you at the
-	 * table) or going back to the lobby (which keeps your seat). Confirmed, because the re-entry
-	 * code dies with it and there is no undo.
-	 */
-	function confirmLeaveTable(tableId: string): void {
-	dialogManager.show({
-		title: tSync('table.abandonConfirmTitle'),
-		message: tSync('table.abandonConfirmMessage'),
-		buttons: [
-		{
-			label: 'Leave', i18nKey: 'table.abandonConfirmYes', variant: 'danger',
-			action: async () => {
-			dialogManager.close();
-			leavingTable = true;
-			try {
-				await gameClient.leaveTable();
-				// The seat is gone, so this browser's note about it must go too — otherwise the
-				// table sits in "your tables" offering a way back into somewhere they left.
-				GameSessionStore.removeGame(tableId);
-				window.location.href = '/';
-			} catch {
-				leavingTable = false;
-				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
-			}
-			},
-		},
-		{
-			label: 'Cancel', i18nKey: 'game.conn_leave_confirm_no', variant: 'secondary',
-			action: () => dialogManager.close(),
-		},
-		],
-	});
-	}
-
-	/** Host only: end the table for everyone. Confirmed whether or not a match is running. */
-	function confirmDeleteTable(tableId: string, session: { playerId: string; playerSecretId: string }): void {
-	dialogManager.show({
-		title: tSync('table.deleteConfirmTitle'),
-		message: tSync('table.deleteConfirmMessage'),
-		buttons: [
-		{
-			label: 'Delete', i18nKey: 'table.deleteConfirmYes', variant: 'danger',
-			action: async () => {
-			dialogManager.close();
-			leavingTable = true;
-			try {
-				await gameClient.deleteGame(tableId, session.playerId, session.playerSecretId);
-				GameSessionStore.removeGame(tableId);
-				window.location.href = '/';
-			} catch {
-				leavingTable = false;
-				announce(createAnnouncement('_raw', { text: tSync('table.abandonFailed') }), { instant: true, afterInteraction: true });
-			}
-			},
-		},
-		{
-			label: 'Cancel', i18nKey: 'game.conn_leave_confirm_no', variant: 'secondary',
-			action: () => dialogManager.close(),
-		},
-		],
-	});
-	}
-
 	const chessBoard = () => (familyViews.get('chess') as ChessFamilyView | undefined)?.chessBoard;
 
 	// Map an action-bar id to the matching gameManager call / dialog.
@@ -1265,7 +706,7 @@ async function initBoard() {
 		case 'endTurn': endTurnSettled(); break;
 		case 'manageProperties': openManageProperties(opener); break;
 		case 'proposeTrade': openTradeBuilder(); break;
-		case 'reenterAuction': reenterAuction(); break;
+		case 'reenterAuction': modals.reenterAuction(); break;
 		case 'chessTypeMove': chessBoard()?.openTypedMove(); break;
 		case 'chessMoveList': chessBoard()?.openMoveList(); break;
 		case 'chessOverview': chessBoard()?.openOverview(); break;
@@ -1310,7 +751,7 @@ async function initBoard() {
 	const shakeDebug = new URLSearchParams(window.location.search).get('shakeDebug') === '1';
 	const shakeRoll = new ShakeRoll(() => {
 		if (!shakeAdvancesTurn() || gameActionsButton.hidden || document.hidden || !gameClient.connected ||
-			turnCommands.busy('advance') || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
+			turnAdvancing() || popupMenu.isOpen() || document.querySelector('dialog:modal') ||
 			document.activeElement?.closest('dialog[open]')) return false;
 		// Somebody is typing. A field of the board itself is what is being played, not a text.
 		const field = document.activeElement?.closest('input, textarea, select, [contenteditable="true"]');
@@ -1366,25 +807,13 @@ async function initBoard() {
 		else giveBack();
 	}
 
-	/** The key of a command; of its two directions, the forward one, which comes first. */
+	/** The key of a command in this board's keymap. */
 	function keyOf(command: string): string | undefined {
-		return Object.keys(keyMap).find(key => (keyMap[key]?.cmd ?? keyMap[key]) === command);
+		return keyOfCommand(keyMap, command);
 	}
 
-	/** The entries of these menus that a key of the keymap does as well. */
-	const ITEM_COMMANDS: Readonly<Record<string, string>> = {
-		turn: 'AnnounceTurn', players: 'FocusPlayers', identity: 'AnnounceMyStatus', money: 'AnnounceMyStatus',
-		releasePasses: 'AnnounceCurrentPlayerReleasePasses', auction: 'AnnounceAuction', pot: 'AnnounceFreeParkingPot',
-		bankBuildings: 'AnnounceBankBuildingInventory', focusMySquare: 'GoToMe', manageProperties: 'ManageProperties',
-		nextOwned: 'OwnedNext', nextUnowned: 'UnownedNext', nextOccupied: 'NextOccupied',
-		info: 'ShowPropertyInfo', buy: 'BuyProperty',
-	};
-
 	function withKeys(items: PopupMenuItem[]): PopupMenuItem[] {
-		for (const item of items) {
-			if (!item.shortcut && item.actionKey && ITEM_COMMANDS[item.actionKey]) item.shortcut = keyOf(ITEM_COMMANDS[item.actionKey]);
-		}
-		return items;
+		return withCommandKeys(items, keyOf);
 	}
 
 	function closeActionsItem(): PopupMenuItem {
@@ -1420,8 +849,6 @@ async function initBoard() {
 	function turnItem(): PopupMenuItem {
 		return { actionKey: 'turn', label: tSync('game.help_cmd_turn'), onSelect: () => { announceTurn(); } };
 	}
-
-	const say = (text: string) => globalAnnounce(createAnnouncement('_raw', { text }), { instant: true, afterInteraction: true });
 
 	function announcementsItem(): PopupMenuItem {
 		return lastAnnouncementsItem(announcementHistory(), say, tSync);
@@ -1601,70 +1028,7 @@ async function initBoard() {
 	}
 
 	panelNavigator.init((labelKey, vars) => globalAnnounce(createAnnouncement(labelKey, vars ?? {}), { instant: true, afterInteraction: true }));
-	panelNavigator.register({
-	id: 'board',
-	labelKey: 'game.panels.board',
-	getElement: () => document.getElementById('board'),
-	focus: () => { const b = document.getElementById('board'); if (!b) return false; b.focus(); return true; },
-	});
-	panelNavigator.register({
-	id: 'actions',
-	labelKey: 'game.panels.actions',
-	getElement: () => actionBar.element,
-	focus: () => actionBar.focus(),
-	isAvailable: () => actionBar.hasActions,
-	});
-	panelNavigator.register({
-	id: 'players',
-	labelKey: 'game.panels.players',
-	getElement: () => document.getElementById('players-panel'),
-	focus: () => playerPanel.focus(),
-	});
-	panelNavigator.register({
-	id: 'connection',
-	labelKey: 'game.panels.connection',
-	getElement: () => document.getElementById('connection-panel'),
-	focus: () => connectionPanel.focus(),
-	});
-	// An open NON-modal dialog (e.g. the race piece choice) joins the panel ring as one more
-	// panel and is reachable directly with Ctrl+D. Modal dialogs trap focus on their own
-	// and never appear here.
-	const openNonModalDialog = () =>
-	document.querySelector<HTMLElement>('dialog[open][data-modal="false"]');
-	panelNavigator.register({
-	id: 'dialog',
-	labelKey: 'game.panels.dialog',
-	// Entering the dialog re-states its TITLE (the reason it is open): without a focus
-	// trap the player walks in and out, and "dialog" alone doesn't say what it asks.
-	getLabel: () => {
-		const title = openNonModalDialog()?.querySelector('.dialog-title')?.textContent?.trim();
-		return title
-		? { key: 'game.panels.dialog_titled', vars: { title } }
-		: { key: 'game.panels.dialog' };
-	},
-	getElement: openNonModalDialog,
-	focus: () => {
-		const dlg = openNonModalDialog();
-		return !!dlg && enterDialog(dlg);
-	},
-	isAvailable: () => !!openNonModalDialog(),
-	});
-	// The chat joins the panel ring while open (its own floating <dialog>, so it can coexist
-	// with a pending choice dialog). Entering lands on the compose box.
-	panelNavigator.register({
-	id: 'chat',
-	labelKey: 'game.panels.chat',
-	getElement: () => (chatPanel.isOpen() ? document.getElementById('chat-panel') : null),
-	focus: () => chatPanel.focusInput(),
-	isAvailable: () => chatPanel.isOpen(),
-	});
-	panelNavigator.register({
-	id: 'voice',
-	labelKey: 'game.panels.voice',
-	getElement: () => (voicePanel.isOpen() ? document.getElementById('voice-panel') : null),
-	focus: () => voicePanel.focus(),
-	isAvailable: () => voicePanel.isOpen(),
-	});
+	registerBoardPanels();
 
 	// Subscribe to server updates
 	// A drawn card is a CONSEQUENCE of landing: its visual reveal must be paced to the token
@@ -1675,6 +1039,8 @@ async function initBoard() {
 	// after the gate is armed and releases on settle.
 	let pendingCardReveal: CardDrawnNotification | null = null;
 	let packageI18nLoaded = false;
+	/** Settled once the package's names exist: a page reloaded in the middle of a choice builds it from them. */
+	let packageWords: Promise<void> = Promise.resolve();
 	/**
 	 * Whether the next authoritative state should claim the keyboard for the game surface. Armed
 	 * from the start — a page opened straight into a running match must land in it, exactly as it
@@ -1828,7 +1194,7 @@ async function initBoard() {
 
 	// Reconcile blocking modals (auction / trade) against the authoritative
 	// state, so a mid-modal reconnect reopens the right dialog and resolution closes it.
-	reconcileModals(gs);
+	modals.reconcileModals(gs);
 
 	// Refresh the bar NOW so a just-taken action (e.g. the roll) stops being offered; while
 	// my own token is mid-hop, buildActionContext reports movementSettling, which withholds
@@ -1907,61 +1273,7 @@ async function initBoard() {
 
 	gameManager.on('roundClockTick', ({ secondsRemaining }) => roundBreak.tick(secondsRemaining));
 
-	// Reflect the live SignalR connection state in the connection panel.
-	gameManager.on('connectionStatusChanged', ({ status }) => {
-	connectionPanel.setStatus(status);
-	});
-
-	// The re-entry code arrives on the join ack (after the state snapshot): surface it
-	// in the connection panel the moment it is known.
-	gameManager.on('rejoinCodeAvailable', (code) => {
-	connectionPanel.setRejoinCode(code);
-	});
-
-	// Handle reconnection attempts: show modal during retries, error if failed
-	gameManager.on('reconnectionAttempt', (data) => {
-	if (data.state === 'success') {
-		// Reconnected successfully, close the modal
-		if (reconnectModalState) {
-		dialogManager.close();
-		reconnectModalState = null;
-		}
-	} else if (data.state === 'connecting') {
-		// Show/update the reconnecting modal
-		reconnectModalState = data;
-		const attempt = data.attempt || 1;
-		const message = attempt === 1
-		? t('reconnect_modal_connecting')
-		: t('reconnect_modal_attempt', { attempt, max: 3 });
-		dialogManager.show({
-		title: t('reconnect_modal_title'),
-		buttons: [],
-		message,
-		});
-	} else if (data.state === 'failed') {
-		// Show error modal with retry/close options
-		reconnectModalState = data;
-		dialogManager.show({
-		title: t('reconnect_modal_title'),
-		buttons: [
-			{
-			label: t('reconnect_modal_retry'),
-			action: () => gameManager.retryReconnect(),
-			},
-			{
-			label: t('reconnect_modal_close'),
-			action: () => {
-				dialogManager.close();
-				reconnectModalState = null;
-				// Navigate back to lobby
-				window.location.href = '/';
-			},
-			},
-		],
-		message: t('reconnect_modal_failed'),
-		});
-	}
-	});
+	watchConnection();
 
 	// Surface server-side validation errors (e.g. an illegal action) to sighted
 	// players as a transient, colour-coded center-board toast. Screen-reader users
@@ -2038,660 +1350,7 @@ async function initBoard() {
 	}
 	}
 
-	// === Helper function to compute group status message ===
-	function computeGroupStatusMessage(squareIndex: number): string {
-	const squares = gameManager.getSquares();
-	// Pure builder (groupStatus.ts); package keys resolve top-level via tSync, app templates via t.
-	return groupStatusMessage(squares[squareIndex], {
-		squares,
-		players: gameManager.getAllPlayers(),
-		myId: gameManager.getMyPlayerId(),
-		t,
-		pkg: tSync,
-	});
-	}
-
-	// === Property purchase (buy as a turn action) ===
-	// Buying is no longer a blocking modal. When I land on an unowned property the
-	// server records a pending purchase in the game state, which surfaces a "Buy"
-	// action in the toolbar. Activating it opens a Yes/No confirmation showing the
-	// group-ownership context; leaving it pending lets me mortgage/trade and buy
-	// later, or end the turn to decline (auctioned if the house rule is enabled).
-	//
-	// The client state is server-authoritative and arrives over the network, so it
-	// can lag behind a buy I just confirmed. While a buy for the current pending
-	// purchase is in flight we refuse to open a second confirmation or send another
-	// command, so a stray activation during the lag window can't trigger a
-	// duplicate buy that the server rejects as NO_PENDING_PURCHASE.
-	let buyInFlightSquare: number | null = null;
-	function openBuyConfirm(opener = board): void {
-	const gs = gameManager.getCurrentGameState();
-	const myId = gameManager.getMyPlayerId();
-	const pp = gs?.pendingPurchase ?? null;
-	const me = gameManager.getMyPlayer();
-	const decision = decideBuyConfirm({
-		pendingPurchase: pp,
-		myId,
-		myMoney: me?.money ?? 0,
-		inFlightSquare: buyInFlightSquare,
-	});
-	if (decision === 'cannotAfford') {
-		// Reached via the keyboard shortcut while I can't afford it: speak the reason.
-		globalAnnounce(createAnnouncement('game.actions.cannot_buy_no_money', {}), { instant: true, afterInteraction: true });
-		return;
-	}
-	if (decision !== 'open' || !pp) return;
-
-	const groupStatusMessage = computeGroupStatusMessage(pp.squareIndex);
-	const localizedSquareName = gameManager.getSquares()[pp.squareIndex]?.name || pp.squareName;
-	dialogManager.showBuyConfirm({
-		squareName: localizedSquareName,
-		price: pp.price,
-		groupStatusMessage,
-		onConfirm: async () => {
-		buyInFlightSquare = pp.squareIndex;
-		try {
-			await gameManager.buyProperty(pp.squareIndex);
-		} finally {
-			buyInFlightSquare = null;
-		}
-		},
-		onCancel: () => restoreActionFocus(opener),
-	});
-	}
-
-	// === Blocking modals: live events + state reconciliation ===
-	// The auction and trade modals are blocking operations the server persists in
-	// the game state. Two paths drive them
-	// through the SAME idempotent open/close helpers below:
-	//   1. Live one-time events (auctionStarted, tradeProposed, …) — instant feedback in play.
-	//   2. reconcileModals(state), run on every state update — the source of truth. On a
-	//      reconnect the server resends the full state but never replays the one-time events,
-	//      so this is what reopens the right modal (e.g. after a Ctrl+F5 mid-auction) and
-	//      closes it once the operation clears.
-	// Because both paths funnel through the guarded helpers, they never double-open or fight:
-	// whichever runs first opens the modal, the other is a no-op.
-
-	// Skip the countdown warning at the opening value; set when the auction modal opens.
-	let lastAuctionWarnSecond = -1;
-	// Which trade modal is open ('review' for the target, 'waiting' for the proposer), so the
-	// reconciler never closes the proposer's BUILDER dialog (which is NOT state-driven). Null
-	// when no review/waiting modal is open.
-	let tradeModalMode: 'review' | 'waiting' | null = null;
-	// State of the reconnection modal (null when not showing, otherwise the attempt state)
-	let reconnectModalState: { state: 'connecting' | 'success' | 'failed'; attempt?: number; error?: string } | null = null;
-	// Fingerprint of the pending race move the open dialog SHOWS. Content-keyed (not a mere
-	// open/closed flag): a chained bonus replaces the pending move with NEW steps/options, and
-	// the dialog must re-render for it — a boolean guard once left the previous roll's options
-	// on screen while the voice asked to move the bonus steps.
-	let raceChoiceKey: string | null = null;
-	let busChoiceKey: string | null = null;
-	let busChoiceOpenTimer: number | null = null;
-	// Which trivia dialog is showing (judge setup / destination / answer / verdict) — keyed by
-	// content so we only reopen (and re-announce) when the pending step actually changes.
-	/** The trivia dialog currently on screen, as its reconcile key; null when none is. */
-	let openTriviaDialogKey: string | null = null;
-	// Grace before the choice dialog takes focus, so the screen reader finishes the roll
-	// announcement ("sacas un 6") before the dialog entry interrupts it. Short: field
-	// testing found a longer pause reads as a hang.
-	const CHOICE_OPEN_DELAY_MS = 800;
-	let choiceOpenTimer: number | null = null;
-	/** Settled once the package's names exist: a page reloaded in the middle of a choice builds it from them. */
-	let packageWords: Promise<void> = Promise.resolve();
-
-	/** Open what the state asks for when its story has been told: the piece has arrived and its landing
-	 *  is announced. By then the state may ask for something else. */
-	function openWhenTold(stillWanted: () => boolean, open: () => void): void {
-	const told = () => { if (stillWanted()) open(); };
-	const queue = () => { if (announcementGate) announcementGate.deferVisual(told); else told(); };
-	void packageWords.then(queue, queue);
-	}
-
-	function openChoiceSoon(open: () => void): void {
-	cancelChoiceOpening();
-	choiceOpenTimer = window.setTimeout(() => {
-		choiceOpenTimer = null;
-		open();
-	}, CHOICE_OPEN_DELAY_MS);
-	}
-
-	/** A delayed choice must never open after it was answered. */
-	function cancelChoiceOpening(): void {
-	if (choiceOpenTimer !== null) window.clearTimeout(choiceOpenTimer);
-	choiceOpenTimer = null;
-	}
-
-	/** What a dialog is about, inside it, where opening it cuts the line that told it. JAWS and NVDA have
-	 *  heard that line and would hear it twice. */
-	function reasonToRead(text: string): HTMLElement | undefined {
-	if (!speechYieldsToFocus(document)) return undefined;
-	const reason = document.createElement('p');
-	reason.textContent = text;
-	return reason;
-	}
-	// The auction has just opened where its description is not read: say its terms with the next state,
-	// so that they follow the server's own line about it.
-	let auctionTermsPending = false;
-
-	// ── Idempotent open/close helpers (shared by the live events and reconcileModals) ──
-
-	function openAuctionModal(d: AuctionModalData): void {
-	if (auctionDialog.isOpen()) return;
-	lastAuctionWarnSecond = d.secondsRemaining;
-	const squareIndex = d.squareIndex;
-	const localizedSquareName = gameManager.getSquares()[squareIndex]?.name || d.squareName;
-	const myPlayer = gameManager.getMyPlayer();
-	auctionDialog.open({
-		squareIndex,
-		squareName: localizedSquareName,
-		currentBid: d.currentBid,
-		highestBidderName: d.highestBidderName,
-		leading: d.leading,
-		secondsRemaining: d.secondsRemaining,
-		playerMoney: myPlayer?.money ?? 0,
-		onBid: async (amount: number) => { await gameManager.placeBid(squareIndex, amount); },
-		onPass: () => gameManager.passAuction(squareIndex),
-	});
-	auctionTermsPending = speechYieldsToFocus(document);
-	// The countdown clock ticks while I'm in the auction; it stops in closeAuctionModal.
-	soundEvents.startLoop('auction.tick');
-	}
-
-	function closeAuctionModal(): void {
-	auctionTermsPending = false;
-	soundEvents.stopLoop('auction.tick');
-	if (auctionDialog.isOpen()) quietly(() => auctionDialog.end());
-	}
-
-	// Get back INTO the auction I'm still part of. Driven from the action bar and a keyboard
-	// shortcut, and what the player wants either way is FOCUS: the panel is non-modal, so
-	// Escape parks focus on the board (minimizing it) and leaves it open, and a dialog that
-	// opened while a modal one covered the page never got focus at all.
-	//
-	// So the already-open case is the NORMAL one, not the exception — and it used to be the
-	// only case that could happen, which is why the control did nothing: openAuctionModal
-	// returns immediately when the dialog is open, so it could only ever reopen a dialog that
-	// wasn't there. Focus it instead, and keep openAuctionModal for the genuinely closed case
-	// (dismissed for good), where desiredModal proves there is an auction left to rejoin.
-	function reenterAuction(): void {
-	if (auctionDialog.focus()) return;
-	// getSquares() resolves every name to this player's language; the raw state carries the
-	// board's canonical ones, which would show through in the trade review.
-	const desired = desiredModal(gameManager.getCurrentGameState(), gameManager.getMyPlayerId(),
-		Date.now(), gameManager.getSquares());
-	if (desired.kind === 'auction') openAuctionModal(desired.data);
-	}
-
-	function openTradeReviewModal(d: TradeReviewModalData): void {
-	if (tradeModalMode === 'review') return;
-	const tradeId = d.tradeId;
-	tradeDialog.openReview({
-		initiatorName: d.initiatorName,
-		offered: d.offered,
-		requested: d.requested,
-		// Live board squares so the review's valuation line counts mortgaged lots correctly.
-		squares: gameManager.getSquares(),
-		onAccept: async () => { await gameManager.respondToTrade(tradeId, true); },
-		onDecline: async () => { await gameManager.respondToTrade(tradeId, false); }
-	});
-	tradeModalMode = 'review';
-	}
-
-	function openTradeWaitingModal(d: TradeWaitingModalData): void {
-	if (tradeModalMode === 'waiting') return;
-	const tradeId = d.tradeId;
-	tradeDialog.openWaiting({
-		targetName: d.targetName,
-		onCancel: async () => { await gameManager.cancelTrade(tradeId); }
-	});
-	tradeModalMode = 'waiting';
-	}
-
-	function closeTradeModal(): void {
-	if (tradeModalMode === null) return; // not a review/waiting modal (e.g. the builder)
-	tradeModalMode = null;
-	quietly(() => tradeDialog.close());
-	}
-
-	function openBusChoiceModal(data: BusChoiceModalData): void {
-		const key = busChoiceKeyOf(data);
-		if (busChoiceKey === key) return;
-		busChoiceKey = key;
-		if (busChoiceOpenTimer !== null) window.clearTimeout(busChoiceOpenTimer);
-		const context = {
-			fromPosition: data.fromPosition,
-			squares: gameManager.getSquares(),
-			players: gameManager.getAllPlayers(),
-			myId: gameManager.getMyPlayerId(),
-			t: (translationKey: string, vars?: Record<string, any>) => tSync(translationKey, vars),
-		};
-		const show = () => {
-			busChoiceOpenTimer = null;
-			dialogManager.showBusChoice({
-				die1: data.die1,
-				die2: data.die2,
-				both: data.both,
-				square1: busDestinationLabel(data.dest1.name, data.dest1.colorKey, data.die1, context, data.rent1),
-				square2: busDestinationLabel(data.dest2.name, data.dest2.colorKey, data.die2, context, data.rent2),
-				squareBoth: busDestinationLabel(data.destBoth.name, data.destBoth.colorKey, data.both, context, data.rentBoth),
-				onChoice: choice => gameManager.busChoice(choice),
-			});
-		};
-		// Let the server-authored roll and choice sentence begin before focus enters the picker.
-		busChoiceOpenTimer = window.setTimeout(show, CHOICE_OPEN_DELAY_MS);
-	}
-
-	function closeBusChoiceModal(): void {
-		if (busChoiceOpenTimer !== null) {
-			window.clearTimeout(busChoiceOpenTimer);
-			busChoiceOpenTimer = null;
-		}
-		if (busChoiceKey === null) return;
-		busChoiceKey = null;
-		dialogManager.closeNonModal();
-	}
-
-	// Reconcile the open modals against the authoritative state (the reconnect source of truth).
-	/** Race family: the "which piece moves?" choice, driven purely by state (reopens on
-	*  reconnect, closes when the server clears the pending move). */
-	/**
-	* Everything needed to voice a pending move's options, resolved against the MOVER's seat
-	* (the actor's own, or their partner's once the actor finished — teams mode). Shared by
-	* the choice dialog's buttons and the board's highlighted destination cells, so both
-	* read the exact same text for the same option.
-	*/
-	function raceOptionDescriber(pending: PendingRaceMove) {
-	const gs = gameManager.getCurrentGameState();
-	const moverId = pending.moverId ?? pending.playerId;
-	const mover = gameManager.getAllPlayers().find(p => p.id === moverId) ?? null;
-	const own = (k: string, v?: Record<string, unknown>) => tSync(`game.${k}`, v);
-	const words = moverId === pending.playerId ? own : partnerWords(own);
-	const playerName = (id: string) => gameManager.getAllPlayers().find(p => p.id === id)?.name ?? id;
-	const tokenName = mover ? getTokenName(mover.token, (key, fallback) => {
-		const v = i18nBinder.tSync(key);
-		return v && v !== key ? v : (fallback ?? key);
-	}) : null;
-	const pieceLabel = tokenName
-		? (i: number) => tSync('game.race_option_piece_named', { token: tokenName, number: i + 1 })
-		: undefined;
-	const origin = (i: number) => (gs?.raceBoard && gs.race)
-		? describePieceOrigin(gs.raceBoard, gs.race, moverId, i, words)
-		: null;
-	const moverSeatIdx = gs?.raceBoard && gs.race
-		? gs.raceBoard.seats.findIndex(st => st.id === gs.race!.seats.find(x => x.playerId === moverId)?.seatId)
-		: -1;
-	const seatName = moverSeatIdx >= 0 ? seatDisplayName(gs!.raceBoard!, moverSeatIdx, k => i18nBinder.tSync(k)) : null;
-	const label = (option: PendingRaceMove['options'][number]) => describeMoveOption(option, {
-		t: words,
-		playerName,
-		pieceLabel,
-		origin,
-		pieceLocation: (idx) => {
-		const piece = gs?.race?.seats.find(s => s.playerId === moverId)?.pieces[idx];
-		return piece?.location as 'home' | 'circuit' | 'corridor' | 'goal' | undefined ?? null;
-		},
-		isSafeSquare: (square) => !!gs?.raceBoard?.safeSquares.includes(square),
-	});
-	return { moverId, seatName, label };
-	}
-
-	function openRaceChoiceModal(pending: PendingRaceMove): void {
-	const key = raceChoiceKeyOf(pending);
-	if (raceChoiceKey === key) return; // already showing exactly this choice
-	// Options of an earlier choice would be answered against the new one.
-	closeRaceChoiceModal();
-	raceChoiceKey = key;
-	openWhenTold(() => raceChoiceKey === key, () => {
-		offerRaceMoves(pending);
-		openChoiceSoon(() => renderRaceChoiceDialog(pending));
-	});
-	}
-
-	function chooseRacePiece(pieceIndex: number): void {
-	closeRaceChoiceModal();
-	// A closed non-modal dialog drops the focus, so hand it back to the board.
-	returnToBoard();
-	void gameManager.moveRacePiece(pieceIndex);
-	}
-
-	function offerRaceMoves(pending: PendingRaceMove): void {
-	// Highlight valid move destinations (direct manipulation — phase 2)
-	const rb = ensureRaceBoard();
-	const gs = gameManager.getCurrentGameState();
-	const board = gs?.raceBoard;
-	if (board && gs?.race) {
-		// Each destination carries its option's spoken label, so exploring the board (touch
-		// or arrows) reads the move exactly as its dialog button would.
-		const { moverId, label } = raceOptionDescriber(pending);
-		const moveOptions = pending.options.map(option => {
-		const cursor: RaceCursor = option.toLocation === 'circuit'
-			? { zone: 'circuit', square: option.toSquare }
-			: { zone: 'seat', seatIndex: board.seats.findIndex(s => s.id === gs.race!.seats.find(x => x.playerId === moverId)?.seatId), cell: option.toSquare };
-		return { cursor, pieceIndex: option.pieceIndex, label: label(option) };
-		});
-		rb.setMoveOptions(moveOptions, chooseRacePiece);
-	}
-	}
-
-	function renderRaceChoiceDialog(pending: PendingRaceMove): void {
-	// Labels, origins and the seat heading all speak about the MOVER's seat (the actor's
-	// own, or their partner's once the actor finished — teams mode), via the same
-	// describer the board's highlighted destinations use.
-	const { seatName, label } = raceOptionDescriber(pending);
-	dialogManager.show({
-		title: seatName
-		? tSync('game.race_choose_title_seat', { seat: seatName, steps: pending.steps })
-		: tSync('game.race_choose_title', { steps: pending.steps }),
-		className: 'dialog-race-choice',
-		contentElement: reasonToRead(describeChoiceReason(pending, (k, v) => tSync(`game.${k}`, v))),
-		// Non-modal: focus starts on the options but the player can leave to explore the
-		// board (the choice needs the board!) and come back with Ctrl+F6 / Ctrl+D. Escape does
-		// not dismiss it — the pending move is state-driven and must be resolved.
-		modal: false,
-		buttons: pending.options.map((option, i) => ({
-		label: label(option),
-		variant: i === 0 ? 'primary' as const : 'secondary' as const,
-		action: () => chooseRacePiece(option.pieceIndex),
-		})),
-	});
-	// Focus in the dialog and the board tell the same story: the option holding focus
-	// gets a stronger ring on its destination square (sighted players see WHERE each
-	// option lands while tabbing through them).
-	const dialogButtons = document.querySelectorAll<HTMLButtonElement>(
-		'dialog.dialog-race-choice[open] .dialog-buttons button');
-	dialogButtons.forEach((btn, i) => {
-		const option = pending.options[i];
-		if (!option) return;
-		btn.addEventListener('focus', () => ensureRaceBoard().setFocusedMoveOption(option.pieceIndex));
-		// The dialog focused its first button BEFORE these listeners existed: reflect the
-		// focus that is already there.
-		if (document.activeElement === btn) ensureRaceBoard().setFocusedMoveOption(option.pieceIndex);
-	});
-	}
-
-	function closeRaceChoiceModal(): void {
-	if (raceChoiceKey === null) return;
-	raceChoiceKey = null;
-	cancelChoiceOpening();
-	// Clear move highlights (direct manipulation — phase 2). Only if the race board was
-	// ever built — never create it just to clear it.
-	(familyViews.get('race') as RaceFamilyView | undefined)?.raceBoard.setMoveOptions(null, null);
-	// If the player was inside the dialog when the server resolved the choice, put them
-	// back on the board (a closed non-modal dialog drops focus to <body> otherwise).
-	// When they were already exploring elsewhere, leave their focus alone.
-	const dlg = document.querySelector('dialog[open][data-modal="false"]');
-	const hadFocus = !!dlg && dlg.contains(document.activeElement);
-	dialogManager.closeNonModal();
-	if (hadFocus) returnToBoard();
-	}
-
-	// ── Trivia family: state-driven dialogs (judge setup → destination → answer → verdict) ──
-
-	function openTriviaJudgeSetup(gs: GameState): void {
-	dialogManager.show({
-		title: tSync('game.trivia_pick_judge_title'),
-		plainButtons: true,
-		dismissable: false, // mandatory: closing it with Escape would strand the table before the game starts
-		buttons: gs.players.map((p, i) => ({
-		label: p.name,
-		variant: i === 0 ? 'primary' as const : 'secondary' as const,
-		action: () => { dialogManager.close(); openTriviaDialogKey = null; void gameManager.triviaChooseJudge(p.id); },
-		})),
-	});
-	}
-
-	function openTriviaMove(gs: GameState, landings: string[]): void {
-	const board = gs.triviaBoard ?? null;
-	const options = board ? clockwise(board, landings) : landings;
-	const triviaBoard = (familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard;
-	const pick = (node: string): void => {
-		cancelChoiceOpening();
-		dialogManager.closeNonModal();
-		triviaBoard?.setMoveOptions(null, null);
-		openTriviaDialogKey = null;
-		returnToBoard();
-		// Arm the gate NOW (the move is a separate action from the roll): the landing announcement
-		// and the question dialog then pace to the piece's walk, releasing when it arrives.
-		announcementGate?.armForMove();
-		void gameManager.triviaMove(node);
-	};
-	// Direct manipulation: highlight the legal landings on the board so the player can Escape the
-	// (non-modal) dialog, cycle them with 'd', and press Enter on the one they want.
-	triviaBoard?.setMoveOptions(options, pick);
-	openChoiceSoon(() => dialogManager.show({
-		title: tSync('game.trivia_choose_destination'),
-		contentElement: reasonToRead(tSync('game.trivia_rolled_self', { value: gs.trivia?.pendingMove?.rolled })),
-		modal: false,
-		plainButtons: true,
-		buttons: options.map((node, i) => ({
-		label: triviaDestinationLabel(board, node, tSync),
-		variant: i === 0 ? 'primary' as const : 'secondary' as const,
-		action: () => pick(node),
-		})),
-	}));
-	}
-
-	function openTriviaAnswer(gs: GameState, q: TriviaPendingQuestion): void {
-	const mode = gs.triviaRules?.answerMode ?? 'judge';
-	const wedges = gs.trivia?.players.find(p => p.playerId === q.playerId)?.wedges ?? [];
-	const context = reasonToRead(triviaQuestionContext(q, wedges, tSync));
-	if (mode === 'choice') {
-		dialogManager.show({
-		title: triviaQuestionTitle(q, 'game.trivia_choice_title', tSync),
-		contentElement: context,
-		plainButtons: true,
-		dismissable: false, // mandatory: you must answer, so Escape can't strand your own turn
-		buttons: q.choices.map((choice, i) => ({
-			label: choice,
-			variant: i === 0 ? 'primary' as const : 'secondary' as const,
-			action: () => { dialogManager.close(); openTriviaDialogKey = null; void gameManager.triviaAnswer(null, i); },
-		})),
-		});
-		return;
-	}
-	const content = document.createElement('div');
-	const label = document.createElement('label');
-	label.textContent = tSync('game.trivia_answer_label');
-	const input = document.createElement('input');
-	input.type = 'text';
-	input.autocomplete = 'off';
-	if (context) {
-		// The focus starts on the field, so what is at stake is heard with it.
-		context.id = 'trivia-question-context';
-		input.setAttribute('aria-describedby', context.id);
-		content.appendChild(context);
-	}
-	label.appendChild(input);
-	content.appendChild(label);
-	const submit = (): void => {
-		const value = input.value.trim();
-		if (!value) {
-		input.focus();
-		say(tSync('serverErrors.TRIVIA_EMPTY_ANSWER'));
-		return;
-		}
-		dialogManager.close();
-		openTriviaDialogKey = null;
-		void gameManager.triviaAnswer(value, -1);
-	};
-	input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-	// The QUESTION is the dialog TITLE — announced on open like every other dialog — and the
-	// input takes focus directly (initialFocus) so NVDA reads the title then lands on the field,
-	// with no 3-way focus bounce that left it stuck and silent before.
-	dialogManager.show({
-		title: triviaQuestionTitle(q, 'game.trivia_answer_title', tSync),
-		contentElement: content,
-		initialFocus: input,
-		plainButtons: true,
-		dismissable: false, // mandatory: you must answer, so Escape can't strand your own turn
-		buttons: [{ label: tSync('game.trivia_answer_submit'), variant: 'primary' as const, action: submit }],
-	});
-	}
-
-	function openTriviaJudge(gs: GameState, q: TriviaPendingQuestion): void {
-	const content = document.createElement('div');
-	const answererName = gs.players.find(p => p.id === q.playerId)?.name ?? '';
-	// The lines come already ordered and worded (triviaDialogText): question, what was answered,
-	// and the answer key when the pack ships one. The FIRST is emphasised — the judge can't rule
-	// "right or wrong" without seeing what was asked, so it leads for the screen reader too.
-	triviaJudgeLines(q, answererName, tSync).forEach((line, index) => {
-		const paragraph = document.createElement('p');
-		if (index === 0 && q.prompt) {
-		paragraph.className = 'trivia-judge-question';
-		const strong = document.createElement('strong');
-		strong.textContent = line;
-		paragraph.appendChild(strong);
-		} else {
-		paragraph.textContent = line;
-		}
-		content.appendChild(paragraph);
-	});
-	dialogManager.show({
-		title: tSync('game.trivia_judge_title', { answer: q.submitted ?? '' }),
-		contentElement: content,
-		plainButtons: true,
-		dismissable: false, // mandatory: the verdict is the only way forward — Núria's accidental Escape stalled the whole table
-		buttons: [
-		{ label: tSync('game.trivia_judge_correct'), variant: 'primary' as const, action: () => { dialogManager.close(); openTriviaDialogKey = null; void gameManager.triviaJudge(true); } },
-		{ label: tSync('game.trivia_judge_wrong'), variant: 'secondary' as const, action: () => { dialogManager.close(); openTriviaDialogKey = null; void gameManager.triviaJudge(false); } },
-		],
-	});
-	}
-
-	function reconcileTriviaModals(gs: GameState | null | undefined, myId: string | null): void {
-	// WHICH dialog is a pure decision (modalReconcile); this function only opens and closes.
-	const desired = desiredTriviaDialog(gs, myId);
-	const desiredKey = triviaDialogKeyOf(desired);
-	const open: (() => void) | null = gs === null || gs === undefined ? null : {
-		none: null,
-		judgeSetup: () => openTriviaJudgeSetup(gs),
-		move: () => openTriviaMove(gs, (desired as { options: string[] }).options),
-		answer: () => openTriviaAnswer(gs, (desired as { question: TriviaPendingQuestion }).question),
-		judge: () => openTriviaJudge(gs, (desired as { question: TriviaPendingQuestion }).question),
-	}[desired.kind];
-
-	if (desiredKey === openTriviaDialogKey) return;
-	if (openTriviaDialogKey !== null) closeTriviaDialog(openTriviaDialogKey);
-	openTriviaDialogKey = desiredKey;
-	if (open) openWhenTold(() => openTriviaDialogKey === desiredKey, open);
-	}
-
-	// The destination picker is NON-modal (you can leave it to explore the board); the rest are
-	// modal. Close each the right way, and clear the board's move highlights when leaving the picker.
-	function closeTriviaDialog(key: string): void {
-	if (key.startsWith('move:')) {
-		cancelChoiceOpening();
-		dialogManager.closeNonModal();
-		(familyViews.get('trivia') as TriviaFamilyView | undefined)?.triviaBoard.setMoveOptions(null, null);
-	} else {
-		dialogManager.close();
-	}
-	}
-
-	function reconcileModals(gs: GameState | null | undefined): void {
-	const desired = desiredModal(gs, gameManager.getMyPlayerId(),
-		Date.now(), gameManager.getSquares());
-
-	// Race and Bus share the one non-modal choice surface; reconcile them as alternatives
-	// so one closer can never dismiss the picker the other just opened.
-	if (desired.kind === 'busChoice') {
-		closeRaceChoiceModal();
-		openBusChoiceModal(desired.data);
-	} else {
-		closeBusChoiceModal();
-		if (desired.kind === 'raceChoice') openRaceChoiceModal(desired.data);
-		else closeRaceChoiceModal();
-	}
-
-	if (desired.kind === 'auction') {
-		openAuctionModal(desired.data);
-		if (auctionTermsPending) {
-			auctionTermsPending = false;
-			announce(createAnnouncement('game.auction_terms', {
-				seconds: desired.data.secondsRemaining, minimum: minimumBid(desired.data.currentBid), money: gameManager.getMyPlayer()?.money ?? 0,
-			}));
-		}
-	}
-	else closeAuctionModal();
-
-	if (desired.kind === 'tradeReview') openTradeReviewModal(desired.data);
-	else if (desired.kind === 'tradeWaiting') openTradeWaitingModal(desired.data);
-	else closeTradeModal();
-
-	reconcileTriviaModals(gs, gameManager.getMyPlayerId());
-	}
-
-	// ── Live events (instant feedback; the reconciler covers reconnect) ──
-
-	gameManager.on('auctionStarted', (data) => {
-	openAuctionModal({
-		squareIndex: data.squareIndex,
-		squareName: data.squareName,
-		currentBid: 0,
-		highestBidderName: null,
-		leading: false,
-		secondsRemaining: data.bidTimeoutSeconds,
-	});
-	});
-
-	gameManager.on('auctionEnded', () => {
-	// The server announces the result by voice; we just close the modal (which restores focus).
-	// A client that was still bidding when the gavel fell hears the clock stop with a final
-	// ding; one who already passed (modal closed, clock stopped) stays silent.
-	const wasBidding = auctionDialog.isOpen();
-	closeAuctionModal();
-	if (wasBidding) soundEvents.playEvent('auction.end');
-	});
-
-	gameManager.on('bidPlaced', (data) => {
-	const myPlayer = gameManager.getMyPlayer();
-	auctionDialog.update({
-		secondsRemaining: data.bidTimeoutSeconds,
-		currentBid: data.amount,
-		highestBidderName: data.bidderName,
-		leading: data.isMe,
-		playerMoney: myPlayer?.money ?? 0
-	});
-	});
-
-	gameManager.on('auctionTimerTick', (data) => {
-	const myPlayer = gameManager.getMyPlayer();
-	auctionDialog.update({
-		secondsRemaining: data.secondsRemaining,
-		currentBid: data.currentBid,
-		highestBidderName: data.highestBidderName ?? null,
-		leading: !!data.highestBidderId && data.highestBidderId === gameManager.getMyPlayerId(),
-		playerMoney: myPlayer?.money ?? 0
-	});
-
-	// Voice the countdown at thresholds, only while this client is still bidding.
-	const warn = nextAuctionWarning(data.secondsRemaining, lastAuctionWarnSecond);
-	lastAuctionWarnSecond = warn.lastWarned;
-	if (warn.announce && auctionDialog.isOpen()) {
-		announce(createAnnouncement('game.auction_seconds_left', { seconds: data.secondsRemaining }));
-	}
-	});
-
-	// A trade was proposed. The server voices it; we open the right modal: the target reviews
-	// the offer, the proposer waits (frozen) with the option to cancel. Other players see nothing.
-	gameManager.on('tradeProposed', (data) => {
-	if (data.isForMe) {
-		openTradeReviewModal({
-		tradeId: data.tradeId,
-		initiatorName: data.initiatorName,
-		offered: data.offered,
-		requested: data.requested,
-		});
-	} else if (data.isMine) {
-		openTradeWaitingModal({ tradeId: data.tradeId, targetName: data.targetName });
-	}
-	});
-
-	// A trade was resolved (accepted / declined / cancelled). The server announces the outcome;
-	// we just dismiss any open trade modal for the two parties and restore focus to the board.
-	gameManager.on('tradeResolved', (data) => {
-	if (data.involvesMe) closeTradeModal();
-	});
+	modals.subscribe();
 
 	// ============================================
 	// DEBT & BANKRUPTCY EVENTS
@@ -2705,7 +1364,7 @@ async function initBoard() {
 	gameClient.on('gameDeleted', (data) => {
 	if (data?.gameId && data.gameId !== gameId) return;
 	GameSessionStore.removeGame(gameId);
-	if (leavingTable) return; // whoever ended it is already on the way out
+	if (tableExit.leaving()) return; // whoever ended it is already on the way out
 	dialogManager.init();
 	dialogManager.showInfo({
 		title: 'Game deleted',
@@ -2723,164 +1382,7 @@ async function initBoard() {
 	gameClient.on('voiceChatEnabledChanged', data => voicePanel.setGameEnabled(data.enabled, true));
 	gameClient.on('voiceParticipantMutedByHost', data => voicePanel.handleHostMute(data));
 
-	// ── The table, between matches ────────────────────────────────────────────
-	/**
-	 * Fetch the board's words and guide while the table is still waiting. A match no longer begins
-	 * with a page load, so a game's first announcements can now be spoken before its package would
-	 * have arrived — the bank reporting its stock in the engine's generic nouns instead of the
-	 * board's, or F1 opening an empty guide. The table knows which package it is about to play, so
-	 * the game's voice is ready before the game is.
-	 */
-	const preloadTablePackage = (packageToken: string | null | undefined): void => {
-		if (!packageToken) return;
-		if (packageI18nLoaded) {
-			// A page that began inside a match took the board's words from the game state and never
-			// asked for its package, but the table is about to need what it says about its bots.
-			if (!tableBots.ready) {
-				void tableBots.load().catch(error => console.error('Could not load the bot options:', error));
-			}
-			return;
-		}
-		packageI18nLoaded = true;
-		// The package FIRST, and through the hub: it carries the board's pieces (which only the
-		// package knows, and which a table cannot read off a game state it does not have), and
-		// asking re-stages the package when the process no longer holds it. Its translations and
-		// guide are served by token, so they can only be fetched once that has happened — after a
-		// server restart the table otherwise named every piece by its raw id.
-		void tableBots.load()
-			.then(pkg => {
-				if (pkg?.tokens) setPackageTokens(pkg.tokens);
-				return loadPackageAssets(packageToken);
-			})
-			.then(() => {
-				void i18nBinder.applyI18n();
-				// applyI18n only reaches `data-i18n` markup, and the roster is built imperatively:
-				// rebuild it now that the package's own words exist.
-				if (currentTable) applyTable(currentTable);
-			})
-			.catch(error => console.error('Could not load the table package:', error));
-	};
-
-	// Arriving at a table with no match running: the server answers an authenticated join with
-	// the roster instead of a state. Focus is NOT moved — this is where the page starts, and the
-	// startup flow already decides what to read first.
-	/** One authoritative table document, applied to everything the table is made of. */
-	let currentTable: GameInfo | null = null;
-	const applyTable = (table: GameInfo): void => {
-		currentTable = table;
-		// Who holds the sceptre is the table's to say, not this browser's.
-		hostId = table.hostId ?? hostId;
-		tableView.setTable(table);
-		teamPanel.render(table);
-		// Voice belongs to the TABLE, so its switch is read from the table document. The game
-		// state that used to carry it simply does not exist between matches, which left the panel
-		// believing the room was closed at the very moment a group most wants to talk.
-		voicePanel.setGameEnabled(!!table.voiceChatEnabled);
-		// Its settings can be looked at before there is a match.
-		tableGame = table.gameType ?? undefined;
-	};
-
-	/** The table of a match that just ended, while its last move is still being told. */
-	let endedTable: GameInfo | null = null;
-
-	/** Hand the page to the table: its own controls in, the match's out. */
-	const enterTableView = (table: GameInfo, options: { focus?: boolean } = {}): void => {
-		applyTable(table);
-		// The dice button lives in the page HEADER, outside the board's layout, so hiding the
-		// board never hid it: at a table it sat there answering "it is not your turn" — at a
-		// table where nobody has a turn at all. Every game state sets its visibility again.
-		diceControl.setVisible(false);
-		tableView.show(options);
-		preloadTablePackage(table.packageToken);
-	};
-
-	gameClient.on('lobbyState', table => {
-		// This is the page's answer to "what is here?", so the table takes the keyboard — but only
-		// if nothing else holds it. On a reconnection mid-conversation the player is somewhere on
-		// purpose (the chat box, the voice roster) and must not be yanked out of it.
-		const nobodyHasFocus = !document.activeElement || document.activeElement === document.body;
-		enterTableView(table, { focus: nobodyHasFocus });
-		// The board is not what this page is showing, so nothing may claim it later either.
-		focusGameOnNextState = false;
-	});
-	// Someone arrived or left, the host changed the shared deck or moved somebody between teams.
-	gameClient.on('lobbyUpdated', table => {
-		if (endedTable) endedTable = table;
-		if (!tableView.isVisible()) return;
-		applyTable(table);
-	});
-	// Somebody asking this player to THEIR table while this one is open. Said once, and added to
-	// the region only they can see; it never takes the keyboard out of their hands mid-turn.
-	gameClient.on('tableInvitation', () => {
-		announce(createAnnouncement('_raw', { text: tSync('lobby.invites.arrived') }),
-			{ instant: true });
-		void refreshMyInvitations();
-	});
-	gameClient.on('joinRequestAccepted', (data: unknown) => {
-		const code = (data as { inviteCode?: unknown } | null)?.inviteCode;
-		if (typeof code === 'string' && code.length > 0) {
-			window.location.href = `/?code=${encodeURIComponent(code)}`;
-		}
-	});
-	// Read once the hub is up: the page and the connection settle in no particular order.
-	gameClient.on('connected', () => void refreshMyInvitations());
-	void refreshMyInvitations();
-	// Somebody gave up their seat. The roster repaint is silent, so the table is told — including
-	// who is holding the sceptre now, which is the part that changes what people can do.
-	gameClient.on('playerLeftTable', data => {
-		announce(createAnnouncement('_raw', {
-			text: tSync('table.playerLeft').replace('{{name}}', data.playerName),
-		}), { instant: true });
-		if (data.newHostId) {
-			hostId = data.newHostId;
-			announce(createAnnouncement('_raw', {
-				text: tSync('table.hostChanged').replace('{{name}}', data.newHostName ?? ''),
-			}), { instant: true });
-			if (currentTable) applyTable(currentTable);
-		}
-	});
-	gameClient.on('hostChanged', data => {
-		hostId = data.hostId;
-		announce(createAnnouncement('_raw', {
-			text: tSync('table.hostChanged').replace('{{name}}', data.hostName ?? ''),
-		}), { instant: true });
-		if (currentTable) applyTable(currentTable);
-	});
-	// A team move is silent in the repaint that carries it, so the table is told out loud.
-	gameClient.on('teamAssigned', data => teamPanel.announceAssigned(data));
-	gameClient.on('teamsFilled', () => teamPanel.announceFilled(currentTable));
-	// The shared deck belongs to the whole table, so a change is spoken to everyone — not only
-	// seen by whoever happens to be looking at the picker.
-	gameClient.on('contentLanguageChanged', data => announce(createAnnouncement('_raw', {
-		text: tSync('lobby.contentLanguageChanged')
-			.replace('{{language}}', contentLanguageName(data.language, key => tSync(key))),
-	}), { instant: true }));
-	// The match is over and its table is back at rest. The table is revealed BEHIND the end screen,
-	// so dismissing the dialog lands on it rather than on an empty board. It waits, as the end screen
-	// does, for the last move to be seen and told; the server sends this right after the final state.
-	gameClient.on('matchEnded', table => {
-		endedTable = table;
-		const revealTable = (): void => {
-			if (endedTable) enterTableView(endedTable);
-			endedTable = null;
-		};
-		void gameManager.whenCaughtUp().then(() => {
-			if (announcementGate) announcementGate.deferVisual(revealTable);
-			else revealTable();
-		});
-	});
-	// The host started the next one: the board takes the page back, and the end screen of the
-	// PREVIOUS match is forgotten so this one can raise its own.
-	gameClient.on('gameStarted', () => {
-		endedTable = null;
-		resetEndScreen();
-		tableView.hide();
-		// Focus must ENTER the game, exactly as it does on a fresh page load. It is claimed on the
-		// first state rather than here: the family's home surface (a card family's hand) is built
-		// from that state, and focusing the board container before it exists would leave a keyboard
-		// player parked outside their own hand.
-		focusGameOnNextState = true;
-	});
+	tableRoom.subscribe();
 
 	// Try to connect automatically and join the game
 	try {
@@ -2976,30 +1478,12 @@ async function initBoard() {
 
 	const matchStarted = () => !!gameManager.getCurrentGameState();
 	/** The shortcuts of the game being played, for the table (Ctrl+F1) and the keyboard help (Alt+F1). */
-	const shortcutOptions = (): ShortcutOptions => {
-		const family = tableGame ?? 'property';
-		// Card families have no spatial board: they hide the movement/dice/economy keymap
-		// rows and the "0–9 jump to a square" row, and add their own hand/status keys (which
-		// live outside keymap.json). A board family's own keys, if any, are added the same way.
-		const hiddenCommands = hiddenHelpCommands(family);
-		if (!voicePanel.isAvailable()) {
-			hiddenCommands.add('ToggleVoicePanel');
-			hiddenCommands.add('ToggleVoiceMute');
-			hiddenCommands.add('AnnounceVoiceSpeakers');
-		}
-		return {
-			hiddenCommands,
-			// Bindings tagged with another family (e.g. "s" = route landmarks, family "race")
-			// are inert here — and their letters may be shadowed by package group keys — so
-			// their rows don't belong in this game's help.
-			activeFamily: family,
-			// The card families' hand/status keys live outside keymap.json; the active board
-			// is their single source of truth (it declares them where it routes them).
-			extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
-			showNumberNav: hasNumberedSquares(family),
-			beforeMatch: !matchStarted() && family !== 'property',
-		};
-	};
+	const shortcutOptions = (): ShortcutOptions => boardShortcutOptions({
+		family: tableGame ?? 'property',
+		voiceAvailable: voicePanel.isAvailable(),
+		extraShortcuts: currentFamilyView()?.helpShortcuts?.() ?? [],
+		matchStarted: matchStarted(),
+	});
 	const keyboardHelp = createKeyboardHelp({
 		mount: document.querySelector('main')!,
 		shortcuts: () => {
@@ -3051,9 +1535,9 @@ async function initBoard() {
 				accessibility: opener => gameAccessibilityItem(tableGame, opener, { announce: sayAtOnce }),
 			}),
 		]);
-		showSoundUnlock = initSoundUnlock(appToolbar, unlockSound);
-		soundManager.setOnStateChange(refreshSoundUnlock);
-		refreshSoundUnlock();
+		audio.showUnlockWith(initSoundUnlock(appToolbar, audio.unlockSound));
+		soundManager.setOnStateChange(audio.refreshSoundUnlock);
+		audio.refreshSoundUnlock();
 		panelNavigator.register({
 			id: 'header',
 			labelKey: 'game.panels.header',
@@ -3076,7 +1560,7 @@ async function initBoard() {
 	showBoardHelp: () => showBoardHelpDialog(),
 	showGameRules,
 	openTradeBuilder,
-	reenterAuction,
+	reenterAuction: () => modals.reenterAuction(),
 	panelNav: {
 		next: () => panelNavigator.next(),
 		prev: () => panelNavigator.prev(),
