@@ -18,51 +18,6 @@ public class MatchContentHubTests
 {
 	private const string GameId = "g1";
 
-	/// <summary>Everything any client target was sent, in the order it was sent.</summary>
-	private sealed class SentLog : ISingleClientProxy
-	{
-		public List<(string Method, object? Payload)> Sent { get; } = new();
-
-		public IEnumerable<T> Payloads<T>(string method)
-			=> Sent.Where(sent => sent.Method == method).Select(sent => sent.Payload).OfType<T>();
-
-		public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
-		{
-			lock (Sent)
-			{
-				Sent.Add((method, args.FirstOrDefault()));
-			}
-			return Task.CompletedTask;
-		}
-
-		public Task<T> InvokeCoreAsync<T>(string method, object?[] args, CancellationToken cancellationToken = default)
-			=> throw new NotSupportedException();
-	}
-
-	/// <summary>One log behind every target, for the hub and for the registry alike: the order
-	/// under test is the order in which the server hands messages to SignalR.</summary>
-	private sealed class LoggedClients(SentLog log) : IHubCallerClients, IHubClients, IHubContext<GameHub>
-	{
-		ISingleClientProxy IHubCallerClients.Caller => log;
-		ISingleClientProxy IHubCallerClients.Client(string connectionId) => log;
-		ISingleClientProxy IHubClients.Client(string connectionId) => log;
-		IClientProxy IHubCallerClients<IClientProxy>.Caller => log;
-		IClientProxy IHubCallerClients<IClientProxy>.Others => log;
-		IClientProxy IHubCallerClients<IClientProxy>.OthersInGroup(string groupName) => log;
-		IClientProxy IHubClients<IClientProxy>.All => log;
-		IClientProxy IHubClients<IClientProxy>.AllExcept(IReadOnlyList<string> excludedConnectionIds) => log;
-		IClientProxy IHubClients<IClientProxy>.Client(string connectionId) => log;
-		IClientProxy IHubClients<IClientProxy>.Clients(IReadOnlyList<string> connectionIds) => log;
-		IClientProxy IHubClients<IClientProxy>.Group(string groupName) => log;
-		IClientProxy IHubClients<IClientProxy>.GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => log;
-		IClientProxy IHubClients<IClientProxy>.Groups(IReadOnlyList<string> groupNames) => log;
-		IClientProxy IHubClients<IClientProxy>.User(string userId) => log;
-		IClientProxy IHubClients<IClientProxy>.Users(IReadOnlyList<string> userIds) => log;
-
-		IHubClients IHubContext<GameHub>.Clients => this;
-		IGroupManager IHubContext<GameHub>.Groups { get; } = new FakeGroupManager();
-	}
-
 	private sealed record Table(GameHub Host, SentLog Log, InMemoryGameRepository Repository,
 		GameSessionRegistry Registry, Func<string, GameHub> Connect) : IDisposable
 	{
@@ -239,10 +194,12 @@ public class MatchContentHubTests
 	}
 
 	[Fact]
-	public async Task A_saved_match_that_names_no_content_is_not_restored()
+	public async Task A_saved_match_that_names_no_content_is_ended_and_its_table_returned_to_rest()
 	{
-		// A match saved before content had an id cannot be read by any client. It is refused like a
-		// table with no snapshot at all, and nothing is registered for it.
+		// A match saved before content had an id cannot be read by any client. (That is older than
+		// what was in play when content began to be stored apart: those matches name their content
+		// and have none stored, see InterruptedMatchTests.) Nothing is made up in its place: the
+		// table goes back to rest and the seat is told its match was lost.
 		using var table = await TableAsync("four-colours");
 		var stored = (await table.Repository.LoadGameAsync(GameId))!;
 		await table.Repository.UpdateGameAsync(stored with
@@ -253,8 +210,15 @@ public class MatchContentHubTests
 
 		await table.Connect("host-connection").JoinGameWithAuth(GameId, "host", "host-secret");
 
-		Assert.Contains(("Error", (object?)"GAME_RESTORE_FAILED"), table.Log.Sent);
+		Assert.DoesNotContain(table.Log.Sent, sent => sent.Method is "Error" or "GameStateChanged");
 		Assert.False(table.Registry.HasService(GameId));
-		Assert.DoesNotContain(table.Log.Sent, sent => sent.Method == "GameStateChanged");
+		var rested = (await table.Repository.LoadGameAsync(GameId))!;
+		Assert.Equal(GameStatus.WaitingForPlayers, rested.Status);
+		Assert.Null(rested.GameState);
+		Assert.Equal(new[] { "host", "guest" }, rested.InterruptedMatch!.PendingFor);
+		var seated = Assert.Single(table.Log.Payloads<GameDocument>("LobbyState"));
+		Assert.Equal(rested.InterruptedMatch.Id, seated.InterruptedMatch!.Id);
+		Assert.Equal(rested.InterruptedMatch.Id,
+			Assert.Single(table.Log.Payloads<GameDocument>("MatchEnded")).InterruptedMatch!.Id);
 	}
 }

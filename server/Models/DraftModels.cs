@@ -5,7 +5,7 @@ namespace CorroServer.Models;
 // every family. HIDDEN INFORMATION: hands, each seat's committed pick (until the reveal)
 // and the draw pile — DraftFamily.ProjectFor strips them before anything leaves the
 // server. The TABLES (played cards), desserts and scores are public: everyone watched
-// every reveal. Persistence stores the FULL state.
+// every reveal. Persistence stores all of it.
 
 /// <summary>One physical card in play: a unique instance of a catalog definition.</summary>
 public record DraftCardInstance

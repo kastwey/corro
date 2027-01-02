@@ -415,6 +415,11 @@ export class UnifiedGameClient {
 		return await this.invoke<GameInfo>('ReconnectLobby', gameId, playerId, playerSecretId);
 	}
 
+	/** This seat has closed the notice about a match the table could not recover. */
+	async acknowledgeInterruptedMatch(noticeId: string): Promise<void> {
+		await this.invoke('AcknowledgeInterruptedMatch', noticeId);
+	}
+
 	/** Seat a bot in the waiting room (host only; families with a bot policy).
 	 *  An empty name falls back to the server's plain "Bot N"; `elo` only means something to a
 	 *  family whose package declares a `botStrength`. */

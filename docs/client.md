@@ -33,7 +33,9 @@ existing is to present the game to a screen reader, and that shapes every decisi
   facade, the board's menus and the key bindings, because each of those reaches into every
   feature. What can be read on its own is a part beside it, built once by `app.ts` with a small
   `deps` object and started (mounted, subscribed) from the place in that order where it always
-  ran: `tableRoom.ts` (the table between matches: its view, teams, invitations, who hosts),
+  ran: `tableRoom.ts` (the table between matches: its view, teams, invitations, who hosts, and through
+  `interruptedMatchNotice.ts` the dialog each seat closes once when a stored match could not be
+  recovered),
   `tableExit.ts` (leaving or deleting the table), `boardModals.ts` (the dialogs the state asks
   for: auction, trade review, the choice after a roll, trivia), `propertyDialogs.ts` (the dialogs
   a property player opens: manage, trade builder, player and square details, buy), `turnCommands.ts`

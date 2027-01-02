@@ -304,6 +304,7 @@ async function initBoard() {
 		setTableGame: gameType => { tableGame = gameType; },
 		setFocusGameOnNextState: focus => { focusGameOnNextState = focus; },
 		gate: () => announcementGate,
+		closeMatchDialogs: () => modals.reconcileModals(null),
 	});
 
 	const { openManageProperties, openTradeBuilder, openPlayerDetail, openPropertyInfo, openBuyConfirm } = createPropertyDialogs({

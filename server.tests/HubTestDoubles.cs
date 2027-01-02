@@ -13,6 +13,16 @@ namespace CorroServer.Tests.Doubles;
 // stop. Nothing here decides anything — a double that made a judgement would be a second
 // implementation of the thing under test.
 
+/// <summary>A table's document written as the registry's gate writes it, for a test that has a
+/// store and no registry: read, decide, write. Nothing else is writing, so no gate is held.</summary>
+internal static class StoreWrites
+{
+	public static RejoinService.GatedWrite To(IGameRepository repository) => async (gameId, mutate) =>
+		await repository.LoadGameAsync(gameId) is not { } stored ? null
+			: mutate(stored) is { } changed ? await repository.UpdateGameAsync(changed)
+			: stored;
+}
+
 internal sealed class RecordingProxy : ISingleClientProxy
 {
 	private readonly List<string> _methods = new();
@@ -186,4 +196,49 @@ internal sealed class FakeGroupManager : IGroupManager
 {
 	public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) => Task.CompletedTask;
 	public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+/// <summary>Everything any client target was sent, in the order it was sent.</summary>
+internal sealed class SentLog : ISingleClientProxy
+{
+	public List<(string Method, object? Payload)> Sent { get; } = new();
+
+	public IEnumerable<T> Payloads<T>(string method)
+		=> Sent.Where(sent => sent.Method == method).Select(sent => sent.Payload).OfType<T>();
+
+	public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
+	{
+		lock (Sent)
+		{
+			Sent.Add((method, args.FirstOrDefault()));
+		}
+		return Task.CompletedTask;
+	}
+
+	public Task<T> InvokeCoreAsync<T>(string method, object?[] args, CancellationToken cancellationToken = default)
+		=> throw new NotSupportedException();
+}
+
+/// <summary>One log behind every target, for the hub and for the registry alike: the order
+/// under test is the order in which the server hands messages to SignalR.</summary>
+internal sealed class LoggedClients(SentLog log) : IHubCallerClients, IHubClients, IHubContext<GameHub>
+{
+	ISingleClientProxy IHubCallerClients.Caller => log;
+	ISingleClientProxy IHubCallerClients.Client(string connectionId) => log;
+	ISingleClientProxy IHubClients.Client(string connectionId) => log;
+	IClientProxy IHubCallerClients<IClientProxy>.Caller => log;
+	IClientProxy IHubCallerClients<IClientProxy>.Others => log;
+	IClientProxy IHubCallerClients<IClientProxy>.OthersInGroup(string groupName) => log;
+	IClientProxy IHubClients<IClientProxy>.All => log;
+	IClientProxy IHubClients<IClientProxy>.AllExcept(IReadOnlyList<string> excludedConnectionIds) => log;
+	IClientProxy IHubClients<IClientProxy>.Client(string connectionId) => log;
+	IClientProxy IHubClients<IClientProxy>.Clients(IReadOnlyList<string> connectionIds) => log;
+	IClientProxy IHubClients<IClientProxy>.Group(string groupName) => log;
+	IClientProxy IHubClients<IClientProxy>.GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => log;
+	IClientProxy IHubClients<IClientProxy>.Groups(IReadOnlyList<string> groupNames) => log;
+	IClientProxy IHubClients<IClientProxy>.User(string userId) => log;
+	IClientProxy IHubClients<IClientProxy>.Users(IReadOnlyList<string> userIds) => log;
+
+	IHubClients IHubContext<GameHub>.Clients => this;
+	IGroupManager IHubContext<GameHub>.Groups { get; } = new FakeGroupManager();
 }

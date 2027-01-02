@@ -38,7 +38,9 @@ already shared. Same concept, all of the cost.
    back as if it were still running;
 3. the final snapshot **moves** from `gameState` to `lastMatch` — the result outlives the game
    that produced it, at roughly no cost in document size, and it is the same shape the end
-   screen is already built from;
+   screen is already built from. Like the running match it is stored without what it was
+   played with, and that stored content is then removed: nothing reads it once the match is
+   over ([server.md](server.md#persistence));
 4. the status returns to `WaitingForPlayers` — the state the rest of the system already reads
    as "at the table" (an authenticated rejoin gets the lobby state, the saved-games list
    resumes to the waiting room rather than to a board);
@@ -50,6 +52,51 @@ played is the one it is most likely to play again, and the conversation belongs 
 
 Deletion is now what happens to a **table**: the host's own action, or the retention sweep
 (unchanged — it keys on `lastUpdated`, which a retirement bumps).
+
+## A match that was lost
+
+A table whose document says a match is running, on a server that holds none, gets its match
+back from storage when the first seat returns ([server.md](server.md#persistence)). When what
+is stored cannot be played on again (no state, no content, content of another match, the two
+not fitting together), that match is over, and it is treated as such rather than leaving the
+table unusable for ever:
+
+1. `GameSessionRegistry.AbandonStoredMatchAsync` puts the table back to rest through the same
+   path a finished match takes (`PutAwayMatchAsync`): the status returns to
+   `WaitingForPlayers`, `gameState` is cleared, the content item is removed, everyone connected
+   moves to the waiting-room group and `MatchEnded` is broadcast.
+2. What differs from a finished match: there is no result, so `lastMatch` is cleared;
+   `matchesPlayed` is not counted up; the deck memory is left as it was. Seats (bots
+   included), host, chat, invite code, package, house rules and voice room all stay.
+3. The document gets `interruptedMatch: { id, atUtc, pendingFor }`. `pendingFor` is the seat
+   ids of the HUMAN players at that moment: who still owes closing the notice, rather than who
+   has closed it, so a seat taken afterwards and a bot are never asked. A table of bots alone
+   gets no marker.
+
+The marker travels on every sanitized table document (`LobbyState`, `MatchEnded`,
+`LobbyUpdated`, `GameStarted`); seat ids are public at a table, so it is sent as stored. The
+client shows a native dialog to a seat listed in `pendingFor`, and on closing it calls the hub
+method `AcknowledgeInterruptedMatch(noticeId)`, which removes the caller's seat from the list
+and drops the marker with the last one. The acknowledgement is stored, so a second device, a
+private window or a visit the next day does not show it again; it names the notice, so it
+cannot close a later one; it broadcasts nothing. Starting the next match clears the marker for
+whoever never looked.
+
+On the page the notice is never dropped and never answered for the player. The modal is shared,
+so a notice that arrives while another dialog is open waits for it to close, and one that the
+reconnection dialog replaced (a server restart is exactly when both happen) is shown again when
+that closes; only the player closing it sends the acknowledgement. The notice belongs to the
+table: when a match takes the page, whether the seat saw the host start it or came back to find it
+running, the notice goes without an acknowledgement, open or still waiting, since the server
+cleared the marker when the match started. A page that was in the lost match when it ended first
+closes the dialogs that match had open (an auction, a choice of piece, a question), which no
+further state will close, and then shows the notice.
+
+It happens once however many seats arrive together: the write is guarded, under the document
+gate, by the table still being `Active`, with no live match, on the state that failed. Any
+other arrival finds the table at rest, or finds the match somebody else restored or started,
+and joins that. It is also lazy: nothing sweeps for such tables, so one nobody has opened is
+still listed as in progress. A store that fails to answer ends nothing (`GAME_AUTH_ERROR`).
 
 ## Getting there
 

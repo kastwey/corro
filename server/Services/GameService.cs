@@ -164,7 +164,7 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 	/// new game — play simply resumes.
 	/// </summary>
 	/// <summary>
-	/// Re-attach a package's rent rules to a restored game. The persisted snapshot carries the board,
+	/// Re-attach a package's rent rules to a restored game. The restored state carries the board,
 	/// decks and cards, but the rent rules (<c>manifest.rules</c>) live only in the package files, so
 	/// after <see cref="RestoreGameAsync"/> a package game must re-derive them here — otherwise rent
 	/// falls back to the classic defaults. (Sounds are re-registered by re-staging the package.)
@@ -236,7 +236,7 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 				Settings = _settings,
 				Random = _random,
 				RoundBreak = _roundBreak?.Duration ?? TimeSpan.Zero,
-				// A restored game whose package wasn't re-attached falls back to the snapshot's
+				// A restored game whose package wasn't re-attached falls back to the restored
 				// board (with the family's default rules), like it always did.
 				FamilyRuntime = _familyRuntime ?? GameFamilies.For(_gameState.GameType).RuntimeFromState(_gameState),
 				Announce = AnnounceAsync,

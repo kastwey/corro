@@ -515,8 +515,6 @@ public class GameSessionRegistryTests
 		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
 		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
 			=> Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
-		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
-			=> Task.FromResult(0);
 		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<TableSummary?>(null);
 		public Task<GameDocument> CreateGameAsync(GameDocument game) => Task.FromResult(game);
 		public Task<GameDocument> UpdateGameAsync(GameDocument game)

@@ -61,7 +61,7 @@ internal static class AccountTestSupport
 			catalog ?? new AuthProviderCatalog(Array.Empty<AuthProviderDescriptor>()),
 			Service(users, sessions),
 			sessions,
-			games ?? new InMemoryGameRepository(),
+			TestFixtures.TablesOver(games ?? new InMemoryGameRepository()),
 			new TestEnvironment(environment),
 			NullLogger<AuthController>.Instance)
 		{

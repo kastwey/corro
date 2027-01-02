@@ -353,7 +353,7 @@ public class CosmosGameRepositoryIntegrationTests
 		await repo.CreateGameAsync(TableSummaryTests.HeavyTable(gameId, hostUserId: from));
 		try
 		{
-			Assert.Equal(1, await repo.ReassignSeatsAsync(from, to));
+			Assert.Equal(1, await TestFixtures.TablesOver(repo).ReassignSeatsAsync(from, to));
 
 			var stored = (await repo.LoadGameAsync(gameId))!;
 			Assert.Equal(to, stored.Players[0].UserId);
@@ -366,6 +366,156 @@ public class CosmosGameRepositoryIntegrationTests
 		}
 		finally
 		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	// ── match content: a second item in a table's partition ──────────────────
+	//
+	// The content of a running match is stored beside its table, in the same container. Every
+	// lookup above crosses partitions and so meets it; none may return it, count it or trip on it.
+
+	private static async Task<StoredMatchContent> RealContentAsync(string gameId)
+	{
+		// The biggest catalogue there is, as a real match of it stores it.
+		var state = (await MatchContentTests.StartAsync("four-colours")).GameState!;
+		return StoredMatchContent.Of(gameId, state)!;
+	}
+
+	[CosmosFact]
+	public async Task A_content_item_is_one_item_however_its_table_s_id_is_spelled()
+	{
+		// The document's id is "game-" + the table's, and both spellings name the table everywhere
+		// else. Content kept under the prefixed one was a second item in a partition of its own.
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var prefixed = "game-" + gameId;
+		var content = await RealContentAsync(prefixed);
+		Assert.Equal(prefixed, content.GameId);
+		try
+		{
+			await repo.SaveAsync(content);
+
+			var bare = (await repo.LoadAsync(gameId))!;
+			Assert.Equal(gameId, bare.GameId);
+			Assert.Equal("content-" + gameId, bare.Id);
+			Assert.Equal(content.ContentId, bare.ContentId);
+			Assert.Equal(SerialisingJson(bare), SerialisingJson((await repo.LoadAsync(prefixed))!));
+
+			// The bare spelling replaces that very item, and the prefixed one removes it.
+			await repo.SaveAsync(bare with { ContentId = "the-next-match" });
+			Assert.Equal("the-next-match", (await repo.LoadAsync(prefixed))!.ContentId);
+
+			await repo.DeleteAsync(prefixed);
+			Assert.Null(await repo.LoadAsync(gameId));
+			Assert.Null(await repo.LoadAsync(prefixed));
+		}
+		finally
+		{
+			await repo.DeleteAsync(gameId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task A_content_item_is_written_read_replaced_and_removed_by_its_table_s_id()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var content = await RealContentAsync(gameId);
+		try
+		{
+			Assert.Null(await repo.LoadAsync(gameId));
+
+			await repo.SaveAsync(content);
+			var read = (await repo.LoadAsync(gameId))!;
+
+			Assert.Equal(SerialisingJson(content), SerialisingJson(read));
+			Assert.Equal(content.ContentId, read.ContentId);
+			Assert.NotEmpty(read.Public.SheddingDeck!);
+			// It is not the table: the table's own lookup by id does not see it.
+			Assert.Null(await repo.LoadGameAsync(gameId));
+
+			await repo.SaveAsync(content with { ContentId = "the-next-match" });
+			Assert.Equal("the-next-match", (await repo.LoadAsync(gameId))!.ContentId);
+
+			await repo.DeleteAsync(gameId);
+			Assert.Null(await repo.LoadAsync(gameId));
+			await repo.DeleteAsync(gameId); // removing one that is not there is not an error
+		}
+		finally
+		{
+			await repo.DeleteAsync(gameId);
+		}
+	}
+
+	private static string SerialisingJson<T>(T value) => Doubles.SerialisingStore.Json(value);
+
+	[CosmosFact]
+	public async Task No_lookup_sees_a_content_item_beside_its_table_or_left_without_one()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var invite = "I" + Unique();
+		var host = "user-" + Unique();
+		var invited = "user-" + Unique();
+		var asking = "user-" + Unique();
+		var hostCode = "R" + Unique();
+		var lastUpdated = new DateTime(2026, 5, 2, 10, 0, 0, DateTimeKind.Utc);
+		var table = TableSummaryTests.HeavyTable(gameId, invite, host, hostCode, "G" + Unique(), lastUpdated);
+		table = table with
+		{
+			Invitations = table.Invitations.Select(invitation => invitation with { UserId = invited }).ToList(),
+			JoinRequests = table.JoinRequests.Select(request => request with { UserId = asking }).ToList(),
+		};
+
+		async Task<List<string>> RetentionCandidatesAsync()
+		{
+			var found = new List<string>();
+			await foreach (var candidate in repo.GetGameIdsLastUpdatedBeforeAsync(DateTime.UtcNow.AddYears(50), maxCount: 100_000))
+			{
+				if (candidate == gameId)
+				{
+					found.Add(candidate);
+				}
+			}
+			return found;
+		}
+
+		try
+		{
+			var stored = await repo.CreateGameAsync(table);
+			await repo.SaveAsync(await RealContentAsync(gameId));
+
+			// Beside its table: every lookup answers with the table, once, exactly as without it.
+			TableSummaryTests.AssertSummarises(stored, await repo.GetByInviteCodeAsync(invite));
+			var seat = await repo.GetByRejoinCodeAsync(hostCode);
+			TableSummaryTests.AssertSummarises(stored, seat!.Table);
+			TableSummaryTests.AssertSummarises(stored, Assert.Single(await repo.GetGamesForUserAsync(host, 10)));
+			TableSummaryTests.AssertSummarises(stored, Assert.Single(await repo.GetTablesInvitingUserAsync(invited, 10)));
+			TableSummaryTests.AssertSummarises(stored, Assert.Single(await repo.GetTablesInvitingUserAsync(asking, 10)));
+			Assert.Equal(new[] { gameId }, await RetentionCandidatesAsync());
+			Assert.True(await repo.HasPackageReferenceAsync(table.PackageToken, packageBlobKey: null));
+			Assert.True(await repo.HasPackageReferenceAsync(packageToken: null, table.PackageBlobKey));
+			Assert.Contains(table.PackageBlobKey!, await repo.GetReferencedPackageBlobKeysAsync());
+
+			// Left without one (which the deletion order exists to prevent): still nobody's table.
+			Assert.True(await repo.DeleteGameAsync(gameId));
+			Assert.NotNull(await repo.LoadAsync(gameId));
+
+			Assert.Null(await repo.GetByInviteCodeAsync(invite));
+			Assert.Null(await repo.GetByRejoinCodeAsync(hostCode));
+			Assert.Empty(await repo.GetGamesForUserAsync(host, 10));
+			Assert.Empty(await repo.GetTablesInvitingUserAsync(invited, 10));
+			Assert.Empty(await repo.GetTablesInvitingUserAsync(asking, 10));
+			Assert.Empty(await RetentionCandidatesAsync());
+			Assert.False(await repo.HasPackageReferenceAsync(table.PackageToken, packageBlobKey: null));
+			Assert.False(await repo.HasPackageReferenceAsync(packageToken: null, table.PackageBlobKey));
+			Assert.DoesNotContain(table.PackageBlobKey!, await repo.GetReferencedPackageBlobKeysAsync());
+			Assert.Equal(0, await TestFixtures.TablesOver(repo).ReassignSeatsAsync(host, "user-" + Unique()));
+		}
+		finally
+		{
+			await repo.DeleteAsync(gameId);
 			await repo.DeleteGameAsync(gameId);
 		}
 	}

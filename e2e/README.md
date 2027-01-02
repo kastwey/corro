@@ -22,6 +22,10 @@ Playwright's `webServer` launches the server with `ASPNETCORE_ENVIRONMENT=E2E`
   then drives the server's OWN timeout path — command, broadcast and match retirement. The
   rules are not bypassed (the server still refuses to end a turn with time left); a
   scenario that needs a FINISHED timed match simply stops waiting a real minute per turn.
+- **A match can be lost**: `strandMatch(gameId)` (`POST /e2e/games/{id}/match/strand`) leaves
+  a table at rest saying a match is running with nothing stored to play it on, which otherwise
+  takes a server stopped mid-match. Only the stuck table is made up: finding it, ending the
+  match and telling every seat are the server's own path, from the first seat that opens it.
 
 Hence `workers: 1`: the dice queue lives in the server process and is shared by every game
 in it, so two tests rolling at once would eat each other's script.
@@ -105,6 +109,7 @@ Playwright, while root-level files accumulate stale visual states.
 | `smoke-en.spec.ts` | The same purchase circuit in English: the package's and the app's EN texts. |
 | `connection.spec.ts` | Mid-game disconnect: announcement + tag in the players list and turn indicator, the `t` key voices the absence, and the rejoin is announced (first-person for the returning player). |
 | `match-content.spec.ts` | What a match is played with is told once: read on the SignalR connection itself, `MatchContent` arrives once at start and before the first state, every `GameStateChanged` names it (`contentId`) and carries none of it, and the squares travel as the ones something has happened to. A transport drop neither resends nor asks for it; a reload mid-match asks once and redraws the same board (owned and mortgaged squares, tokens, currency wording, the rules in effect) or the same hand (card names and art); a rematch after the host changes a rule is told new content and reads its rules from it. |
+| `match-lost.spec.ts` | A stored match that cannot be restored: the lobby row reads in progress until a seat opens the table, then the match is over and the table at rest; the host on arrival and a guest who never left each get one native dialog (host and guest wording, Spanish and English, both themes, a phone with its button on screen and hittable) that keeps the help shortcuts out, closes by button or Escape and leaves focus on the table heading or where the player was; the answer to the server is sent once, a reload or another device of a seat that closed it shows nothing, another device of a seat that did not shows it, and the host starts the next match. |
 | `axe-monitor.spec.ts` | Mutation-driven Axe auditing retains a barrier from a transient UI state after that element disappears. |
 | `lobby-accessibility.spec.ts` | Lobby-only Axe states: both themes, runtime language switch, create/join validation, invalid and successful `.corro` uploads, upload removal, unlock prompt/feedback, saved-game actions, and the complete hidden-package lifecycle (reveal → persist → delayed stage → create → code-free guest → browser board). |
 | `shedding-match-end.spec.ts` | A shedding match that actually ENDS: a whole Four Colours round played out card by card (the deal predicted from `cards.json`, playability read off the hand the server sends), plus the regression for a rounds ending that also announced a loss on the target it was not being played to. |

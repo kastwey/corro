@@ -211,41 +211,41 @@ public partial class GameHub
 				return;
 			}
 
-			var game = await _gameRepository.LoadGameAsync(request.GameId);
-			if (game is null)
+			// Decided and saved in one step under the table's gate, and only the language is
+			// changed: a copy read first and saved whole undid whatever was written in between.
+			string? refusal = null;
+			string? selectedLanguage = null;
+			var savedGame = await _registry.MutateDocumentAsync(request.GameId, game =>
 			{
-				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
+				var selected = string.Empty;
+				refusal = game.HostId != request.HostId ? "HOST_ONLY"
+					: game.Status != GameStatus.WaitingForPlayers ? "GAME_ALREADY_STARTED"
+					: !LobbyInput.TrySelectLanguage(game.ContentLanguages, request.Language, out selected)
+						? "CONTENT_LANGUAGE_UNAVAILABLE"
+					: null;
+				if (refusal is not null || game.Language == selected)
+				{
+					return null;
+				}
+
+				selectedLanguage = selected;
+				return game with { Language = selected };
+			});
+			if (savedGame is null || refusal is not null)
+			{
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
 				return;
 			}
-			if (game.HostId != request.HostId)
+			if (selectedLanguage is null)
 			{
-				await Clients.Caller.SendAsync("Error", "HOST_ONLY");
-				return;
-			}
-			if (game.Status != GameStatus.WaitingForPlayers)
-			{
-				await Clients.Caller.SendAsync("Error", "GAME_ALREADY_STARTED");
-				return;
-			}
-			if (!LobbyInput.TrySelectLanguage(
-				game.ContentLanguages,
-				request.Language,
-				out var selectedLanguage))
-			{
-				await Clients.Caller.SendAsync("Error", "CONTENT_LANGUAGE_UNAVAILABLE");
-				return;
-			}
-			if (game.Language == selectedLanguage)
-			{
-				return;
+				return; // already the table's language: nothing to say
 			}
 
-			var savedGame = await _registry.SaveDocumentAsync(game with { Language = selectedLanguage });
-			var lobbyGroup = $"lobby_{game.GameId}";
+			var lobbyGroup = $"lobby_{savedGame.GameId}";
 			await Clients.Group(lobbyGroup).SendAsync("LobbyUpdated", savedGame.Sanitized());
 			await Clients.Group(lobbyGroup).SendAsync("ContentLanguageChanged", new
 			{
-				gameId = game.GameId,
+				gameId = savedGame.GameId,
 				language = selectedLanguage,
 			});
 		}
@@ -324,6 +324,22 @@ public partial class GameHub
 	}
 
 	/// <summary>
+	/// The caller has closed the notice that this table's match was lost
+	/// (<see cref="GameDocument.InterruptedMatch"/>), so their seat stops owing it, on every
+	/// device. Nobody else is told: it changes nothing anyone else is shown. A caller that is not
+	/// seated, or names a notice that is not the table's, changes nothing.
+	/// </summary>
+	public async Task AcknowledgeInterruptedMatch(string noticeId)
+	{
+		if (!IsConnectionAuthenticated(out var playerId, out var gameId))
+		{
+			return;
+		}
+
+		await _registry.AcknowledgeInterruptedMatchAsync(gameId!, playerId!, noticeId);
+	}
+
+	/// <summary>
 	/// The package this table plays: its pieces, its rule catalogue, its player range. Asked
 	/// through the hub rather than by token over REST for one reason — a staged package lives in
 	/// the PROCESS, and a table outlives processes. Only the game document knows where its board
@@ -386,26 +402,22 @@ public partial class GameHub
 				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
 				return;
 			}
-			if (game.HostId != request.HostId)
-			{
-				await Clients.Caller.SendAsync("Error", "HOST_ONLY");
-				return;
-			}
-			// Mid-match the rules are already in effect; changing them under a live game would mean
-			// two different rulebooks in one match.
-			if (game.Status != GameStatus.WaitingForPlayers)
-			{
-				await Clients.Caller.SendAsync("Error", "GAME_ALREADY_STARTED");
-				return;
-			}
-			// The table's shape was fixed when it was created: its size, and whether it is arranged
-			// in teams. A rule that would need teams this table never arranged — or drop the ones
-			// it did — is not a rule change but a different table, so it is refused here rather
-			// than discovered at the start, when the room is full and waiting.
 			var family = GameFamilies.For(game.GameType);
-			if (family.RequiredTeamsUnder(request.RuleValues) != family.RequiredTeamsUnder(game.RuleValues))
+			string? Refusal(GameDocument table)
+				=> table.HostId != request.HostId ? "HOST_ONLY"
+				// Mid-match the rules are already in effect; changing them under a live game would
+				// mean two different rulebooks in one match.
+				: table.Status != GameStatus.WaitingForPlayers ? "GAME_ALREADY_STARTED"
+				// The table's shape was fixed when it was created: its size, and whether it is
+				// arranged in teams. A rule that would need teams this table never arranged — or
+				// drop the ones it did — is not a rule change but a different table, so it is
+				// refused here rather than discovered at the start, when the room is full and
+				// waiting.
+				: family.RequiredTeamsUnder(request.RuleValues) != family.RequiredTeamsUnder(table.RuleValues) ? "BAD_TEAM_COUNT"
+				: null;
+			if (Refusal(game) is { } early)
 			{
-				await Clients.Caller.SendAsync("Error", "BAD_TEAM_COUNT");
+				await Clients.Caller.SendAsync("Error", early);
 				return;
 			}
 
@@ -414,9 +426,23 @@ public partial class GameHub
 				? _packageStore.GetDefinition(packageToken) ?? await _packageRestorer.ReStageAsync(game)
 				: null;
 			var ruleValues = definition is null ? request.RuleValues : family.TableRuleValues(definition, request.RuleValues);
-			var savedGame = await _registry.SaveDocumentAsync(game with { RuleValues = ruleValues });
-			_registry.CacheDocument(game.GameId, savedGame);
-			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
+
+			// Fetching the package can take a while, and the table moves meanwhile: the rules go
+			// onto the table as it is NOW, decided again under its gate, and nothing else of it
+			// is written. Saving the copy read above undid whatever had been written since.
+			string? refusal = null;
+			var savedGame = await _registry.MutateDocumentAsync(game.GameId, current =>
+			{
+				refusal = Refusal(current);
+				return refusal is null ? current with { RuleValues = ruleValues } : null;
+			});
+			if (savedGame is null || refusal is not null)
+			{
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
+				return;
+			}
+
+			await Clients.Group($"lobby_{savedGame.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
 		catch (Exception ex)
 		{

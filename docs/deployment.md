@@ -162,6 +162,22 @@ runs a private copy when the application folder is read-only.
   certificates or connection strings.
 - Deployment is direct to the production slot. It restarts the worker and drops active
   SignalR connections. A staging-slot swap would not preserve process-local sessions.
+- A match in play survives that restart because it is stored as two items in the `Games`
+  container, in the table's partition: the table's document, which carries the match's state
+  and is rewritten after every move, and a `content-<gameId>` item holding what the match is
+  played with (board, card catalogues, rules in effect), written once when the match starts
+  ([server.md](server.md#persistence)). The first seat to return puts the two back together.
+  A match whose content item is missing cannot be restored; that is the case of any match
+  that was in play when the release introducing the split was deployed. Its document holds the
+  whole state inline, board and cards included, and that state already names its content (the
+  previous release minted the id and sent it to clients), but no `content-<gameId>` item was
+  ever written beside it. Only a match older than that previous release names no content at
+  all. Both end the same way, and nothing has to be cleaned up by hand: the first
+  seat to open such a table ends the match and returns the table to rest, with its seats,
+  chat, invite code and package, and every human seat is shown once a dialog saying the match
+  could not be recovered ([tables.md](tables.md#a-match-that-was-lost)). Until somebody opens
+  it, the table is still listed as in progress. A store that is merely unreachable ends
+  nothing: the join fails with `GAME_AUTH_ERROR` and the match is restored on a later try.
 - The pages name their scripts, styles and locales by version, `v/<hash of the content>/app.js`
   (`frontend/versionAssets.js`), and what is asked for by the version being served is kept by the
   browser for good: a refresh asks for the page and the game, not for two hundred files. They also

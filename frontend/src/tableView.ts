@@ -56,6 +56,11 @@ export interface TableViewDeps {
 	/** Speak a line through the game's own announcer (never a second live region). */
 	announce: (text: string) => void;
 	/**
+	 * The table is about to stop being what the page shows. Whatever belongs to the table alone
+	 * (a dialog of its own) goes with it, however the page came to be the match's.
+	 */
+	leaving?: () => void;
+	/**
 	 * Turn a refused server call into the reason it refused, when it carries one. A table that
 	 * cannot start because somebody has no team must say THAT, not "it could not be started".
 	 */
@@ -243,6 +248,8 @@ export class TableView {
 	/** Put the table away: a match is running and the board is what matters. */
 	hide(): void {
 		if (!this.root) return;
+		// Said first, while the table is still there to take back a focus its dialog held.
+		if (!this.root.hidden) this.deps?.leaving?.();
 		this.root.hidden = true;
 		if (this.gameSurface) this.gameSurface.hidden = false;
 		if (this.surfaceIntro) this.surfaceIntro.hidden = false;

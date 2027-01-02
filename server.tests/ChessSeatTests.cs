@@ -197,7 +197,7 @@ public class ChessSeatTests
 		var code = table.Players[0].RejoinCode!;
 		var seat = JsonSerializer.SerializeToElement(await hub.ResolveJoinCode(code));
 		Assert.Equal(Black, seat.GetProperty("token").GetString());
-		var claimed = await RejoinService.ClaimAsync(code, repository, _ => Array.Empty<string>());
+		var claimed = await RejoinService.ClaimAsync(code, repository, StoreWrites.To(repository), _ => Array.Empty<string>());
 		Assert.Equal(Black, claimed.Session!.Token);
 	}
 

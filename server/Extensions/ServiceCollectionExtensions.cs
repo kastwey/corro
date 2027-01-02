@@ -194,6 +194,11 @@ public static class ServiceCollectionExtensions
 			services.AddSingleton<IUserRepository, InMemoryUserRepository>();
 		}
 
+		// A match's content is kept beside its table, so it is stored by whichever repository was
+		// chosen: the same instance under a second interface, resolved when first asked for so that
+		// a later registration of the repository (the E2E one) is followed too.
+		services.AddSingleton<IMatchContentStore>(sp => (IMatchContentStore)sp.GetRequiredService<IGameRepository>());
+
 		// Optional external sign-in. With no provider configured this registers the schemes and an
 		// empty catalog, so the client shows no account UI and everything account-less is unaffected.
 		services.AddCorroAuthentication(configuration);

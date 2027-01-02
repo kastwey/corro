@@ -188,6 +188,8 @@ public partial class GameHub
 				return;
 			}
 
+			// The table's own id, whichever way the caller spelled it (LobbyInput.TableId).
+			gameId = game.GameId;
 			if (!MayActAsSeat(seat, playerSecretId, SignedInUserId()))
 			{
 				_logger?.LogWarning("SECURITY: Leave attempt for seat {PlayerId} in {GameId} by somebody who does not hold it",
@@ -228,6 +230,8 @@ public partial class GameHub
 				return;
 			}
 
+			// The table's own id, whichever way the caller spelled it (LobbyInput.TableId).
+			gameId = game.GameId;
 			var host = game.Players.FirstOrDefault(p => p.Id == hostId && p.IsHost);
 			if (game.HostId != hostId || host == null
 				|| !MayActAsSeat(host, hostSecretId, SignedInUserId()))

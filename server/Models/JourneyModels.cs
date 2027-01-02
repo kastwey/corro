@@ -4,7 +4,7 @@ namespace CorroServer.Models;
 // so transport/persistence/announcements are shared with every family. THE ONE FAMILY WITH
 // HIDDEN INFORMATION: other players' hands and the draw pile order must never reach a client
 // — JourneyFamily.ProjectFor strips them (each player sees their own hand; everyone else's is
-// a count) before anything is sent. Persistence stores the FULL state.
+// a count) before anything is sent. Persistence stores all of it.
 
 /// <summary>One physical card in play: a unique instance of a catalog definition.</summary>
 public record JourneyCardInstance

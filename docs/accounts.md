@@ -63,9 +63,10 @@ is for the case where nobody has shown they own the account being taken from.
 The **older** account survives, because the newer one is almost always the one made seconds ago by
 the login that started this, and the older is the one whose id other things already point at.
 
-1. **Seats move first** (`ReassignSeatsAsync`). Only the owner changes — the player id, the secret
-   and the re-entry code are untouched, so nobody at the table sees anything and a browser mid-game
-   carries on.
+1. **Seats move first** (`GameSessionRegistry.ReassignSeatsAsync`). Only the owner changes — the
+   player id, the secret and the re-entry code are untouched, so nobody at the table sees anything
+   and a browser mid-game carries on. Each table is changed under its own gate, like every other
+   write to it, so a merge cannot undo what was written to that table a moment earlier.
 2. **Then the logins are re-pointed** at the survivor, one at a time (`ReplaceIdentityLinkAsync`:
    the mapping already exists, so "create if absent" would hand the old one straight back and the
    login would go on opening the account about to be deleted). A provider the survivor already has

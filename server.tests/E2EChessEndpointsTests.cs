@@ -19,7 +19,7 @@ namespace CorroServer.Tests;
 /// server's real registrations.</summary>
 public class E2EChessEndpointsTests
 {
-	private static async Task WithServerAsync(Func<WebApplication, HttpClient, Task> test)
+	internal static async Task WithServerAsync(Func<WebApplication, HttpClient, Task> test)
 	{
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseUrls("http://127.0.0.1:0");

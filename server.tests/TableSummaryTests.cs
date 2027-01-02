@@ -322,7 +322,7 @@ public class TableSummaryTests
 		var repo = new InMemoryGameRepository();
 		await repo.CreateGameAsync(HeavyTable("g1"));
 
-		Assert.Equal(1, await repo.ReassignSeatsAsync("user-ana", "user-eva"));
+		Assert.Equal(1, await TestFixtures.TablesOver(repo).ReassignSeatsAsync("user-ana", "user-eva"));
 
 		var stored = (await repo.LoadGameAsync("g1"))!;
 		Assert.Equal("user-eva", stored.Players[0].UserId);

@@ -142,31 +142,25 @@ public partial class GameHub
 				return;
 			}
 
-			var game = await _gameRepository.LoadGameAsync(request.GameId);
-			if (game == null)
+			// Decided and saved in one step under the table's gate (see AssignTeam).
+			string? refusal = null;
+			var savedGame = await _registry.MutateDocumentAsync(request.GameId, game =>
 			{
-				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
+				refusal = game.HostId != request.HostId ? "HOST_ONLY"
+					: game.Status != GameStatus.WaitingForPlayers ? "GAME_ALREADY_STARTED"
+					: !game.Players.Any(p => p.Id == request.PlayerId && p.IsBot) ? "PLAYER_NOT_FOUND"
+					: null;
+				return refusal is null
+					? game with { Players = game.Players.Where(p => p.Id != request.PlayerId).ToList() }
+					: null;
+			});
+			if (savedGame == null || refusal != null)
+			{
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
 				return;
 			}
-			if (game.HostId != request.HostId)
-			{
-				await Clients.Caller.SendAsync("Error", "HOST_ONLY");
-				return;
-			}
-			if (game.Status != GameStatus.WaitingForPlayers)
-			{
-				await Clients.Caller.SendAsync("Error", "GAME_ALREADY_STARTED");
-				return;
-			}
-			var bot = game.Players.FirstOrDefault(p => p.Id == request.PlayerId && p.IsBot);
-			if (bot == null)
-			{
-				await Clients.Caller.SendAsync("Error", "PLAYER_NOT_FOUND");
-				return;
-			}
-			var updatedGame = game with { Players = game.Players.Where(p => p.Id != bot.Id).ToList() };
-			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
-			await Clients.Group($"lobby_{game.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
+
+			await Clients.Group($"lobby_{savedGame.GameId}").SendAsync("LobbyUpdated", savedGame.Sanitized());
 		}
 		catch (Exception ex)
 		{
@@ -189,59 +183,42 @@ public partial class GameHub
 				return;
 			}
 
-			var game = await _gameRepository.LoadGameAsync(request.GameId);
-			if (game == null)
+			// Decided and saved in one step under the table's gate, and only that seat's team is
+			// changed. Read first and saved whole afterwards, the copy put back whatever had been
+			// written in between: a seat somebody had just taken vanished, and a player who had
+			// just closed a notice owed it again.
+			string? refusal = null;
+			string? playerName = null;
+			var savedGame = await _registry.MutateDocumentAsync(request.GameId, game =>
 			{
-				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
-				return;
-			}
-			if (game.HostId != request.HostId)
-			{
-				await Clients.Caller.SendAsync("Error", "HOST_ONLY");
-				return;
-			}
-			if (game.Status != GameStatus.WaitingForPlayers || game.TeamCount is not { } teamCount || teamCount < 2)
-			{
-				await Clients.Caller.SendAsync("Error", "NO_TEAMS_HERE");
-				return;
-			}
-			var player = game.Players.FirstOrDefault(p => p.Id == request.PlayerId);
-			if (player == null)
-			{
-				await Clients.Caller.SendAsync("Error", "PLAYER_NOT_FOUND");
-				return;
-			}
-			if (request.TeamIndex is { } team)
-			{
-				var teamSize = game.MaxPlayers / teamCount;
-				if (team < 0 || team >= teamCount)
+				refusal = AssignTeamRefusal(game, request);
+				if (refusal is not null)
 				{
-					await Clients.Caller.SendAsync("Error", "BAD_TEAM_COUNT");
-					return;
+					return null;
 				}
-				if (game.Players.Count(p => p.Id != player.Id && p.TeamIndex == team) >= teamSize)
+
+				playerName = game.Players.First(p => p.Id == request.PlayerId).Name;
+				return game with
 				{
-					await Clients.Caller.SendAsync("Error", "TEAM_FULL");
-					return;
-				}
+					Players = game.Players
+						.Select(p => p.Id == request.PlayerId ? p with { TeamIndex = request.TeamIndex } : p)
+						.ToList(),
+				};
+			});
+			if (savedGame == null || refusal != null)
+			{
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
+				return;
 			}
 
-			var updatedGame = game with
-			{
-				Players = game.Players
-					.Select(p => p.Id == player.Id ? p with { TeamIndex = request.TeamIndex } : p)
-					.ToList(),
-			};
-			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
-
-			var lobbyGroup = $"lobby_{game.GameId}";
+			var lobbyGroup = $"lobby_{savedGame.GameId}";
 			await Clients.Group(lobbyGroup).SendAsync("LobbyUpdated", savedGame.Sanitized());
 			// The spoken move: clients build the team word from the index (engine palette).
 			await Clients.Group(lobbyGroup).SendAsync("TeamAssigned", new
 			{
-				gameId = game.GameId,
-				playerId = player.Id,
-				playerName = player.Name,
+				gameId = savedGame.GameId,
+				playerId = request.PlayerId,
+				playerName,
 				teamIndex = request.TeamIndex,
 			});
 		}
@@ -250,6 +227,38 @@ public partial class GameHub
 			_logger?.LogError(ex, "Error in AssignTeam");
 			await Clients.Caller.SendAsync("Error", "ASSIGN_TEAM_FAILED");
 		}
+	}
+
+	/// <summary>Why the host cannot put this player in this team right now, as the error code
+	/// the client is told, or null when they can. Pure, so the move is decided on the document it
+	/// is about to be written to and on nothing older.</summary>
+	internal static string? AssignTeamRefusal(GameDocument game, AssignTeamRequest request)
+	{
+		if (game.HostId != request.HostId)
+		{
+			return "HOST_ONLY";
+		}
+		if (game.Status != GameStatus.WaitingForPlayers || game.TeamCount is not { } teamCount || teamCount < 2)
+		{
+			return "NO_TEAMS_HERE";
+		}
+		if (game.Players.All(p => p.Id != request.PlayerId))
+		{
+			return "PLAYER_NOT_FOUND";
+		}
+		if (request.TeamIndex is { } team)
+		{
+			if (team < 0 || team >= teamCount)
+			{
+				return "BAD_TEAM_COUNT";
+			}
+			if (game.Players.Count(p => p.Id != request.PlayerId && p.TeamIndex == team) >= game.MaxPlayers / teamCount)
+			{
+				return "TEAM_FULL";
+			}
+		}
+
+		return null;
 	}
 
 	/// <summary>
@@ -267,40 +276,43 @@ public partial class GameHub
 				return;
 			}
 
-			var game = await _gameRepository.LoadGameAsync(request.GameId);
-			if (game == null)
+			// Decided, dealt and saved in one step under the table's gate (see AssignTeam): the
+			// deal is over the seats the table has NOW, and only their teams are changed.
+			string? refusal = null;
+			var savedGame = await _registry.MutateDocumentAsync(request.GameId, game =>
 			{
-				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
-				return;
-			}
-			if (game.HostId != request.HostId)
+				if (game.HostId != request.HostId)
+				{
+					refusal = "HOST_ONLY";
+					return null;
+				}
+				if (game.Status != GameStatus.WaitingForPlayers || game.TeamCount is not { } teamCount || teamCount < 2)
+				{
+					refusal = "NO_TEAMS_HERE";
+					return null;
+				}
+
+				var placements = LobbyTeams.DealAtRandom(
+					game.Players.Select(p => p.Id).ToList(),
+					teamCount,
+					game.MaxPlayers / teamCount,
+					_random);
+				return game with
+				{
+					Players = game.Players
+						.Select(p => placements.TryGetValue(p.Id, out var team) ? p with { TeamIndex = team } : p)
+						.ToList(),
+				};
+			});
+			if (savedGame == null || refusal != null)
 			{
-				await Clients.Caller.SendAsync("Error", "HOST_ONLY");
-				return;
-			}
-			if (game.Status != GameStatus.WaitingForPlayers || game.TeamCount is not { } teamCount || teamCount < 2)
-			{
-				await Clients.Caller.SendAsync("Error", "NO_TEAMS_HERE");
+				await Clients.Caller.SendAsync("Error", refusal ?? "GAME_NOT_FOUND");
 				return;
 			}
 
-			var placements = LobbyTeams.DealAtRandom(
-				game.Players.Select(p => p.Id).ToList(),
-				teamCount,
-				game.MaxPlayers / teamCount,
-				_random);
-
-			var updatedGame = game with
-			{
-				Players = game.Players
-					.Select(p => placements.TryGetValue(p.Id, out var team) ? p with { TeamIndex = team } : p)
-					.ToList(),
-			};
-			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
-
-			var lobbyGroup = $"lobby_{game.GameId}";
+			var lobbyGroup = $"lobby_{savedGame.GameId}";
 			await Clients.Group(lobbyGroup).SendAsync("LobbyUpdated", savedGame.Sanitized());
-			await Clients.Group(lobbyGroup).SendAsync("TeamsFilled", new { gameId = game.GameId });
+			await Clients.Group(lobbyGroup).SendAsync("TeamsFilled", new { gameId = savedGame.GameId });
 		}
 		catch (Exception ex)
 		{

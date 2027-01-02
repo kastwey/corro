@@ -20,6 +20,11 @@ internal static class TestFixtures
 			new CorroServer.Services.Corro.ShippedPackageProvider(CorroTestPaths.PackagesRoot()),
 			new CorroServer.Services.Corro.LocalFilePackageBlobStore());
 
+	/// <summary>The registry over a store, for tests that need only its gated writes (an account
+	/// merge re-points seats through it) and no live match.</summary>
+	public static CorroServer.Hubs.GameSessionRegistry TablesOver(CorroServer.Services.IGameRepository repository)
+		=> new(new Doubles.FakeHubContext(), repository, new Doubles.FakeAuctionTimer(), NewPackageRestorer());
+
 	/// <summary>Announcer test double that records every announcement (and its audience) for assertions.</summary>
 	public sealed class FakeAnnouncer : IGameAnnouncer
 	{

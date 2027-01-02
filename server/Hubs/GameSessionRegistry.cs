@@ -36,11 +36,13 @@ public sealed class GameSessionRegistry
 	private readonly ConcurrentDictionary<string, byte> _handoffConnections = new();
 	// One gate per game for read-modify-write changes to its document (see MutateDocumentAsync).
 	private readonly ConcurrentDictionary<string, SemaphoreSlim> _documentLocks = new();
-	// The tables whose match is being started right now (see TryBeginStart).
+	// The tables whose match is being started right now, or whose last match is still being put
+	// away (see TryBeginStart).
 	private readonly ConcurrentDictionary<string, byte> _starting = new();
 
 	private readonly IHubContext<GameHub> _hub;
 	private readonly IGameRepository _repository;
+	private readonly IMatchContentStore _contents;
 	private readonly IAuctionTimerService _timers;
 	private readonly IReactionWindowService? _reactionWindow;
 	private readonly IRoundClockService? _roundClock;
@@ -60,10 +62,15 @@ public sealed class GameSessionRegistry
 		// The voice relay is optional for deployments and for slim tests.
 		ILiveKitVoiceService? voiceService = null,
 		// The authoritative round clock shared by the timed families. Optional for slim tests.
-		IRoundClockService? roundClock = null)
+		IRoundClockService? roundClock = null,
+		// Where a running match's content is kept. DI injects the repository itself under its
+		// second interface; so does leaving it out, for both real repositories. Only a slim test
+		// whose repository double stores no content is given a store of its own.
+		IMatchContentStore? contents = null)
 	{
 		_hub = hub;
 		_repository = repository;
+		_contents = contents ?? repository as IMatchContentStore ?? new InMemoryGameRepository();
 		_timers = timers;
 		_reactionWindow = reactionWindow;
 		_roundClock = roundClock;
@@ -276,15 +283,14 @@ public sealed class GameSessionRegistry
 	public void ForgetLobbyConnection(string connectionId) => _lobbyConnections.TryRemove(connectionId, out _);
 
 	/// <summary>Claim the right to start a table's match. False while another call is already
-	/// starting it; whoever got true must call <see cref="EndStart"/> when done.</summary>
+	/// starting it, while its last match is still being put away (<see cref="RetireMatchAsync"/>
+	/// and <see cref="AbandonStoredMatchAsync"/> hold the same claim) or while the table is being
+	/// deleted; whoever got true must call <see cref="EndStart"/> when done.</summary>
 	public bool TryBeginStart(string gameId) => _starting.TryAdd(gameId, 0);
 
 	public void EndStart(string gameId) => _starting.TryRemove(gameId, out _);
 
 	// ── Persistence cache ─────────────────────────────────────────────────────
-
-	/// <summary>Seed/refresh the cached document for a game (its non-state fields feed the persister).</summary>
-	public void CacheDocument(string gameId, GameDocument document) => _persistedDocuments[gameId] = document;
 
 	/// <summary>The cached document for a live game, which is fresher than the stored one — the
 	/// persister writes through it. False for a table this process is not hosting.</summary>
@@ -314,8 +320,7 @@ public sealed class GameSessionRegistry
 	/// <summary>
 	/// One write to a game's document, on top of the freshest copy this process holds: the cached
 	/// one for a live game (no read per write), the stored one otherwise. Taken under the same
-	/// per-game gate as <see cref="MutateDocumentAsync"/> and <see cref="SaveDocumentAsync"/>, so
-	/// a chat line, a voice switch and a state snapshot can never each save a copy that lacks what
+	/// per-game gate as <see cref="MutateDocumentAsync"/>, so a chat line, a voice switch and a state snapshot can never each save a copy that lacks what
 	/// another just wrote. Returns null when the game does not exist.
 	/// </summary>
 	private async Task<GameDocument?> WriteThroughCacheAsync(string gameId, Func<GameDocument, GameDocument> change)
@@ -356,66 +361,6 @@ public sealed class GameSessionRegistry
 		=> _documentLocks.TryRemove(new KeyValuePair<string, SemaphoreSlim>(gameId, gate));
 
 	/// <summary>
-	/// Save a document the caller has already changed, under the game's gate, and refresh the
-	/// cached copy when there is one. Every hub write goes through here or through
-	/// <see cref="MutateDocumentAsync"/>: a write that went straight to the repository left the
-	/// cache holding the older document, and the next chat line or state snapshot — both written
-	/// on top of the cache — silently undid it (a seat taken in the waiting room of a table that
-	/// had already played a match vanished that way).
-	/// </summary>
-	public async Task<GameDocument> SaveDocumentAsync(GameDocument document)
-	{
-		var gate = GateFor(document.GameId);
-		await gate.WaitAsync();
-		try
-		{
-			var saved = await _repository.UpdateGameAsync(document);
-			if (_persistedDocuments.ContainsKey(document.GameId))
-			{
-				_persistedDocuments[document.GameId] = saved;
-			}
-
-			return saved;
-		}
-		finally
-		{
-			gate.Release();
-		}
-	}
-
-	/// <summary>
-	/// Re-read, from the store, the cached document of every table that still seats this account.
-	/// For a change made to the store behind this registry's back (an account merge re-points
-	/// seats across every table at once). The live state is kept: it is never older than the
-	/// stored one, and the next snapshot would write it anyway.
-	/// </summary>
-	public async Task ReloadCachedDocumentsSeatingAsync(string userId)
-	{
-		foreach (var (gameId, cached) in _persistedDocuments.ToArray())
-		{
-			if (!cached.Players.Any(player => player.UserId == userId))
-			{
-				continue;
-			}
-
-			var gate = GateFor(gameId);
-			await gate.WaitAsync();
-			try
-			{
-				var stored = await _repository.LoadGameAsync(gameId);
-				if (stored is not null && _persistedDocuments.TryGetValue(gameId, out var current))
-				{
-					_persistedDocuments[gameId] = stored with { GameState = current.GameState ?? stored.GameState };
-				}
-			}
-			finally
-			{
-				gate.Release();
-			}
-		}
-	}
-
-	/// <summary>
 	/// Read-modify-write a game document under a per-game lock, so two clients changing the same
 	/// table at the same moment cannot each save a version that still contains the other's change.
 	///
@@ -426,8 +371,21 @@ public sealed class GameSessionRegistry
 	///
 	/// `mutate` returns null when it decides there is nothing to change. Returns the saved document
 	/// (or the untouched one), or null when the game no longer exists.
+	///
+	/// This is the ONLY way a caller writes a table's document. Nothing takes a document somebody
+	/// read earlier and saves it whole: whatever was written between that read and the save (a
+	/// lost match put away, a notice closed, a seat taken or reclaimed) came back undone. A
+	/// caller that had to wait for something first (a package, an engine) decides again in
+	/// `mutate`, on the document read here, and changes only its own fields.
+	///
+	/// <paramref name="keepCached"/> is for the moment a match goes live (started or restored):
+	/// the document as it is in the store now, changed or not, becomes the cached copy the match's
+	/// snapshots are written on top of (its <c>GameState</c> without the match content, as
+	/// stored). Seeding that copy from a document read before the gate would hand the first
+	/// snapshot a stale one to write back.
 	/// </summary>
-	public async Task<GameDocument?> MutateDocumentAsync(string gameId, Func<GameDocument, GameDocument?> mutate)
+	public async Task<GameDocument?> MutateDocumentAsync(
+		string gameId, Func<GameDocument, GameDocument?> mutate, bool keepCached = false)
 	{
 		var gate = GateFor(gameId);
 		await gate.WaitAsync();
@@ -440,19 +398,16 @@ public sealed class GameSessionRegistry
 				return null;
 			}
 			var mutated = mutate(document);
-			if (mutated is null)
+			var current = mutated is null ? document : await _repository.UpdateGameAsync(mutated);
+			// A write refreshes the cached copy when there is one, so the next chat line or state
+			// snapshot, both written on top of it, cannot undo what was just saved. It is seeded
+			// only on request: a table at rest needs none, and every write reads the store.
+			if (keepCached || (mutated is not null && _persistedDocuments.ContainsKey(gameId)))
 			{
-				return document;
-			}
-			var saved = await _repository.UpdateGameAsync(mutated);
-			// Refreshed, never seeded: joining a waiting room saves without the cache, so a copy left
-			// here would go stale and the next write through the cache would erase whoever joined.
-			if (_persistedDocuments.ContainsKey(gameId))
-			{
-				_persistedDocuments[gameId] = saved;
+				_persistedDocuments[gameId] = current;
 			}
 
-			return saved;
+			return current;
 		}
 		finally
 		{
@@ -460,10 +415,192 @@ public sealed class GameSessionRegistry
 		}
 	}
 
+	/// <summary>
+	/// Hand every seat one account holds to another, when two accounts turn out to be one person.
+	/// Returns how many moved, which is what the caller reports and logs.
+	///
+	/// A seat is only ever RE-POINTED: the player id, the secret, the re-entry code and the game
+	/// itself are untouched, so nobody at the table sees anything change and a browser already
+	/// playing on that seat keeps working.
+	///
+	/// The store is asked only WHICH tables seat the account. Each is then changed like any other
+	/// table: read under its gate and written with nothing but the owner of those seats changed,
+	/// so whatever else was written to it meanwhile (a notice closed, a lost match put away, a
+	/// match started) stays written, and the cached copy of a live match names the new owner
+	/// before its next snapshot is written on top of it.
+	/// </summary>
+	public async Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
+	{
+		var moved = 0;
+		foreach (var table in await _repository.GetGamesForUserAsync(fromUserId, int.MaxValue, ct))
+		{
+			await MutateDocumentAsync(table.GameId, document =>
+			{
+				var seats = document.Players.Count(seat => seat.UserId == fromUserId);
+				if (seats == 0)
+				{
+					return null; // handed on, or left, since the listing
+				}
+
+				moved += seats;
+				return document with
+				{
+					Players = document.Players
+						.Select(seat => seat.UserId == fromUserId ? seat with { UserId = toUserId } : seat)
+						.ToList(),
+				};
+			});
+		}
+
+		return moved;
+	}
+
 	/// <summary>Persist the host's platform-level voice switch through the same document cache
 	/// used by state/chat writes, so a concurrent game snapshot cannot restore an older value.</summary>
 	public Task<GameDocument?> SetVoiceChatEnabledAsync(string gameId, bool enabled)
 		=> WriteThroughCacheAsync(gameId, doc => doc with { VoiceChatEnabled = enabled });
+
+	// ── Match content ─────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// Store what a match is played with, once, before the first write of its state. From here on
+	/// the table's document carries the state alone (<see cref="MatchContentSplit.ForStorage"/>),
+	/// and this item is what <see cref="RestoreStoredMatchAsync"/> puts it back together with.
+	/// It replaces the item of the table's previous match, if that one was never removed.
+	/// </summary>
+	public Task SaveMatchContentAsync(string gameId, GameState state)
+		=> _contents.SaveAsync(StoredMatchContent.Of(gameId, state)
+			?? throw new InvalidOperationException("A started match always names its content"));
+
+	/// <summary>
+	/// The whole state of a table's stored match, as it was before the server let go of it: the
+	/// stored state and the content it names, put back together. Null when that cannot be done —
+	/// there is no stored state, it names no content, the content item is missing or belongs to
+	/// another match, or the two do not fit together. A store that fails to answer is not one of
+	/// those and throws: the match may well be there. Nothing is rebuilt from the package then: content differs per match (house
+	/// rules, language, shuffles), and a match resumed on other content is a different match.
+	/// </summary>
+	public async Task<GameState?> RestoreStoredMatchAsync(GameDocument game)
+	{
+		if (game.GameState is not { ContentId.Length: > 0 } stored)
+		{
+			_logger?.LogError("Active game {GameId} has no stored state that names its match content", game.GameId);
+			return null;
+		}
+
+		var content = await _contents.LoadAsync(game.GameId);
+		if (content is null)
+		{
+			_logger?.LogError("The match content of active game {GameId} is missing", game.GameId);
+			return null;
+		}
+
+		if (content.ContentId != stored.ContentId)
+		{
+			_logger?.LogError(
+				"The stored match content of game {GameId} belongs to another match than its stored state",
+				game.GameId);
+			return null;
+		}
+
+		try
+		{
+			return stored.WithContent(content);
+		}
+		catch (Exception ex)
+		{
+			// Content and state that do not fit each other (two overlays for one square, content
+			// with no public part). No retry would make them fit.
+			_logger?.LogError(ex, "The stored match of game {GameId} cannot be put back together with its content", game.GameId);
+			return null;
+		}
+	}
+
+	// ── A match that was lost ─────────────────────────────────────────────────
+
+	/// <summary>
+	/// Ends a stored match that cannot be restored and returns its table to rest, once, whoever
+	/// arrives first and however many arrive together. The seats, the host, the chat, the invite
+	/// code, the package, the house rules and the voice room all stay, since they are the table's;
+	/// no match is counted as played and no result is kept, since none was reached. Every human
+	/// seat is left owing the notice (<see cref="GameDocument.InterruptedMatch"/>).
+	///
+	/// Nothing is changed unless the table is still exactly what failed to restore: Active, with
+	/// no live match, and storing the state that named <paramref name="failedContentId"/>. A
+	/// second arrival therefore finds the table at rest and writes nothing; so does an arrival
+	/// that lost to a successful restore or to the host's next match, and the document returned
+	/// is then an Active one.
+	///
+	/// Returns the document now in the store, or null when the table no longer exists.
+	/// </summary>
+	public async Task<GameDocument?> AbandonStoredMatchAsync(string gameId, string? failedContentId)
+	{
+		// A persister left by an earlier life of this table must not write the lost match back.
+		if (_persisters.TryRemove(gameId, out var persister))
+		{
+			try { await persister.WaitForIdleAsync(); }
+			catch (Exception ex) { _logger?.LogError(ex, "Error flushing persister for game {GameId}", gameId); }
+		}
+
+		// The same claim as a retire, for the same reason: the content goes after the document
+		// says the table is at rest, and no start may store its own in between.
+		var claimed = TryBeginStart(gameId);
+		try
+		{
+			var (document, changed) = await PutAwayMatchAsync(gameId, removeContent: claimed, atRest: doc =>
+			{
+				if (doc.Status != GameStatus.Active || HasService(gameId) || doc.GameState?.ContentId != failedContentId)
+				{
+					return null;
+				}
+
+				var owing = doc.Players.Where(seat => !seat.IsBot).Select(seat => seat.Id).ToList();
+				return doc with
+				{
+					Status = GameStatus.WaitingForPlayers,
+					GameState = null,
+					LastMatch = null,
+					// A table of bots alone has nobody to tell.
+					InterruptedMatch = owing.Count == 0 ? null : new InterruptedMatch
+					{
+						Id = Guid.NewGuid().ToString("N"),
+						AtUtc = DateTime.UtcNow,
+						PendingFor = owing,
+					},
+				};
+			});
+			if (changed)
+			{
+				_logger?.LogWarning("Stored match of table {GameId} could not be restored; the table is back at rest", gameId);
+			}
+
+			return document;
+		}
+		finally
+		{
+			if (claimed)
+			{
+				EndStart(gameId);
+			}
+		}
+	}
+
+	/// <summary>
+	/// One seat has closed the notice <paramref name="noticeId"/>: it stops owing it, and the
+	/// notice goes with the last seat that does. Anything else (another notice, a seat that owes
+	/// nothing, no notice at all) writes nothing.
+	/// </summary>
+	public Task<GameDocument?> AcknowledgeInterruptedMatchAsync(string gameId, string seatId, string noticeId)
+		=> MutateDocumentAsync(gameId, doc =>
+		{
+			if (doc.InterruptedMatch is not { } notice || notice.Id != noticeId || !notice.PendingFor.Contains(seatId))
+			{
+				return null;
+			}
+
+			var owing = notice.PendingFor.Where(seat => seat != seatId).ToList();
+			return doc with { InterruptedMatch = owing.Count == 0 ? null : notice with { PendingFor = owing } };
+		});
 
 	// ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -489,6 +626,36 @@ public sealed class GameSessionRegistry
 	}
 
 	/// <summary>
+	/// Take back what a start made for a match that is not going to be played: the table changed
+	/// while it was being dealt, the table was deleted, or the store refused the document. The
+	/// service goes (and stops being the table's live match, if it had got that far) and so does
+	/// the content stored for it.
+	///
+	/// Nothing is ended and nobody is told: no document ever said this match was running, no seat
+	/// was shown it and no bot was attached to it, and ending a match announces it and queues a
+	/// write of its state onto a table at rest. The caller holds the start claim, so the content
+	/// removed is this start's own; a failure to remove it costs one item, which the table's next
+	/// match overwrites and the table's deletion removes.
+	/// </summary>
+	public async Task DiscardUnstartedMatchAsync(string gameId, IGameService service)
+	{
+		if (_gameServices.TryRemove(new KeyValuePair<string, IGameService>(gameId, service)))
+		{
+			_timers.StopTimers(gameId);
+			_reactionWindow?.Cancel(gameId);
+			_roundClock?.Cancel(gameId);
+		}
+
+		if (service is IDisposable disposable)
+		{
+			disposable.Dispose();
+		}
+
+		try { await _contents.DeleteAsync(gameId); }
+		catch (Exception ex) { _logger?.LogWarning(ex, "Could not remove the match content of the start that was undone at table {GameId}", gameId); }
+	}
+
+	/// <summary>
 	/// Stop live work for a game being deleted: the match AND the room it was talking in.
 	/// </summary>
 	public async Task<IGameService?> TearDownGameAsync(string gameId)
@@ -503,7 +670,8 @@ public sealed class GameSessionRegistry
 
 	/// <summary>
 	/// Canonical permanent deletion used by every lifecycle path. It first ends live work and flushes
-	/// persistence, then removes Cosmos. Only after Cosmos confirms deletion does it release an
+	/// persistence, then removes the table's match content and its document. Only after the store
+	/// confirms that deletion does it release an
 	/// uploaded package, and only when no other game references the same token/blob.
 	/// </summary>
 	public async Task<bool> DeleteGameAsync(string gameId, GameDocument? knownDocument = null)
@@ -527,6 +695,26 @@ public sealed class GameSessionRegistry
 
 	private async Task<bool> DeleteGameCoreAsync(string gameId, GameDocument? knownDocument)
 	{
+		// No match may start at a table while it is being deleted. The content goes before the
+		// document, so a start let in between the two would store content for a table that is
+		// about to disappear, and nothing could ever find that item again. A start that is already
+		// running holds the claim itself; DeleteClaimedGameAsync then sweeps behind it instead.
+		var claimed = TryBeginStart(gameId);
+		try
+		{
+			return await DeleteClaimedGameAsync(gameId, knownDocument, startExcluded: claimed);
+		}
+		finally
+		{
+			if (claimed)
+			{
+				EndStart(gameId);
+			}
+		}
+	}
+
+	private async Task<bool> DeleteClaimedGameAsync(string gameId, GameDocument? knownDocument, bool startExcluded)
+	{
 		var removed = await TearDownGameAsync(gameId);
 		if (removed is IDisposable disposable)
 		{
@@ -543,10 +731,25 @@ public sealed class GameSessionRegistry
 
 		_persistedDocuments.TryRemove(gameId, out var cachedDocument);
 		var document = await _repository.LoadGameAsync(gameId) ?? knownDocument ?? cachedDocument;
+		// The content of a running match goes FIRST, and a failure here stops the deletion. No
+		// lookup can find a content item (that is what keeps it out of every lobby list), so one
+		// left behind by a table that is already gone would never be found again; a table left
+		// behind by a failure here is simply deleted on the next attempt.
+		await _contents.DeleteAsync(gameId);
 		var deleted = await _repository.DeleteGameAsync(gameId);
 		if (!deleted)
 		{
 			return false;
+		}
+
+		if (!startExcluded)
+		{
+			// A start, or the putting away of a match, was under way and could not be kept out: it
+			// may have stored content after the removal above. The table is gone, so this second
+			// removal is the last chance anything has to find that item; it is best-effort because
+			// the deletion it belongs to has already happened.
+			try { await _contents.DeleteAsync(gameId); }
+			catch (Exception ex) { _logger?.LogWarning(ex, "Could not remove the match content left behind by deleted table {GameId}", gameId); }
 		}
 
 		if (document is not null)
@@ -608,7 +811,8 @@ public sealed class GameSessionRegistry
 
 	/// <summary>
 	/// Ends the live match and returns the table to rest: clocks stopped, service dropped, the final
-	/// snapshot moved from <c>GameState</c> to <c>LastMatch</c> and the status back to waiting. The
+	/// snapshot moved from <c>GameState</c> to <c>LastMatch</c>, its stored content removed and the
+	/// status back to waiting. The
 	/// package is NOT released and the voice room is NOT deleted — both belong to the table, which is
 	/// still there and, most likely, about to play again.
 	///
@@ -630,6 +834,52 @@ public sealed class GameSessionRegistry
 			catch (Exception ex) { _logger?.LogError(ex, "Error flushing persister for game {GameId}", gameId); }
 		}
 
+		// No match may start at this table until its last one has been put away. The document is
+		// about to say the table is at rest, which is all a start waits for, and the content item
+		// is removed after that: a start let in between would store its content first and have it
+		// removed from under it. Not claimed only when a start is itself still running for this
+		// very match, in which case the content is left for the next start to overwrite.
+		var puttingAway = TryBeginStart(gameId);
+		try
+		{
+			var (saved, _) = await PutAwayMatchAsync(gameId, removeContent: puttingAway, atRest: document => document with
+			{
+				Status = GameStatus.WaitingForPlayers,
+				GameState = null,
+				// The result, not what it was played with: the end screen reads no content, and
+				// the next match brings its own.
+				LastMatch = finalState.ForStorage(),
+				MatchesPlayed = document.MatchesPlayed + 1,
+				// Read from the whole final state: the deck a family counts its deal against is
+				// content, and the stored copy above no longer has it.
+				DealtCards = RememberDealtCards(document, finalState),
+			});
+			if (saved is not null)
+			{
+				_logger?.LogInformation(
+					"Match {Number} retired for table {GameId}; the table remains", saved.MatchesPlayed, gameId);
+			}
+
+			return saved;
+		}
+		finally
+		{
+			if (puttingAway)
+			{
+				EndStart(gameId);
+			}
+		}
+	}
+
+	/// <summary>
+	/// The one way a table goes back to rest, whether its match finished or was lost:
+	/// <paramref name="atRest"/> says what the stored document becomes, and everyone still
+	/// connected is moved to the waiting room and told. When it answers null nothing is written,
+	/// nobody is moved or told, and the document is returned as it was read.
+	/// </summary>
+	private async Task<(GameDocument? Document, bool Changed)> PutAwayMatchAsync(
+		string gameId, Func<GameDocument, GameDocument?> atRest, bool removeContent)
+	{
 		GameDocument saved;
 		var gate = GateFor(gameId);
 		await gate.WaitAsync();
@@ -640,22 +890,28 @@ public sealed class GameSessionRegistry
 			if (document == null)
 			{
 				ForgetGateOfMissingGame(gameId, gate);
-				return null;
+				return (null, false);
 			}
 
-			saved = await _repository.UpdateGameAsync(document with
+			if (atRest(document) is not { } changed)
 			{
-				Status = GameStatus.WaitingForPlayers,
-				GameState = null,
-				LastMatch = finalState,
-				MatchesPlayed = document.MatchesPlayed + 1,
-				DealtCards = RememberDealtCards(document, finalState),
-			});
+				return (document, false);
+			}
+
+			saved = await _repository.UpdateGameAsync(changed);
 			_persistedDocuments[gameId] = saved;
 		}
 		finally
 		{
 			gate.Release();
+		}
+
+		// Nothing reads the content of a match that is over. A failure to remove it costs one
+		// item, which the table's next match overwrites and the table's deletion removes.
+		if (removeContent)
+		{
+			try { await _contents.DeleteAsync(gameId); }
+			catch (Exception ex) { _logger?.LogWarning(ex, "Could not remove the match content of table {GameId}", gameId); }
 		}
 
 		// Everyone still connected has stopped playing at this table and is now just sitting at it,
@@ -671,10 +927,7 @@ public sealed class GameSessionRegistry
 		// The table is at rest and everyone in it should know, whether or not they were looking at
 		// the board when it happened.
 		await _hub.Clients.Group(gameId).SendAsync("MatchEnded", saved.Sanitized());
-
-		_logger?.LogInformation(
-			"Match {Number} retired for table {GameId}; the table remains", saved.MatchesPlayed, gameId);
-		return saved;
+		return (saved, true);
 	}
 
 	/// <summary>
@@ -997,17 +1250,25 @@ public sealed class GameSessionRegistry
 	/// Get (or lazily create) the background persister for a game. Its write delegate reuses the cached
 	/// <see cref="GameDocument"/> so no Cosmos READ happens per command; it falls back to a one-time
 	/// load only when the document isn't cached. The cache is refreshed with the upsert result.
+	///
+	/// What is written is the state WITHOUT the match content, which was stored once when the
+	/// match started. That copy is taken here, by the writer, at the moment it writes: the state it
+	/// is handed is the live one, which commands go on changing, so a copy taken when the state was
+	/// queued would pair an old picture of the squares with everything else as it is by the time of
+	/// the write. Taking it late is safe because the copy reads each square by position over a
+	/// board whose length never changes mid-match, and enumerates nothing.
 	/// </summary>
 	private GameStatePersister GetOrCreatePersister(string gameId)
 		=> _persisters.GetOrAdd(gameId, id => new GameStatePersister(id,
-			state => WriteThroughCacheAsync(id, doc => doc with { GameState = state }), _logger));
+			state => WriteThroughCacheAsync(id, doc => doc with { GameState = state.ForStorage() }), _logger));
 
 	/// <summary>
 	/// Send a state update to a game's clients honouring the family's hidden-information contract:
 	/// families without hidden information broadcast to the group (one send, like always); a
 	/// hidden-information family sends each player THEIR projection, per connection. Persistence is
-	/// the caller's concern and always stores the FULL state — projection is wire-only, and so is
-	/// leaving out the match content, which every client was told once (<see cref="SendMatchContentAsync"/>).
+	/// the caller's concern and always stores every seat's state — projection is wire-only. Both
+	/// leave out the match content: every client was told it once (<see cref="SendMatchContentAsync"/>),
+	/// and the store was given it once (<see cref="SaveMatchContentAsync"/>).
 	/// </summary>
 	public async Task SendStateToClientsAsync(string gameId, GameState gameState)
 	{

@@ -118,8 +118,13 @@ public record GameDocument : ITableSeating
 	[JsonPropertyName("lastUpdated")]
 	public DateTime LastUpdated { get; init; } = DateTime.UtcNow;
 
+	/// <summary>The running match, null while the table is at rest. STORED without what the match
+	/// is played with (<see cref="MatchContentSplit.ForStorage"/>): that is written once, beside
+	/// this document (<see cref="StoredMatchContent"/>), so a write per move costs the state and
+	/// not the board and the card art. Nothing reads content from here; the match is played on
+	/// the whole state the server holds in memory.</summary>
 	[JsonPropertyName("gameState")]
-	public GameState? GameState { get; init; } // Null while the lobby is waiting for players.
+	public GameState? GameState { get; init; }
 
 	/// <summary>
 	/// The snapshot of the match that just finished, kept after it is retired — the same state the
@@ -127,11 +132,21 @@ public record GameDocument : ITableSeating
 	/// reconnects afterwards still learns how it ended.
 	///
 	/// This is where the live snapshot MOVES on game over: the table stops playing (GameState back to
-	/// null) without losing what happened, and at roughly no cost in document size. Cleared when the
-	/// next match starts, because by then there is a game to look at instead.
+	/// null) without losing what happened, and at roughly no cost in document size. Like the
+	/// running match it is stored without what it was played with, which nothing reads once the
+	/// match is over. Cleared when the next match starts, because by then there is a game to look
+	/// at instead.
 	/// </summary>
 	[JsonPropertyName("lastMatch")]
 	public GameState? LastMatch { get; init; }
+
+	/// <summary>
+	/// Set when the table's stored match could not be restored and was therefore ended: the notice
+	/// every human seat has to be shown once. <see cref="InterruptedMatch.PendingFor"/> is who still
+	/// owes closing it. Cleared when the last of them has, or when the next match starts.
+	/// </summary>
+	[JsonPropertyName("interruptedMatch")]
+	public InterruptedMatch? InterruptedMatch { get; init; }
 
 	/// <summary>How many matches this table has finished. Ordinal for the next one, and the honest
 	/// way to tell a table that has never played from one between games.</summary>
@@ -179,7 +194,7 @@ public record GameDocument : ITableSeating
 
 	/// <summary>
 	/// Copy safe to SEND TO CLIENTS: every player's credentials (secret id, re-entry code)
-	/// are stripped. Persistence always stores the full document; any hub message carrying
+	/// are stripped. Persistence always stores them; any hub message carrying
 	/// a GameDocument (LobbyUpdated, create/join/start responses) must go through this —
 	/// broadcasting the raw document would hand every lobby member the other players'
 	/// keys, including the re-entry code that can take over their seat.
@@ -223,6 +238,25 @@ public record GameDocument : ITableSeating
 		// Where the package is stored is the server's business; a client loads it by its token.
 		PackageBlobKey = null,
 	};
+}
+
+/// <summary>
+/// The notice that a table's match was lost (<see cref="GameDocument.InterruptedMatch"/>). It is
+/// stored as who still has to be told rather than who has been: a seat taken afterwards, and a
+/// bot, are then never asked. Seat ids are public at a table, so it is sent to clients as it is.
+/// </summary>
+public sealed record InterruptedMatch
+{
+	/// <summary>Names this notice, so closing it cannot close a later one by mistake.</summary>
+	[JsonPropertyName("id")]
+	public required string Id { get; init; }
+
+	[JsonPropertyName("atUtc")]
+	public DateTime AtUtc { get; init; }
+
+	/// <summary>The seats that have not closed the notice yet.</summary>
+	[JsonPropertyName("pendingFor")]
+	public List<string> PendingFor { get; init; } = new();
 }
 
 // Shared lobby and game lifecycle states.

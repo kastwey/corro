@@ -309,6 +309,11 @@ public partial class GameHub : Hub
 				return;
 			}
 
+			// The table's own id from here on, never the caller's spelling of it (the store finds
+			// a table by "game-<id>" as well): the connection, the groups, the live match, the
+			// cached document and every exclusion below are kept per table (LobbyInput.TableId).
+			gameId = game.GameId;
+
 			var player = game.Players.FirstOrDefault(p => p.Id == playerId);
 			if (player == null)
 			{
@@ -333,15 +338,26 @@ public partial class GameHub : Hub
 			// answered by RejoinCodeToShow: it is always stored, so signing out gets it back.
 			if (string.IsNullOrEmpty(player.RejoinCode))
 			{
-				game = game with
+				// Read again under the table's gate, never written from the copy loaded above: two
+				// seats arriving together each held a copy, and the second to write put back whatever
+				// the first had changed meanwhile (a lost match just ended came back as running).
+				var minted = await _registry.MutateDocumentAsync(gameId, document =>
+					document.Players.Any(p => p.Id == playerId && string.IsNullOrEmpty(p.RejoinCode))
+						? document with
+						{
+							Players = document.Players
+								.Select(p => p.Id == playerId ? p with { RejoinCode = IdGenerator.RejoinCode() } : p)
+								.ToList(),
+						}
+						: null);
+				if (minted?.Players.FirstOrDefault(p => p.Id == playerId) is not { } seat)
 				{
-					Players = game.Players
-						.Select(p => p.Id == playerId ? p with { RejoinCode = IdGenerator.RejoinCode() } : p)
-						.ToList(),
-				};
-				game = await _registry.SaveDocumentAsync(game);
-				_registry.CacheDocument(gameId, game);
-				player = game.Players.First(p => p.Id == playerId);
+					await Clients.Caller.SendAsync("Error", minted is null ? "GAME_NOT_FOUND" : "PLAYER_NOT_FOUND");
+					return;
+				}
+
+				game = minted;
+				player = seat;
 			}
 
 			await Groups.AddToGroupAsync(Context.ConnectionId, gameId);
@@ -351,19 +367,7 @@ public partial class GameHub : Hub
 			// If game is still in lobby, send lobby state
 			if (game.Status == GameStatus.WaitingForPlayers)
 			{
-				// A player authenticated to a table with no match running IS in its waiting room,
-				// whichever page they are looking at. Putting them in that group is what makes the
-				// table live for them: the roster as people arrive, and the host's next match.
-				_registry.MapLobbyConnection(Context.ConnectionId, gameId);
-				await Groups.AddToGroupAsync(Context.ConnectionId, $"lobby_{gameId}");
-
-				_logger?.LogDebug("Game {GameId} still in lobby, sending LobbyState", gameId);
-				// The whole sanitized table, exactly as LobbyUpdated sends it. It used to be a
-				// bespoke roster payload, which meant every field the table view needed — the invite
-				// code, the shared deck, the team count — had to be added to it one at a time while
-				// the very same document was already being broadcast on the next change.
-				await Clients.Caller.SendAsync("LobbyState", game.Sanitized());
-				await Clients.Caller.SendAsync("GameJoined", new { GameId = gameId, PlayerId = playerId, RejoinCode = RejoinCodeToShow(player) });
+				await SeatCallerAtRestAsync(game, player);
 				return;
 			}
 
@@ -374,15 +378,57 @@ public partial class GameHub : Hub
 				var gameService = _gameServiceFactory.Create();
 				gameService.ConfigureSettings(game.Settings);
 
-				if (game.GameState is { ContentId.Length: > 0 })
+				// A store that does not answer throws from here and the caller is told to try again
+				// (GAME_AUTH_ERROR): the match may well be intact. Null is the other thing: what is
+				// stored can never be played on again, and the registry has logged why.
+				var restoredState = await _registry.RestoreStoredMatchAsync(game);
+				var restored = false;
+				if (restoredState is not null)
 				{
-					// Rehydrate the full persisted snapshot so play resumes exactly where
-					// it left off (positions, money, properties, ownership, current turn…).
-					await gameService.RestoreGameAsync(game.GameState);
+					try
+					{
+						// The stored state and the content stored beside it when the match started, put
+						// back together, so play resumes exactly where it left off (positions, money,
+						// ownership, hands, current turn…) on the very board and cards it was started with.
+						await gameService.RestoreGameAsync(restoredState);
+						restored = true;
+					}
+					catch (Exception ex)
+					{
+						// Nothing but memory is touched in there: a state it refuses today it refuses
+						// for ever.
+						_logger?.LogError(ex, "The stored match of game {GameId} cannot be loaded", gameId);
+					}
+				}
 
-					// A package game's rent rules + sounds live in the package files, not the snapshot:
-					// re-stage the package (shipped by id / uploaded from blob) under its existing token
-					// so sounds re-register and rent rules are re-attached.
+				if (!restored)
+				{
+					// A match nobody can play on is over. Nothing is made up in its place (a fresh
+					// board would silently reset everyone's progress, and other content would deal
+					// cards nobody holds): the table goes back to rest with everyone still seated,
+					// and each of them is told once (GameDocument.InterruptedMatch).
+					(gameService as IDisposable)?.Dispose();
+					var rested = await _registry.AbandonStoredMatchAsync(gameId, game.GameState?.ContentId);
+					if (rested is null)
+					{
+						await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
+						return;
+					}
+
+					game = rested;
+					if (game.Status == GameStatus.WaitingForPlayers)
+					{
+						await SeatCallerAtRestAsync(game, game.Players.FirstOrDefault(p => p.Id == playerId) ?? player);
+						return;
+					}
+					// Otherwise somebody restored this match, or started the next one, while this
+					// call was failing: the caller joins that one below.
+				}
+				else
+				{
+					// A package game's rent rules + sounds live in the package files, not in what is
+					// stored: re-stage the package (shipped by id / uploaded from blob) under its
+					// existing token so sounds re-register and rent rules are re-attached.
 					var definition = await _packageRestorer.ReStageAsync(game);
 					if (definition != null)
 					{
@@ -394,37 +440,30 @@ public partial class GameHub : Hub
 					// timeout) revert to the default on every restart. Also repairs games started before
 					// the effective settings were persisted, since RuleValues are stored on the document.
 					gameService.ConfigureSettings(GameDefinitionAdapter.EffectiveSettings(game, definition));
-				}
-				else
-				{
-					// An Active game always has a persisted snapshot that names its match content;
-					// without one there is nothing to restore (and no built-in board path any more).
-					// Log and return rather than fabricate a fresh board that would silently reset
-					// everyone's progress.
-					_logger?.LogError("Active game {GameId} has no restorable GameState snapshot; cannot restore.", gameId);
-					await Clients.Caller.SendAsync("Error", "GAME_RESTORE_FAILED");
-					return;
-				}
 
-				_registry.RegisterService(gameId, gameService);
-				// Bot seats survive restarts like any player: re-attach their driver.
-				_botDriver?.Attach(gameId, gameService,
-					() => _registry.CleanupIfGameOverAsync(gameId, gameService));
-				// Seed the persistence cache with the loaded document so per-command writes
-				// reuse it instead of re-reading from Cosmos every turn.
-				_registry.CacheDocument(gameId, game);
-				_logger?.LogInformation("GameService restored for {GameId}", gameId);
+					_registry.RegisterService(gameId, gameService);
+					// Bot seats survive restarts like any player: re-attach their driver.
+					_botDriver?.Attach(gameId, gameService,
+						() => _registry.CleanupIfGameOverAsync(gameId, gameService));
+					// Seed the persistence cache (the state still without the content, as stored) so
+					// per-command writes reuse it instead of re-reading it from Cosmos every turn. With
+					// the document as it is stored NOW, read under the table's gate, never the copy
+					// loaded at the top: a seat reclaimed or a chat line sent while the match was
+					// being restored would be written back out by the first snapshot.
+					game = await _registry.MutateDocumentAsync(gameId, _ => null, keepCached: true) ?? game;
+					_logger?.LogInformation("GameService restored for {GameId}", gameId);
 
-				// If the game was frozen mid-auction, its per-second bid timer died with the
-				// evicted in-memory game. Restart it so the countdown resumes; give it a fresh
-				// bid window (the persisted phase-start may be minutes old while everyone was
-				// away) so it doesn't expire the instant play resumes.
-				var restoredAuction = gameService.GameState?.ActiveAuction;
-				if (restoredAuction != null && restoredAuction.IsActive)
-				{
-					restoredAuction.CurrentPhaseStartedAt = DateTime.UtcNow;
-					_auctionTimerService.StartTimers(gameId, gameService.Settings, restoredAuction);
-					_logger?.LogInformation("Restarted auction timer for restored game {GameId}", gameId);
+					// If the game was frozen mid-auction, its per-second bid timer died with the
+					// evicted in-memory game. Restart it so the countdown resumes; give it a fresh
+					// bid window (the persisted phase-start may be minutes old while everyone was
+					// away) so it doesn't expire the instant play resumes.
+					var restoredAuction = gameService.GameState?.ActiveAuction;
+					if (restoredAuction != null && restoredAuction.IsActive)
+					{
+						restoredAuction.CurrentPhaseStartedAt = DateTime.UtcNow;
+						_auctionTimerService.StartTimers(gameId, gameService.Settings, restoredAuction);
+						_logger?.LogInformation("Restarted auction timer for restored game {GameId}", gameId);
+					}
 				}
 			}
 
@@ -467,6 +506,25 @@ public partial class GameHub : Hub
 			_logger?.LogError(ex, "Error in JoinGameWithAuth");
 			await Clients.Caller.SendAsync("Error", "GAME_AUTH_ERROR");
 		}
+	}
+
+	/// <summary>
+	/// The answer to a proved seat at a table with no match running. They ARE in its waiting room,
+	/// whichever page they are looking at, and putting them in that group is what makes the table
+	/// live for them: the roster as people arrive, and the host's next match.
+	/// </summary>
+	private async Task SeatCallerAtRestAsync(GameDocument game, LobbyPlayer player)
+	{
+		_registry.MapLobbyConnection(Context.ConnectionId, game.GameId);
+		await Groups.AddToGroupAsync(Context.ConnectionId, $"lobby_{game.GameId}");
+
+		_logger?.LogDebug("Game {GameId} is at rest, sending LobbyState", game.GameId);
+		// The whole sanitized table, exactly as LobbyUpdated sends it. It used to be a bespoke
+		// roster payload, which meant every field the table view needed — the invite code, the
+		// shared deck, the team count — had to be added to it one at a time while the very same
+		// document was already being broadcast on the next change.
+		await Clients.Caller.SendAsync("LobbyState", game.Sanitized());
+		await Clients.Caller.SendAsync("GameJoined", new { GameId = game.GameId, PlayerId = player.Id, RejoinCode = RejoinCodeToShow(player) });
 	}
 
 	/// <summary>

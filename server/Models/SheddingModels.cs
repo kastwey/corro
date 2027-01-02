@@ -4,7 +4,7 @@ namespace CorroServer.Models;
 // GameState.Shedding so transport/persistence/announcements are shared with every family.
 // HIDDEN INFORMATION: hands, the draw pile, the discard pile BELOW its top card, and the
 // drawer's pending played-or-kept decision — SheddingFamily.ProjectFor strips them before
-// anything leaves the server. Persistence stores the FULL state.
+// anything leaves the server. Persistence stores all of it.
 
 /// <summary>One physical card in play: a unique instance of a catalog definition.</summary>
 public record SheddingCardInstance
