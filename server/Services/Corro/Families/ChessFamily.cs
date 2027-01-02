@@ -128,11 +128,12 @@ public sealed class ChessFamily : IGameFamily
 	public bool PlayersChooseTokens => false;
 
 	/// <summary>The colour of the running match, or else the one the table's rule already settles.</summary>
-	public string SeatToken(GameDocument table, string? playerId)
+	public string SeatToken(ITableSeating table, string? playerId)
 	{
-		if (table.GameState?.Chess is { } chess)
+		if (table.MatchRunning)
 		{
-			return playerId == chess.WhitePlayerId ? WhiteToken : BlackToken;
+			// The match seated White first and gave each player their side as their token.
+			return table.MatchTokenOf(playerId) == WhiteToken ? WhiteToken : BlackToken;
 		}
 
 		var isHost = playerId == table.HostId;

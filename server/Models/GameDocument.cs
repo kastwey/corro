@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace CorroServer.Models;
 
 // Primary persisted document shared by lobbies and active games.
-public record GameDocument
+public record GameDocument : ITableSeating
 {
 	[JsonPropertyName("id")]
 	public required string Id { get; init; } // Cosmos DB requires the lowercase "id" field.
@@ -162,6 +162,15 @@ public record GameDocument
 	/// newest matches included.</summary>
 	public IReadOnlyCollection<string> DealtFrom(string gameType, string? contentLanguage)
 		=> DealtCards?.GetValueOrDefault(DeckMemoryKey(gameType, contentLanguage)) ?? (IReadOnlyCollection<string>)Array.Empty<string>();
+
+	/// <summary>Whether a match is being played at this table right now.</summary>
+	[JsonIgnore]
+	public bool MatchRunning => GameState is not null;
+
+	/// <summary>The token the running match gave this player, or null when no match is running or
+	/// the player is not in it.</summary>
+	public string? MatchTokenOf(string? playerId)
+		=> GameState?.Players.FirstOrDefault(player => player.Id == playerId)?.Token;
 
 	/// <summary>What identifies a player at this table: the token they chose, or the one their
 	/// family gives them (chess: the colour). Everything sent to a client asks here.</summary>

@@ -34,7 +34,10 @@ public static class RejoinService
 		IGameRepository repository,
 		Func<string, IEnumerable<string>> connectedPlayerIds)
 	{
-		var game = await repository.GetByRejoinCodeAsync(code);
+		// The lookup only says WHICH table: the claim rewrites the seat, so it reads the stored
+		// document from its own partition and proves the code against that.
+		var found = await repository.GetByRejoinCodeAsync(code);
+		var game = found is null ? null : await repository.LoadGameAsync(found.Table.GameId);
 		var player = game?.Players.FirstOrDefault(p => p.RejoinCode == code);
 		return await ClaimSeatAsync(game, player, repository, connectedPlayerIds);
 	}

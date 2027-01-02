@@ -68,13 +68,13 @@ public class InMemoryGameRepositoryTests
 		await repo.CreateGameAsync(Doc("old", lastUpdated: cutoff.AddTicks(-1), packageBlobKey: "old-blob"));
 		await repo.CreateGameAsync(Doc("cutoff", lastUpdated: cutoff, packageBlobKey: "new-blob"));
 
-		var candidates = new List<GameDocument>();
-		await foreach (var game in repo.GetGamesLastUpdatedBeforeAsync(cutoff, maxCount: 10))
+		var candidates = new List<string>();
+		await foreach (var gameId in repo.GetGameIdsLastUpdatedBeforeAsync(cutoff, maxCount: 10))
 		{
-			candidates.Add(game);
+			candidates.Add(gameId);
 		}
 
-		Assert.Equal(new[] { "old" }, candidates.Select(game => game.GameId));
+		Assert.Equal(new[] { "old" }, candidates);
 		Assert.True(await repo.HasPackageReferenceAsync("old-blob", packageBlobKey: null));
 		Assert.False(await repo.HasPackageReferenceAsync("missing", packageBlobKey: null));
 		Assert.Equal(

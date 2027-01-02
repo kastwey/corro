@@ -173,9 +173,10 @@ public interface IGameFamily
 	/// What identifies a seat at this table when the family decides it, or null (the default) when
 	/// the player chose it. Derived on the way out and never stored, because the host, the rules and
 	/// the running match can all change it. A null <paramref name="playerId"/> asks about whoever
-	/// sits down next.
+	/// sits down next. It is asked of a stored table and of its lobby summary alike, so it may
+	/// read only what <see cref="ITableSeating"/> offers.
 	/// </summary>
-	string? SeatToken(GameDocument table, string? playerId) => null;
+	string? SeatToken(ITableSeating table, string? playerId) => null;
 
 	/// <summary>
 	/// The rule values a new table keeps: the host's own by default. A family whose tables must know

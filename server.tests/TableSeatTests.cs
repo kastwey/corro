@@ -253,9 +253,9 @@ public class TableSeatTests
 	private sealed class YieldingRepository : IGameRepository
 	{
 	/// <summary>Nothing invites anybody in this stub; the tests that care use their own.</summary>
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 
 		private readonly InMemoryGameRepository _inner = new();
 
@@ -279,14 +279,14 @@ public class TableSeatTests
 		}
 
 		public Task<GameDocument> CreateGameAsync(GameDocument game) => _inner.CreateGameAsync(game);
-		public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode) => _inner.GetByInviteCodeAsync(inviteCode);
-		public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode) => _inner.GetByRejoinCodeAsync(rejoinCode);
-		public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
+		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode) => _inner.GetByInviteCodeAsync(inviteCode);
+		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => _inner.GetByRejoinCodeAsync(rejoinCode);
+		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
 			=> _inner.GetGamesForUserAsync(userId, maxCount, ct);
 		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 			=> _inner.ReassignSeatsAsync(fromUserId, toUserId, ct);
-		public IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, CancellationToken ct = default)
-			=> _inner.GetGamesLastUpdatedBeforeAsync(cutoffUtc, maxCount, ct);
+		public IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, CancellationToken ct = default)
+			=> _inner.GetGameIdsLastUpdatedBeforeAsync(cutoffUtc, maxCount, ct);
 		public Task<bool> HasPackageReferenceAsync(string? packageToken, string? packageBlobKey, CancellationToken ct = default)
 			=> _inner.HasPackageReferenceAsync(packageToken, packageBlobKey, ct);
 		public Task<IReadOnlySet<string>> GetReferencedPackageBlobKeysAsync(CancellationToken ct = default)

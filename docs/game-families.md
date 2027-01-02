@@ -140,7 +140,9 @@ In most families each player picks a token from the package's set. A family whos
 the players apart answers `PlayersChooseTokens => false` and names each seat itself in
 `SeatToken(table, playerId)`; chess does, with the colour. The answer is derived every time a table is
 sent and never stored, because the host, the rules and the running match can all change it, and a null
-player asks about whoever sits down next, which is what a joiner is told. On the client the matching
+player asks about whoever sits down next, which is what a joiner is told. It is asked of a stored
+table and of the lobby's `TableSummary` alike, so it reads only `ITableSeating`: the host, the rule
+values and the token the running match gave each player. On the client the matching
 trait is `sideRule`: the create form asks that rule as the host's own colour instead of offering tokens.
 `TableRuleValues` completes a new table with the package's own value when the rule was not asked.
 

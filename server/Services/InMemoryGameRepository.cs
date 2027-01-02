@@ -20,30 +20,44 @@ public sealed class InMemoryGameRepository : IGameRepository
 	public Task<GameDocument?> LoadGameAsync(string gameId)
 		=> Task.FromResult(_games.TryGetValue(Key(gameId), out var doc) ? doc : null);
 
-	public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode)
-		=> Task.FromResult(_games.Values.FirstOrDefault(g => g.InviteCode == inviteCode));
+	// Every lookup below answers with the summary Cosmos would project, never the stored document,
+	// so nothing written against this repository can lean on a field production does not read.
+	public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode)
+		=> Task.FromResult(_games.Values.FirstOrDefault(g => g.InviteCode == inviteCode) is { } game
+			? TableSummary.Of(game)
+			: null);
 
-	public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode)
-		=> Task.FromResult(_games.Values.FirstOrDefault(
-			g => g.Players.Any(p => p.RejoinCode == rejoinCode)));
+	public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode)
+	{
+		foreach (var game in _games.Values)
+		{
+			if (game.Players.FirstOrDefault(p => p.RejoinCode == rejoinCode) is { } player)
+			{
+				return Task.FromResult<RejoinSeat?>(new RejoinSeat(TableSummary.Of(game), player.Id));
+			}
+		}
+		return Task.FromResult<RejoinSeat?>(null);
+	}
 
-	public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(
 		string userId,
 		int maxCount,
 		CancellationToken ct = default)
-		=> Task.FromResult<IReadOnlyList<GameDocument>>(_games.Values
+		=> Task.FromResult<IReadOnlyList<TableSummary>>(_games.Values
 			.Where(g => g.Players.Any(p => p.UserId == userId))
 			.OrderByDescending(g => g.LastUpdated)
 			.Take(maxCount)
+			.Select(TableSummary.Of)
 			.ToList());
 
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(_games.Values
+		Task.FromResult<IReadOnlyList<TableSummary>>(_games.Values
 			.Where(g => g.Invitations.Any(i => i.UserId == userId)
 				|| g.JoinRequests.Any(r => r.UserId == userId))
 			.OrderByDescending(g => g.LastUpdated)
 			.Take(maxCount)
+			.Select(TableSummary.Of)
 			.ToList());
 
 	public async Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
@@ -76,7 +90,7 @@ public sealed class InMemoryGameRepository : IGameRepository
 	public Task<bool> DeleteGameAsync(string gameId)
 		=> Task.FromResult(_games.TryRemove(Key(gameId), out _));
 
-	public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(
+	public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(
 		DateTime cutoffUtc,
 		int maxCount,
 		[System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
@@ -85,12 +99,13 @@ public sealed class InMemoryGameRepository : IGameRepository
 			.Where(game => LastActivity(game) < cutoffUtc)
 			.OrderBy(LastActivity)
 			.Take(maxCount)
+			.Select(game => game.GameId)
 			.ToList();
 
-		foreach (var game in candidates)
+		foreach (var gameId in candidates)
 		{
 			ct.ThrowIfCancellationRequested();
-			yield return game;
+			yield return gameId;
 			await Task.Yield();
 		}
 	}

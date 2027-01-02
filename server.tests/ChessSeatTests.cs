@@ -54,7 +54,17 @@ public class ChessSeatTests
 	[Fact]
 	public void A_drawn_colour_is_known_while_the_match_lasts_and_forgotten_after_it()
 	{
-		var match = new GameState { GameType = "chess", Chess = ChessRulebook.CreateInitialState("berto", "ana") };
+		// As the family starts a match: White seated first, each player holding their side as token.
+		var match = new GameState
+		{
+			GameType = "chess",
+			Chess = ChessRulebook.CreateInitialState("berto", "ana"),
+			Players = new List<Player>
+			{
+				TestFixtures.NewPlayer("berto", token: White),
+				TestFixtures.NewPlayer("ana", token: Black),
+			},
+		};
 		var playing = Table("random") with { Status = GameStatus.Active, GameState = match };
 
 		Assert.Equal($"{Black},{White}", Seen(playing));
@@ -108,9 +118,9 @@ public class ChessSeatTests
 	private static async Task<List<GameDocument>> TablesAsync(InMemoryGameRepository repository)
 	{
 		var tables = new List<GameDocument>();
-		await foreach (var table in repository.GetGamesLastUpdatedBeforeAsync(DateTime.MaxValue, maxCount: 10))
+		await foreach (var gameId in repository.GetGameIdsLastUpdatedBeforeAsync(DateTime.MaxValue, maxCount: 10))
 		{
-			tables.Add(table);
+			tables.Add((await repository.LoadGameAsync(gameId))!);
 		}
 		return tables;
 	}

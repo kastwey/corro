@@ -155,10 +155,13 @@ public interface IGameRepository
 	/// reason: it runs when somebody opens the lobby, and keeping ONE source of truth beats a
 	/// per-account index that could still list a table after it stopped existing.
 	/// </summary>
-	Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default);
-	/// <summary>Oldest games whose last activity (or creation for legacy documents) precedes a cutoff.</summary>
-	IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(
+	/// <summary>
+	/// Ids of the oldest games whose last activity (or creation for legacy documents) precedes a
+	/// cutoff. Only ids: they are candidates, and whoever acts on one re-reads it first.
+	/// </summary>
+	IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(
 		DateTime cutoffUtc,
 		int maxCount,
 		CancellationToken ct = default);
@@ -169,15 +172,21 @@ public interface IGameRepository
 		CancellationToken ct = default);
 	/// <summary>All durable uploaded-package blob keys currently referenced by games.</summary>
 	Task<IReadOnlySet<string>> GetReferencedPackageBlobKeysAsync(CancellationToken ct = default);
-	Task<GameDocument?> GetByInviteCodeAsync(string inviteCode);
-	/// <summary>The game holding a player whose re-entry code matches, or null.</summary>
-	Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode);
+	/// <summary>
+	/// The table an invite code opens, or null. The lookups below cross every partition, so they
+	/// answer with a <see cref="TableSummary"/> and never with the stored document: whoever goes
+	/// on to change the table loads it by the id found here.
+	/// </summary>
+	Task<TableSummary?> GetByInviteCodeAsync(string inviteCode);
+	/// <summary>The table holding a player whose re-entry code matches, and that player's seat,
+	/// or null.</summary>
+	Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode);
 	/// <summary>
 	/// Every table this ACCOUNT holds a seat at, most recently active first. This is what makes a
 	/// table belong to a person rather than to a browser: the account-less list lives in the
 	/// player's own storage and cannot follow them to another device, and this one can.
 	/// </summary>
-	Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(
+	Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(
 		string userId,
 		int maxCount,
 		CancellationToken ct = default);
