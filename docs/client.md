@@ -74,11 +74,27 @@ fast and speak a helpful reason, never to be trusted.
 
 The server pushes two kinds of message:
 
-1. **State updates** — the whole `GameState`, but **projected for you**: your own hand is
+1. **State updates** — the `GameState`, **projected for you**: your own hand is
    present, every rival's hand is a count, the draw pile is a count. (See
    [server.md](server.md#hidden-information) for how the projection is computed.) The
    client stores this as the current state and repaints.
-2. **Announcements** — the spoken voice of what just happened (see below).
+2. **Match content** — everything in a `GameState` that does not change while the match is
+   played: boards, deck catalogues, the rules in effect, the package's tokens, groups and
+   wording, and the static part of every square. It is sent **once per match**
+   (`MatchContent`), not with every state.
+3. **Announcements** — the spoken voice of what just happened (see below).
+
+A state therefore travels **without** its content: it names it (`contentId`) and lists only
+the squares something has happened to (`squareStates`, by position). `matchContent.ts` puts
+the two back together, and it does so inside `TurnSequencer`, before a state's announcements
+are delivered, so nothing downstream ever sees the short form: boards, rules and dialogs read
+a complete `GameState`, as they always have. Content the client already holds composes in the
+same task. A state naming content it does not hold — a page opened mid-match, a start message
+missed — is held, with its announcements and everything behind it, while `gameManager.ts`
+asks the server for it (`GetMatchContent`); a transport reconnect during the same match finds
+the content still cached and asks for nothing. A state whose content cannot be had (the match
+is over, a rematch has begun, the connection went) is dropped with its announcements: the
+table message, the new match's own state or the re-join says where the player is.
 
 The client is essentially a function of the latest state: on each update it re-renders the
 active surface from scratch (reconciling the DOM to preserve focus), rather than trying to

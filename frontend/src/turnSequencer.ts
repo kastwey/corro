@@ -18,11 +18,22 @@
 //
 // With a single segment (the overwhelmingly common case), only an audible batch adds the
 // short accessibility commit lead; states without announcements still apply immediately.
+//
+// A state arrives WITHOUT its match's content (see matchContent.ts). Each segment's state is
+// resolved to a complete one here, before anything of the segment is delivered: a state whose
+// content has to be fetched holds its announcements and every later segment, so a line is never
+// spoken over a board that cannot be drawn yet, and nothing overtakes it.
 
 import type { AnnouncementEvent } from './gameClient.js';
-import type { GameState } from './models.js';
+import type { GameState, WireGameState } from './models.js';
 
 export interface TurnSequencerOptions {
+	/**
+	 * Turn a segment's state, as it arrived, into a complete one. A promise holds the segment and
+	 * all that follow until it settles; null (or a failure) DROPS the segment, announcements
+	 * included, because a state that cannot be completed belongs to a match this client is not in.
+	 */
+	resolveState: (wire: WireGameState) => GameState | null | Promise<GameState | null>;
 	/** Deliver a segment's announcements (each goes through the announcement gate). */
 	deliverEvents: (events: AnnouncementEvent[]) => void;
 	/**
@@ -38,7 +49,7 @@ export interface TurnSequencerOptions {
 
 interface Segment {
 	events: AnnouncementEvent[];
-	state: GameState;
+	state: WireGameState;
 }
 
 /**
@@ -51,19 +62,22 @@ interface Segment {
 export class TurnSequencer {
 	private pendingEvents: AnnouncementEvent[] = [];
 	private readonly queue: Segment[] = [];
-	/** True while announcements are crossing the accessibility barrier. */
+	/** True while the current segment's state is being resolved, or while its announcements are
+	 *  crossing the accessibility barrier. */
 	private preparingState = false;
 	/** True while the current segment's hop is animating: the next segment waits. */
 	private waitingForAnimation = false;
 	/** Who is waiting for every state received so far to be applied. */
 	private readonly caughtUp: (() => void)[] = [];
 
+	private readonly resolveState: TurnSequencerOptions['resolveState'];
 	private readonly deliverEvents: (events: AnnouncementEvent[]) => void;
 	private readonly beforeApplyState?: (events: AnnouncementEvent[], state: GameState) => void | Promise<void>;
 	private readonly applyState: (state: GameState) => void;
 	private readonly isAnimating: () => boolean;
 
 	constructor(opts: TurnSequencerOptions) {
+		this.resolveState = opts.resolveState;
 		this.deliverEvents = opts.deliverEvents;
 		this.beforeApplyState = opts.beforeApplyState;
 		this.applyState = opts.applyState;
@@ -76,7 +90,7 @@ export class TurnSequencer {
 	}
 
 	/** Close a segment with its authoritative state and play it (or queue it if busy). */
-	enqueueState(state: GameState): void {
+	enqueueState(state: WireGameState): void {
 		const events = this.pendingEvents;
 		this.pendingEvents = [];
 		this.queue.push({ events, state });
@@ -90,36 +104,66 @@ export class TurnSequencer {
 		this.pump();
 	}
 
-	/** Resolves once every state received so far has been applied. A command is acknowledged right
-	 *  after its state is SENT, which may still be crossing the accessibility barrier here. */
+	/** Resolves once every state received so far has been applied (or dropped). A command is
+	 *  acknowledged right after its state is SENT, which may still be waiting for its content or
+	 *  crossing the accessibility barrier here. */
 	whenCaughtUp(): Promise<void> {
 		if (!this.preparingState && this.queue.length === 0) return Promise.resolve();
 		return new Promise(resolve => this.caughtUp.push(resolve));
 	}
 
 	private pump(): void {
-		if (this.preparingState || this.waitingForAnimation || this.queue.length === 0) return;
-		const segment = this.queue.shift()!;
-		this.deliverEvents(segment.events);
+		if (this.preparingState || this.waitingForAnimation) return;
+		const segment = this.queue.shift();
+		if (!segment) {
+			this.caughtUp.splice(0).forEach(resolve => resolve());
+			return;
+		}
+
+		let resolved: GameState | null | Promise<GameState | null>;
+		try {
+			resolved = this.resolveState(segment.state);
+		} catch {
+			resolved = null;
+		}
+		if (resolved instanceof Promise) {
+			this.preparingState = true;
+			const settle = (state: GameState | null): void => {
+				this.preparingState = false;
+				this.play(segment.events, state);
+			};
+			void resolved.then(settle, () => settle(null));
+			return;
+		}
+		this.play(segment.events, resolved);
+	}
+
+	/** Play a segment whose state is resolved; without one the segment is dropped whole. */
+	private play(events: AnnouncementEvent[], state: GameState | null): void {
+		if (!state) {
+			this.pump();
+			return;
+		}
+		this.deliverEvents(events);
 
 		let barrier: void | Promise<void>;
 		try {
-			barrier = this.beforeApplyState?.(segment.events, segment.state);
+			barrier = this.beforeApplyState?.(events, state);
 		} catch {
 			// Accessibility pacing must never strand authoritative state if its hook fails.
-			this.applySegmentState(segment.state);
+			this.applySegmentState(state);
 			return;
 		}
 		if (barrier) {
 			this.preparingState = true;
 			void barrier.then(
-				() => this.applySegmentState(segment.state),
-				() => this.applySegmentState(segment.state),
+				() => this.applySegmentState(state),
+				() => this.applySegmentState(state),
 			);
 			return;
 		}
 
-		this.applySegmentState(segment.state);
+		this.applySegmentState(state);
 	}
 
 	private applySegmentState(state: GameState): void {

@@ -166,8 +166,7 @@ public partial class GameHub
 			var savedGame = await _gameRepository.CreateGameAsync(gameDocument);
 
 			await Groups.AddToGroupAsync(Context.ConnectionId, $"lobby_{gameId}");
-			_registry.MapConnectionToGame(Context.ConnectionId, gameId);
-			_registry.AuthenticateConnection(Context.ConnectionId, hostId);
+			await SeatCallerAtAsync(gameId, hostId);
 			_registry.MapLobbyConnection(Context.ConnectionId, gameId);
 
 			var response = new CreateGameResponse

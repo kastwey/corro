@@ -183,9 +183,8 @@ public record GameDocument : ITableSeating
 	/// a GameDocument (LobbyUpdated, create/join/start responses) must go through this —
 	/// broadcasting the raw document would hand every lobby member the other players'
 	/// keys, including the re-entry code that can take over their seat.
-	/// The embedded snapshot travels in payloads that are NOT per-player, so a
-	/// hidden-information family exposes only its PUBLIC state projection here (families
-	/// without hidden information pass through untouched).
+	/// The running match is left out altogether. The last match's result travels in payloads
+	/// that are NOT per-player, so it is the family's PUBLIC projection, without the match content.
 	/// </summary>
 	public GameDocument Sanitized() => this with
 	{
@@ -207,12 +206,14 @@ public record GameDocument : ITableSeating
 		// answers with.
 		Invitations = Invitations.Select(i => i with { UserId = null }).ToList(),
 		JoinRequests = JoinRequests.Select(r => r with { UserId = null }).ToList(),
-		GameState = GameState is null ? null
-			: Services.Corro.Families.GameFamilies.For(GameState.GameType).ProjectFor(GameState, null),
+		// A running match reaches a seat as GameStateChanged, projected for that seat. No client
+		// reads it from a document, which is broadcast to the whole table on every lobby update.
+		GameState = null,
 		// A finished match is projected exactly like a live one. Nothing in the end screen needs a
 		// rival's hand, and "the game is over" is not a reason to relax the family's own contract.
+		// Nor does it need what the match was played with, which is most of the size.
 		LastMatch = LastMatch is null ? null
-			: Services.Corro.Families.GameFamilies.For(LastMatch.GameType).ProjectFor(LastMatch, null),
+			: Services.Corro.Families.GameFamilies.For(LastMatch.GameType).ProjectFor(LastMatch, null).ForWire(),
 		// The deck memory is bookkeeping for the next shuffle: no client reads it, it grows with
 		// every match, and this document is broadcast on every lobby update. It stays on the server.
 		DealtCards = null,

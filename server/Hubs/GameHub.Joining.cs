@@ -40,8 +40,7 @@ public partial class GameHub
 		}
 
 		await Groups.AddToGroupAsync(Context.ConnectionId, $"lobby_{gameId}");
-		_registry.MapConnectionToGame(Context.ConnectionId, gameId);
-		_registry.AuthenticateConnection(Context.ConnectionId, playerId);
+		await SeatCallerAtAsync(gameId, playerId);
 		_registry.MapLobbyConnection(Context.ConnectionId, gameId);
 		return game.Sanitized();
 	}
@@ -113,8 +112,7 @@ public partial class GameHub
 
 			var game = updatedGame;
 			await Groups.AddToGroupAsync(Context.ConnectionId, $"lobby_{game.GameId}");
-			_registry.MapConnectionToGame(Context.ConnectionId, game.GameId);
-			_registry.AuthenticateConnection(Context.ConnectionId, playerId);
+			await SeatCallerAtAsync(game.GameId, playerId);
 			_registry.MapLobbyConnection(Context.ConnectionId, game.GameId);
 
 			_logger?.LogDebug("JoinGameLobby: Sending LobbyUpdated to group lobby_{GameId}", game.GameId);

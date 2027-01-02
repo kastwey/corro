@@ -25,7 +25,7 @@ import { teamDisplayName } from './enginePalette.js';
 import { escapeHtml } from './escapeHtml.js';
 import { tSync } from './i18nBinder.js';
 import { joinList } from './listFormat.js';
-import type { GameState } from './models.js';
+import type { WireGameState } from './models.js';
 
 const t = (key: string, vars?: Record<string, any>): string => tSync(`game.${key}`, vars);
 
@@ -35,7 +35,7 @@ const t = (key: string, vars?: Record<string, any>): string => tSync(`game.${key
  * win together too, though the server names only the one who brought the last piece home. A Forbidden
  * Words side of ONE (everyone for themselves) is a lone winner, not a team.
  */
-export function winningSide(state: GameState): { ids: Set<string>; teamName: string | null } {
+export function winningSide(state: WireGameState): { ids: Set<string>; teamName: string | null } {
 	const ids = new Set<string>();
 	if (state.winnerId) ids.add(state.winnerId);
 	if (state.winnerId && state.race?.teamsMode) {
@@ -64,7 +64,7 @@ export function winningSide(state: GameState): { ids: Set<string>; teamName: str
  * A match nobody won: the server names no winner and several players share the first place. The
  * second half matters, because a state with no winner named has other explanations.
  */
-export function isDraw(state: GameState): boolean {
+export function isDraw(state: WireGameState): boolean {
 	return !state.winnerId && !state.winnerName
 		&& (state.players ?? []).filter(player => player.finishPlace === 1).length > 1;
 }
@@ -90,7 +90,7 @@ export interface StandingRow {
  * the winner comes from state.winnerId — EVERY member of the winning journey seat counts as a
  * winner (partners win together). Name is only a stable tie-breaker for unexpected states.
  */
-export function computeStandings(state: GameState, winnerIds?: Set<string>): StandingRow[] {
+export function computeStandings(state: WireGameState, winnerIds?: Set<string>): StandingRow[] {
 	const winners = winnerIds ?? winningSide(state).ids;
 	const rows: StandingRow[] = (state.players ?? []).map(p => {
 		const isWinner = winners.has(p.id);
@@ -115,7 +115,7 @@ export function computeStandings(state: GameState, winnerIds?: Set<string>): Sta
 }
 
 /** One side of a match in words: a name, or "the red team: Ana and Berto". */
-export function sideName(state: GameState, memberIds: string[], teamIndex?: number | null): string {
+export function sideName(state: WireGameState, memberIds: string[], teamIndex?: number | null): string {
 	const members = joinList(memberIds.map(id => state.players?.find(p => p.id === id)?.name ?? id));
 	return teamIndex != null && memberIds.length > 1
 		? tSync('game.end_team_members', { team: teamDisplayName(teamIndex, (k, v) => tSync(k, v)), members })
@@ -129,7 +129,7 @@ export function sideName(state: GameState, memberIds: string[], teamIndex?: numb
  * whose own announcements name the two partners instead passes no team index and the row simply
  * reads "Ana and Berto".
  */
-export function standingsRows(state: GameState, winnerIds?: Set<string>): StandingRow[] {
+export function standingsRows(state: WireGameState, winnerIds?: Set<string>): StandingRow[] {
 	const winners = winnerIds ?? winningSide(state).ids;
 	const sides = state.finalStandings?.sides;
 	if (!sides || sides.length === 0) return computeStandings(state, winners);
@@ -163,7 +163,7 @@ export function resetEndScreen(): void {
  * the table: a finished match no longer ends the group that played it, so nobody is sent home.
  */
 export function showEndScreen(
-	state: GameState,
+	state: WireGameState,
 	myPlayerId: string | null,
 	options: { onDismissed: () => void },
 ): void {

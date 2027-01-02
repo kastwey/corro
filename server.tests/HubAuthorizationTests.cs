@@ -4,6 +4,7 @@ using CorroServer.Models;
 using CorroServer.Services;
 using CorroServer.Services.Corro;
 using CorroServer.Services.Sounds;
+using Microsoft.AspNetCore.SignalR;
 using CorroServer.Tests.Doubles;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -259,6 +260,67 @@ public class HubAuthorizationTests
 
 		var guest = (await table.StoredAsync()).Players.Single(p => p.Id == "guest");
 		Assert.Equal("survivor", guest.UserId);
+	}
+
+	private sealed class RecordingGroups : IGroupManager
+	{
+		public List<string> In { get; } = new();
+
+		public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+		{
+			In.Add(groupName);
+			return Task.CompletedTask;
+		}
+
+		public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+		{
+			In.Remove(groupName);
+			return Task.CompletedTask;
+		}
+	}
+
+	/// <summary>
+	/// A connection sits at one table at a time. One that took a seat elsewhere used to stay in the
+	/// first table's groups, and the only code that would have removed it (leaving, being removed)
+	/// no longer found it there: it kept hearing a table it had no seat at.
+	/// </summary>
+	[Fact]
+	public async Task Taking_a_seat_at_another_table_leaves_the_groups_of_the_first()
+	{
+		var table = await TableAsync();
+		await table.Repository.CreateGameAsync(new GameDocument
+		{
+			Id = "game-g2", GameId = "g2", Status = GameStatus.WaitingForPlayers, HostId = "other",
+			InviteCode = "INV2", MaxPlayers = 4,
+			Players = new List<LobbyPlayer>
+			{
+				new() { Id = "other", Name = "Carla", Token = "disc", IsHost = true, PlayerSecretId = "other-secret" },
+				new() { Id = "guest2", Name = "Berto", Token = "star", PlayerSecretId = "guest2-secret" },
+			},
+		});
+		var (hub, _) = table.Connect("c-guest");
+		var groups = new RecordingGroups();
+		hub.Groups = groups;
+
+		await hub.ReconnectLobby(GameId, "guest", "guest-secret");
+		Assert.Contains("lobby_" + GameId, groups.In);
+
+		await hub.ReconnectLobby("g2", "guest2", "guest2-secret");
+
+		Assert.Equal(new[] { "lobby_g2" }, groups.In);
+		Assert.Empty(table.Registry.ConnectionsForPlayer("guest", GameId));
+	}
+
+	[Fact]
+	public void Seating_a_connection_names_the_table_it_leaves_only_when_it_is_another_one()
+	{
+		var registry = new GameSessionRegistry(new FakeHubContext(), new InMemoryGameRepository(), new FakeAuctionTimer(), TestFixtures.NewPackageRestorer());
+
+		Assert.Null(registry.SeatConnectionAt("c1", "a", "p1"));
+		Assert.Null(registry.SeatConnectionAt("c1", "a", "p1"));
+		Assert.Equal("a", registry.SeatConnectionAt("c1", "b", "p2"));
+		Assert.Equal(new[] { "c1" }, registry.ConnectionsForPlayer("p2", "b"));
+		Assert.Empty(registry.ConnectionsForPlayer("p1", "a"));
 	}
 
 	[Fact]

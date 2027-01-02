@@ -138,7 +138,6 @@ public record Square
 	public string? Deck { get; init; }
 	public int SmallBuildings { get; set; } = 0;
 	public int BigBuildings { get; set; } = 0;
-	public List<string> Players { get; set; } = new();
 	public bool Mortgaged { get; set; } = false;
 	// Canonical rent table for "property" squares: [base, 1 smallBuilding, 2, 3, 4, bigBuilding].
 	public List<int>? Rent { get; init; }
@@ -267,6 +266,15 @@ public record GameState
 	/// <summary>The game family this state belongs to ("property" | "race"), so client and
 	/// server pick the right rulebook/renderer. Defaults to the original family.</summary>
 	public string GameType { get; set; } = "property";
+	/// <summary>Names the <see cref="MatchContent"/> this state is played with. Minted once when a
+	/// match starts and never derived from the content: two matches of the same package differ in
+	/// language, house rules and shuffles, and a rematch must never be read with the last match's
+	/// content. Every state sent to a client carries it.</summary>
+	public string? ContentId { get; set; }
+	/// <summary>What has happened to the squares, on a state that was SENT
+	/// (<see cref="MatchContentSplit.ForWire"/>). Always null in memory, where
+	/// <see cref="Squares"/> holds it.</summary>
+	public List<SquareState>? SquareStates { get; set; }
 	/// <summary>Public platform state: the host currently allows players to opt in to the
 	/// LiveKit voice room. Audio and participant presence remain outside persisted game rules.</summary>
 	public bool VoiceChatEnabled { get; set; }
@@ -274,18 +282,17 @@ public record GameState
 	public RoundBreak? RoundBreak { get; set; }
 	/// <summary>Race-family sub-state (pieces, pending piece choice, bonuses). Null otherwise.</summary>
 	public RaceState? Race { get; set; }
-	/// <summary>The race board definition (circuit/seats/safe squares), shipped to the client the
-	/// way <see cref="Squares"/> is for the property family. Null otherwise.</summary>
+	/// <summary>The race board definition (circuit/seats/safe squares). Match content. Null otherwise.</summary>
 	public Corro.RaceBoardDef? RaceBoard { get; set; }
 	/// <summary>Track-family sub-state (each player's square). Null otherwise.</summary>
 	public TrackState? Track { get; set; }
-	/// <summary>The track board definition (length/grid/effects), shipped to the client. Null otherwise.</summary>
+	/// <summary>The track board definition (length/grid/effects). Match content. Null otherwise.</summary>
 	public Corro.TrackBoardDef? TrackBoard { get; set; }
 	/// <summary>Journey-family sub-state (hands, piles, kilometres). Null otherwise. HIDDEN
 	/// INFORMATION lives here: it must only reach a client through JourneyFamily.ProjectFor.</summary>
 	public JourneyState? Journey { get; set; }
-	/// <summary>The journey deck catalog (card definitions), shipped to the client the way
-	/// <see cref="Squares"/> is for the property family. Public — only hand/pile CONTENTS are secret.</summary>
+	/// <summary>The journey deck catalog (card definitions). Match content, public — only
+	/// hand/pile CONTENTS are secret.</summary>
 	public List<Corro.JourneyCardDef>? JourneyDeck { get; set; }
 	/// <summary>The journey rules in effect (goal, caps, scoring) — public config the client
 	/// needs to compute playability and scale the progress strip. Persisted with the game.</summary>
@@ -293,7 +300,7 @@ public record GameState
 	/// <summary>Assembly-family sub-state (hands, piles, racks). Null otherwise. HIDDEN
 	/// INFORMATION lives here: it must only reach a client through AssemblyFamily.ProjectFor.</summary>
 	public AssemblyState? Assembly { get; set; }
-	/// <summary>The assembly deck catalog (card definitions), shipped to the client. Public —
+	/// <summary>The assembly deck catalog (card definitions). Match content, public —
 	/// only hand/pile CONTENTS are secret.</summary>
 	public List<Corro.AssemblyCardDef>? AssemblyDeck { get; set; }
 	/// <summary>The assembly rules in effect (hand size, rack goal) — public config the client
@@ -302,7 +309,7 @@ public record GameState
 	/// <summary>Draft-family sub-state (hands, picks, tables, scores). Null otherwise. HIDDEN
 	/// INFORMATION lives here: it must only reach a client through DraftFamily.ProjectFor.</summary>
 	public DraftState? Draft { get; set; }
-	/// <summary>The draft deck catalog (card definitions), shipped to the client. Public —
+	/// <summary>The draft deck catalog (card definitions). Match content, public —
 	/// only hand/pick/pile CONTENTS are secret.</summary>
 	public List<Corro.DraftCardDef>? DraftDeck { get; set; }
 	/// <summary>The draft rules in effect (rounds, hand curve, race prizes) — public config
@@ -311,7 +318,7 @@ public record GameState
 	/// <summary>Shedding-family sub-state (hands, piles, colour in force). Null otherwise.
 	/// HIDDEN INFORMATION lives here: it must only reach a client through SheddingFamily.ProjectFor.</summary>
 	public SheddingState? Shedding { get; set; }
-	/// <summary>The shedding deck catalog (card definitions), shipped to the client. Public —
+	/// <summary>The shedding deck catalog (card definitions). Match content, public —
 	/// only hand/pile CONTENTS are secret.</summary>
 	public List<Corro.SheddingCardDef>? SheddingDeck { get; set; }
 	/// <summary>The shedding rules in effect (hand size, target score) — public config the
@@ -321,7 +328,7 @@ public record GameState
 	/// window). Null otherwise. HIDDEN INFORMATION lives here: the hands and the draw-pile
 	/// order must only reach a client through ExplodingFamily.ProjectFor.</summary>
 	public ExplodingState? Exploding { get; set; }
-	/// <summary>The exploding deck catalog (card definitions), shipped to the client. Public —
+	/// <summary>The exploding deck catalog (card definitions). Match content, public —
 	/// only hand and draw-pile CONTENTS are secret.</summary>
 	public List<Corro.ExplodingCardDef>? ExplodingDeck { get; set; }
 	/// <summary>The exploding rules in effect (hand size, defuses, see-future count, attack
@@ -337,7 +344,7 @@ public record GameState
 	/// Null otherwise. HIDDEN INFORMATION lives here: a pending question's correct answer must only
 	/// reach the judge through TriviaFamily.ProjectFor.</summary>
 	public TriviaState? Trivia { get; set; }
-	/// <summary>The trivia wheel board definition (spokes/ring/wedges), shipped to the client. Null otherwise.</summary>
+	/// <summary>The trivia wheel board definition (spokes/ring/wedges). Match content. Null otherwise.</summary>
 	public Corro.TriviaBoardDef? TriviaBoard { get; set; }
 	/// <summary>The resolved single-language question deck in shuffled deal order. Server-only —
 	/// it carries the answers, so TriviaFamily.ProjectFor blanks it for clients.</summary>
@@ -493,7 +500,9 @@ public record GameState
 	/// True when the board wants the token to WALK to holding (animated hop) instead of teleporting there.
 	/// Drives both the client's token movement and the phase of the holding announcement. Default false
 	/// (teleport): the classic "go directly to holding" — the piece is placed in holding, no slide.
+	/// Written only when true, so a sent state, whose content has been taken out, has no key for it.
 	/// </summary>
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool WalkToHolding { get; set; }
 
 	/// <summary>

@@ -9,7 +9,7 @@
 // Squares are numbered 0 (a1) to 63 (h8), rank by rank. Pieces keep their lowercase FEN letter.
 
 import { joinList } from './listFormat.js';
-import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState } from './models.js';
+import type { ChessMoveOption, ChessMoveRecord, ChessState, GameState, WireGameState } from './models.js';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -810,7 +810,7 @@ const DRAW_REASONS: Readonly<Record<string, string>> = {
 };
 
 /** Why a chess match was drawn, in the words the server announced; null for anything else. */
-export function chessDrawReason(state: GameState, t: Translate): string | null {
+export function chessDrawReason(state: WireGameState, t: Translate): string | null {
 	const chess = state.chess;
 	const key = chess?.outcome ? DRAW_REASONS[chess.outcome] : undefined;
 	if (!chess || !key) return null;
@@ -820,7 +820,7 @@ export function chessDrawReason(state: GameState, t: Translate): string | null {
 
 /** How a chess match was won, in the sentences the server announced: the mating move and
  *  "Checkmate.", who ran out of time or who resigned. Null when nobody has won. */
-export function chessWinReason(state: GameState, myPlayerId: string | null, t: Translate): string | null {
+export function chessWinReason(state: WireGameState, myPlayerId: string | null, t: Translate): string | null {
 	const chess = state.chess;
 	if (!chess || !state.winnerId) return null;
 	const nameOf = (id: string) => state.players.find(player => player.id === id)?.name ?? '';

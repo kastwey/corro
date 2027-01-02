@@ -26,7 +26,7 @@ import { RovingToolbar, type ToolbarItem } from './rovingToolbar.js';
 import { RovingToolbarList } from './accessibleList.js';
 import { reconcileChildren } from './domReconcile.js';
 import { prefersTouchInteraction } from './browserCapabilities.js';
-import type { GameInfo, GameState, PackageUploadResponse } from './models.js';
+import type { GameInfo, PackageUploadResponse, WireGameState } from './models.js';
 
 export interface TableViewDeps {
 	t: (key: string, vars?: Record<string, unknown>) => string;
@@ -52,7 +52,7 @@ export interface TableViewDeps {
 	/** Host only: hand the sceptre to another human at this table. */
 	makeHost?: (playerId: string) => Promise<void>;
 	/** Open the full standings of a finished match (the same end screen it raised). */
-	showStandings?: (match: GameState) => void;
+	showStandings?: (match: WireGameState) => void;
 	/** Speak a line through the game's own announcer (never a second live region). */
 	announce: (text: string) => void;
 	/**
@@ -133,7 +133,7 @@ export class TableView {
 	private lastMatchBox: HTMLElement | null = null;
 	private lastMatchLine: HTMLElement | null = null;
 	private standingsButton: HTMLButtonElement | null = null;
-	private lastMatch: GameState | null = null;
+	private lastMatch: WireGameState | null = null;
 	private intro: HTMLElement | null = null;
 	/** How many matches this table has finished: the first game is not "another" one. */
 	private matchesPlayed = 0;

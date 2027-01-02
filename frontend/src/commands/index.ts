@@ -12,7 +12,6 @@ export interface CommandContext {
 	myPlayerId: string | null;
 	announce: (event: AnnouncementEvent) => void;
 	emit: <K extends string>(event: K, data: any) => void;
-	updateGameState: (state: GameState) => void;
 	/**
 	 * Arm the announcement gate for the movement this response starts. A command response
 	 * arrives BEFORE the sequencer plays its announcements+state segment, so the gate is

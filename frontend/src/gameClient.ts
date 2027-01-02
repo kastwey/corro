@@ -4,7 +4,7 @@ declare const signalR: any; // UMD global from the <script> tag (runtime); types
 import type { HubConnection } from '@microsoft/signalr';
 
 import type {
-	GameState, GameInfo,
+	GameInfo, MatchContentMessage, WireGameState,
 	CreateGameRequest, CreateGameResponse, JoinGameRequest, JoinGameResponse,
 	ResolvedJoinCode, SeatClaimedSession,
 	StartGameRequest, StartGameResponse, AddressedGameCommand, CommandResponse,
@@ -61,9 +61,6 @@ export interface AnnouncementEvent {
 	phase?: 'move' | 'resolve';
 }
 
-// Alias for compatibility
-export type ServerGameState = GameState;
-
 // ==========================================
 // EVENTS
 // ==========================================
@@ -104,7 +101,10 @@ export interface GameClientEvents {
 	'hostChanged': { gameId: string; hostId: string; hostName?: string | null };
 	'playerJoined': { playerId: string; playerName: string };
 	'playerLeft': { playerId: string };
-	'gameStateChanged': GameState;
+	/** A state as the server sends it: without the content its `contentId` names. */
+	'gameStateChanged': WireGameState;
+	/** The content of the match that is starting, sent once, right before its first state. */
+	'matchContent': MatchContentMessage;
 	'commandResponse': CommandResponse;
 	'gameEvents': AnnouncementEvent[];
 	'cardDrawn': CardDrawnNotification;
@@ -293,8 +293,12 @@ export class UnifiedGameClient {
 		});
 
 		// Game events
-		this.connection.on('GameStateChanged', (data: ServerGameState) => {
+		this.connection.on('GameStateChanged', (data: WireGameState) => {
 			this.emit('gameStateChanged', data);
+		});
+
+		this.connection.on('MatchContent', (data: MatchContentMessage) => {
+			this.emit('matchContent', data);
 		});
 
 		this.connection.on('CommandResponse', (data: CommandResponse) => {
@@ -747,6 +751,18 @@ export class UnifiedGameClient {
 	 */
 	async executeCommand(command: AddressedGameCommand): Promise<void> {
 		await this.invoke("ExecuteCommand", command);
+	}
+
+	/**
+	 * The content of the match this connection is seated at, for a client that holds none or
+	 * another match's. Null when no match is running. It is asked for because a state arrived,
+	 * so a connection that has since dropped is not revived for it: the re-join sends a fresh state.
+	 */
+	async getMatchContent(): Promise<MatchContentMessage | null> {
+		if (!this.isConnected || !this.connection) {
+			throw new Error("Not connected to server");
+		}
+		return await this.connection.invoke<MatchContentMessage | null>("GetMatchContent");
 	}
 
 	/**

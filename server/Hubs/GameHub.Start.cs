@@ -181,10 +181,12 @@ public partial class GameHub
 					Game = updatedGame.Sanitized()
 				});
 
-			// Same hidden-information contract as every state update: the registry broadcasts
+			// What the match is played with goes first, so the state that follows can be read. Then
+			// the same hidden-information contract as every state update: the registry broadcasts
 			// for open families and projects per player for hiding ones.
 			if (gameService.GameState is { } startedState)
 			{
+				await _registry.SendMatchContentAsync(request.GameId, startedState);
 				await _registry.SendStateToClientsAsync(request.GameId, startedState);
 			}
 

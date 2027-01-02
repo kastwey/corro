@@ -151,6 +151,20 @@ public sealed class GameSessionRegistry
 	// ── Connection maps ───────────────────────────────────────────────────────
 
 	public void MapConnectionToGame(string connectionId, string gameId) => _connectionGameMap[connectionId] = gameId;
+
+	/// <summary>
+	/// Record that a connection now holds <paramref name="playerId"/>'s seat at
+	/// <paramref name="gameId"/>. Returns the table it was at before when that was another one, so
+	/// the caller can take it out of that table's groups: a connection sits at one table at a time,
+	/// and one left behind in a group keeps hearing a table it no longer has a seat at.
+	/// </summary>
+	public string? SeatConnectionAt(string connectionId, string gameId, string playerId)
+	{
+		var previous = _connectionGameMap.TryGetValue(connectionId, out var mapped) && mapped != gameId ? mapped : null;
+		MapConnectionToGame(connectionId, gameId);
+		AuthenticateConnection(connectionId, playerId);
+		return previous;
+	}
 	public void AuthenticateConnection(string connectionId, string playerId) => _authenticatedConnections[connectionId] = playerId;
 	public void MapLobbyConnection(string connectionId, string gameId) => _lobbyConnections[connectionId] = gameId;
 
@@ -992,7 +1006,8 @@ public sealed class GameSessionRegistry
 	/// Send a state update to a game's clients honouring the family's hidden-information contract:
 	/// families without hidden information broadcast to the group (one send, like always); a
 	/// hidden-information family sends each player THEIR projection, per connection. Persistence is
-	/// the caller's concern and always stores the FULL state — projection is wire-only.
+	/// the caller's concern and always stores the FULL state — projection is wire-only, and so is
+	/// leaving out the match content, which every client was told once (<see cref="SendMatchContentAsync"/>).
 	/// </summary>
 	public async Task SendStateToClientsAsync(string gameId, GameState gameState)
 	{
@@ -1000,13 +1015,32 @@ public sealed class GameSessionRegistry
 		var sends = GameStateFanout.PlanPerPlayer(gameState, family, pid => ConnectionsForPlayer(pid, gameId));
 		if (sends == null)
 		{
-			await _hub.Clients.Group(gameId).SendAsync("GameStateChanged", gameState);
+			await _hub.Clients.Group(gameId).SendAsync("GameStateChanged", gameState.ForWire());
 			return;
 		}
 		foreach (var send in sends)
 		{
 			await _hub.Clients.Clients(send.ConnectionIds).SendAsync("GameStateChanged", send.State);
 		}
+	}
+
+	/// <summary>
+	/// Tell every seat of a game what the match is played with. Sent once, when the match starts and
+	/// before its first state; a seat that was not connected then asks for it (GetMatchContent) when
+	/// a state names content it does not hold. The content is the same for everybody, so it is
+	/// never projected.
+	/// </summary>
+	public async Task SendMatchContentAsync(string gameId, GameState gameState)
+	{
+		if (MatchContentSplit.MessageFor(gameState) is not { } message)
+		{
+			return;
+		}
+
+		var seats = GameStateFanout.ContentRecipients(
+			gameState, GameFamilies.For(gameState.GameType), pid => ConnectionsForPlayer(pid, gameId));
+		var recipients = seats is null ? _hub.Clients.Group(gameId) : _hub.Clients.Clients(seats);
+		await recipients.SendAsync("MatchContent", message);
 	}
 
 	/// <summary>Subscribe to a game service's events to broadcast changes and persist to Cosmos.</summary>

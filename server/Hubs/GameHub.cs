@@ -61,6 +61,19 @@ public partial class GameHub : Hub
 			: _sessions.ActiveUserId(Context.User);
 
 	/// <summary>
+	/// The caller has proved a seat at a table: record it, and take the connection out of the
+	/// groups of any OTHER table it sat at before. Every way of taking a seat goes through here.
+	/// </summary>
+	private async Task SeatCallerAtAsync(string gameId, string playerId)
+	{
+		if (_registry.SeatConnectionAt(Context.ConnectionId, gameId, playerId) is { } previous)
+		{
+			await Groups.RemoveFromGroupAsync(Context.ConnectionId, previous);
+			await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"lobby_{previous}");
+		}
+	}
+
+	/// <summary>
 	/// The name the caller sits under (see <see cref="Services.Accounts.SeatName"/>): their
 	/// username when their account has one, otherwise the name they typed. Null when that name
 	/// was refused — the caller has then already been told why, and the seat is not taken.
@@ -312,8 +325,7 @@ public partial class GameHub : Hub
 			}
 
 			// ✅ Authentication successful
-			_registry.MapConnectionToGame(Context.ConnectionId, gameId);
-			_registry.AuthenticateConnection(Context.ConnectionId, playerId);
+			await SeatCallerAtAsync(gameId, playerId);
 
 			// Every authenticated (re)join mints the caller's RE-ENTRY code if it is missing —
 			// the account-less recovery key (see ClaimSeatByRejoinCode). Games created before
@@ -362,7 +374,7 @@ public partial class GameHub : Hub
 				var gameService = _gameServiceFactory.Create();
 				gameService.ConfigureSettings(game.Settings);
 
-				if (game.GameState != null)
+				if (game.GameState is { ContentId.Length: > 0 })
 				{
 					// Rehydrate the full persisted snapshot so play resumes exactly where
 					// it left off (positions, money, properties, ownership, current turn…).
@@ -385,10 +397,11 @@ public partial class GameHub : Hub
 				}
 				else
 				{
-					// An Active game always has a persisted snapshot; without one there is nothing to
-									 // restore (and no built-in board path any more). Log and return rather than fabricate
-					// a fresh board that would silently reset everyone's progress.
-					_logger?.LogError("Active game {GameId} has no GameState snapshot; cannot restore.", gameId);
+					// An Active game always has a persisted snapshot that names its match content;
+					// without one there is nothing to restore (and no built-in board path any more).
+					// Log and return rather than fabricate a fresh board that would silently reset
+					// everyone's progress.
+					_logger?.LogError("Active game {GameId} has no restorable GameState snapshot; cannot restore.", gameId);
 					await Clients.Caller.SendAsync("Error", "GAME_RESTORE_FAILED");
 					return;
 				}
@@ -429,13 +442,14 @@ public partial class GameHub : Hub
 				// Done BEFORE sending the state so the caller's own snapshot shows them connected.
 				await gs.SetPlayerConnectedAsync(playerId, true);
 
-				_logger?.LogDebug("Sending GameStateChanged with {SquareCount} squares", gs.GameState?.Squares?.Count ?? 0);
 				// The (re)joining player receives THEIR projection of the state — identity for
-				// families without hidden information.
-				await Clients.Caller.SendAsync("GameStateChanged",
-					gs.GameState is { } authState
-						? GameFamilies.For(authState.GameType).ProjectFor(authState, playerId)
-						: gs.GameState);
+				// families without hidden information — without the match content: a client that
+				// does not hold the content this state names asks for it (GetMatchContent).
+				if (gs.GameState is { } authState)
+				{
+					await Clients.Caller.SendAsync("GameStateChanged",
+						GameFamilies.For(authState.GameType).ProjectFor(authState, playerId).ForWire());
+				}
 			}
 
 			// The chat history lives on the document (not in GameState, so state broadcasts

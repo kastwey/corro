@@ -31,6 +31,7 @@ public class GameRestoreTests
 		var bob = new Player { Id = "bob", Name = "Bob", Token = "star", Position = 11, Money = 1320, Properties = new List<int> { 5 } };
 		return new GameState
 		{
+			ContentId = "saved-match",
 			Players = new List<Player> { alice, bob },
 			CurrentTurn = "bob",
 			HasRolledThisTurn = true,
@@ -98,6 +99,20 @@ public class GameRestoreTests
 		await service.RestoreGameAsync(SavedState());
 
 		await Assert.ThrowsAsync<InvalidOperationException>(() => service.RestoreGameAsync(SavedState()));
+	}
+
+	[Fact]
+	public async Task RestoreGameAsync_refuses_a_snapshot_that_names_no_match_content()
+	{
+		// Every started match is given an id for what it is played with, and no client can read a
+		// state without one. A snapshot saved before that existed is refused, not given a new id.
+		var service = NewService();
+
+		await Assert.ThrowsAsync<InvalidOperationException>(
+			() => service.RestoreGameAsync(SavedState() with { ContentId = null }));
+
+		Assert.False(service.IsGameActive);
+		Assert.Null(service.GameState);
 	}
 
 	[Fact]
