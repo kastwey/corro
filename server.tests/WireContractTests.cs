@@ -33,6 +33,8 @@ public class WireContractTests
 		{ nameof(AuctionState), "AuctionState" },
 		{ nameof(PendingPurchase), "PendingPurchase" },
 		{ nameof(DebtState), "DebtState" },
+		{ nameof(SquareState), "SquareState" },
+		{ nameof(MatchContentMessage), "MatchContentMessage" },
 	};
 
 	/// <summary>
@@ -50,11 +52,11 @@ public class WireContractTests
 		["GameState.consecutiveDoubles"] = "speeding counter; the client only needs mustRollAgain",
 		["GameState.packageCards"] = "the draw piles' catalog; PropertyFamily.ProjectFor removes it, a drawn card arrives via CardDrawn",
 		["GameState.packageDecks"] = "deck ORDER is hidden information; PropertyFamily.ProjectFor removes it",
+		["GameState.squareStates"] = "sent, but declared on WireGameState: it is folded back into squares before anything reads a GameState",
 		["Player.isBot"] = "the engine treats a bot as any player; only the lobby distinguishes seats",
 		["Player.lapsCompleted"] = "feeds first-lap rules server-side; nothing is rendered from it",
 		["Player.seatId"] = "the race view reads seats from race.seats, not from the player",
 		["Player.status"] = "drives turn rotation; the client shows isBankrupt / finishPlace instead",
-		["Square.players"] = "who stands here is derived from each player's own position",
 	};
 
 	private static string ModelsSource()
@@ -112,12 +114,13 @@ public class WireContractTests
 
 	/// <summary>
 	/// The wire names a type actually serializes: public instance properties minus those marked
-	/// <see cref="JsonIgnoreAttribute"/>. Reflecting over CLR properties alone would count a
-	/// computed convenience the server deliberately keeps off the wire.
+	/// <see cref="JsonIgnoreAttribute"/> outright. Reflecting over CLR properties alone would count
+	/// a computed convenience the server deliberately keeps off the wire. A property that is only
+	/// left out while it holds its default is still a wire field.
 	/// </summary>
 	private static IEnumerable<string> WireFields(Type type)
 		=> type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-			.Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is null)
+			.Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always })
 			.Select(p => Wire(p.Name));
 
 	private static Type WireType(string serverType)

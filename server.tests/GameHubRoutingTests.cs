@@ -161,6 +161,7 @@ public class GameHubRoutingTests
 		state.CurrentTurn = "a";
 		state.HasRolledThisTurn = true; // ending a turn requires it, and the decline is reached that way
 		state.PendingPurchase = new PendingPurchase { PlayerId = "a", SquareIndex = 1, SquareName = "Baltic", Price = 100 };
+		state.ContentId = "saved-match";
 		await service.RestoreGameAsync(state);
 		service.ConfigureSettings(new GameSettings { AuctionOnDecline = true });
 

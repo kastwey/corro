@@ -38,11 +38,15 @@ You are in a match-and-discard game, focused on a card in your hand, and you pre
 **Server — send state, hiding secrets**
 8. The service flushes the personalized announcement batch, then the Hub raises "state
    changed". `GameStateFanout` computes, **per connection**, that player's `ProjectFor`
-   view (your hand stays; rivals' hands and the pile become counts) and sends each socket
-   its own view.
+   view (your hand stays; rivals' hands and the pile become counts), takes the match content
+   out of it (`ForWire()` — the deck catalogue and rules were sent once, see
+   [server.md](server.md#match-content--told-once-not-with-every-move)) and sends each
+   socket its own view.
 
 **Client — render and speak**
-9. The announcement batch is rendered by i18next into the player's language and sent to a
+9. The state arrives without the match's content, which was sent once at the start; the
+   client completes it first (see [client.md](client.md#receiving-info-state-in)). Then the
+   announcement batch is rendered by i18next into the player's language and sent to a
    visual toast and **ARIA live region**, while `soundEvents` fires the matching earcon. If
    the paired state changes the local hand, that live write also arms a brief hand-update
    lead.
@@ -142,7 +146,8 @@ Bots are outside the engine:
 ## 7. Reconnect / server restart
 
 A connection that drops is retried at once and then every two seconds, for as long as the page is
-open (`reconnectPolicy` in `gameClient.ts`), and each success re-joins the table by itself. A
+open (`reconnectPolicy` in `gameClient.ts`), and each success re-joins the table by itself: the
+fresh state names the content the page still holds, so no content is sent again. A
 connection that dies without closing is noticed after 15 seconds of silence; the server pings every
 5. An action caught in between is never sent again on its own: the player is told it may not have
 arrived.
@@ -155,5 +160,6 @@ After a server restart:
    no replay — and re-attaches the package's rules. Play resumes exactly where it was,
    including any pending pause.
 3. A player rejoins with a re-entry code and receives *their* projection of the restored
-   state. `CardFamilyPersistenceTests` guards that a card game's hidden-info state
-   survives this round-trip unchanged.
+   state, without the match content: a client that does not hold the content the state
+   names asks for it with `GetMatchContent()`. `CardFamilyPersistenceTests` guards that a
+   card game's hidden-info state survives this round-trip unchanged.

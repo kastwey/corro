@@ -131,6 +131,9 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 		});
 
 		_gameState = game.State;
+		// A new id for every match, rematches included: it is what tells a client that the content
+		// it holds belongs to another match.
+		_gameState.ContentId = Guid.NewGuid().ToString("N");
 		_familyRuntime = game.Runtime;
 		if (game.Settings is { } familySettings)
 		{
@@ -186,6 +189,12 @@ public class GameService : IGameService, IGamePresenter, IDisposable
 		}
 
 		ArgumentNullException.ThrowIfNull(savedState);
+		if (string.IsNullOrEmpty(savedState.ContentId))
+		{
+			// Every match is given one when it starts. A snapshot without it could be played, but no
+			// client could ever be told what it is played with.
+			throw new InvalidOperationException("The saved state names no match content");
+		}
 
 		_gameState = savedState;
 		_gameHelper = new GameStateHelper(_gameState);

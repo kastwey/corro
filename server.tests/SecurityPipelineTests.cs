@@ -120,6 +120,9 @@ public class SecurityPipelineTests
 	[InlineData(nameof(GameHub.SendChatMessage), RateClass.Messages)]
 	[InlineData(nameof(GameHub.SendDirectMessage), RateClass.Messages)]
 	[InlineData(nameof(GameHub.ExecuteCommand), RateClass.General)]
+	// The biggest answer the hub gives, and a client asks for it once per match at most. It needs a
+	// proved seat, so it guesses at nothing and is no lookup: the connection's own budget is its limit.
+	[InlineData(nameof(GameHub.GetMatchContent), RateClass.General)]
 	public void Each_hub_call_is_charged_to_the_right_allowance(string method, RateClass expected)
 		=> Assert.Equal(expected, HubRateLimitFilter.ClassOf(method));
 
@@ -170,6 +173,34 @@ public class SecurityPipelineTests
 			async () => await filter.InvokeMethodAsync(Call(hub, nameof(ProbeHub.Ask)), Next));
 		Assert.Equal(HubRateLimitFilter.RefusalCode, refused.Message);
 		Assert.Equal(2, ran);
+	}
+
+	[Fact]
+	public async Task Asking_for_the_match_content_over_and_over_is_refused_to_the_caller_that_awaits_it()
+	{
+		// Up to a hundred kilobytes an answer: a connection that keeps asking runs out of its own
+		// budget, and the client that awaits the answer reads the refusal from the failed call
+		// instead of taking "no answer" for "no match".
+		var limiter = Limiter(new ManualClock(), options => options.Connection = new RateRule { Burst = 1, PerMinute = 1 });
+		var filter = new HubRateLimitFilter(limiter, Microsoft.Extensions.Logging.Abstractions.NullLogger<HubRateLimitFilter>.Instance);
+		var clients = new Doubles.FakeClients();
+		var hub = new ProbeHub { Clients = clients, Context = new Doubles.FakeCallerContext("c1") };
+		var call = new Microsoft.AspNetCore.SignalR.HubInvocationContext(hub.Context, NoServices.Instance, hub,
+			typeof(GameHub).GetMethod(nameof(GameHub.GetMatchContent))!, Array.Empty<object?>());
+		var ran = 0;
+		ValueTask<object?> Next(Microsoft.AspNetCore.SignalR.HubInvocationContext _)
+		{
+			ran++;
+			return ValueTask.FromResult<object?>(null);
+		}
+
+		await filter.InvokeMethodAsync(call, Next);
+		var refused = await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(
+			async () => await filter.InvokeMethodAsync(call, Next));
+
+		Assert.Equal(HubRateLimitFilter.RefusalCode, refused.Message);
+		Assert.Equal(1, ran);
+		Assert.Null(clients.Caller.LastError());
 	}
 
 	// ── Addresses ────────────────────────────────────────────────────────────

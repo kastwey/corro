@@ -176,6 +176,7 @@ public class ChessClockTests
 	{
 		var context = ShortOfTime(-3_600_000);
 		var service = new GameService(new CorroRulebook(), new AuctionRulebook());
+		context.GameState.ContentId = "saved-match";
 		await service.RestoreGameAsync(context.GameState);
 		Assert.InRange(ChessClock.RemainingMs(service.GameState!.Chess!, white: true, DateTime.UtcNow), 8_000, 10_000);
 	}

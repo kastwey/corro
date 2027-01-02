@@ -12,7 +12,6 @@ function buildContext(myPlayerId: string) {
 		myPlayerId,
 		announce: () => {},
 		emit: (event, data) => { emitted.push({ event, data }); },
-		updateGameState: () => {},
 		armForMove: () => { armed++; },
 	};
 	return { context, emitted, get armed() { return armed; } };
@@ -79,7 +78,6 @@ test('the deferred turn refresh emits the CURRENT game state, not the one captur
 		emit: (event: string, data?: unknown) => {
 			if (event === 'gameStateUpdated') emittedStates.push(data as GameState);
 		},
-		updateGameState: () => {},
 		armForMove: () => {},
 	};
 

@@ -163,7 +163,6 @@ function ctx(myPlayerId: string | null, captured: { event: string; data: any }[]
 		myPlayerId,
 		announce: () => {},
 		emit: (event, data) => captured.push({ event, data }),
-		updateGameState: () => {},
 		armForMove: () => {}
 	};
 }

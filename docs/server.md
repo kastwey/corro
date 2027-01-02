@@ -34,7 +34,7 @@ client → SignalR hub → CommandDispatcher → ICommandHandler → rulebook �
    `PLAYER_NOT_FOUND`) so the handler is left with "delegate to the flow, shape the response".
 
 At command completion, `GameService` flushes the ordered `GameEvents` batch before the Hub
-sends `GameStateChanged`. A handler cannot push an ordinary full-state snapshot through
+sends `GameStateChanged`. A handler cannot push an ordinary state snapshot through
 `IGamePresenter`; the only mid-command state path is `CheckpointTurnSegmentAsync`, which
 itself flushes that segment's events first. This structural rule keeps every family on the
 same narration-before-repaint contract.
@@ -102,6 +102,39 @@ Because this is the highest-stakes code (a bug leaks secrets), each family's pro
 written and tested on its own — see [game-families.md](game-families.md) for why they are
 *not* merged into one generic projector.
 
+## Match content — told once, not with every move
+
+Most of a `GameState` never changes while a match runs: the board, the card catalogue with
+its art, the rules in effect, the package's names and tokens. That is the match's
+**content** (`MatchContent`, `server/Models/MatchContent.cs`), and it used to be resent
+with every state — over 100 KB per move on the largest deck. The server still holds one
+complete `GameState` in memory, so no rulebook, family or bot knows about the split; it
+exists only where a state is serialised.
+
+- **`MatchContentSplit.ForWire()`** is the last step before a state leaves the server, after
+  `ProjectFor`: it takes every content member out and, for a board with squares, adds
+  `squareStates` — only the squares something has happened to (owner, buildings, mortgage),
+  by position. The three places that send a state (`GameSessionRegistry.SendStateToClientsAsync`,
+  `GameStateFanout`, the rejoin in `JoinGameWithAuth`) all go through it. A bot's view is the
+  projection alone and keeps everything.
+- Every state carries **`contentId`**, minted when the match starts
+  (`GameService.InitializeFromDefinitionAsync`). It is a fresh id, never a hash: a rematch
+  differs in language, house rules and shuffles, and must never be read with the last
+  match's content. A saved state without one is not restored (`GAME_RESTORE_FAILED`).
+- The content reaches a seat in two ways. **Pushed**: `MatchContent` to the game group when
+  the match starts, immediately before its first `GameStateChanged`. **Pulled**: the hub
+  method `GetMatchContent()`, which a client calls when a state names content it does not
+  hold — a page loaded mid-match, a seat claimed on another device, a missed start. It takes
+  no game id, answers only a connection that proved a seat, and answers `null` when no match
+  is running. Nothing is pushed on a rejoin, so a reconnect with the content already held
+  costs no content bytes.
+- Content is the same for every seat and is never projected. The four members that are
+  content but secret (`PackageCards`, `TriviaDeck`, `ForbiddenDeck`, `CategoryDeck`) are
+  not part of `MatchContent`; each family's `ProjectFor` removes its own.
+- `MatchContentTests` classifies every `GameState` member by reflection, so a new one cannot
+  be resent on every move, or left out, by accident; it also serialises every package on
+  disk and plays real matches with bots to prove the content never changes mid-match.
+
 ## Leaving a game
 
 Leaving the game runs the shared bankruptcy/retirement flow, which speaks a
@@ -138,8 +171,10 @@ Three rules of that flow hold for every family:
   creation; any game still active in this process is skipped. The same pass removes uploaded
   blobs that have themselves been unreferenced for 30 days, including abandoned uploads and
   retries after transient Blob Storage failures.
-- `GameDocument.Sanitized()` projects the embedded snapshot to the public view before it
-  rides in a lobby payload — the same "never leak secrets" discipline as the live wire.
+- `GameDocument.Sanitized()` is the copy that rides in a lobby payload. It carries no
+  running match at all (a seat is sent that as `GameStateChanged`, projected for it), and
+  the last match as its public view without the match content — the same "never leak
+  secrets" discipline as the live wire.
 - **A lookup that crosses partitions never reads a whole document.** Each game is its own
   partition, so finding a table by invite code, by re-entry code, by the account seated at it
   or by who it invited is a cross-partition query, and a game document carries the running

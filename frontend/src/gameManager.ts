@@ -1,10 +1,11 @@
 // gameManager.ts - Server-authoritative state manager
+import { parseHubErrorCode } from './lobby/ui.js';
 import { gameClient } from './gameClient.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import type { AnnounceFn } from './announcer.js';
 import { commitAnnouncerBeforeState } from './announcer.js';
 import type { CardDrawnNotification } from './models.js';
-import type { CategoriesEntry, CategoriesRuling, GameCommand, GameState, Player, Square, CommandResponse, PropertyMortgagedResponse, BuildingsSoldResponse, BuildingBuiltResponse, TradeSideDto } from './models.js';
+import type { CategoriesEntry, CategoriesRuling, GameCommand, GameState, Player, WireGameState, Square, CommandResponse, PropertyMortgagedResponse, BuildingsSoldResponse, BuildingBuiltResponse, TradeSideDto } from './models.js';
 import { translateServerErrorSync, i18nBinder } from './i18nBinder.js';
 import { touchWording } from './browserCapabilities.js';
 import { resolveSquareName } from './localizeSquare.js';
@@ -12,6 +13,7 @@ import { GameSessionStore, reconcileRejoinCode } from './sessionUtils.js';
 import { createCommandRegistry, createAnnouncement } from './commands/registry.js';
 import type { CommandContext } from './commands/registry.js';
 import { TurnSequencer } from './turnSequencer.js';
+import { MatchContentCache } from './matchContent.js';
 import { localHandChanged, localHandLostCard } from './cardHandState.js';
 
 export interface AuctionStartedData {
@@ -171,10 +173,17 @@ export class GameManager {
 	// compound move's segments to the hop. Defaults to "never animating" (apply at once).
 	private animationProbe: () => boolean = () => false;
 
+	// The content of the match being played (boards, decks, rules, static squares). The server
+	// sends it once per match; every state is completed from it before anything downstream sees it.
+	private readonly matchContent = new MatchContentCache();
+
 	// Serializes a compound move's segments to token-hop completion: each segment's
 	// announcements + state play, the
 	// hop runs, then the next segment follows. A single-segment action plays immediately.
 	private readonly turnSequencer = new TurnSequencer({
+		// The usual case composes at once, in the same task. Only a state whose content this client
+		// does not hold (a page opened mid-match, a start message missed) waits for a fetch.
+		resolveState: (wire) => this.matchContent.compose(wire) ?? this.fetchContentFor(wire),
 		deliverEvents: (events) => {
 			// My OWN action's story must WIN over the focus-change reading the screen
 			// reader does when the played card leaves the hand (live-play: hearing the
@@ -233,11 +242,7 @@ export class GameManager {
 			this.announce?.(createAnnouncement('game.connection_error', { message: error.message }));
 		});
 
-		gameClient.on('gameCreated', (response: any) => {
-			if (response.gameState) {
-				this.GameState = response.gameState;
-				this.emit('gameStateUpdated', response.gameState);
-			}
+		gameClient.on('gameCreated', (response) => {
 			this.announce?.(createAnnouncement('game.game_created', { gameId: response.gameId }));
 		});
 
@@ -260,18 +265,17 @@ export class GameManager {
 			// the reconnection transition) — a second line here just echoed it.
 		});
 
-		gameClient.on('gameStarted', (response: any) => {
-			if (response.gameState) {
-				this.GameState = response.gameState;
-				this.emit('gameStateUpdated', response.gameState);
-			}
+		gameClient.on('gameStarted', () => {
 			this.announce?.(createAnnouncement('game.game_has_started', {}));
 		});
 
-		gameClient.on('gameStateChanged', (gameState: GameState) => {
-			if (!gameState.squares?.length) {
-				console.warn('GameState received without squares from server');
-			}
+		// Sent once when a match starts, right before its first state, so that state composes
+		// without a round trip. A rematch's content simply replaces the last match's.
+		gameClient.on('matchContent', (message) => {
+			this.matchContent.store(message);
+		});
+
+		gameClient.on('gameStateChanged', (gameState) => {
 			// Route through the sequencer: it closes the current segment (pairing this state
 			// with the events buffered since the last one) and applies it once the previous
 			// segment's token hop has settled. A single-segment action applies immediately.
@@ -319,6 +323,28 @@ export class GameManager {
 	}
 
 	/**
+	 * A state arrived naming content this client does not hold: ask for the running match's.
+	 * Null drops the state — the answer is another match's content (a rematch began; its own
+	 * state follows and now composes), or there is no answer (the match is over, or the
+	 * connection went: the table message or the re-join says where this player is).
+	 */
+	private async fetchContentFor(wire: WireGameState): Promise<GameState | null> {
+		try {
+			const message = await gameClient.getMatchContent();
+			if (!message) return null;
+			this.matchContent.store(message);
+			return this.matchContent.compose(wire);
+		} catch (error) {
+			// A connection that went takes its pending calls with it, and the re-join brings a
+			// fresh state. A call the hub REFUSED (it answers with a code) brings nothing: say so, or the
+			// board would sit on its loading message with no word of why.
+			const refusal = parseHubErrorCode(error);
+			if (refusal) this.reportServerError(refusal);
+			return null;
+		}
+	}
+
+	/**
 	 * Creates the context object for command handlers
 	 */
 	private createCommandContext(): CommandContext {
@@ -336,7 +362,6 @@ export class GameManager {
 			myPlayerId: this.myPlayerId,
 			announce: (event) => this.announce?.(event),
 			emit: (event, data) => this.emit(event as keyof GameManagerEvents, data),
-			updateGameState: (state) => { this.GameState = state; },
 			armForMove: () => this.armForMove()
 		};
 	}

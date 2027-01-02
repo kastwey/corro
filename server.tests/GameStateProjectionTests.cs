@@ -84,10 +84,35 @@ public class GameStateProjectionTests
 	}
 
 	[Fact]
-	public void Sanitized_documents_keep_an_open_familys_state_untouched()
+	public void A_hiding_familys_projections_are_sent_without_the_match_content()
+	{
+		// Taking the content out is the step after the projection, and leaves what the projection
+		// decided alone: each seat still gets the view made for it.
+		var state = TestFixtures.NewState(new[] { TestFixtures.NewPlayer("p1") },
+			squares: new List<Square> { new() { Id = 0, Name = "Go" }, new() { Id = 1, Name = "Baltic", OwnerId = "p1" } });
+		state.ContentId = "match-1";
+		state.CenterBrand = "CORRO";
+
+		var send = Assert.Single(GameStateFanout.PlanPerPlayer(state, GameFamilies.For("property"), _ => new[] { "c1" })!);
+
+		Assert.Equal("match-1", send.State.ContentId);
+		Assert.Null(send.State.CenterBrand);
+		Assert.Null(send.State.Squares);
+		Assert.Equal(new[] { new SquareState(1, "p1", 0, 0, false) }, send.State.SquareStates);
+		Assert.Same(state.Players, send.State.Players);
+		// The state the server plays with is not the one that was sent.
+		Assert.Equal("CORRO", state.CenterBrand);
+		Assert.Equal(2, state.Squares.Count);
+		Assert.Null(state.SquareStates);
+	}
+
+	[Fact]
+	public void Sanitized_documents_carry_no_running_match_and_the_public_view_of_the_last_one()
 	{
 		var state = TestFixtures.NewState(new[] { TestFixtures.NewPlayer("p1") });
 		state.GameType = "race";
+		state.ContentId = "match-1";
+		state.CenterBrand = "CORRO";
 		var doc = new GameDocument
 		{
 			Id = "g1",
@@ -96,6 +121,7 @@ public class GameStateProjectionTests
 			HostId = "p1",
 			InviteCode = "123456",
 			GameState = state,
+			LastMatch = state,
 			Players = new List<LobbyPlayer>
 			{
 				new() { Id = "p1", Name = "Ana", Token = "disc", PlayerSecretId = "secret", RejoinCode = "ABCDEFGH" },
@@ -104,11 +130,18 @@ public class GameStateProjectionTests
 
 		var safe = doc.Sanitized();
 
-		// Credentials always go; the embedded snapshot passes through IDENTICAL for a family
-		// without hidden information (the public projection is the state itself).
+		// Credentials always go, and so does the running match: a seat is sent that as
+		// GameStateChanged, projected for it, never inside a document the whole table receives.
 		Assert.Equal("", safe.Players[0].PlayerSecretId);
 		Assert.Null(safe.Players[0].RejoinCode);
-		Assert.Same(state, safe.GameState);
+		Assert.Null(safe.GameState);
+		// The last match keeps its result and names its content without carrying it.
+		Assert.Equal("match-1", safe.LastMatch!.ContentId);
+		Assert.Equal("p1", safe.LastMatch.CurrentTurn);
+		Assert.Null(safe.LastMatch.CenterBrand);
+		// The stored document still holds both, whole.
+		Assert.Same(state, doc.GameState);
+		Assert.Equal("CORRO", doc.LastMatch!.CenterBrand);
 	}
 
 	/// <summary>A family that hides information: the projection marks who it was made for, so

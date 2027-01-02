@@ -53,6 +53,23 @@ public partial class GameHub
 	}
 
 	/// <summary>
+	/// What the caller's match is played with (<see cref="MatchContent"/>). A client asks when a
+	/// state names content it does not hold: a page loaded mid-match, a seat claimed on another
+	/// device, a start it was not connected for. It takes no game id — the answer is for the table
+	/// this connection proved its seat at, and null for a connection that proved none or a table
+	/// with no match running.
+	/// </summary>
+	public Task<MatchContentMessage?> GetMatchContent()
+	{
+		var message = IsConnectionAuthenticated(out _, out var gameId)
+			&& _registry.TryGetService(gameId!, out var gameService)
+			&& gameService.GameState is { } state
+				? MatchContentSplit.MessageFor(state)
+				: null;
+		return Task.FromResult(message);
+	}
+
+	/// <summary>
 	/// Dispatch one already-authorised command and do everything that must follow it: route the
 	/// response, flush the authoritative snapshot, open an auction the command started, and retire
 	/// the match if it ended. Extracted so a command the SERVER raises on a player's behalf — a

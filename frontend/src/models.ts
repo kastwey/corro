@@ -942,6 +942,8 @@ export interface RoundBreakRow {
 export interface GameState {
   /** Game family ("property" | "race"); absent means property (the original family). */
   gameType?: string;
+  /** Names the match's content (see MatchContent): minted per match, so a rematch never reuses it. */
+  contentId: string;
   /** Public platform state: players may opt in to the voice room while true. */
   voiceChatEnabled?: boolean;
   /** The results of the last round, while nobody plays: see roundBreak.ts. */
@@ -1047,6 +1049,49 @@ export interface GameState {
   finalStandings?: MatchStandings | null;
 }
 
+/**
+ * The members of a GameState that never change during a match: boards, deck catalogues, rules in
+ * effect, the package's identity and the static part of the squares. The server sends them ONCE
+ * per match (MatchContent) instead of with every state; matchContent.ts puts them back.
+ */
+export const MATCH_CONTENT_KEYS = [
+  'raceBoard', 'trackBoard', 'triviaBoard',
+  'journeyDeck', 'assemblyDeck', 'draftDeck', 'sheddingDeck', 'explodingDeck',
+  'raceRules', 'trackRules', 'triviaRules', 'forbiddenRules', 'categoriesRules', 'journeyRules',
+  'assemblyRules', 'draftRules', 'sheddingRules', 'explodingRules', 'chessRules',
+  'settings',
+  'decks', 'boardName', 'centerBrand', 'tokens', 'groups', 'currency', 'terminology', 'building',
+  'walkToHolding',
+  'squares',
+] as const satisfies readonly (keyof GameState)[];
+
+/** A match's content. `squares` carries every square with nobody owning or building on it. */
+export type MatchContent = Pick<GameState, typeof MATCH_CONTENT_KEYS[number]>;
+
+/** The content of a match as it travels: pushed at match start, pulled by whoever missed that. */
+export interface MatchContentMessage {
+  contentId: string;
+  content: MatchContent;
+}
+
+/** What has happened to one square during the match. `index` is its position in `squares`. */
+export interface SquareState {
+  index: number;
+  ownerId?: string | null;
+  smallBuildings: number;
+  bigBuildings: number;
+  mortgaged: boolean;
+}
+
+/**
+ * A state as the server sends it: no content, and the squares reduced to the ones something has
+ * happened to (any square not listed is unowned, unbuilt and unmortgaged). Only code that runs
+ * BEFORE the content is put back handles this shape; everything else reads a GameState.
+ */
+export type WireGameState = Omit<GameState, typeof MATCH_CONTENT_KEYS[number]> & {
+  squareStates?: SquareState[] | null;
+};
+
 /** The final table of a finished match: one row per side, in the family's own measure. */
 export interface MatchStandings {
   /** i18n key naming the measure ("game.end_measure_points"), resolved in each player's language. */
@@ -1100,7 +1145,7 @@ export interface GameInfo {
   /** The host's chosen house-rule values for the next match (ruleId -> value). */
   ruleValues?: Record<string, boolean | number | string> | null;
   /** The match that just finished, kept while the table rests so its result outlives it. */
-  lastMatch?: GameState | null;
+  lastMatch?: WireGameState | null;
   /** How many matches this table has finished. */
   matchesPlayed?: number;
   /** The board's player tokens (id + SVG + name key); absent => the joiner uses the 8 built-ins. */
@@ -1309,7 +1354,6 @@ export interface StartGameRequest {
 export interface StartGameResponse {
   gameId: string;
   game: GameInfo;
-  gameState?: GameState;
 }
 
 // === SAVED GAMES (lobby "your games" list) ===
