@@ -98,20 +98,20 @@ public class GameControllerReadTests
 	private sealed class FakeRepository(GameDocument? game, bool failOnRead = false) : IGameRepository
 	{
 	/// <summary>Nothing invites anybody in this stub; the tests that care use their own.</summary>
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 
 		public Task<GameDocument?> LoadGameAsync(string gameId)
 			=> failOnRead ? throw new InvalidOperationException("The repository must not be read") : Task.FromResult(game);
-		public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult(game);
-		public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<GameDocument?>(null);
-		public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
-			=> Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<TableSummary?>(null);
+		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
+		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
+			=> Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 			=> Task.FromResult(0);
 		public Task<bool> DeleteGameAsync(string gameId) => throw new NotImplementedException();
-		public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+		public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
 		{
 			await Task.CompletedTask;
 			yield break;

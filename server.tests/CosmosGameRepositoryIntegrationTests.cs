@@ -122,16 +122,16 @@ public class CosmosGameRepositoryIntegrationTests
 			await repo.CreateGameAsync(NewGame(oldId, cutoff.AddDays(-1), oldBlob));
 			await repo.CreateGameAsync(NewGame(freshId, cutoff, freshBlob));
 
-			var candidates = new List<GameDocument>();
-			await foreach (var game in repo.GetGamesLastUpdatedBeforeAsync(cutoff, maxCount: 100))
+			var candidates = new List<string>();
+			await foreach (var gameId in repo.GetGameIdsLastUpdatedBeforeAsync(cutoff, maxCount: 100))
 			{
-				if (game.GameId.StartsWith(prefix, StringComparison.Ordinal))
+				if (gameId.StartsWith(prefix, StringComparison.Ordinal))
 				{
-					candidates.Add(game);
+					candidates.Add(gameId);
 				}
 			}
 
-			Assert.Equal(new[] { oldId }, candidates.Select(game => game.GameId));
+			Assert.Equal(new[] { oldId }, candidates);
 			Assert.True(await repo.HasPackageReferenceAsync(packageToken: null, oldBlob));
 			var references = await repo.GetReferencedPackageBlobKeysAsync();
 			Assert.Contains(oldBlob, references);
@@ -141,6 +141,232 @@ public class CosmosGameRepositoryIntegrationTests
 		{
 			await repo.DeleteGameAsync(oldId);
 			await repo.DeleteGameAsync(freshId);
+		}
+	}
+
+	// ── the lobby's lookups: projected, never whole documents ────────────────
+	//
+	// Each one runs against the emulator with a table that carries a heavy match, chat and deck
+	// memory, and must answer exactly what the in-memory repository answers for the same table
+	// (TableSummaryTests.AssertSummarises), so a field left out of the projection fails here.
+
+	private static string Unique() => Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+	[CosmosFact]
+	public async Task An_invite_code_finds_the_summary_of_its_table()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var invite = "I" + Unique();
+		var stored = await repo.CreateGameAsync(TableSummaryTests.HeavyTable(gameId, inviteCode: invite));
+		try
+		{
+			TableSummaryTests.AssertSummarises(stored, await repo.GetByInviteCodeAsync(invite));
+			Assert.Null(await repo.GetByInviteCodeAsync("NOPE" + Unique()));
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task A_waiting_table_summarises_with_no_match_seats()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var invite = "I" + Unique();
+		var stored = await repo.CreateGameAsync(TableSummaryTests.HeavyTable(gameId, inviteCode: invite) with
+		{
+			Status = GameStatus.WaitingForPlayers,
+			GameState = null,
+			LastMatch = null,
+			RuleValues = null,
+			TeamCount = null,
+			Invitations = new(),
+			JoinRequests = new(),
+		});
+		try
+		{
+			var found = await repo.GetByInviteCodeAsync(invite);
+
+			TableSummaryTests.AssertSummarises(stored, found);
+			Assert.False(found!.MatchRunning);
+			Assert.Empty(found.MatchSeats);
+			Assert.True(found.HasRoom);
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task A_rejoin_code_finds_its_table_and_names_the_seat_it_opens()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var hostCode = "H" + Unique();
+		var guestCode = "G" + Unique();
+		var stored = await repo.CreateGameAsync(TableSummaryTests.HeavyTable(
+			gameId, inviteCode: "I" + Unique(), hostRejoinCode: hostCode, guestRejoinCode: guestCode));
+		try
+		{
+			var host = await repo.GetByRejoinCodeAsync(hostCode);
+			var guest = await repo.GetByRejoinCodeAsync(guestCode);
+
+			TableSummaryTests.AssertSummarises(stored, host?.Table);
+			Assert.Equal("host", host!.PlayerId);
+			TableSummaryTests.AssertSummarises(stored, guest?.Table);
+			Assert.Equal("p2", guest!.PlayerId);
+			Assert.Null(await repo.GetByRejoinCodeAsync("NOPE" + Unique()));
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task An_account_lists_the_tables_it_sits_at_latest_first_and_capped()
+	{
+		var repo = await NewRepositoryAsync();
+		var user = "user-" + Unique();
+		var oldId = "itest-old-" + Unique();
+		var newId = "itest-new-" + Unique();
+		var otherId = "itest-other-" + Unique();
+		var day = new DateTime(2026, 5, 2, 10, 0, 0, DateTimeKind.Utc);
+		try
+		{
+			var older = await repo.CreateGameAsync(TableSummaryTests.HeavyTable(oldId, hostUserId: user, lastUpdated: day));
+			var newer = await repo.CreateGameAsync(TableSummaryTests.HeavyTable(newId, hostUserId: user, lastUpdated: day.AddDays(1)));
+			await repo.CreateGameAsync(TableSummaryTests.HeavyTable(otherId, hostUserId: "user-" + Unique(), lastUpdated: day.AddDays(2)));
+
+			var all = await repo.GetGamesForUserAsync(user, 10);
+			var capped = await repo.GetGamesForUserAsync(user, 1);
+
+			Assert.Equal(new[] { newId, oldId }, all.Select(table => table.GameId));
+			TableSummaryTests.AssertSummarises(newer, all[0]);
+			TableSummaryTests.AssertSummarises(older, all[1]);
+			Assert.Equal(newId, Assert.Single(capped).GameId);
+			Assert.Empty(await repo.GetGamesForUserAsync("user-" + Unique(), 10));
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(oldId);
+			await repo.DeleteGameAsync(newId);
+			await repo.DeleteGameAsync(otherId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task An_account_holding_two_seats_at_a_table_lists_it_once()
+	{
+		var repo = await NewRepositoryAsync();
+		var user = "user-" + Unique();
+		var gameId = "itest-" + Unique();
+		var table = TableSummaryTests.HeavyTable(gameId, hostUserId: user);
+		await repo.CreateGameAsync(table with
+		{
+			Players = table.Players.Select(player => player with { UserId = user }).ToList(),
+		});
+		try
+		{
+			Assert.Equal(gameId, Assert.Single(await repo.GetGamesForUserAsync(user, 10)).GameId);
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task A_table_is_found_by_whom_it_invited_and_by_who_asked_to_join()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var invited = "user-" + Unique();
+		var asking = "user-" + Unique();
+		var seated = "user-" + Unique();
+		var table = TableSummaryTests.HeavyTable(gameId, hostUserId: seated);
+		var stored = await repo.CreateGameAsync(table with
+		{
+			Invitations = table.Invitations.Select(invitation => invitation with { UserId = invited }).ToList(),
+			JoinRequests = table.JoinRequests.Select(request => request with { UserId = asking }).ToList(),
+		});
+		try
+		{
+			TableSummaryTests.AssertSummarises(stored, Assert.Single(await repo.GetTablesInvitingUserAsync(invited, 10)));
+			TableSummaryTests.AssertSummarises(stored, Assert.Single(await repo.GetTablesInvitingUserAsync(asking, 10)));
+			// Sitting at a table is not being asked to it.
+			Assert.Empty(await repo.GetTablesInvitingUserAsync(seated, 10));
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	/// <summary>
+	/// What actually crosses the wire from Cosmos, measured on the raw response rather than on the
+	/// type it is read into: a table weighing hundreds of kilobytes answers a lookup in a few.
+	/// </summary>
+	[CosmosFact]
+	public async Task A_lookup_of_a_heavy_table_brings_back_a_small_payload()
+	{
+		var repo = await NewRepositoryAsync();
+		var gameId = "itest-" + Unique();
+		var stored = await repo.CreateGameAsync(TableSummaryTests.HeavyTable(gameId, inviteCode: "I" + Unique()));
+		try
+		{
+			using var client = Emulators.NewCosmosClient();
+			var container = client.GetContainer("CorroGame", CosmosGameRepository.GamesContainerName);
+			var query = new Microsoft.Azure.Cosmos.QueryDefinition(
+				$"SELECT VALUE {CosmosGameRepository.TableSummaryProjection} FROM c WHERE c.inviteCode = @code")
+				.WithParameter("@code", stored.InviteCode);
+
+			long bytes = 0;
+			using var iterator = container.GetItemQueryStreamIterator(query);
+			while (iterator.HasMoreResults)
+			{
+				using var response = await iterator.ReadNextAsync();
+				response.EnsureSuccessStatusCode();
+				bytes += response.Content.Length;
+			}
+
+			Assert.True(TableSummaryTests.Json(stored).Length > TableSummaryTests.HeavyPayloadBytes);
+			Assert.InRange(bytes, 1, TableSummaryTests.SummaryBudgetBytes);
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
+		}
+	}
+
+	[CosmosFact]
+	public async Task Moving_an_accounts_seats_rewrites_whole_tables_and_loses_nothing()
+	{
+		var repo = await NewRepositoryAsync();
+		var from = "user-" + Unique();
+		var to = "user-" + Unique();
+		var gameId = "itest-" + Unique();
+		await repo.CreateGameAsync(TableSummaryTests.HeavyTable(gameId, hostUserId: from));
+		try
+		{
+			Assert.Equal(1, await repo.ReassignSeatsAsync(from, to));
+
+			var stored = (await repo.LoadGameAsync(gameId))!;
+			Assert.Equal(to, stored.Players[0].UserId);
+			Assert.Equal("secret-ana", stored.Players[0].PlayerSecretId);
+			Assert.NotNull(stored.GameState);
+			Assert.NotNull(stored.LastMatch);
+			Assert.Equal(200, stored.ChatMessages.Count);
+			Assert.Empty(await repo.GetGamesForUserAsync(from, 10));
+			Assert.Equal(gameId, Assert.Single(await repo.GetGamesForUserAsync(to, 10)).GameId);
+		}
+		finally
+		{
+			await repo.DeleteGameAsync(gameId);
 		}
 	}
 }

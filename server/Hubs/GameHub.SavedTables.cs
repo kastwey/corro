@@ -55,7 +55,7 @@ public partial class GameHub
 				continue; // deleted/expired — client prunes it.
 			}
 
-			result.Add(ToSavedGameInfo(game));
+			result.Add(ToSavedGameInfo(TableSummary.Of(game)));
 		}
 
 		return result;
@@ -105,7 +105,7 @@ public partial class GameHub
 	/// one — the ids a browser remembers and the seats an account holds — so both describe a
 	/// table the same way and a change lands on both at once.
 	/// </summary>
-	private SavedGameInfo ToSavedGameInfo(GameDocument game, string? yourPlayerId = null)
+	private SavedGameInfo ToSavedGameInfo(TableSummary game, string? yourPlayerId = null)
 	{
 		var connected = _registry.ConnectedPlayerIds(game.GameId);
 		return new SavedGameInfo

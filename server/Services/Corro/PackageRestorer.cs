@@ -28,9 +28,16 @@ public sealed class PackageRestorer
 	/// null if it isn't a package game / the source can't be found. Idempotent: if the package is still
 	/// staged in this process (e.g. an in-process re-hydration), the existing definition is returned.
 	/// </summary>
-	public async Task<GameDefinition?> ReStageAsync(GameDocument game)
+	public Task<GameDefinition?> ReStageAsync(GameDocument game)
+		=> ReStageAsync(game.GameState?.PackageToken ?? game.PackageToken, game.ShippedBoardId, game.PackageBlobKey);
+
+	/// <summary>The same for a table known only by its lobby summary, which carries exactly the
+	/// three facts re-staging reads.</summary>
+	public Task<GameDefinition?> ReStageAsync(TableSummary table)
+		=> ReStageAsync(table.PackageToken, table.ShippedBoardId, table.PackageBlobKey);
+
+	private async Task<GameDefinition?> ReStageAsync(string? token, string? shippedBoardId, string? packageBlobKey)
 	{
-		var token = game.GameState?.PackageToken ?? game.PackageToken;
 		if (string.IsNullOrEmpty(token))
 		{
 			return null;
@@ -42,11 +49,11 @@ public sealed class PackageRestorer
 			return definition;
 		}
 
-		if (!string.IsNullOrEmpty(game.ShippedBoardId) && _shipped.ResolveDir(game.ShippedBoardId) is { } dir)
+		if (!string.IsNullOrEmpty(shippedBoardId) && _shipped.ResolveDir(shippedBoardId) is { } dir)
 		{
 			definition = await _store.StageFromDirectoryAsync(token, dir);
 		}
-		else if (!string.IsNullOrEmpty(game.PackageBlobKey) && await _blob.GetAsync(game.PackageBlobKey) is { } zip)
+		else if (!string.IsNullOrEmpty(packageBlobKey) && await _blob.GetAsync(packageBlobKey) is { } zip)
 		{
 			await using (zip)
 			{

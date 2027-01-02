@@ -180,9 +180,9 @@ public class GameRetentionCleanupTests
 	private sealed class FakeRepository : IGameRepository
 	{
 	/// <summary>Nothing invites anybody in this stub; the tests that care use their own.</summary>
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 
 		private readonly Dictionary<string, GameDocument> _games;
 		public HashSet<string> ThrowOnDelete { get; } = new();
@@ -203,7 +203,7 @@ public class GameRetentionCleanupTests
 			return Task.FromResult(_games.Remove(gameId));
 		}
 
-		public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(
+		public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(
 			DateTime cutoffUtc,
 			int maxCount,
 			[EnumeratorCancellation] CancellationToken ct = default)
@@ -215,7 +215,7 @@ public class GameRetentionCleanupTests
 				.ToList())
 			{
 				ct.ThrowIfCancellationRequested();
-				yield return game;
+				yield return game.GameId;
 				await Task.Yield();
 			}
 		}
@@ -235,11 +235,10 @@ public class GameRetentionCleanupTests
 				.Cast<string>()
 				.ToHashSet(StringComparer.Ordinal));
 
-		public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode)
-			=> Task.FromResult(_games.Values.FirstOrDefault(game => game.InviteCode == inviteCode));
-		public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<GameDocument?>(null);
-		public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
-			=> Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<TableSummary?>(null);
+		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
+		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
+			=> Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 			=> Task.FromResult(0);
 		public Task<GameDocument> CreateGameAsync(GameDocument game)

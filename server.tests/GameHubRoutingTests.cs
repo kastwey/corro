@@ -1081,13 +1081,13 @@ public class GameHubRoutingTests
 	private sealed class FakeRepository : IGameRepository
 	{
 	/// <summary>Nothing invites anybody in this stub; the tests that care use their own.</summary>
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 
 		public Task<GameDocument?> LoadGameAsync(string gameId) => Task.FromResult<GameDocument?>(null);
 		public Task<bool> DeleteGameAsync(string gameId) => Task.FromResult(true);
-		public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+		public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
 		{
 			await Task.CompletedTask;
 			yield break;
@@ -1096,10 +1096,10 @@ public class GameHubRoutingTests
 			=> Task.FromResult(false);
 		public Task<IReadOnlySet<string>> GetReferencedPackageBlobKeysAsync(CancellationToken ct = default)
 			=> Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
-		public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<GameDocument?>(null);
-		public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<GameDocument?>(null);
-		public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
-			=> Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<TableSummary?>(null);
+		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
+		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
+			=> Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 			=> Task.FromResult(0);
 		public Task<GameDocument> CreateGameAsync(GameDocument game) => Task.FromResult(game);
@@ -1119,16 +1119,16 @@ public class GameHubRoutingTests
 	private sealed class CapturingRepository : IGameRepository
 	{
 	/// <summary>Nothing invites anybody in this stub; the tests that care use their own.</summary>
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 
 		public GameDocument? Created { get; private set; }
 		public void Seed(GameDocument game) => Created = game;
 		public Task<GameDocument?> LoadGameAsync(string gameId)
 			=> Task.FromResult(Created?.GameId == gameId ? Created : null);
 		public Task<bool> DeleteGameAsync(string gameId) => Task.FromResult(true);
-		public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+		public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
 		{
 			await Task.CompletedTask;
 			yield break;
@@ -1137,10 +1137,10 @@ public class GameHubRoutingTests
 			=> Task.FromResult(false);
 		public Task<IReadOnlySet<string>> GetReferencedPackageBlobKeysAsync(CancellationToken ct = default)
 			=> Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
-		public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<GameDocument?>(null);
-		public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<GameDocument?>(null);
-		public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
-			=> Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode) => Task.FromResult<TableSummary?>(null);
+		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
+		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
+			=> Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 			=> Task.FromResult(0);
 		public Task<GameDocument> CreateGameAsync(GameDocument game)

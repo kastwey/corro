@@ -179,7 +179,7 @@ public partial class GameHub
 	/// </summary>
 	public async Task<object> GetGameByInviteCode(string inviteCode)
 	{
-		GameDocument? game;
+		TableSummary? game;
 		try
 		{
 			game = await _gameRepository.GetByInviteCodeAsync(inviteCode);
@@ -211,8 +211,8 @@ public partial class GameHub
 	public async Task<object> ResolveJoinCode(string code)
 	{
 		code = code?.Trim().ToUpperInvariant() ?? "";
-		GameDocument? game;
-		GameDocument? byRejoin;
+		TableSummary? game;
+		RejoinSeat? byRejoin;
 		try
 		{
 			game = await _gameRepository.GetByInviteCodeAsync(code);
@@ -234,18 +234,19 @@ public partial class GameHub
 			throw new HubException("GAME_NOT_FOUND");
 		}
 
-		var seat = byRejoin.Players.First(p => p.RejoinCode == code);
+		var table = byRejoin.Table;
+		var seat = table.Players.First(p => p.Id == byRejoin.PlayerId);
 		return new
 		{
 			kind = "seat",
-			gameId = byRejoin.GameId,
-			board = byRejoin.Board,
-			status = byRejoin.Status,
+			gameId = table.GameId,
+			board = table.Board,
+			status = table.Status,
 			playerName = seat.Name,
-			token = byRejoin.TokenOf(seat),
+			token = table.TokenOf(seat),
 			isHost = seat.IsHost,
-			connected = _registry.ConnectedPlayerIds(byRejoin.GameId).Contains(seat.Id),
-			gameOver = byRejoin.Status is GameStatus.Completed or GameStatus.Abandoned,
+			connected = _registry.ConnectedPlayerIds(table.GameId).Contains(seat.Id),
+			gameOver = table.Status is GameStatus.Completed or GameStatus.Abandoned,
 		};
 	}
 
@@ -406,7 +407,7 @@ public partial class GameHub
 
 	/// <summary>The joinable-game projection shared by the code paths: board, tokens, race
 	/// seats and the players WITHOUT any credentials.</summary>
-	private async Task<object> BuildJoinableGameInfoAsync(GameDocument game)
+	private async Task<object> BuildJoinableGameInfoAsync(TableSummary game)
 	{
 		// Resolve the package (if any) so a joiner sees the BOARD's own tokens in the lobby selector,
 		// not the built-in set. Re-stage from disk/blob if it isn't already staged on this instance;

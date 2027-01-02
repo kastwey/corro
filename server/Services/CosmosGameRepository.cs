@@ -61,25 +61,49 @@ public class CosmosGameRepository : IGameRepository
 		}
 	}
 
-	public async Task<GameDocument?> GetByInviteCodeAsync(string inviteCode)
+	/// <summary>
+	/// The one projection behind every <see cref="TableSummary"/> this repository returns. A game
+	/// document carries the whole match (and the previous one), the chat and the deck memory; a
+	/// lookup that crosses every partition must not pull those through the query just to name a
+	/// table, so it selects these fields and nothing else.
+	///
+	/// Seats are projected field by field because a stored seat also holds its credentials, and
+	/// the match gives up only who plays it and with which token. Adding a member to
+	/// <see cref="TableSummary"/> means adding it here, which the emulator tests check.
+	/// </summary>
+	internal const string TableSummaryProjection =
+		"{"
+		+ "\"gameId\": c.gameId, \"status\": c.status, \"hostId\": c.hostId, "
+		+ "\"inviteCode\": c.inviteCode, \"maxPlayers\": c.maxPlayers, \"board\": c.board, "
+		+ "\"language\": c.language, \"contentLanguages\": c.contentLanguages, "
+		+ "\"packageToken\": c.packageToken, \"gameType\": c.gameType, "
+		+ "\"shippedBoardId\": c.shippedBoardId, \"packageBlobKey\": c.packageBlobKey, "
+		+ "\"teamCount\": c.teamCount, \"ruleValues\": c.ruleValues, \"createdAt\": c.createdAt, "
+		+ "\"players\": ARRAY(SELECT s.id, s.name, s.token, s.seatId, s.isHost, s.isReady, "
+		+ "s.teamIndex, s.userId FROM s IN c.players), "
+		+ "\"invitations\": c.invitations, \"joinRequests\": c.joinRequests, "
+		+ "\"matchRunning\": IS_OBJECT(c.gameState), "
+		+ "\"matchSeats\": ARRAY(SELECT m.id, m.token FROM m IN c.gameState.players)"
+		+ "}";
+
+	public async Task<TableSummary?> GetByInviteCodeAsync(string inviteCode)
 	{
 		try
 		{
-
 			var query = new QueryDefinition(
-				"SELECT * FROM c WHERE c.inviteCode = @inviteCode"
+				$"SELECT VALUE {TableSummaryProjection} FROM c WHERE c.inviteCode = @inviteCode"
 			).WithParameter("@inviteCode", inviteCode);
 
-			var iterator = _container.GetItemQueryIterator<GameDocument>(query);
+			var iterator = _container.GetItemQueryIterator<TableSummary>(query);
 
 			while (iterator.HasMoreResults)
 			{
 				var response = await iterator.ReadNextAsync();
-				var game = response.FirstOrDefault();
-				if (game != null)
+				var table = response.FirstOrDefault();
+				if (table != null)
 				{
-					_logger.LogInformation("Game found by code: {GameId}", game.GameId);
-					return game;
+					_logger.LogInformation("Game found by code: {GameId}", table.GameId);
+					return table;
 				}
 			}
 
@@ -94,24 +118,26 @@ public class CosmosGameRepository : IGameRepository
 		}
 	}
 
-	public async Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode)
+	public async Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode)
 	{
 		try
 		{
 			// The code lives on ONE player inside ONE game: a rare, claim-time query, so a
-			// cross-partition JOIN scan is fine (no index/lookup table to keep in sync).
+			// cross-partition JOIN scan is fine (no index/lookup table to keep in sync). The seat
+			// comes back by its id, so the code itself never has to travel with the table.
 			var query = new QueryDefinition(
-				"SELECT VALUE c FROM c JOIN p IN c.players WHERE p.rejoinCode = @code"
+				$"SELECT {TableSummaryProjection} AS table, p.id AS playerId "
+				+ "FROM c JOIN p IN c.players WHERE p.rejoinCode = @code"
 			).WithParameter("@code", rejoinCode);
 
-			var iterator = _container.GetItemQueryIterator<GameDocument>(query);
+			var iterator = _container.GetItemQueryIterator<RejoinSeat>(query);
 			while (iterator.HasMoreResults)
 			{
 				var response = await iterator.ReadNextAsync();
-				var game = response.FirstOrDefault();
-				if (game != null)
+				var seat = response.FirstOrDefault();
+				if (seat != null)
 				{
-					return game;
+					return seat;
 				}
 			}
 			return null;
@@ -123,40 +149,58 @@ public class CosmosGameRepository : IGameRepository
 		}
 	}
 
-	public async Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(
 		string userId,
 		int maxCount,
 		CancellationToken ct = default)
+		// The same trade as the rejoin-code lookup above: a scan over the seats, cross-partition.
+		// This runs when somebody opens the lobby, not on any hot path, and it keeps ONE source of
+		// truth — a per-account index would be a second place for a table to be listed after it
+		// stopped existing. EXISTS rather than a JOIN, so an account holding two seats at one
+		// table still lists that table once.
+		=> ListTablesAsync(
+			"EXISTS(SELECT VALUE p FROM p IN c.players WHERE p.userId = @userId)",
+			userId, maxCount, "Error listing games for a user", ct);
+
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
+		string userId,
+		int maxCount,
+		CancellationToken ct = default)
+		// One query for both directions: a table that asked this player, and a table this
+		// player asked to be let into. They are answered by different people but they are
+		// found the same way, and two queries would double a cross-partition read for nothing.
+		=> ListTablesAsync(
+			"EXISTS(SELECT VALUE i FROM i IN c.invitations WHERE i.userId = @userId) "
+			+ "OR EXISTS(SELECT VALUE r FROM r IN c.joinRequests WHERE r.userId = @userId)",
+			userId, maxCount, "Error listing the tables inviting a user", ct);
+
+	/// <summary>
+	/// The tables an account is tied to by <paramref name="filter"/>, most recently active first.
+	/// ORDER BY is the point of the query, not decoration: a returning player wants the table they
+	/// were last at, and the lobby caps the list.
+	/// </summary>
+	private async Task<IReadOnlyList<TableSummary>> ListTablesAsync(
+		string filter, string userId, int maxCount, string failure, CancellationToken ct)
 	{
 		try
 		{
-			// Same shape, and the same trade, as the rejoin-code lookup above: a JOIN over the
-			// seats, cross-partition. This runs when somebody opens the lobby, not on any hot path,
-			// and it keeps ONE source of truth — a per-account index would be a second place for a
-			// table to be listed after it stopped existing.
-			//
-			// ORDER BY is the point of the query, not decoration: a returning player wants the
-			// table they were last at, and the lobby caps the list.
 			var query = new QueryDefinition(
-				"SELECT DISTINCT VALUE c FROM c JOIN p IN c.players "
-				+ "WHERE p.userId = @userId ORDER BY c.lastUpdated DESC OFFSET 0 LIMIT @limit")
+				$"SELECT VALUE {TableSummaryProjection} FROM c WHERE {filter} "
+				+ "ORDER BY c.lastUpdated DESC OFFSET 0 LIMIT @limit")
 				.WithParameter("@userId", userId)
 				.WithParameter("@limit", maxCount);
 
-			var games = new List<GameDocument>();
-			var iterator = _container.GetItemQueryIterator<GameDocument>(query);
-			while (iterator.HasMoreResults && games.Count < maxCount)
+			var tables = new List<TableSummary>();
+			var iterator = _container.GetItemQueryIterator<TableSummary>(query);
+			while (iterator.HasMoreResults && tables.Count < maxCount)
 			{
-				foreach (var game in await iterator.ReadNextAsync(ct))
-				{
-					games.Add(game);
-				}
+				tables.AddRange(await iterator.ReadNextAsync(ct));
 			}
-			return games;
+			return tables;
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error listing games for a user");
+			_logger.LogError(ex, "{Failure}", failure);
 			throw;
 		}
 	}
@@ -168,49 +212,19 @@ public class CosmosGameRepository : IGameRepository
 	/// updated here is exactly a document updated anywhere else.
 	///
 	/// Runs once, when two accounts turn out to be one person. A player with hundreds of tables is
-	/// the worst case and it is still one pass.
+	/// the worst case and it is still one pass: the listing names the tables, and each is then
+	/// read whole from its own partition, since this is the one caller that writes it back.
 	/// </summary>
-	public async Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
-		string userId,
-		int maxCount,
-		CancellationToken ct = default)
-	{
-		try
-		{
-			// One query for both directions: a table that asked this player, and a table this
-			// player asked to be let into. They are answered by different people but they are
-			// found the same way, and two queries would double a cross-partition read for nothing.
-			var query = new QueryDefinition(
-				"SELECT VALUE c FROM c WHERE "
-				+ "EXISTS(SELECT VALUE i FROM i IN c.invitations WHERE i.userId = @userId) "
-				+ "OR EXISTS(SELECT VALUE r FROM r IN c.joinRequests WHERE r.userId = @userId) "
-				+ "ORDER BY c.lastUpdated DESC OFFSET 0 LIMIT @limit")
-				.WithParameter("@userId", userId)
-				.WithParameter("@limit", maxCount);
-
-			var games = new List<GameDocument>();
-			var iterator = _container.GetItemQueryIterator<GameDocument>(query);
-			while (iterator.HasMoreResults && games.Count < maxCount)
-			{
-				foreach (var game in await iterator.ReadNextAsync(ct))
-				{
-					games.Add(game);
-				}
-			}
-			return games;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error listing the tables inviting a user");
-			throw;
-		}
-	}
-
 	public async Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 	{
 		var moved = 0;
-		foreach (var game in await GetGamesForUserAsync(fromUserId, int.MaxValue, ct))
+		foreach (var table in await GetGamesForUserAsync(fromUserId, int.MaxValue, ct))
 		{
+			if (await LoadGameAsync(table.GameId) is not { } game)
+			{
+				continue; // deleted since the listing
+			}
+
 			var players = game.Players
 				.Select(p => p.UserId == fromUserId ? p with { UserId = toUserId } : p)
 				.ToList();
@@ -301,7 +315,7 @@ public class CosmosGameRepository : IGameRepository
 		}
 	}
 
-	public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(
+	public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(
 		DateTime cutoffUtc,
 		int maxCount,
 		[EnumeratorCancellation] CancellationToken ct = default)
@@ -315,11 +329,11 @@ public class CosmosGameRepository : IGameRepository
 		// lastUpdated fall back to createdAt so they cannot evade retention forever.
 		var cutoff = cutoffUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 		var query = new QueryDefinition(
-			"SELECT * FROM c WHERE "
+			"SELECT VALUE c.gameId FROM c WHERE "
 			+ "(IS_DEFINED(c.lastUpdated) AND NOT IS_NULL(c.lastUpdated) AND c.lastUpdated < @cutoff) "
 			+ "OR ((NOT IS_DEFINED(c.lastUpdated) OR IS_NULL(c.lastUpdated)) AND c.createdAt < @cutoff)")
 			.WithParameter("@cutoff", cutoff);
-		var iterator = _container.GetItemQueryIterator<GameDocument>(
+		var iterator = _container.GetItemQueryIterator<string>(
 			query,
 			requestOptions: new QueryRequestOptions { MaxItemCount = Math.Min(maxCount, 100) });
 
@@ -327,9 +341,9 @@ public class CosmosGameRepository : IGameRepository
 		while (iterator.HasMoreResults && yielded < maxCount)
 		{
 			var response = await iterator.ReadNextAsync(ct);
-			foreach (var game in response)
+			foreach (var gameId in response)
 			{
-				yield return game;
+				yield return gameId;
 				yielded++;
 				if (yielded >= maxCount)
 				{

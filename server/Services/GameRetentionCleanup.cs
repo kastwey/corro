@@ -43,14 +43,14 @@ public sealed class GameRetentionCleanup
 		var deletedBlobs = 0;
 		var errors = 0;
 
-		await foreach (var candidate in _repository.GetGamesLastUpdatedBeforeAsync(
+		await foreach (var candidateId in _repository.GetGameIdsLastUpdatedBeforeAsync(
 			cutoffUtc,
 			_options.MaxGamesPerRun,
 			ct))
 		{
 			try
 			{
-				if (_registry.HasActivity(candidate.GameId))
+				if (_registry.HasActivity(candidateId))
 				{
 					skippedLiveGames++;
 					continue;
@@ -58,18 +58,18 @@ public sealed class GameRetentionCleanup
 
 				// The query is only a candidate scan. Re-read so an update after that scan prevents
 				// deletion; check process activity again to narrow the join/restore race as well.
-				var current = await _repository.LoadGameAsync(candidate.GameId);
+				var current = await _repository.LoadGameAsync(candidateId);
 				if (current is null || LastActivity(current) >= cutoffUtc)
 				{
 					continue;
 				}
-				if (_registry.HasActivity(candidate.GameId))
+				if (_registry.HasActivity(candidateId))
 				{
 					skippedLiveGames++;
 					continue;
 				}
 
-				if (await _registry.DeleteGameAsync(candidate.GameId, current))
+				if (await _registry.DeleteGameAsync(candidateId, current))
 				{
 					deletedGames++;
 				}
@@ -81,7 +81,7 @@ public sealed class GameRetentionCleanup
 			catch (Exception ex)
 			{
 				errors++;
-				_logger.LogError(ex, "Retention failed to delete game {GameId}; continuing", candidate.GameId);
+				_logger.LogError(ex, "Retention failed to delete game {GameId}; continuing", candidateId);
 			}
 		}
 

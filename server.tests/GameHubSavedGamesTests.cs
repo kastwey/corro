@@ -615,9 +615,9 @@ public class GameHubSavedGamesTests
 	private sealed class StubRepository : IGameRepository
 	{
 	/// <summary>Nothing invites anybody in this stub; the tests that care use their own.</summary>
-	public Task<IReadOnlyList<GameDocument>> GetTablesInvitingUserAsync(
+	public Task<IReadOnlyList<TableSummary>> GetTablesInvitingUserAsync(
 		string userId, int maxCount, CancellationToken ct = default) =>
-		Task.FromResult<IReadOnlyList<GameDocument>>(Array.Empty<GameDocument>());
+		Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
 
 		private readonly Dictionary<string, GameDocument> _games;
 		public List<string> Deleted { get; } = new();
@@ -641,12 +641,12 @@ public class GameHubSavedGamesTests
 			return Task.FromResult(true);
 		}
 
-		public async IAsyncEnumerable<GameDocument> GetGamesLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+		public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
 		{
 			foreach (var game in _games.Values.Where(game => game.LastUpdated < cutoffUtc).Take(maxCount).ToList())
 			{
 				ct.ThrowIfCancellationRequested();
-				yield return game;
+				yield return game.GameId;
 				await Task.Yield();
 			}
 		}
@@ -663,28 +663,29 @@ public class GameHubSavedGamesTests
 				.Cast<string>()
 				.ToHashSet());
 
-		public Task<GameDocument?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<GameDocument?>(null);
+		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
 		/// <summary>The real filter, because THIS file is where the account's list is tested: a
 		/// stub that always answered "nothing" would make those tests pass for the wrong reason.</summary>
-		public Task<IReadOnlyList<GameDocument>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
-			=> Task.FromResult<IReadOnlyList<GameDocument>>(_games.Values
+		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
+			=> Task.FromResult<IReadOnlyList<TableSummary>>(_games.Values
 				.Where(g => g.Players.Any(p => p.UserId == userId))
 				.OrderByDescending(g => g.LastUpdated)
 				.Take(maxCount)
+				.Select(TableSummary.Of)
 				.ToList());
 
 		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
 			=> Task.FromResult(0);
 
-		public Task<GameDocument?> GetByInviteCodeAsync(string inviteCode)
+		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode)
 		{
 			if (ThrowOnInviteLookup)
 			{
 				throw new InvalidOperationException("simulated repository failure");
 			}
 
-			return Task.FromResult<GameDocument?>(
-				_games.Values.FirstOrDefault(g => g.InviteCode == inviteCode));
+			return Task.FromResult(
+				_games.Values.FirstOrDefault(g => g.InviteCode == inviteCode) is { } game ? TableSummary.Of(game) : null);
 		}
 		public Task<GameDocument> CreateGameAsync(GameDocument game) => Task.FromResult(game);
 		/// <summary>Stores it, rather than handing it back and forgetting. A repository stub that

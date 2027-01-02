@@ -140,6 +140,26 @@ Three rules of that flow hold for every family:
   retries after transient Blob Storage failures.
 - `GameDocument.Sanitized()` projects the embedded snapshot to the public view before it
   rides in a lobby payload — the same "never leak secrets" discipline as the live wire.
+- **A lookup that crosses partitions never reads a whole document.** Each game is its own
+  partition, so finding a table by invite code, by re-entry code, by the account seated at it
+  or by who it invited is a cross-partition query, and a game document carries the running
+  match, the previous one, the chat and the deck memory. Those four lookups
+  (`GetByInviteCodeAsync`, `GetByRejoinCodeAsync`, `GetGamesForUserAsync`,
+  `GetTablesInvitingUserAsync`) answer with a **`TableSummary`**: the fields a lobby row or a
+  join preview reads, selected in Cosmos by the one
+  `CosmosGameRepository.TableSummaryProjection`. It has no member for the match, the chat or
+  a seat's credentials, so a caller cannot come to depend on them; the re-entry lookup names
+  the seat the code opens by its id instead of returning the code. Of the match a summary
+  keeps only each player's id and token, which is all a family needs to name a seat
+  (`ITableSeating`, answered by a document and by its summary alike).
+- **Whoever goes on to change the table loads it by id.** Claiming a seat with a re-entry
+  code and moving an account's seats to another account find the table through a summary and
+  then read the stored document from its own partition, since they write it back. The
+  retention scan asks only for ids (`GetGameIdsLastUpdatedBeforeAsync`) for the same reason:
+  it re-reads each candidate before deleting it.
+- `InMemoryGameRepository` answers those lookups with `TableSummary.Of(document)`, and the
+  emulator tests compare what Cosmos projects against exactly that, so a field added to the
+  summary and forgotten in the projection fails `CosmosGameRepositoryIntegrationTests`.
 
 ## Bots
 

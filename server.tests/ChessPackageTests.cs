@@ -91,6 +91,11 @@ public class ChessPackageTests
 
 		Assert.Equal(players[expectedSeat].Id, game.State.Chess!.WhitePlayerId);
 		Assert.Equal(players[expectedSeat].Id, game.State.CurrentTurn);
+		// A seat's colour is read from these tokens while the match runs (ChessFamily.SeatToken),
+		// so they must say what the position says.
+		Assert.Equal(
+			new[] { (game.State.Chess.WhitePlayerId, ChessFamily.WhiteToken), (game.State.Chess.BlackPlayerId, ChessFamily.BlackToken) },
+			game.State.Players.Select(player => (player.Id, player.Token)));
 		Assert.Equal(ChessPosition.InitialFen, game.State.Chess.Fen);
 	}
 
