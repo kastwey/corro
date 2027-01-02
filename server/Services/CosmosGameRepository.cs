@@ -7,13 +7,14 @@ using Microsoft.Azure.Cosmos;
 
 namespace CorroServer.Services;
 
-public class CosmosGameRepository : IGameRepository
+public class CosmosGameRepository : IGameRepository, IMatchContentStore
 {
 	private readonly CosmosClient _cosmosClient;
 	private readonly Container _container;
 	private readonly ILogger<CosmosGameRepository> _logger;
 
-	/// <summary>Lobbies and games alike. Named here rather than inline so the startup provisioning
+	/// <summary>Lobbies and games alike, and beside each table the content of its running match
+	/// (<see cref="StoredMatchContent"/>): two shapes of item in one partition. Named here rather than inline so the startup provisioning
 	/// and its coverage test read the same constant — a container nobody creates is a feature that
 	/// fails only when somebody first tries to write to it.</summary>
 	internal const string GamesContainerName = "Games";
@@ -34,10 +35,9 @@ public class CosmosGameRepository : IGameRepository
 		{
 			_logger.LogInformation("Loading game: {GameId}", gameId);
 
-			// If the gameId already has the "game-" prefix, use it directly
-			// If not, add it
-			var documentId = gameId.StartsWith("game-") ? gameId : $"game-{gameId}";
-			var partitionKeyValue = gameId.StartsWith("game-") ? gameId.Substring(5) : gameId;
+			// Found by the table's id or by its document's id alike.
+			var partitionKeyValue = LobbyInput.TableId(gameId);
+			var documentId = LobbyInput.DocumentIdPrefix + partitionKeyValue;
 
 			var sw = Stopwatch.StartNew();
 			var response = await _container.ReadItemAsync<GameDocument>(
@@ -203,41 +203,6 @@ public class CosmosGameRepository : IGameRepository
 			_logger.LogError(ex, "{Failure}", failure);
 			throw;
 		}
-	}
-
-	/// <summary>
-	/// Hand one account's seats to another. Read-modify-write per game rather than a bulk update,
-	/// because each game is its own partition and there is no server-side way to patch across them;
-	/// it also keeps every write going through the same path as the rest of the app, so a document
-	/// updated here is exactly a document updated anywhere else.
-	///
-	/// Runs once, when two accounts turn out to be one person. A player with hundreds of tables is
-	/// the worst case and it is still one pass: the listing names the tables, and each is then
-	/// read whole from its own partition, since this is the one caller that writes it back.
-	/// </summary>
-	public async Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
-	{
-		var moved = 0;
-		foreach (var table in await GetGamesForUserAsync(fromUserId, int.MaxValue, ct))
-		{
-			if (await LoadGameAsync(table.GameId) is not { } game)
-			{
-				continue; // deleted since the listing
-			}
-
-			var players = game.Players
-				.Select(p => p.UserId == fromUserId ? p with { UserId = toUserId } : p)
-				.ToList();
-			var changed = game.Players.Count(p => p.UserId == fromUserId);
-			if (changed == 0)
-			{
-				continue;
-			}
-
-			await UpdateGameAsync(game with { Players = players });
-			moved += changed;
-		}
-		return moved;
 	}
 
 	public async Task<GameDocument> CreateGameAsync(GameDocument game)
@@ -414,4 +379,68 @@ public class CosmosGameRepository : IGameRepository
 		return keys;
 	}
 
+	// ── Match content ─────────────────────────────────────────────────────────
+	// A second item in the table's own partition, only ever read and written by its id. Every
+	// query above tells a table by a top-level field this item does not have, so none returns it;
+	// the emulator tests hold each of them to that.
+
+	/// <summary>The bare id a table's partition is keyed by, whichever way the caller spelled it
+	/// (<see cref="LobbyInput.TableId"/>), so one table has one content item.</summary>
+	private static string ContentKey(string gameId) => LobbyInput.TableId(gameId);
+
+	public async Task SaveAsync(StoredMatchContent content)
+	{
+		var gameId = ContentKey(content.GameId);
+		try
+		{
+			var item = content with { Id = StoredMatchContent.IdFor(gameId), GameId = gameId };
+			var response = await _container.UpsertItemAsync(item, new PartitionKey(gameId));
+			_logger.LogInformation("Match content saved for game {GameId}, RUs consumed: {RequestCharge}",
+				gameId, response.RequestCharge);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error saving the match content of game {GameId}", gameId);
+			throw;
+		}
+	}
+
+	public async Task<StoredMatchContent?> LoadAsync(string gameId)
+	{
+		gameId = ContentKey(gameId);
+		try
+		{
+			var response = await _container.ReadItemAsync<StoredMatchContent>(
+				StoredMatchContent.IdFor(gameId), new PartitionKey(gameId));
+			return response.Resource;
+		}
+		catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			return null;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error loading the match content of game {GameId}", gameId);
+			throw;
+		}
+	}
+
+	public async Task DeleteAsync(string gameId)
+	{
+		gameId = ContentKey(gameId);
+		try
+		{
+			await _container.DeleteItemAsync<StoredMatchContent>(
+				StoredMatchContent.IdFor(gameId), new PartitionKey(gameId));
+		}
+		catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			// Nothing to remove: a table that never started a match, or one already retired.
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error deleting the match content of game {GameId}", gameId);
+			throw;
+		}
+	}
 }

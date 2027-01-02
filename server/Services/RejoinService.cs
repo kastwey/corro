@@ -24,22 +24,29 @@ public static class RejoinService
 		public SeatClaimedResponse? Session { get; init; }
 		/// <summary>GAME_NOT_FOUND (unknown code), GAME_OVER, or SEAT_CONNECTED.</summary>
 		public string? Error { get; init; }
-		/// <summary>The persisted document after the secret rotation (for cache refresh).</summary>
-		public GameDocument? UpdatedGame { get; init; }
 	}
+
+	/// <summary>A read-modify-write of one table's document under that table's gate
+	/// (<c>GameSessionRegistry.MutateDocumentAsync</c>): the document handed to
+	/// <paramref name="mutate"/> is the stored one as of that moment, and what it returns (null for
+	/// "nothing to change") is what is saved. Answers the document now in the store, or null when
+	/// the table does not exist.</summary>
+	public delegate Task<GameDocument?> GatedWrite(string gameId, Func<GameDocument, GameDocument?> mutate);
 
 	/// <summary>Claim with the player's own re-entry code.</summary>
 	public static async Task<ClaimResult> ClaimAsync(
 		string code,
 		IGameRepository repository,
+		GatedWrite write,
 		Func<string, IEnumerable<string>> connectedPlayerIds)
 	{
-		// The lookup only says WHICH table: the claim rewrites the seat, so it reads the stored
-		// document from its own partition and proves the code against that.
+		// The lookup only says WHICH table: the claim rewrites the seat, so it proves the code
+		// against the stored document of that table, read under its gate.
 		var found = await repository.GetByRejoinCodeAsync(code);
-		var game = found is null ? null : await repository.LoadGameAsync(found.Table.GameId);
-		var player = game?.Players.FirstOrDefault(p => p.RejoinCode == code);
-		return await ClaimSeatAsync(game, player, repository, connectedPlayerIds);
+		return found is null
+			? new ClaimResult { Error = "GAME_NOT_FOUND" }
+			: await ClaimSeatAsync(found.Table.GameId, game => game.Players.FirstOrDefault(p => p.RejoinCode == code),
+				write, connectedPlayerIds);
 	}
 
 	/// <summary>
@@ -50,71 +57,81 @@ public static class RejoinService
 	/// `userId` comes from the caller's session and never from a request — the hub reads it from
 	/// its own principal. If that ever changed, this would become "claim anyone's seat".
 	/// </summary>
-	public static async Task<ClaimResult> ClaimForUserAsync(
+	public static Task<ClaimResult> ClaimForUserAsync(
 		string gameId,
 		string userId,
-		IGameRepository repository,
+		GatedWrite write,
 		Func<string, IEnumerable<string>> connectedPlayerIds)
-	{
-		var game = await repository.LoadGameAsync(gameId);
-		var player = game?.Players.FirstOrDefault(p => p.UserId == userId);
-		return await ClaimSeatAsync(game, player, repository, connectedPlayerIds);
-	}
+		// The table's own id, whichever way the caller spelled it: the gate is the table's.
+		=> ClaimSeatAsync(LobbyInput.TableId(gameId), game => game.Players.FirstOrDefault(p => p.UserId == userId),
+			write, connectedPlayerIds);
 
-	/// <summary>The half that is the same however the seat was proved: the guards, the rotation
-	/// and the fresh session.</summary>
+	/// <summary>
+	/// The half that is the same however the seat was proved: the guards, the rotation and the
+	/// fresh session.
+	///
+	/// All of it happens in ONE gated read-modify-write, on the document as it is stored at that
+	/// moment, and it changes that seat's secret and code and nothing else. It used to read the
+	/// table first and save that copy whole afterwards: a lost match put away in between came back
+	/// as running, and a seat that had just closed the notice about it owed it again.
+	/// </summary>
 	private static async Task<ClaimResult> ClaimSeatAsync(
-		GameDocument? game,
-		LobbyPlayer? player,
-		IGameRepository repository,
+		string gameId,
+		Func<GameDocument, LobbyPlayer?> seatOf,
+		GatedWrite write,
 		Func<string, IEnumerable<string>> connectedPlayerIds)
 	{
-		if (game == null || player == null)
+		var result = new ClaimResult { Error = "GAME_NOT_FOUND" };
+		await write(gameId, game =>
 		{
-			return new ClaimResult { Error = "GAME_NOT_FOUND" };
-		}
-
-		if (game.Status is GameStatus.Completed or GameStatus.Abandoned)
-		{
-			return new ClaimResult { Error = "GAME_OVER" };
-		}
-
-		if (connectedPlayerIds(game.GameId).Contains(player.Id))
-		{
-			return new ClaimResult { Error = "SEAT_CONNECTED" };
-		}
-
-		var newSecret = IdGenerator.SecureId();
-		// A seat reached by ACCOUNT may never have been handed a re-entry code — games that predate
-		// the feature get one minted on first contact (see GameHub), and this can be that contact.
-		// Minted in the same write as the rotation so the claimer leaves with a working code rather
-		// than an empty one, which would strand them the day they sign out.
-		var rejoinCode = player.RejoinCode is { Length: > 0 } existing ? existing : IdGenerator.RejoinCode();
-		var updated = game with
-		{
-			Players = game.Players
-				.Select(p => p.Id == player.Id
-					? p with { PlayerSecretId = newSecret, RejoinCode = rejoinCode }
-					: p)
-				.ToList(),
-		};
-		var saved = await repository.UpdateGameAsync(updated);
-
-		return new ClaimResult
-		{
-			UpdatedGame = saved,
-			Session = new SeatClaimedResponse
+			if (seatOf(game) is not { } player)
 			{
-				GameId = game.GameId,
-				PlayerId = player.Id,
-				PlayerSecretId = newSecret,
-				PlayerName = player.Name,
-				Token = game.TokenOf(player),
-				IsHost = player.IsHost,
-				Board = game.Board,
-				Status = game.Status,
-				RejoinCode = rejoinCode,
-			},
-		};
+				return null;
+			}
+
+			if (game.Status is GameStatus.Completed or GameStatus.Abandoned)
+			{
+				result = new ClaimResult { Error = "GAME_OVER" };
+				return null;
+			}
+
+			if (connectedPlayerIds(game.GameId).Contains(player.Id))
+			{
+				result = new ClaimResult { Error = "SEAT_CONNECTED" };
+				return null;
+			}
+
+			var newSecret = IdGenerator.SecureId();
+			// A seat reached by ACCOUNT may never have been handed a re-entry code — games that predate
+			// the feature get one minted on first contact (see GameHub), and this can be that contact.
+			// Minted in the same write as the rotation so the claimer leaves with a working code rather
+			// than an empty one, which would strand them the day they sign out.
+			var rejoinCode = player.RejoinCode is { Length: > 0 } existing ? existing : IdGenerator.RejoinCode();
+			result = new ClaimResult
+			{
+				Session = new SeatClaimedResponse
+				{
+					GameId = game.GameId,
+					PlayerId = player.Id,
+					PlayerSecretId = newSecret,
+					PlayerName = player.Name,
+					Token = game.TokenOf(player),
+					IsHost = player.IsHost,
+					Board = game.Board,
+					Status = game.Status,
+					RejoinCode = rejoinCode,
+				},
+			};
+			return game with
+			{
+				Players = game.Players
+					.Select(p => p.Id == player.Id
+						? p with { PlayerSecretId = newSecret, RejoinCode = rejoinCode }
+						: p)
+					.ToList(),
+			};
+		});
+
+		return result;
 	}
 }

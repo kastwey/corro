@@ -324,6 +324,18 @@ test('every server error Code has a serverErrors translation in all locales', ()
 	assert.equal(missing.length, 0, `Missing server error translations:\n  ${missing.sort().join('\n  ')}`);
 });
 
+// A start refused because its table changed while the match was being dealt answers a bare code,
+// not an `ErrorResponse`, so the scan above does not see it: the host would read the raw code.
+test('every reason a start is refused for has a serverErrors translation in all locales', () => {
+	const source = readFileSync(join(SERVER_DIR, 'Hubs', 'GameHub.Start.cs'), 'utf8');
+	const refusal = source.slice(source.indexOf('static string? StartRefusal('), source.indexOf('private static string TableAsDealt('));
+	const codes = [...refusal.matchAll(/"([A-Z][A-Z0-9_]*)"/g)].map(m => m[1]);
+	assert.deepEqual(codes, ['GAME_ALREADY_STARTED', 'HOST_ONLY', 'TABLE_CHANGED']);
+	for (const code of codes) {
+		for (const lang of LANGS) assert.ok(locales[lang].has(`serverErrors.${code}`), `serverErrors.${code} missing in ${lang}.json`);
+	}
+});
+
 // Player token names now live in each board's package i18n (boards ship their own tokens), so
 // there are no app-level token strings to parity-check here.
 

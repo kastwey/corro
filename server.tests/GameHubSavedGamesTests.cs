@@ -674,9 +674,6 @@ public class GameHubSavedGamesTests
 				.Select(TableSummary.Of)
 				.ToList());
 
-		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
-			=> Task.FromResult(0);
-
 		public Task<TableSummary?> GetByInviteCodeAsync(string inviteCode)
 		{
 			if (ThrowOnInviteLookup)

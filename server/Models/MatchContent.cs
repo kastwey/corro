@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CorroServer.Models.Corro;
 
 namespace CorroServer.Models;
@@ -7,8 +8,8 @@ namespace CorroServer.Models;
 /// in effect, the package's names and art. It is fixed when the match starts and is the same for
 /// every seat, so a client is told once per match (<see cref="MatchContentMessage"/>) instead of
 /// once per move. Every member keeps the name and type it has on <see cref="GameState"/>, which
-/// still holds all of them in memory: the split exists only where a state is serialised
-/// (<see cref="MatchContentSplit.ForWire"/>).
+/// still holds all of them in memory: the split exists only where a state is serialised, to be
+/// sent (<see cref="MatchContentSplit.ForWire"/>) or stored (<see cref="MatchContentSplit.ForStorage"/>).
 /// </summary>
 public record MatchContent
 {
@@ -63,9 +64,70 @@ public record SquareState(int Index, string? OwnerId, int SmallBuildings, int Bi
 public record MatchContentMessage(string ContentId, MatchContent Content);
 
 /// <summary>
-/// Separates a <see cref="GameState"/> into what is sent once per match and what is sent per move.
-/// The three name lists say where every content member of <see cref="GameState"/> belongs; a
-/// member in none of them is match state and travels with every update.
+/// A match's content as it is STORED: one item per table, written once when a match starts and
+/// read once if the server has to pick that match up again. Every write of the table's document
+/// during the match then carries the state alone (<see cref="MatchContentSplit.ForStorage"/>).
+///
+/// It lives beside the table's document, in the same partition, and must stay invisible to every
+/// lookup that crosses partitions: those tell a table by its invite code, its seats, its package
+/// or its last activity, so this item has NONE of those fields at its top level. Adding a member
+/// here means checking it against every query of the repository.
+/// </summary>
+public record StoredMatchContent
+{
+	[JsonPropertyName("id")]
+	public required string Id { get; init; }
+
+	[JsonPropertyName("gameId")]
+	public required string GameId { get; init; }
+
+	/// <summary>The <see cref="GameState.ContentId"/> of the match this was written for. A stored
+	/// state is put back together only with the content that names the same id.</summary>
+	[JsonPropertyName("contentId")]
+	public required string ContentId { get; init; }
+
+	/// <summary>What every seat is told (<see cref="MatchContentSplit.PublicContent"/>).</summary>
+	[JsonPropertyName("public")]
+	public required MatchContent Public { get; init; }
+
+	// What no seat is told (MatchContentSplit.ServerOnly): draw order is state, but the cards
+	// themselves, answers included, are as fixed as the board.
+	[JsonPropertyName("packageCards")]
+	public List<CardDef>? PackageCards { get; init; }
+
+	[JsonPropertyName("triviaDeck")]
+	public List<TriviaQuestionDef>? TriviaDeck { get; init; }
+
+	[JsonPropertyName("forbiddenDeck")]
+	public List<ForbiddenWordDef>? ForbiddenDeck { get; init; }
+
+	[JsonPropertyName("categoryDeck")]
+	public CategoryDeckDef? CategoryDeck { get; init; }
+
+	/// <summary>The id of a table's content item. One per table: the next match overwrites it.</summary>
+	public static string IdFor(string gameId) => $"content-{gameId}";
+
+	/// <summary>Everything <see cref="MatchContentSplit.ForStorage"/> leaves out of a state, or
+	/// null for a state that was never given a content id, which no started match is.</summary>
+	public static StoredMatchContent? Of(string gameId, GameState state)
+		=> state.ContentId is not { Length: > 0 } contentId ? null : new StoredMatchContent
+		{
+			Id = IdFor(gameId),
+			GameId = gameId,
+			ContentId = contentId,
+			Public = MatchContentSplit.Of(state),
+			PackageCards = state.PackageCards,
+			TriviaDeck = state.TriviaDeck,
+			ForbiddenDeck = state.ForbiddenDeck,
+			CategoryDeck = state.CategoryDeck,
+		};
+}
+
+/// <summary>
+/// Separates a <see cref="GameState"/> into what is told or stored once per match and what
+/// travels with every move. The three name lists say where every content member of
+/// <see cref="GameState"/> belongs; a member in none of them is match state and is part of every
+/// update and of every stored snapshot.
 /// </summary>
 public static class MatchContentSplit
 {
@@ -74,15 +136,17 @@ public static class MatchContentSplit
 	public static readonly IReadOnlyList<string> PublicContent = typeof(MatchContent).GetProperties()
 		.Select(property => property.Name).ToArray();
 
-	/// <summary>Content no client may see (draw order, answers). Each family's
-	/// <c>ProjectFor</c> removes its own before a state is sent.</summary>
+	/// <summary>Content no client may see (the cards behind a draw, answers). Each family's
+	/// <c>ProjectFor</c> removes its own before a state is sent; <see cref="ForStorage"/> removes
+	/// all of it, and it is stored once in the match's <see cref="StoredMatchContent"/>.</summary>
 	public static readonly IReadOnlyList<string> ServerOnly = new[]
 	{
 		nameof(GameState.PackageCards), nameof(GameState.TriviaDeck),
 		nameof(GameState.ForbiddenDeck), nameof(GameState.CategoryDeck),
 	};
 
-	/// <summary>Members that exist only on a serialised state and are null in memory.</summary>
+	/// <summary>Members that exist only on a serialised state, sent or stored, and are null in
+	/// the state a match is played on.</summary>
 	public static readonly IReadOnlyList<string> WireOnly = new[] { nameof(GameState.SquareStates) };
 
 	public static MatchContent Of(GameState state) => new()
@@ -132,6 +196,9 @@ public static class MatchContentSplit
 	/// AFTER the family's <c>ProjectFor</c>, as the last step before serialising, and to nothing the
 	/// server goes on using: the collections are null here precisely so that the serialisers, which
 	/// omit nulls, leave their keys out.
+	///
+	/// A state that is already without its content (a stored <c>LastMatch</c>) keeps the square
+	/// overlay it has: its squares were taken out when it was stored.
 	/// </summary>
 	public static GameState ForWire(this GameState state) => state with
 	{
@@ -165,14 +232,92 @@ public static class MatchContentSplit
 		Building = null,
 		WalkToHolding = false,
 		Squares = null!,
-		SquareStates = SquareStatesOf(state.Squares),
+		SquareStates = state.SquareStates ?? SquareStatesOf(state.Squares),
 	};
+
+	/// <summary>
+	/// The copy of a state that is STORED: <see cref="ForWire"/> without the family's projection
+	/// (the store keeps every hand and every pile) and without the <see cref="ServerOnly"/>
+	/// content, which is kept with the rest of the content in <see cref="StoredMatchContent"/>.
+	/// <see cref="WithContent"/> is the way back.
+	///
+	/// It copies nothing but the square overlay: the match state it carries is the live one, read
+	/// when the copy is serialised. It reads the squares by position and never enumerates them, so
+	/// it cannot fail while a command is changing one; the board's length is content and does not
+	/// change during a match.
+	/// </summary>
+	public static GameState ForStorage(this GameState state) => state.ForWire() with
+	{
+		PackageCards = null,
+		TriviaDeck = null,
+		ForbiddenDeck = null,
+		CategoryDeck = null,
+	};
+
+	/// <summary>
+	/// A stored state put back together with the content it was stored without: the state a match
+	/// is played on, with whole squares and no overlay. The squares are new objects, so playing on
+	/// does not write into <paramref name="content"/>.
+	/// </summary>
+	public static GameState WithContent(this GameState stored, StoredMatchContent content)
+	{
+		var open = content.Public;
+		var changes = (stored.SquareStates ?? new()).ToDictionary(change => change.Index);
+		return stored with
+		{
+			RaceBoard = open.RaceBoard,
+			TrackBoard = open.TrackBoard,
+			TriviaBoard = open.TriviaBoard,
+			JourneyDeck = open.JourneyDeck,
+			AssemblyDeck = open.AssemblyDeck,
+			DraftDeck = open.DraftDeck,
+			SheddingDeck = open.SheddingDeck,
+			ExplodingDeck = open.ExplodingDeck,
+			JourneyRules = open.JourneyRules,
+			AssemblyRules = open.AssemblyRules,
+			DraftRules = open.DraftRules,
+			SheddingRules = open.SheddingRules,
+			ExplodingRules = open.ExplodingRules,
+			RaceRules = open.RaceRules,
+			TrackRules = open.TrackRules,
+			TriviaRules = open.TriviaRules,
+			ForbiddenRules = open.ForbiddenRules,
+			CategoriesRules = open.CategoriesRules,
+			ChessRules = open.ChessRules,
+			Settings = open.Settings,
+			Decks = open.Decks,
+			BoardName = open.BoardName,
+			CenterBrand = open.CenterBrand,
+			Tokens = open.Tokens,
+			Groups = open.Groups,
+			Currency = open.Currency,
+			Terminology = open.Terminology,
+			Building = open.Building,
+			WalkToHolding = open.WalkToHolding,
+			Squares = open.Squares
+				.Select((square, index) => changes.TryGetValue(index, out var change)
+					? square with
+					{
+						OwnerId = change.OwnerId,
+						SmallBuildings = change.SmallBuildings,
+						BigBuildings = change.BigBuildings,
+						Mortgaged = change.Mortgaged,
+					}
+					: square with { })
+				.ToList(),
+			SquareStates = null,
+			PackageCards = content.PackageCards,
+			TriviaDeck = content.TriviaDeck,
+			ForbiddenDeck = content.ForbiddenDeck,
+			CategoryDeck = content.CategoryDeck,
+		};
+	}
 
 	/// <summary>The squares something has happened to. Null for a board without squares (every
 	/// family but the property one), so those states carry no key at all.</summary>
-	private static List<SquareState>? SquareStatesOf(List<Square> squares)
+	private static List<SquareState>? SquareStatesOf(List<Square>? squares)
 	{
-		if (squares.Count == 0)
+		if (squares is not { Count: > 0 })
 		{
 			return null;
 		}

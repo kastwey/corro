@@ -68,15 +68,16 @@ public partial class GameHub
 			};
 
 			// Persist through the registry's document cache so chat and game-state writes
-			// never clobber each other's fields (see AppendChatMessageAsync).
-			var saved = await _registry.AppendChatMessageAsync(request.GameId, message);
+			// never clobber each other's fields (see AppendChatMessageAsync). Under the table's
+			// own id, never the caller's spelling of it: the cache and the group are per table.
+			var saved = await _registry.AppendChatMessageAsync(game.GameId, message);
 			if (saved == null)
 			{
 				await Clients.Caller.SendAsync("Error", "GAME_NOT_FOUND");
 				return;
 			}
 
-			await Clients.Group(request.GameId).SendAsync("ChatMessage", message);
+			await Clients.Group(game.GameId).SendAsync("ChatMessage", message);
 		}
 		catch (Exception ex)
 		{

@@ -231,7 +231,7 @@ public sealed class JourneyFamily : IGameFamily
 			? Runtime(deck, state.JourneyRules ?? new JourneyRulesConfig())
 			: null;
 
-	/// <summary>The snapshot persists the deck AND the effective rules (house-rule choices
+	/// <summary>A restored state carries the deck AND the effective rules (house-rule choices
 	/// applied at start): restoring must prefer them over the re-staged manifest's defaults.</summary>
 	public bool SnapshotCarriesRules => true;
 

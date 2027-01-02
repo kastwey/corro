@@ -10,7 +10,7 @@ namespace CorroServer.Models;
 // Future, or where they just tucked a defused bomb — is NOT stored here: it is delivered once
 // as a targeted announcement to that player (their memory / their UI keeps it), exactly as a
 // physical peek works. So ExplodingFamily.ProjectFor only has to strip the draw pile to a
-// count and the rival hands to their counts. Persistence stores the FULL state.
+// count and the rival hands to their counts. Persistence stores all of it.
 
 /// <summary>One physical card in play: a unique instance of a catalog definition.</summary>
 public record ExplodingCardInstance

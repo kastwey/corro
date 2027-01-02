@@ -4,18 +4,21 @@ using CorroServer.Models;
 namespace CorroServer.Services;
 
 /// <summary>
-/// In-memory <see cref="IGameRepository"/> used when no CosmosDB connection string is configured — the
+/// In-memory <see cref="IGameRepository"/> and <see cref="IMatchContentStore"/> used when no CosmosDB connection string is configured — the
 /// persistence counterpart to <see cref="Corro.LocalFilePackageBlobStore"/>. Games live only for the
 /// lifetime of the process (no durability, no TTL expiry), which is exactly what a clone-and-run or an
 /// offline dev session wants: create/join/play works with zero Azure setup. Registered as a singleton so
 /// games survive across requests. Production (a real connection string) wires <see cref="CosmosGameRepository"/>.
 /// </summary>
-public sealed class InMemoryGameRepository : IGameRepository
+public sealed class InMemoryGameRepository : IGameRepository, IMatchContentStore
 {
 	// Keyed by the bare gameId (no "game-" document prefix), mirroring the Cosmos partition key.
 	private readonly ConcurrentDictionary<string, GameDocument> _games = new();
+	// A table's match content, kept apart from its document exactly as Cosmos keeps it: no lookup
+	// below ever sees one.
+	private readonly ConcurrentDictionary<string, StoredMatchContent> _contents = new();
 
-	private static string Key(string gameId) => gameId.StartsWith("game-") ? gameId[5..] : gameId;
+	private static string Key(string gameId) => LobbyInput.TableId(gameId);
 
 	public Task<GameDocument?> LoadGameAsync(string gameId)
 		=> Task.FromResult(_games.TryGetValue(Key(gameId), out var doc) ? doc : null);
@@ -59,20 +62,6 @@ public sealed class InMemoryGameRepository : IGameRepository
 			.Take(maxCount)
 			.Select(TableSummary.Of)
 			.ToList());
-
-	public async Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
-	{
-		var moved = 0;
-		foreach (var game in _games.Values.Where(g => g.Players.Any(p => p.UserId == fromUserId)).ToList())
-		{
-			var players = game.Players
-				.Select(p => p.UserId == fromUserId ? p with { UserId = toUserId } : p)
-				.ToList();
-			moved += players.Count(p => p.UserId == toUserId) - game.Players.Count(p => p.UserId == toUserId);
-			await UpdateGameAsync(game with { Players = players });
-		}
-		return moved;
-	}
 
 	public Task<GameDocument> CreateGameAsync(GameDocument game)
 	{
@@ -130,6 +119,21 @@ public sealed class InMemoryGameRepository : IGameRepository
 			.Cast<string>()
 			.ToHashSet(StringComparer.Ordinal);
 		return Task.FromResult(keys);
+	}
+
+	public Task SaveAsync(StoredMatchContent content)
+	{
+		_contents[Key(content.GameId)] = content;
+		return Task.CompletedTask;
+	}
+
+	public Task<StoredMatchContent?> LoadAsync(string gameId)
+		=> Task.FromResult(_contents.TryGetValue(Key(gameId), out var content) ? content : null);
+
+	public Task DeleteAsync(string gameId)
+	{
+		_contents.TryRemove(Key(gameId), out _);
+		return Task.CompletedTask;
 	}
 
 	private static DateTime LastActivity(GameDocument game)

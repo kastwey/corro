@@ -7,8 +7,10 @@ namespace CorroServer.Tests;
 
 /// <summary>
 /// Save→restore round-trip for the HIDDEN-INFORMATION card families (journey, assembly,
-/// draft, shedding, exploding). A game's full state is persisted to Cosmos as JSON via
-/// <see cref="SystemTextJsonCosmosSerializer"/>; if a state record's SHAPE changes (a
+/// draft, shedding, exploding). A game's state is persisted to Cosmos as JSON via
+/// <see cref="SystemTextJsonCosmosSerializer"/>, every hand and pile included (what the match
+/// is played with is stored once, apart: see <see cref="MatchContentPersistenceTests"/>, which
+/// restarts whole matches from the store); if a state record's SHAPE changes (a
 /// renamed property, a restructured seat), an in-flight game silently fails to restore.
 /// Before this test no card family was covered — these pin that each family's sub-state,
 /// its private hands and its piles survive the exact production serialization, so any

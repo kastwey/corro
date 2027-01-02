@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
 /** Ana sits down at a new table for one board, still alone. */
-async function openTable(page: Page, board: string) {
+export async function openTable(page: Page, board: string) {
 	await page.goto('/');
 	// The home buttons render before the lobby has registered their event handlers.
 	await expect(page.locator('#your-games-empty, #your-games-list li').first()).toBeVisible();

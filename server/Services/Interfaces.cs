@@ -118,8 +118,8 @@ public interface IGameLifecycle
 	Task RestoreGameAsync(GameState savedState);
 
 	/// <summary>
-	/// Re-attach a package's rent rules after restoring a package game (the snapshot has the board and
-	/// cards, but the rent rules live in the package files and must be re-derived).
+	/// Re-attach a package's rent rules after restoring a package game (the restored state has the
+	/// board and cards, but the rent rules live in the package files and must be re-derived).
 	/// </summary>
 	void AttachPackageDefinition(Models.Corro.GameDefinition definition);
 }
@@ -143,6 +143,22 @@ public interface IGameServiceFactory
 // ============================================
 // REPOSITORY INTERFACES
 // ============================================
+
+/// <summary>
+/// Where a match's content is kept while the match runs (<see cref="StoredMatchContent"/>): beside
+/// the table's document, one item per table. Both repositories implement it, and the application
+/// resolves it to the very instance that is its <see cref="IGameRepository"/>, so a table and the
+/// content of its match are never in two different stores.
+/// </summary>
+public interface IMatchContentStore
+{
+	/// <summary>Write a table's content item, replacing the one of its previous match.</summary>
+	Task SaveAsync(StoredMatchContent content);
+	/// <summary>A table's content item, or null when it has none.</summary>
+	Task<StoredMatchContent?> LoadAsync(string gameId);
+	/// <summary>Remove a table's content item. Removing one that is not there is not an error.</summary>
+	Task DeleteAsync(string gameId);
+}
 
 public interface IGameRepository
 {
@@ -189,18 +205,6 @@ public interface IGameRepository
 	Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(
 		string userId,
 		int maxCount,
-		CancellationToken ct = default);
-	/// <summary>
-	/// Hand every seat one account holds to another, when two accounts turn out to be one person.
-	/// Returns how many moved, which is what the caller reports and logs.
-	///
-	/// A seat is only ever RE-POINTED: the player id, the secret, the re-entry code and the game
-	/// itself are untouched, so nobody at the table sees anything change and a browser already
-	/// playing on that seat keeps working.
-	/// </summary>
-	Task<int> ReassignSeatsAsync(
-		string fromUserId,
-		string toUserId,
 		CancellationToken ct = default);
 	Task<GameDocument> CreateGameAsync(GameDocument game);
 	Task<GameDocument> UpdateGameAsync(GameDocument game);

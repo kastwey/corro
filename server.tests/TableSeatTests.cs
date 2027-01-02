@@ -283,8 +283,6 @@ public class TableSeatTests
 		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => _inner.GetByRejoinCodeAsync(rejoinCode);
 		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
 			=> _inner.GetGamesForUserAsync(userId, maxCount, ct);
-		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
-			=> _inner.ReassignSeatsAsync(fromUserId, toUserId, ct);
 		public IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, CancellationToken ct = default)
 			=> _inner.GetGameIdsLastUpdatedBeforeAsync(cutoffUtc, maxCount, ct);
 		public Task<bool> HasPackageReferenceAsync(string? packageToken, string? packageBlobKey, CancellationToken ct = default)

@@ -1113,6 +1113,14 @@ export interface StandingSide {
   value: number;
 }
 
+/** A match the table lost, and who has yet to be told (see `interruptedMatchNotice.ts`). */
+export interface InterruptedMatch {
+  id: string;
+  atUtc: string;
+  /** Seat ids of the human players who have not closed the notice yet. */
+  pendingFor: string[];
+}
+
 export interface GameInfo {
   gameId: string;
   hostId: string;
@@ -1146,6 +1154,9 @@ export interface GameInfo {
   ruleValues?: Record<string, boolean | number | string> | null;
   /** The match that just finished, kept while the table rests so its result outlives it. */
   lastMatch?: WireGameState | null;
+  /** A stored match that could not be restored and was ended for it: the seats that have still
+   *  to close the notice about it. Gone once they all have, or when the next match starts. */
+  interruptedMatch?: InterruptedMatch | null;
   /** How many matches this table has finished. */
   matchesPlayed?: number;
   /** The board's player tokens (id + SVG + name key); absent => the joiner uses the 8 built-ins. */

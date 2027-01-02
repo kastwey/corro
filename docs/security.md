@@ -100,10 +100,39 @@ packages on disk against every tracked file.
 ## One write path for a table's document
 
 Every write to a `GameDocument` goes through `GameSessionRegistry` under that table's gate:
-`MutateDocumentAsync` (read, decide, write), `SaveDocumentAsync` (write what the caller already
-changed) or the cache-backed writers (state snapshots, chat, voice). All of them refresh the
-cached copy. A write that went straight to the repository left the cache stale, and the next
-snapshot written on top of it undid the change.
+`MutateDocumentAsync` (read, decide, write), the putting away of a match (finished or lost) or
+the cache-backed writers (state snapshots, chat, voice). All of them refresh the cached copy. A
+write that went straight to the repository left the cache stale, and the next snapshot written
+on top of it undid the change.
+
+Nothing saves a document it read earlier. A handler that must wait for something before it can
+write (a package to be staged, a match to be dealt) decides again inside `MutateDocumentAsync`,
+on the document read under the gate, and changes only its own fields: a seat's secret and code
+for a claim, the rules or the language for the host, the match fields for a start. A copy read
+first and saved whole undid whatever had been written in between, and that is how a lost match
+that had just been put away came back as running, and how a seat that had just closed the
+notice about it owed it again (`StaleTableWriteTests`). There is no writer outside the
+registry: even the account merge, which re-points seats across every table an account sits at,
+asks the store only which tables those are and changes each one through `MutateDocumentAsync`
+(`GameSessionRegistry.ReassignSeatsAsync`).
+
+A start decides again as well, and not only who may press it. The match is dealt from the table
+as it was read, over several awaits; the write that makes it live goes ahead only if the table
+is still waiting and still has the seats (in order, with their teams), the host, the rules, the
+language and the package the match was dealt from (`GameHub.StartRefusal`). Otherwise nothing is
+written, what the start made is taken back (the service, the stored content, the claim) and the
+host is answered with why (`TABLE_CHANGED` when it is the seats, the rules, the language or the
+package that moved) and presses Start again: a document must never seat somebody its
+own match does not have, or the other way round. The same taking back is what a start does when
+its table was deleted meanwhile, by its own hand, since the deletion had already looked for a
+live match and for content before the start had made either.
+
+The gate, the claim to start a match, the live match, the cached document and the connections
+are all kept per table, under the table's own id. The stores find a table by its document's id
+(`game-<id>`) as well, so every hub method that takes a table id from a client turns it into
+the table's own before anything is kept under it (`LobbyInput.TableId`, or the `GameId` of the
+document it loaded). Kept under the caller's spelling, one table was two and none of those
+exclusions held between them (`TableIdSpellingTests`).
 
 **The server runs as ONE instance.** Game state lives in memory, SignalR has no backplane, and
 the gates, timers, presence and limits are per process. Two instances would each hold their own

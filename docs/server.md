@@ -96,20 +96,22 @@ receive a rival's secrets. So:
 - **`GameStateFanout`** plans a **per-connection** send: each player's socket gets *their*
   projection. There is exactly one state-send path, so no code can accidentally broadcast
   the full state.
-- **Persistence always stores the full state**; projection is a wire-only concern.
+- **Persistence stores every seat's part of the state**; projection is a wire-only concern.
+  What it does not store with every move is the match content (below).
 
 Because this is the highest-stakes code (a bug leaks secrets), each family's projection is
 written and tested on its own — see [game-families.md](game-families.md) for why they are
 *not* merged into one generic projector.
 
-## Match content — told once, not with every move
+## Match content — told once and stored once, not with every move
 
 Most of a `GameState` never changes while a match runs: the board, the card catalogue with
 its art, the rules in effect, the package's names and tokens. That is the match's
 **content** (`MatchContent`, `server/Models/MatchContent.cs`), and it used to be resent
-with every state — over 100 KB per move on the largest deck. The server still holds one
-complete `GameState` in memory, so no rulebook, family or bot knows about the split; it
-exists only where a state is serialised.
+with every state and rewritten with every stored snapshot — over 100 KB per move on the
+largest deck, twice. The server still holds one complete `GameState` in memory, so no
+rulebook, family or bot knows about the split; it exists only where a state is serialised,
+to be sent (`ForWire`) or to be stored (`ForStorage`, under [Persistence](#persistence)).
 
 - **`MatchContentSplit.ForWire()`** is the last step before a state leaves the server, after
   `ProjectFor`: it takes every content member out and, for a board with squares, adds
@@ -120,7 +122,9 @@ exists only where a state is serialised.
 - Every state carries **`contentId`**, minted when the match starts
   (`GameService.InitializeFromDefinitionAsync`). It is a fresh id, never a hash: a rematch
   differs in language, house rules and shuffles, and must never be read with the last
-  match's content. A saved state without one is not restored (`GAME_RESTORE_FAILED`).
+  match's content. A stored state is put back together only with the stored content that
+  names the same id; without one, or without that content, it cannot be restored, and the
+  match is ended and its table returned to rest ([tables.md](tables.md#a-match-that-was-lost)).
 - The content reaches a seat in two ways. **Pushed**: `MatchContent` to the game group when
   the match starts, immediately before its first `GameStateChanged`. **Pulled**: the hub
   method `GetMatchContent()`, which a client calls when a state names content it does not
@@ -155,16 +159,81 @@ Three rules of that flow hold for every family:
 
 ## Persistence
 
-- A game's `GameState` is written to **Cosmos DB** as JSON via
-  `SystemTextJsonCosmosSerializer` (camelCase, ignore-nulls). Writes go through
-  **`GameStatePersister`**, a background, coalescing writer that took persistence off the
-  awaited command path (latest-wins, never overlapping).
-- **Restore** adopts the saved snapshot verbatim (positions, money, hands, piles, current
-  turn) — it does not replay or reset. A package game re-attaches its rules on restore.
+- A table is **two items in one partition** (`/gameId`) of the `Games` container, both
+  written as JSON via `SystemTextJsonCosmosSerializer` (camelCase, ignore-nulls):
+  - `game-{gameId}`, the **`GameDocument`**: the table (seats, chat, rules chosen, deck
+    memory) and the running match's **state** in `gameState`, without its content
+    (`MatchContentSplit.ForStorage()`: `ForWire()` without the family's projection, so every
+    hand and pile is kept, and without the server-only decks).
+  - `content-{gameId}`, the **`StoredMatchContent`**: what that match is played with. The
+    public `MatchContent` plus the four members no client ever sees (`packageCards`,
+    `triviaDeck`, `forbiddenDeck`, `categoryDeck`), and the `contentId` it belongs to.
+    Written **once**, by `StartGameLobby`, before the match goes live and before the document
+    says a match is running; a start whose content cannot be stored fails
+    (`GAME_START_ERROR`), and a start that does not go through after storing it (the table
+    changed or was deleted while the match was being dealt, or the document could not be
+    written) removes it again. One item per table: the next match overwrites it.
+  Measured on a match that has just started: the document of the largest package went from
+  131 KB to 7.7 KB, and that is what every move now writes. The content item (123 KB there)
+  is written once per match.
+- The store behind the content item is **`IMatchContentStore`**, implemented by both
+  repositories and resolved to the very instance that is the `IGameRepository`, so a table
+  and the content of its match are never in two different stores. Only the registry uses it.
+- Per-move writes go through **`GameStatePersister`**, a background, coalescing writer that
+  took persistence off the awaited command path (latest-wins, never overlapping). It takes
+  the `ForStorage()` copy of the live state at the moment it writes, not when the state was
+  queued: the copy shares the live state's lists, so taking it early would store an old
+  picture of the squares beside everything else as it is at write time. Taking it late is
+  safe because it reads the squares by position over a board whose length never changes
+  during a match, and enumerates nothing.
+- **No other write puts content back.** Chat, the voice switch, a re-entry code, a seat
+  change, an account merge and the shutdown flush all write a document that came from the
+  store or from the registry's cache of it, and both hold the state as it is stored. A
+  document read from the store and written back carries five empty collections under
+  content keys (`squares`, `decks`, `tokens`, `groups`, `terminology`: the ones a state is
+  born with); they are empty, and restore replaces them.
+- **Nothing reads content from a stored state.** What reads a stored document's `gameState`
+  reads state: who plays and with which token (`TableSummary`, `MatchTokenOf`, the chess
+  seat colour) and the package token (`PackageRestorer`, the deletion path). The match
+  itself is played on the whole state in memory.
+- **Restore** (`JoinGameWithAuth`, when the table is `Active` and this process holds no
+  service for it) loads the content item, requires its `contentId` to equal the stored
+  state's, and puts the two back together (`WithContent`): the state the match was being
+  played on, verbatim (positions, money, hands, piles, the decks' cursors, current turn),
+  on the very board and cards it started with. It does not replay, reset, or rebuild content
+  from the package: content differs per match (house rules, language, shuffles). A package
+  game re-attaches its rent rules and sounds on restore.
+- **A stored match that cannot be restored is over.** No state, a state that names no
+  content, a missing content item, one that belongs to another match, state and content that
+  do not fit together (`WithContent` throws), or a state the game service refuses: none of
+  these gets better by trying again, so `JoinGameWithAuth` calls
+  `GameSessionRegistry.AbandonStoredMatchAsync`. The table goes back to `WaitingForPlayers`
+  with its seats, host, chat, invite code, package, house rules and voice room; `gameState`
+  and `lastMatch` are cleared, `matchesPlayed` is not counted up, the stale content item is
+  removed, and `interruptedMatch` records which human seats still have to be told. The
+  caller gets `MatchEnded` (through the game group), `LobbyState` and `GameJoined`, and no
+  `Error`. It happens once: the write is guarded by the table still being `Active`, with no
+  live service, on the very state that failed, under the document gate, so a second seat
+  arriving at the same moment finds the table at rest. A store that fails to ANSWER (the
+  content read, the document read, re-staging the package) is not one of these: the join
+  answers `GAME_AUTH_ERROR` and the table is left untouched, since the match may be intact.
+  The details of the notice are in [tables.md](tables.md#a-match-that-was-lost).
+- **Retiring a match** moves its final state to `lastMatch`, also without content (the end
+  screen reads none), computes the deck memory (`DealtCards`) from the whole in-memory final
+  state, and then removes the content item. That removal is best-effort: a failure leaves
+  one item, which the next start overwrites.
 - Uploaded packages persist to **Blob**; shipped packages re-stage from disk by id.
 - Game-over, host deletion and retention all use `GameSessionRegistry.DeleteGameAsync`:
-  it stops live work, drains the coalescing persister, deletes Cosmos, then deletes the
-  uploaded blob only if no other game still references it. Deleting Cosmos first avoids a
+  it stops live work, drains the coalescing persister, deletes the content item, then the
+  document, then the uploaded blob only if no other game still references it. The content
+  item goes first and a failure there stops the deletion: no lookup can find a content item,
+  so one that outlived its table would stay for ever, while a table that outlives a failed
+  attempt is deleted whole by the next one. The deletion holds the table's start claim
+  (`TryBeginStart`) throughout, so no match can start, and store its content, between the
+  two removals; when a start already holds the claim it cannot be kept out, and the deletion
+  removes the content once more, best-effort, after the document is gone. Content is always
+  kept under the table's bare id, with or without the document's `game-` prefix in the
+  caller's spelling, in both repositories. Deleting the document before the blob avoids a
   restorable document pointing at a package that has already disappeared.
 - `GameRetentionWorker` catches up at process startup and runs daily at 03:00 UTC. A game
   is eligible after 30 complete days without a persisted update, not merely 30 days after
@@ -178,7 +247,7 @@ Three rules of that flow hold for every family:
 - **A lookup that crosses partitions never reads a whole document.** Each game is its own
   partition, so finding a table by invite code, by re-entry code, by the account seated at it
   or by who it invited is a cross-partition query, and a game document carries the running
-  match, the previous one, the chat and the deck memory. Those four lookups
+  match's state, the previous one's, the chat and the deck memory. Those four lookups
   (`GetByInviteCodeAsync`, `GetByRejoinCodeAsync`, `GetGamesForUserAsync`,
   `GetTablesInvitingUserAsync`) answer with a **`TableSummary`**: the fields a lobby row or a
   join preview reads, selected in Cosmos by the one
@@ -195,6 +264,13 @@ Three rules of that flow hold for every family:
 - `InMemoryGameRepository` answers those lookups with `TableSummary.Of(document)`, and the
   emulator tests compare what Cosmos projects against exactly that, so a field added to the
   summary and forgotten in the projection fails `CosmosGameRepositoryIntegrationTests`.
+- **A content item is invisible to every one of those lookups**, and to the retention scan
+  and the two package-reference queries. They all tell a table by a top-level field
+  (`inviteCode`, `players`, `invitations`, `joinRequests`, `lastUpdated`/`createdAt`,
+  `packageToken`, `packageBlobKey`), and `StoredMatchContent` has none of them: its only
+  top-level fields in common with a document are `id` and `gameId`. A unit test holds the
+  type to that, and the emulator tests run every query against a partition holding both
+  items, and against a content item left without its table.
 
 ## Bots
 

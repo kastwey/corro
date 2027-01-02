@@ -133,8 +133,9 @@ Bots are outside the engine:
 1. The rulebook sets `GameState.IsGameOver`; the final state is broadcast and the client
    shows the end screen from it.
 2. The match is then **retired, not deleted** (see [tables.md](tables.md)): clocks stopped,
-   service dropped, the final snapshot moved from `gameState` to `lastMatch`, the status back
-   to waiting, and `MatchEnded` broadcast to everyone in the game.
+   service dropped, the final snapshot moved from `gameState` to `lastMatch`, the match's
+   stored content removed, the status back to waiting, and `MatchEnded` broadcast to everyone
+   in the game.
 3. The package and the voice room survive, because both belong to the table rather than to
    the match that just ended. Deleting a table — the host's action or the retention sweep —
    is what still releases them.
@@ -154,12 +155,19 @@ arrived.
 
 After a server restart:
 
-1. The full `GameState` is persisted to Cosmos as you play (via the background
-   `GameStatePersister`).
-2. After a restart, `RestoreGameAsync` **adopts the saved snapshot verbatim** — no reset,
-   no replay — and re-attaches the package's rules. Play resumes exactly where it was,
-   including any pending pause.
+1. What the match is played with is stored once, when it starts, as its own item beside
+   the table. The match's state is then persisted to Cosmos as you play, without that
+   content (via the background `GameStatePersister`).
+2. After a restart, the first seat to return brings the match back: the stored state and
+   the stored content that names the same `contentId` are put back together and
+   `RestoreGameAsync` **adopts the result verbatim** — no reset, no replay — and re-attaches
+   the package's rules. Play resumes exactly where it was, including any pending pause. If
+   the match cannot be put back together (its content is missing or belongs to another
+   match, for instance), nothing is made up in its place: the match is ended, the table
+   returns to rest with everyone still seated, and each human seat is shown once a dialog
+   saying so, which they close ([tables.md](tables.md#a-match-that-was-lost)).
 3. A player rejoins with a re-entry code and receives *their* projection of the restored
    state, without the match content: a client that does not hold the content the state
    names asks for it with `GetMatchContent()`. `CardFamilyPersistenceTests` guards that a
-   card game's hidden-info state survives this round-trip unchanged.
+   card game's hidden-info state survives this round-trip unchanged, and
+   `MatchContentPersistenceTests` restarts a real match of every family from the store.

@@ -28,6 +28,8 @@ public partial class GameHub
 
 		var game = await _gameRepository.LoadGameAsync(gameId)
 			?? throw new HubException("GAME_NOT_FOUND");
+		// The table's own id, whichever way the caller spelled it (LobbyInput.TableId).
+		gameId = game.GameId;
 		if (game.Status != GameStatus.WaitingForPlayers)
 		{
 			throw new HubException("GAME_ALREADY_STARTED");
@@ -65,7 +67,8 @@ public partial class GameHub
 			{
 				return;
 			}
-			request = request with { PlayerName = playerName };
+			// The gate the seat is taken under is the table's, whichever way its id was spelled.
+			request = request with { PlayerName = playerName, GameId = LobbyInput.TableId(request.GameId) };
 
 			_logger?.LogDebug("JoinGameLobby: gameId={GameId}, playerName={PlayerName}, token={Token}", request.GameId, request.PlayerName, request.PlayerToken);
 
@@ -261,6 +264,7 @@ public partial class GameHub
 			result = await RejoinService.ClaimAsync(
 				code?.Trim().ToUpperInvariant() ?? "",
 				_gameRepository,
+				(id, mutate) => _registry.MutateDocumentAsync(id, mutate),
 				id => _registry.ConnectedPlayerIds(id));
 		}
 		catch (Exception ex)
@@ -274,9 +278,6 @@ public partial class GameHub
 			throw new HubException(result.Error);
 		}
 
-		// Refresh the persistence cache so the very next authenticated call (chat, commands)
-		// validates against the ROTATED secret, not a stale cached document.
-		_registry.CacheDocument(result.Session.GameId, result.UpdatedGame!);
 		_logger?.LogInformation("Seat {PlayerId} in game {GameId} reclaimed via re-entry code",
 			result.Session.PlayerId, result.Session.GameId);
 		return result.Session;
@@ -318,7 +319,7 @@ public partial class GameHub
 				// difference is the one being counted: it would otherwise announce the same tables
 				// as newly added, every single time.
 				var took = false;
-				await _registry.MutateDocumentAsync(seat.GameId, game =>
+				await _registry.MutateDocumentAsync(LobbyInput.TableId(seat.GameId), game =>
 				{
 					var player = game.Players.FirstOrDefault(p => p.Id == seat.PlayerId);
 					// Unproven, already owned, or a bot's chair: not ours to take.
@@ -383,7 +384,7 @@ public partial class GameHub
 			result = await RejoinService.ClaimForUserAsync(
 				gameId,
 				userId,
-				_gameRepository,
+				(id, mutate) => _registry.MutateDocumentAsync(id, mutate),
 				id => _registry.ConnectedPlayerIds(id));
 		}
 		catch (Exception ex)
@@ -397,7 +398,6 @@ public partial class GameHub
 			throw new HubException(result.Error);
 		}
 
-		_registry.CacheDocument(result.Session.GameId, result.UpdatedGame!);
 		_logger?.LogInformation("Seat {PlayerId} in game {GameId} reclaimed by its account",
 			result.Session.PlayerId, result.Session.GameId);
 		return result.Session;

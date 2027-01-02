@@ -200,7 +200,7 @@ public sealed class TriviaFamily : IGameFamily
 			? new TriviaRuntime(board, state.TriviaRules ?? new TriviaRulesConfig())
 			: null;
 
-	/// <summary>The snapshot carries the resolved deck and the effective rules, so a restored
+	/// <summary>A restored state carries the resolved deck and the effective rules, so a restored
 	/// game rebuilds its runtime from state rather than the re-staged package defaults.</summary>
 	public bool SnapshotCarriesRules => true;
 

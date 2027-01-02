@@ -108,8 +108,6 @@ public class GameControllerReadTests
 		public Task<RejoinSeat?> GetByRejoinCodeAsync(string rejoinCode) => Task.FromResult<RejoinSeat?>(null);
 		public Task<IReadOnlyList<TableSummary>> GetGamesForUserAsync(string userId, int maxCount, CancellationToken ct = default)
 			=> Task.FromResult<IReadOnlyList<TableSummary>>(Array.Empty<TableSummary>());
-		public Task<int> ReassignSeatsAsync(string fromUserId, string toUserId, CancellationToken ct = default)
-			=> Task.FromResult(0);
 		public Task<bool> DeleteGameAsync(string gameId) => throw new NotImplementedException();
 		public async IAsyncEnumerable<string> GetGameIdsLastUpdatedBeforeAsync(DateTime cutoffUtc, int maxCount, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
 		{

@@ -36,47 +36,24 @@ public class AuthController : ControllerBase
 	private readonly AuthProviderCatalog _catalog;
 	private readonly UserAccountService _accounts;
 	private readonly AccountSessions _sessions;
-	private readonly Services.IGameRepository _games;
+	/// <summary>Needed for ONE thing: when two accounts turn out to be one person, their table
+	/// seats have to change hands, and a table's document is only ever written by its registry.</summary>
+	private readonly Hubs.GameSessionRegistry _tables;
 	private readonly IHostEnvironment _environment;
 	private readonly ILogger<AuthController> _logger;
-
-	/// <summary>The games repository is needed for ONE thing: when two accounts turn out to be one
-	/// person, their table seats have to change hands.</summary>
-	private readonly Hubs.GameSessionRegistry? _liveTables;
-
-	/// <summary>
-	/// Re-point the absorbed account's seats in the store AND in the copies of live tables this
-	/// process holds. The store alone was not enough: a live game writes its next snapshot on
-	/// top of its cached document, which still named the account that no longer exists, and put
-	/// it straight back.
-	/// </summary>
-	private async Task<int> ReassignSeatsEverywhereAsync(string fromUserId, string toUserId, CancellationToken ct)
-	{
-		var moved = await _games.ReassignSeatsAsync(fromUserId, toUserId, ct);
-		if (_liveTables is not null)
-		{
-			await _liveTables.ReloadCachedDocumentsSeatingAsync(fromUserId);
-		}
-
-		return moved;
-	}
 
 	public AuthController(
 		AuthProviderCatalog catalog,
 		UserAccountService accounts,
 		AccountSessions sessions,
-		Services.IGameRepository games,
+		Hubs.GameSessionRegistry tables,
 		IHostEnvironment environment,
-		ILogger<AuthController> logger,
-		// The tables this process is hosting, whose cached documents a merge must refresh.
-		// Optional so the controller's own tests keep their slim construction.
-		Hubs.GameSessionRegistry? liveTables = null)
+		ILogger<AuthController> logger)
 	{
-		_liveTables = liveTables;
+		_tables = tables;
 		_catalog = catalog;
 		_accounts = accounts;
 		_sessions = sessions;
-		_games = games;
 		_environment = environment;
 		_logger = logger;
 	}
@@ -299,7 +276,7 @@ public class AuthController : ControllerBase
 				var merge = await _accounts.MergeAccountsAsync(
 					userId,
 					identity,
-					ReassignSeatsEverywhereAsync,
+					_tables.ReassignSeatsAsync,
 					DateTime.UtcNow,
 					ct);
 

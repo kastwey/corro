@@ -17,8 +17,9 @@ public sealed class CorroPackageLoader
 	public const int MaxZipEntries = PackageLimits.MaxZipEntries;
 	public const long MaxEntryUncompressedBytes = PackageLimits.MaxEntryUncompressedBytes;
 	public const long MaxTotalUncompressedBytes = PackageLimits.MaxTotalUncompressedBytes;
-	/// <summary>Card illustrations ride in every persisted/broadcast catalog, so keep each
-	/// sanitised drawing and their package total well below Cosmos' document limit.</summary>
+	/// <summary>Card illustrations ride in the catalogue that is stored once and told once per
+	/// match, so keep each sanitised drawing and their package total well below Cosmos' item
+	/// limit.</summary>
 	public const int MaxCardSvgChars = 48 * 1024;
 	public const int MaxCardSvgTotalChars = 768 * 1024;
 	/// <summary>Token icons travel with every player list, so each one stays small.</summary>

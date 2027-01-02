@@ -225,7 +225,7 @@ public class HubAuthorizationTests
 	{
 		var table = await TableAsync();
 		// What a table holds once it has played a match: its document stays cached.
-		table.Registry.CacheDocument(GameId, await table.StoredAsync());
+		await table.Registry.MutateDocumentAsync(GameId, _ => null, keepCached: true);
 		var (hub, clients) = table.Connect("c-new");
 
 		await hub.JoinGameLobby(new JoinGameRequest { GameId = GameId, PlayerName = "Carla", PlayerToken = "hat" });
@@ -241,20 +241,18 @@ public class HubAuthorizationTests
 	}
 
 	[Fact]
-	public async Task A_change_made_to_the_store_behind_a_live_table_reaches_its_cached_copy()
+	public async Task An_account_merge_reaches_the_cached_copy_of_a_live_table()
 	{
 		var table = await TableAsync();
-		var seated = (await table.StoredAsync()) with
+		await table.Registry.MutateDocumentAsync(GameId, document => document with
 		{
-			Players = (await table.StoredAsync()).Players
-				.Select(p => p.Id == "guest" ? p with { UserId = "absorbed" } : p).ToList(),
-		};
-		await table.Repository.UpdateGameAsync(seated);
-		table.Registry.CacheDocument(GameId, seated);
+			Players = document.Players.Select(p => p.Id == "guest" ? p with { UserId = "absorbed" } : p).ToList(),
+		}, keepCached: true);
 
-		// What an account merge does: every seat of one account re-pointed, straight in the store.
-		await table.Repository.ReassignSeatsAsync("absorbed", "survivor");
-		await table.Registry.ReloadCachedDocumentsSeatingAsync("absorbed");
+		// What an account merge does: every seat of one account re-pointed.
+		Assert.Equal(1, await table.Registry.ReassignSeatsAsync("absorbed", "survivor"));
+		Assert.True(table.Registry.TryGetDocument(GameId, out var cached));
+		Assert.Equal("survivor", cached.Players.Single(p => p.Id == "guest").UserId);
 		// The next write on top of the cached copy must not put the old account back.
 		await table.Registry.SetVoiceChatEnabledAsync(GameId, true);
 

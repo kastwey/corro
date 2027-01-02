@@ -319,6 +319,14 @@ public class MatchContentTests
 			// A chess bot needs its engine process; the families below cover the split without it.
 			&& ManifestGameType(id) != "chess");
 
+	/// <summary>What the store gives back of a value: written and read by the production serialiser.</summary>
+	private static T AsStored<T>(T value)
+	{
+		var serializer = new SystemTextJsonCosmosSerializer();
+		using var stream = serializer.ToStream(value);
+		return serializer.FromStream<T>(stream);
+	}
+
 	private static string ManifestGameType(string packageId)
 		=> JsonDocument.Parse(File.ReadAllText(Path.Combine(CorroTestPaths.PackageDir(packageId), "manifest.json")))
 			.RootElement.GetProperty("gameType").GetString()!;
@@ -330,8 +338,13 @@ public class MatchContentTests
 		// The whole design rests on this: what is told once must never change. Bots play the match
 		// through the real command pipeline, and after every state change the content is compared
 		// with the one the match started with, and the sent state is put back together with it.
+		//
+		// The store is told once as well, and of more: the decks no client ever sees. So the state
+		// as it is stored after each move, read back and put together with the content item that
+		// was written when the match started, must be the state the match is being played on.
 		var service = await StartAsync(packageId, bots: true);
 		var atStart = Json(MatchContentSplit.Of(service.GameState!));
+		var storedAtStart = AsStored(StoredMatchContent.Of("g1", service.GameState!)!);
 		var moves = 0;
 		string? drift = null;
 		service.OnGameStateChanged += state =>
@@ -346,6 +359,10 @@ public class MatchContentTests
 			{
 				drift ??= $"content and sent state no longer make up the state at state change {moves}";
 			}
+			else if (Json(AsStored(state.ForStorage()).WithContent(storedAtStart)) != Json(state))
+			{
+				drift ??= $"the stored state and the content stored at the start no longer make up the state at state change {moves}";
+			}
 			return Task.CompletedTask;
 		};
 
@@ -357,10 +374,13 @@ public class MatchContentTests
 			await Task.Delay(20);
 		}
 		// Whatever is left of the match is not needed, and a finished match is what stops the driver.
-		service.GameState!.IsGameOver = true;
+		// A match the bots played to its end was really played, however short: a lucky deal wins
+		// an assembly match in seven state changes.
+		var playedOut = service.GameState!.IsGameOver;
+		service.GameState.IsGameOver = true;
 
 		Assert.Null(drift);
-		Assert.True(moves >= 10, $"the bots made only {moves} state changes; the match was not really played");
+		Assert.True(playedOut || moves >= 10, $"the bots made only {moves} state changes; the match was not really played");
 	}
 
 	// ── What the split must not touch ────────────────────────────────────────

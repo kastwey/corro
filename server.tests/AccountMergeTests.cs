@@ -65,7 +65,7 @@ public class AccountMergeTests
 		var result = await service.MergeAccountsAsync(
 			signedInUserId: newer.UserId,
 			provenIdentity: Id("google", "g-1"),
-			reassignSeats: games.ReassignSeatsAsync,
+			reassignSeats: TestFixtures.TablesOver(games).ReassignSeatsAsync,
 			utcNow: DateTime.UtcNow);
 
 		Assert.Equal(MergeOutcome.Merged, result.Outcome);
@@ -87,7 +87,7 @@ public class AccountMergeTests
 		await games.CreateGameAsync(TableFor("NEW222", newer.UserId));
 
 		var result = await service.MergeAccountsAsync(
-			newer.UserId, Id("google", "g-1"), games.ReassignSeatsAsync, DateTime.UtcNow);
+			newer.UserId, Id("google", "g-1"), TestFixtures.TablesOver(games).ReassignSeatsAsync, DateTime.UtcNow);
 
 		Assert.Equal(1, result.SeatsMoved);
 		var tables = await games.GetGamesForUserAsync(older.UserId, 10);
@@ -103,7 +103,7 @@ public class AccountMergeTests
 		await games.CreateGameAsync(TableFor("NEW222", newer.UserId));
 
 		await service.MergeAccountsAsync(
-			newer.UserId, Id("google", "g-1"), games.ReassignSeatsAsync, DateTime.UtcNow);
+			newer.UserId, Id("google", "g-1"), TestFixtures.TablesOver(games).ReassignSeatsAsync, DateTime.UtcNow);
 
 		var seat = (await games.LoadGameAsync("NEW222"))!.Players.Single();
 		Assert.Equal(older.UserId, seat.UserId);
@@ -122,7 +122,7 @@ public class AccountMergeTests
 		var result = await service.MergeAccountsAsync(
 			signedInUserId: older.UserId,
 			provenIdentity: Id("microsoft", "m-1"),
-			reassignSeats: games.ReassignSeatsAsync,
+			reassignSeats: TestFixtures.TablesOver(games).ReassignSeatsAsync,
 			utcNow: DateTime.UtcNow);
 
 		Assert.Equal(MergeOutcome.Merged, result.Outcome);
@@ -138,7 +138,7 @@ public class AccountMergeTests
 		var (_, games, service, _, newer) = await TwoAccountsAsync();
 
 		var result = await service.MergeAccountsAsync(
-			newer.UserId, Id("facebook", "f-1"), games.ReassignSeatsAsync, DateTime.UtcNow);
+			newer.UserId, Id("facebook", "f-1"), TestFixtures.TablesOver(games).ReassignSeatsAsync, DateTime.UtcNow);
 
 		Assert.Equal(MergeOutcome.NothingToMerge, result.Outcome);
 	}
@@ -149,7 +149,7 @@ public class AccountMergeTests
 		var (_, games, service, _, newer) = await TwoAccountsAsync();
 
 		var result = await service.MergeAccountsAsync(
-			newer.UserId, Id("microsoft", "m-1"), games.ReassignSeatsAsync, DateTime.UtcNow);
+			newer.UserId, Id("microsoft", "m-1"), TestFixtures.TablesOver(games).ReassignSeatsAsync, DateTime.UtcNow);
 
 		Assert.Equal(MergeOutcome.NothingToMerge, result.Outcome);
 	}
@@ -168,7 +168,7 @@ public class AccountMergeTests
 		await service.LinkIdentityAsync(newer.UserId, Id("microsoft", "m-1"), DateTime.UtcNow);
 
 		var result = await service.MergeAccountsAsync(
-			older.UserId, Id("microsoft", "m-1"), games.ReassignSeatsAsync, DateTime.UtcNow);
+			older.UserId, Id("microsoft", "m-1"), TestFixtures.TablesOver(games).ReassignSeatsAsync, DateTime.UtcNow);
 
 		Assert.Equal(MergeOutcome.Merged, result.Outcome);
 		Assert.Equal(older.UserId, result.User!.UserId);
@@ -189,7 +189,7 @@ public class AccountMergeTests
 
 	private static Task<MergeResult> MergeAsync(
 		UserAccountService service, InMemoryGameRepository games, UserDocument signedIn, string provenIssuer, string subject) =>
-		service.MergeAccountsAsync(signedIn.UserId, Id(provenIssuer, subject), games.ReassignSeatsAsync, Later);
+		service.MergeAccountsAsync(signedIn.UserId, Id(provenIssuer, subject), TestFixtures.TablesOver(games).ReassignSeatsAsync, Later);
 
 	[Fact]
 	public async Task The_absorbed_login_opens_the_surviving_account_afterwards()

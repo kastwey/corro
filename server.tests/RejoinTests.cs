@@ -1,5 +1,6 @@
 using CorroServer.Models;
 using CorroServer.Services;
+using CorroServer.Tests.Doubles;
 using Xunit;
 
 namespace CorroServer.Tests;
@@ -46,7 +47,7 @@ public class RejoinTests
 	{
 		var (repo, _) = GameWith();
 
-		var result = await RejoinService.ClaimForUserAsync("ABC123", "user-ana", repo, NobodyConnected);
+		var result = await RejoinService.ClaimForUserAsync("ABC123", "user-ana", StoreWrites.To(repo), NobodyConnected);
 
 		Assert.Null(result.Error);
 		Assert.Equal("host", result.Session!.PlayerId);
@@ -78,13 +79,13 @@ public class RejoinTests
 			},
 		});
 
-		var result = await RejoinService.ClaimForUserAsync("OLD777", "user-ana", repo, NobodyConnected);
+		var result = await RejoinService.ClaimForUserAsync("OLD777", "user-ana", StoreWrites.To(repo), NobodyConnected);
 
 		var minted = result.Session!.RejoinCode;
 		Assert.False(string.IsNullOrEmpty(minted), "a claim must never hand back an unusable code");
-		Assert.Equal(minted, result.UpdatedGame!.Players.Single().RejoinCode);
+		Assert.Equal(minted, (await repo.LoadGameAsync("OLD777"))!.Players.Single().RejoinCode);
 		// And it is now a real code: claiming with it works.
-		Assert.Null((await RejoinService.ClaimAsync(minted, repo, NobodyConnected)).Error);
+		Assert.Null((await RejoinService.ClaimAsync(minted, repo, StoreWrites.To(repo), NobodyConnected)).Error);
 	}
 
 	[Fact]
@@ -94,7 +95,7 @@ public class RejoinTests
 		// security of the path: the seat says whose it is, the claimer does not.
 		var (repo, _) = GameWith();
 
-		var result = await RejoinService.ClaimForUserAsync("ABC123", "user-berto", repo, NobodyConnected);
+		var result = await RejoinService.ClaimForUserAsync("ABC123", "user-berto", StoreWrites.To(repo), NobodyConnected);
 
 		Assert.Equal("GAME_NOT_FOUND", result.Error);
 		Assert.Null(result.Session);
@@ -108,7 +109,7 @@ public class RejoinTests
 		var (repo, _) = GameWith();
 
 		var result = await RejoinService.ClaimForUserAsync(
-			"ABC123", "user-ana", repo, _ => new[] { "host" });
+			"ABC123", "user-ana", StoreWrites.To(repo), _ => new[] { "host" });
 
 		Assert.Equal("SEAT_CONNECTED", result.Error);
 	}
@@ -119,7 +120,7 @@ public class RejoinTests
 		var (repo, _) = GameWith(GameStatus.Completed);
 
 		Assert.Equal("GAME_OVER",
-			(await RejoinService.ClaimForUserAsync("ABC123", "user-ana", repo, NobodyConnected)).Error);
+			(await RejoinService.ClaimForUserAsync("ABC123", "user-ana", StoreWrites.To(repo), NobodyConnected)).Error);
 	}
 
 	[Fact]
@@ -128,7 +129,7 @@ public class RejoinTests
 		var (repo, _) = GameWith();
 
 		Assert.Equal("GAME_NOT_FOUND",
-			(await RejoinService.ClaimForUserAsync("NOPE", "user-ana", repo, NobodyConnected)).Error);
+			(await RejoinService.ClaimForUserAsync("NOPE", "user-ana", StoreWrites.To(repo), NobodyConnected)).Error);
 	}
 
 	// ── the claim flow ───────────────────────────────────────────────────────
@@ -138,7 +139,7 @@ public class RejoinTests
 	{
 		var (repo, _) = GameWith();
 
-		var result = await RejoinService.ClaimAsync("CCCCDDDD", repo, NobodyConnected);
+		var result = await RejoinService.ClaimAsync("CCCCDDDD", repo, StoreWrites.To(repo), NobodyConnected);
 
 		Assert.Null(result.Error);
 		var session = result.Session!;
@@ -160,7 +161,7 @@ public class RejoinTests
 	public async Task An_unknown_code_is_GAME_NOT_FOUND()
 	{
 		var (repo, _) = GameWith();
-		var result = await RejoinService.ClaimAsync("ZZZZZZZZ", repo, NobodyConnected);
+		var result = await RejoinService.ClaimAsync("ZZZZZZZZ", repo, StoreWrites.To(repo), NobodyConnected);
 		Assert.Equal("GAME_NOT_FOUND", result.Error);
 		Assert.Null(result.Session);
 	}
@@ -169,7 +170,7 @@ public class RejoinTests
 	public async Task A_finished_or_abandoned_game_cannot_be_reclaimed()
 	{
 		var (repo, _) = GameWith(GameStatus.Completed);
-		var result = await RejoinService.ClaimAsync("CCCCDDDD", repo, NobodyConnected);
+		var result = await RejoinService.ClaimAsync("CCCCDDDD", repo, StoreWrites.To(repo), NobodyConnected);
 		Assert.Equal("GAME_OVER", result.Error);
 	}
 
@@ -178,7 +179,7 @@ public class RejoinTests
 	{
 		var (repo, _) = GameWith();
 
-		var result = await RejoinService.ClaimAsync("CCCCDDDD", repo,
+		var result = await RejoinService.ClaimAsync("CCCCDDDD", repo, StoreWrites.To(repo),
 			gameId => new[] { "p2" }); // the legitimate (or any) session is live on it
 
 		Assert.Equal("SEAT_CONNECTED", result.Error);

@@ -29,15 +29,16 @@ public interface IGameFamily
 	/// <summary>The family's runtime (board + rules) from freshly (re-)staged package files.</summary>
 	IFamilyRuntime? CreateRuntime(GameDefinition definition);
 
-	/// <summary>Runtime derived from the persisted snapshot. For most families the snapshot
-	/// carries the board but not the rules (which then take the family defaults), so this is a
-	/// fallback for a restored game whose package wasn't re-attached. A family whose snapshot
-	/// DOES carry its effective rules says so via <see cref="SnapshotCarriesRules"/> and this
-	/// becomes authoritative on restore.</summary>
+	/// <summary>Runtime derived from a restored state: the stored snapshot put back together with
+	/// the content stored when its match started. For most families that carries the board but
+	/// not the rules (which then take the family defaults), so this is a fallback for a restored
+	/// game whose package wasn't re-attached. A family whose restored state DOES carry its
+	/// effective rules says so via <see cref="SnapshotCarriesRules"/> and this becomes
+	/// authoritative on restore.</summary>
 	IFamilyRuntime? RuntimeFromState(GameState state);
 
 	/// <summary>
-	/// True when the persisted snapshot carries the family's FULL runtime inputs (deck/board +
+	/// True when a restored state carries the family's FULL runtime inputs (deck/board +
 	/// the EFFECTIVE rules, house-rule choices applied). Restoring then prefers
 	/// <see cref="RuntimeFromState"/> over a runtime rebuilt from the re-staged package, whose
 	/// manifest only knows the DEFAULTS the host may have overridden in the lobby.
@@ -98,7 +99,8 @@ public interface IGameFamily
 	/// The view of the state <paramref name="playerId"/> is allowed to see. Identity by default
 	/// (nothing hidden — the same instance goes out). A null playerId asks for the PUBLIC view
 	/// (an unauthenticated connection, a document embedded in a lobby payload): only what every
-	/// player may see. Persistence always stores the FULL state; projection is a wire concern.
+	/// player may see. Persistence stores every seat's part of the state; projection is a wire
+	/// concern.
 	/// </summary>
 	GameState ProjectFor(GameState state, string? playerId) => state;
 

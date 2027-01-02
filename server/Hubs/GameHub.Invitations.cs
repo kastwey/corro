@@ -395,7 +395,7 @@ public partial class GameHub
 			return Outcome("REFUSED");
 		}
 
-		var saved = await _registry.MutateDocumentAsync(request?.GameId ?? string.Empty, doc =>
+		var saved = await _registry.MutateDocumentAsync(Services.LobbyInput.TableId(request?.GameId ?? string.Empty), doc =>
 			doc.Invitations.Any(i => i.UserId == userId)
 				? doc with { Invitations = doc.Invitations.Where(i => i.UserId != userId).ToList() }
 				: null);

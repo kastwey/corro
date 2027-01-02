@@ -57,6 +57,24 @@ export async function expireRoundClock(gameId: string): Promise<void> {
 	}
 }
 
+/**
+ * Leave a table at rest holding a match that can never be restored: the document says one is
+ * running and nothing beside it can be played on. No scenario can get there through the page
+ * (it takes a server that stopped mid-match), and the server does nothing about it until a seat
+ * opens the table, which is the moment the scenario is about.
+ */
+export async function strandMatch(gameId: string): Promise<void> {
+	const res = await fetch(`${E2E_BASE_URL}/e2e/games/${encodeURIComponent(gameId)}/match/strand`, {
+		method: 'POST',
+	});
+	const body = await res.text();
+	// A table that was not stranded would simply open at rest, and the failure would be a dialog
+	// that never came.
+	if (!res.ok || !body.includes('"stranded":true')) {
+		throw new Error(`strandMatch(${gameId}) failed: HTTP ${res.status} ${body}`);
+	}
+}
+
 /** What a page is playing, straight from its address. */
 export function gameIdOf(page: Page): string {
 	return new URL(page.url()).searchParams.get('gameId')!;

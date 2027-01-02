@@ -5,8 +5,9 @@ namespace CorroServer.Services.Corro;
 
 /// <summary>
 /// Re-derives a package for a game being restored after a server restart / on another instance: the
-/// game snapshot persists the board + decks + cards, but the package FILES (rent rules + sounds) do
-/// not, so they must be re-staged. A shipped board is re-staged from server/Packages by id; an
+/// board, decks and cards a match is played with are stored beside the table when the match starts
+/// (<see cref="StoredMatchContent"/>), but the package FILES (rent rules + sounds) are not, so they
+/// must be re-staged. A shipped board is re-staged from server/Packages by id; an
 /// uploaded board from its durable zip blob. Re-staging happens under the game's existing package
 /// token, so the sound pack re-registers under the id the running client already requests.
 /// </summary>

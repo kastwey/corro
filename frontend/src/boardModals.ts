@@ -31,6 +31,9 @@ import { tradeDialog } from './tradeDialog.js';
 import { clockwise, type TriviaBoard } from './triviaBoard.js';
 import { triviaDestinationLabel, triviaJudgeLines, triviaQuestionContext, triviaQuestionTitle } from './triviaDialogText.js';
 
+/** Marks the shared modal while one of the trivia family's dialogs is what it shows. */
+const TRIVIA_DIALOG = 'dialog-trivia';
+
 /** What the state's dialogs need from the game page. */
 export interface BoardModalsDeps {
 	/** Say an already translated line at once. */
@@ -53,7 +56,10 @@ export interface BoardModalsDeps {
 }
 
 export interface BoardModals {
-	/** Reconcile the open dialogs against the authoritative state (the reconnect source of truth). */
+	/**
+	 * Reconcile the open dialogs against the authoritative state (the reconnect source of truth).
+	 * No state asks for no dialog: that is how a match that is gone has its own closed.
+	 */
 	reconcileModals: (gs: GameState | null | undefined) => void;
 	/** Get back into the auction this player is still part of. */
 	reenterAuction: () => void;
@@ -390,6 +396,7 @@ export function createBoardModals(deps: BoardModalsDeps): BoardModals {
 	function openTriviaJudgeSetup(gs: GameState): void {
 	dialogManager.show({
 		title: tSync('game.trivia_pick_judge_title'),
+		className: TRIVIA_DIALOG,
 		plainButtons: true,
 		dismissable: false, // mandatory: closing it with Escape would strand the table before the game starts
 		buttons: gs.players.map((p, i) => ({
@@ -438,6 +445,7 @@ export function createBoardModals(deps: BoardModalsDeps): BoardModals {
 	if (mode === 'choice') {
 		dialogManager.show({
 		title: triviaQuestionTitle(q, 'game.trivia_choice_title', tSync),
+		className: TRIVIA_DIALOG,
 		contentElement: context,
 		plainButtons: true,
 		dismissable: false, // mandatory: you must answer, so Escape can't strand your own turn
@@ -480,6 +488,7 @@ export function createBoardModals(deps: BoardModalsDeps): BoardModals {
 	// with no 3-way focus bounce that left it stuck and silent before.
 	dialogManager.show({
 		title: triviaQuestionTitle(q, 'game.trivia_answer_title', tSync),
+		className: TRIVIA_DIALOG,
 		contentElement: content,
 		initialFocus: input,
 		plainButtons: true,
@@ -508,6 +517,7 @@ export function createBoardModals(deps: BoardModalsDeps): BoardModals {
 	});
 	dialogManager.show({
 		title: tSync('game.trivia_judge_title', { answer: q.submitted ?? '' }),
+		className: TRIVIA_DIALOG,
 		contentElement: content,
 		plainButtons: true,
 		dismissable: false, // mandatory: the verdict is the only way forward — Núria's accidental Escape stalled the whole table
@@ -543,7 +553,10 @@ export function createBoardModals(deps: BoardModalsDeps): BoardModals {
 		cancelChoiceOpening();
 		dialogManager.closeNonModal();
 		deps.builtTriviaBoard()?.setMoveOptions(null, null);
-	} else {
+	} else if (document.querySelector(`dialog.${TRIVIA_DIALOG}[open]`)) {
+		// Only while it is still OURS. The page has one modal, and whoever shows next takes it
+		// over without closing it (the reconnection dialog does): closing by key alone would
+		// close THEIR dialog, and hand its close to whatever opens in its place.
 		dialogManager.close();
 	}
 	}

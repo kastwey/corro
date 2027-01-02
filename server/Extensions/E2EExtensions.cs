@@ -239,6 +239,48 @@ public static class E2EExtensions
 					: Results.Ok(new { expired = true });
 			});
 
+		// Leave a table at rest looking like one whose match was in play when content began to be
+		// stored apart: Active, no match live, and a state that names content nobody stored. (The
+		// real ones also hold the whole board and cards inline; those are never read, since the
+		// content is looked for first.) The next seat to open it is what finds out it cannot be
+		// restored, through the real path. No other hook can produce that without stopping the
+		// server. Test-only, like the rest.
+		app.MapPost("/e2e/games/{gameId}/match/strand",
+			async (string gameId, GameSessionRegistry registry) =>
+			{
+				if (registry.HasService(gameId))
+				{
+					return Results.BadRequest(new { error = "a match is live at this table" });
+				}
+
+				var wasAtRest = false;
+				var saved = await registry.MutateDocumentAsync(gameId, document =>
+				{
+					wasAtRest = document.Status == GameStatus.WaitingForPlayers;
+					return !wasAtRest ? null : document with
+					{
+						Status = GameStatus.Active,
+						GameState = new GameState
+						{
+							GameType = document.GameType ?? "property",
+							ContentId = Guid.NewGuid().ToString("N"),
+							// One per seat: the "your games" row of a running match reads its seats here.
+							Players = document.Players
+								.Select(seat => new Player { Id = seat.Id, Name = seat.Name, Token = seat.Token, IsBot = seat.IsBot })
+								.ToList(),
+						},
+					};
+				});
+				if (saved is null)
+				{
+					return Results.NotFound();
+				}
+
+				return wasAtRest
+					? Results.Ok(new { stranded = true })
+					: Results.BadRequest(new { error = "the table is not at rest" });
+			});
+
 		return app;
 	}
 }

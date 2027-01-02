@@ -4,7 +4,7 @@ namespace CorroServer.Models;
 // so transport/persistence/announcements are shared with every family. HIDDEN INFORMATION:
 // hands, the draw pile AND the discard pile (face-down in this genre, reshuffled into the
 // draw pile when it dries) — AssemblyFamily.ProjectFor strips them all to counts before
-// anything leaves the server. Persistence stores the FULL state.
+// anything leaves the server. Persistence stores all of it.
 
 /// <summary>One physical card in play: a unique instance of a catalog definition.</summary>
 public record AssemblyCardInstance

@@ -10,7 +10,8 @@ namespace CorroServer.Tests;
 /// Hidden-information plumbing: families that hide nothing keep the historical whole-state
 /// broadcast (identity projection, one group send), while a hiding family fans the state out
 /// per player — each connection gets THAT player's projection and unauthenticated connections
-/// get nothing. Persistence is out of scope here on purpose: it always stores the full state.
+/// get nothing. Persistence is out of scope here on purpose: it never projects, and stores
+/// every seat's hand and pile.
 /// </summary>
 public class GameStateProjectionTests
 {

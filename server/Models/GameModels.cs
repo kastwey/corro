@@ -269,11 +269,13 @@ public record GameState
 	/// <summary>Names the <see cref="MatchContent"/> this state is played with. Minted once when a
 	/// match starts and never derived from the content: two matches of the same package differ in
 	/// language, house rules and shuffles, and a rematch must never be read with the last match's
-	/// content. Every state sent to a client carries it.</summary>
+	/// content. Every state sent to a client carries it, and so does every stored one: it is
+	/// what a stored state is matched with its <see cref="StoredMatchContent"/> by.</summary>
 	public string? ContentId { get; set; }
 	/// <summary>What has happened to the squares, on a state that was SENT
-	/// (<see cref="MatchContentSplit.ForWire"/>). Always null in memory, where
-	/// <see cref="Squares"/> holds it.</summary>
+	/// (<see cref="MatchContentSplit.ForWire"/>) or STORED
+	/// (<see cref="MatchContentSplit.ForStorage"/>). Always null on the state a match is played
+	/// on, where <see cref="Squares"/> holds it.</summary>
 	public List<SquareState>? SquareStates { get; set; }
 	/// <summary>Public platform state: the host currently allows players to opt in to the
 	/// LiveKit voice room. Audio and participant presence remain outside persisted game rules.</summary>
@@ -358,8 +360,8 @@ public record GameState
 	/// <summary>The resolved host-language word deck. Server-only: it carries every answer and is
 	/// removed by ForbiddenFamily.ProjectFor before any state reaches a client.</summary>
 	public List<Corro.ForbiddenWordDef>? ForbiddenDeck { get; set; }
-	/// <summary>The forbidden-family rules in effect, persisted for restore and shown in the
-	/// active-rules dialog.</summary>
+	/// <summary>The forbidden-family rules in effect, stored with the match content for restore
+	/// and shown in the active-rules dialog.</summary>
 	public Corro.ForbiddenRulesConfig? ForbiddenRules { get; set; }
 	/// <summary>Categories-family scores and the round in play. Rival answers are removed by
 	/// CategoriesFamily.ProjectFor while the writing clock runs.</summary>
@@ -367,8 +369,8 @@ public record GameState
 	/// <summary>The resolved host-language categories deck (prompts + letters), shuffled at start.
 	/// Server-only: it is the source of every future round, so ProjectFor removes it.</summary>
 	public Corro.CategoryDeckDef? CategoryDeck { get; set; }
-	/// <summary>The categories-family rules in effect, persisted for restore and shown in the
-	/// active-rules dialog.</summary>
+	/// <summary>The categories-family rules in effect, stored with the match content for restore
+	/// and shown in the active-rules dialog.</summary>
 	public Corro.CategoriesRulesConfig? CategoriesRules { get; set; }
 	/// <summary>Chess-family position, history and draw offers. Null outside chess.</summary>
 	public ChessState? Chess { get; set; }
@@ -440,7 +442,8 @@ public record GameState
 
 	/// <summary>
 	/// The package's cards (generic effect + localized text), looked up by id when a package deck
-	/// is drawn. Null/empty for classic games. Persisted so a restored game keeps its deck.
+	/// is drawn. Null/empty for classic games. Stored once with the match content, so a restored
+	/// game keeps its deck.
 	/// </summary>
 	public List<Corro.CardDef>? PackageCards { get; set; }
 

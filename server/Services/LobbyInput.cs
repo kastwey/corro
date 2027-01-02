@@ -8,6 +8,20 @@ public static class LobbyInput
 	public const int MaxIdentifierLength = 128;
 	public const int MaxPlayersPerGame = 16;
 
+	/// <summary>The prefix a table's stored document carries in front of the table's id.</summary>
+	public const string DocumentIdPrefix = "game-";
+
+	/// <summary>
+	/// A table's own id, whichever of its two spellings was given: the stores find a table by its
+	/// id and by its document's id ("game-" in front of it) alike. Everything kept PER TABLE
+	/// outside a store (the gate its document is written under, the claim to start it, its live
+	/// match, its cached document, its connections and groups) is keyed by this one spelling.
+	/// Keyed by whatever a caller sent, the same table would be two, and every exclusion between
+	/// them would be none.
+	/// </summary>
+	public static string TableId(string gameId)
+		=> gameId.StartsWith(DocumentIdPrefix, StringComparison.Ordinal) ? gameId[DocumentIdPrefix.Length..] : gameId;
+
 	public static bool TryNormalizePlayerName(string? value, out string normalized)
 	{
 		// One spelling per name (NFC), so two that look the same are the same string.

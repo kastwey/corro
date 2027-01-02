@@ -17,6 +17,7 @@ import { gameClient } from './gameClient.js';
 import type { AnnouncementEvent } from './gameClient.js';
 import { gameManager } from './gameManager.js';
 import { i18nBinder, tSync } from './i18nBinder.js';
+import { createInterruptedMatchNotice } from './interruptedMatchNotice.js';
 import { promptForBotName } from './lobby/botNameForm.js';
 import { TableBotSetup } from './lobby/botSetup.js';
 import { contentLanguageName } from './lobby/contentLanguage.js';
@@ -60,6 +61,8 @@ export interface TableRoomDeps {
 	setFocusGameOnNextState: (focus: boolean) => void;
 	/** What paces an action's consequences to its token; absent until the page has built it. */
 	gate: () => AnnouncementGate | undefined;
+	/** Closes the dialogs a match's own state had open: there is no state left to close them. */
+	closeMatchDialogs: () => void;
 }
 
 export interface TableRoom {
@@ -164,8 +167,28 @@ export function createTableRoom(deps: TableRoomDeps): TableRoom {
 	/** The table of a match that just ended, while its last move is still being told. */
 	let endedTable: GameInfo | null = null;
 
+	/**
+	 * The notice that a stored match could not be recovered. It rides the table document, so it is
+	 * looked for wherever one is shown; the server remembers which seats have still to close it.
+	 * It belongs to the table: when the table leaves the page (`leaving`, below) it goes too,
+	 * closed or not.
+	 */
+	const matchLostNotice = createInterruptedMatchNotice({
+		dialogManager,
+		t: key => tSync(key),
+		acknowledge: id => gameClient.acknowledgeInterruptedMatch(id),
+		myPlayerId: () => playerSession.playerId,
+		amHost,
+	});
+
 	/** Hand the page to the table: its own controls in, the match's out. */
 	const enterTableView = (table: GameInfo, options: { focus?: boolean } = {}): void => {
+		// A match that was lost while this page was in it sent no last state, and only a state
+		// closes the dialogs a state opened (an auction, a choice of piece, a question). They are
+		// about a match that no longer exists, and they would keep the notice waiting for ever. A
+		// match that ENDED is different: its last state has already settled them, and what is
+		// open now is its end screen.
+		if (!gameManager.getCurrentGameState()?.isGameOver) deps.closeMatchDialogs();
 		applyTable(table);
 		// The dice button lives in the page HEADER, outside the board's layout, so hiding the
 		// board never hid it: at a table it sat there answering "it is not your turn" — at a
@@ -173,6 +196,7 @@ export function createTableRoom(deps: TableRoomDeps): TableRoom {
 		diceControl.setVisible(false);
 		tableView.show(options);
 		preloadTablePackage(table.packageToken);
+		matchLostNotice.reconcile(table);
 	};
 
 	function init(): void {
@@ -184,6 +208,9 @@ export function createTableRoom(deps: TableRoomDeps): TableRoom {
 		t: (key, vars) => tSync(key, vars as Record<string, any> | undefined),
 		isHost: () => amHost(),
 		start: () => gameClient.startGame({ gameId, hostId: playerSession.playerId }),
+		// However the match took the page: the host's start seen live, or the first state of a
+		// match that started while this seat was away, which is all a returning seat is sent.
+		leaving: () => matchLostNotice.dismiss(),
 		setContentLanguage: language => gameClient.setContentLanguage({
 			gameId, hostId: playerSession.playerId, language,
 		}),
@@ -329,6 +356,7 @@ export function createTableRoom(deps: TableRoomDeps): TableRoom {
 		if (endedTable) endedTable = table;
 		if (!tableView.isVisible()) return;
 		applyTable(table);
+		matchLostNotice.reconcile(table);
 	});
 	// Somebody asking this player to THEIR table while this one is open. Said once, and added to
 	// the region only they can see; it never takes the keyboard out of their hands mid-turn.
@@ -396,6 +424,8 @@ export function createTableRoom(deps: TableRoomDeps): TableRoom {
 	gameClient.on('gameStarted', () => {
 		endedTable = null;
 		resetEndScreen();
+		// The table takes its own notice with it: a modal left open would keep the page inert,
+		// and the first state could not put focus in the game.
 		tableView.hide();
 		// Focus must ENTER the game, exactly as it does on a fresh page load. It is claimed on the
 		// first state rather than here: the family's home surface (a card family's hand) is built

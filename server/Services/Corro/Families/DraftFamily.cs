@@ -175,7 +175,7 @@ public sealed class DraftFamily : IGameFamily
 			? Runtime(deck, state.DraftRules ?? new DraftRulesConfig())
 			: null;
 
-	/// <summary>The snapshot persists the deck AND the effective rules: restoring prefers
+	/// <summary>A restored state carries the deck AND the effective rules: restoring prefers
 	/// them over the re-staged manifest's defaults.</summary>
 	public bool SnapshotCarriesRules => true;
 

@@ -137,37 +137,90 @@ public partial class GameHub
 				// matches in a row is dealt what it has not seen before it meets a repeat.
 				alreadyDealt: game.DealtFrom(definition.Manifest.GameType, game.Language),
 				hostId: game.HostId);
-			if (gameService.GameState is { } packageState)
+			if (gameService.GameState is not { } matchState)
 			{
-				packageState.PackageToken = packageToken; // released with the table; the client's sound pack id
-				packageState.VoiceChatEnabled = game.VoiceChatEnabled;
+				throw new InvalidOperationException("The match did not start");
 			}
 
-			_registry.RegisterService(request.GameId, gameService);
+			matchState.PackageToken = packageToken; // released with the table; the client's sound pack id
+			matchState.VoiceChatEnabled = game.VoiceChatEnabled;
+
+			// What the match is played with is stored ONCE, here, and before anything else: before
+			// the match goes live (a bot's first move queues a write of its state) and before the
+			// document says a match is running. Every later write carries the state alone, so a
+			// document whose content is not there could never be picked up again. If this write
+			// fails the match does not start; if the start does not go through after it, the item
+			// is removed again.
+			// Under the document's own id, never the caller's spelling of it: content stored under
+			// another id would be another item, which no restore would ever look for.
+			await _registry.SaveMatchContentAsync(game.GameId, matchState);
+
+			// Decided AGAIN, on the document as it is stored now and under the table's gate. The
+			// copy the match was dealt from is several awaits old (the package, the deal, the
+			// content): a seat that left or sat down meanwhile, a sceptre that passed, a team or a
+			// rule that changed would leave a document whose seats are not the players of its own
+			// match. Then nothing is written and the host presses Start again, on the table as it
+			// is. Otherwise only what starting a match changes is written: saving the old copy
+			// whole would undo a seat reclaimed or a chat line sent meanwhile. The copy kept
+			// cached is what every snapshot of this match is written on top of.
+			string? refusal = null;
+			GameDocument? savedGame;
+			try
+			{
+				savedGame = await _registry.MutateDocumentAsync(game.GameId, current =>
+				{
+					refusal = StartRefusal(game, current);
+					if (refusal is not null)
+					{
+						return null;
+					}
+
+					// Live from the same step that says so in the store, and never before it:
+					// a match registered for a start that is then refused would have to be
+					// stopped again, and stopping a match speaks to the table and writes its state.
+					_registry.RegisterService(game.GameId, gameService);
+					return current with
+					{
+						Status = GameStatus.Active,
+						GameState = matchState.ForStorage(),
+						// Repairs a table created before the family was recorded, and keeps it truthful if
+						// the board ever changes between matches.
+						GameType = definition.Manifest.GameType,
+						// The previous match's result stops being the news the moment there is a game to look
+						// at instead. Kept only while the table is at rest.
+						LastMatch = null,
+						// Nor is a match that was lost: whoever never opened the table to be told about it
+						// finds a game there now.
+						InterruptedMatch = null,
+						// Persist the EFFECTIVE settings (house-rule values applied) so the stored document is
+						// truthful and any later reader (including restore) sees the real in-effect rules.
+						Settings = settings
+					};
+				}, keepCached: true);
+			}
+			catch
+			{
+				// The store refused the write: no document says a match is running.
+				await _registry.DiscardUnstartedMatchAsync(game.GameId, gameService);
+				throw;
+			}
+
+			if (savedGame is null || refusal is not null)
+			{
+				// Either the table was deleted while its match was being dealt (nothing is written
+				// back, which would bring it back) or it is no longer the table the match was
+				// dealt from. What this start made goes here and now, by this start's own hand:
+				// the deletion that took the table may still be running, and it looked for a live
+				// match and for content before this start had made either.
+				await _registry.DiscardUnstartedMatchAsync(game.GameId, gameService);
+				await Clients.Caller.SendAsync("Error", savedGame is null ? "GAME_NOT_FOUND" : refusal);
+				return;
+			}
+
 			// Bot seats (if any) come alive: the driver observes from OUTSIDE the engine — and its
 			// moves end a match exactly like a human's, so it retires the table the same way.
-			_botDriver?.Attach(request.GameId, gameService,
-				() => _registry.CleanupIfGameOverAsync(request.GameId, gameService));
-
-			var updatedGame = game with
-			{
-				Status = GameStatus.Active,
-				GameState = gameService.GameState,
-				// Repairs a table created before the family was recorded, and keeps it truthful if
-				// the board ever changes between matches.
-				GameType = definition.Manifest.GameType,
-				// The previous match's result stops being the news the moment there is a game to look
-				// at instead. Kept only while the table is at rest.
-				LastMatch = null,
-				// Persist the EFFECTIVE settings (house-rule values applied) so the stored document is
-				// truthful and any later reader (including restore) sees the real in-effect rules.
-				Settings = settings
-			};
-
-			var savedGame = await _registry.SaveDocumentAsync(updatedGame);
-			// Seed the persistence cache so per-command writes reuse this document instead
-			// of re-reading it from Cosmos every turn.
-			_registry.CacheDocument(request.GameId, savedGame);
+			_botDriver?.Attach(game.GameId, gameService,
+				() => _registry.CleanupIfGameOverAsync(game.GameId, gameService));
 
 			// The GROUP only, never also the caller: every route into a table joins this group
 			// (create, join, re-authenticate), so the host who pressed Start is already in it.
@@ -178,19 +231,16 @@ public partial class GameHub
 				.SendAsync("GameStarted", new StartGameResponse
 				{
 					GameId = game.GameId,
-					Game = updatedGame.Sanitized()
+					Game = savedGame.Sanitized()
 				});
 
 			// What the match is played with goes first, so the state that follows can be read. Then
 			// the same hidden-information contract as every state update: the registry broadcasts
 			// for open families and projects per player for hiding ones.
-			if (gameService.GameState is { } startedState)
-			{
-				await _registry.SendMatchContentAsync(request.GameId, startedState);
-				await _registry.SendStateToClientsAsync(request.GameId, startedState);
-			}
+			await _registry.SendMatchContentAsync(request.GameId, matchState);
+			await _registry.SendStateToClientsAsync(request.GameId, matchState);
 
-			_logger?.LogInformation("Game started via SignalR: {GameId} with board {Board} ({SquareCount} squares)", request.GameId, game.Board, gameService.GameState?.Squares?.Count ?? 0);
+			_logger?.LogInformation("Game started via SignalR: {GameId} with board {Board} ({SquareCount} squares)", request.GameId, game.Board, matchState.Squares.Count);
 		}
 		catch (Exception ex)
 		{
@@ -206,7 +256,39 @@ public partial class GameHub
 		}
 	}
 
-	// ============================================
-	// SAVED GAMES ("your games" list)
-	// ============================================
+	/// <summary>
+	/// Why a match dealt from <paramref name="dealtFrom"/> may not be started at the table as it
+	/// is stored now, as the error its host is answered with; null when it still is that table.
+	/// Every one of them is answered by pressing Start again, on the table as it has become.
+	/// </summary>
+	internal static string? StartRefusal(GameDocument dealtFrom, GameDocument current)
+	{
+		if (current.Status != GameStatus.WaitingForPlayers)
+		{
+			return "GAME_ALREADY_STARTED";
+		}
+
+		if (current.HostId != dealtFrom.HostId)
+		{
+			return "HOST_ONLY";
+		}
+
+		return TableAsDealt(current) == TableAsDealt(dealtFrom) ? null : "TABLE_CHANGED";
+	}
+
+	/// <summary>Everything about a table that a match is dealt from, as one value to compare: who
+	/// sits where and in which team, in arrival order, and what is played under which rules.
+	/// What a start does not read (secrets, codes, accounts, the chat, the notice) is left out,
+	/// so a seat reclaimed or a line said while the match was being dealt does not refuse it.</summary>
+	private static string TableAsDealt(GameDocument table) => System.Text.Json.JsonSerializer.Serialize(new
+	{
+		table.PackageToken,
+		table.Language,
+		table.MaxPlayers,
+		table.RaceTeams,
+		table.TeamCount,
+		table.RuleValues,
+		table.Settings,
+		Seats = table.Players.Select(seat => new { seat.Id, seat.Name, seat.Token, seat.SeatId, seat.IsBot, seat.BotElo, seat.TeamIndex }),
+	});
 }
